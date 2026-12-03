@@ -699,11 +699,6 @@ try{if(!sessionStorage.getItem('cng.menu.intro.seen.session.v1'))document.docume
     function menuPopupSessionKey(slot,id){return `cng.menu.popup.seen.${slot}.${String(id||'default')}`;}
     function menuPopupSeenThisSession(slot,id){try{return sessionStorage.getItem(menuPopupSessionKey(slot,id))==='1'}catch(e){return false}}
     function rememberMenuPopupSession(slot,id){try{sessionStorage.setItem(menuPopupSessionKey(slot,id),'1')}catch(e){}}
-    const MENU_POPUP_SHOWN_AT_PREFIX='cng.menu.popup.shownAt.v1.';
-    const MENU_POPUP_RESUPPRESS_MS=120000;
-    function menuPopupShownAtKey(slot,id){return MENU_POPUP_SHOWN_AT_PREFIX+slot+'.'+String(id||'default')}
-    function menuPopupShownRecently(slot,id){try{const t=Number(localStorage.getItem(menuPopupShownAtKey(slot,id))||0);return t>0&&(Date.now()-t)<MENU_POPUP_RESUPPRESS_MS}catch(e){return false}}
-    function rememberMenuPopupShown(slot,id){try{localStorage.setItem(menuPopupShownAtKey(slot,id),String(Date.now()))}catch(e){}}
     async function loadMenuPopupSlot(slot){
       try{
         const cfgSnap=await db.ref('/menuPopup/'+slot+'/config').once('value');const cfg=cfgSnap.val()||{};
@@ -716,7 +711,7 @@ try{if(!sessionStorage.getItem('cng.menu.intro.seen.session.v1'))document.docume
     }
     async function loadMenuPopupQueue(){
       const [p1,p2]=await Promise.all([loadMenuPopupSlot('popup1'),loadMenuPopupSlot('popup2')]);
-      return [p1,p2].filter(Boolean).filter(p=>!menuPopupSeenThisSession(p.slot,String(p.id||p.updatedAt||'default'))&&!menuPopupShownRecently(p.slot,String(p.id||p.updatedAt||'default')));
+      return [p1,p2].filter(Boolean).filter(p=>!menuPopupSeenThisSession(p.slot,String(p.id||p.updatedAt||'default')));
     }
     function closeMenuPopupCard(){
       clearTimeout(menuPopupTimer);
@@ -743,14 +738,12 @@ try{if(!sessionStorage.getItem('cng.menu.intro.seen.session.v1'))document.docume
     }
     window.viewMenuPopupItem=viewMenuPopupItem;
     function showMenuPopupCard(data,delayMs){
-      if(menuPopupShownRecently(data.slot,String(data.id||data.updatedAt||'default')))return;
       menuPopupTimer=setTimeout(()=>{
         const promo=document.getElementById('menuPromoAd');
         if(promo?.classList.contains('show')){menuPopupRetry++;if(menuPopupRetry<40)showMenuPopupCard(data,1000);return}
         const preview=document.getElementById('previewModal');
         if(preview?.classList.contains('show')){menuPopupRetry++;if(menuPopupRetry<40)showMenuPopupCard(data,1000);return}
         menuPopupRetry=0;
-        if(menuPopupShownRecently(data.slot,String(data.id||data.updatedAt||'default')))return;
         const card=document.getElementById('menuPopupCard'),img=document.getElementById('menuPopupImage'),title=document.getElementById('menuPopupTitle'),price=document.getElementById('menuPopupPrice'),view=document.getElementById('menuPopupView');
         if(!card||!img)return;
         img.src=data.media;img.alt=String(data.titleAr||data.titleEn||'عرض كوب أند جو');
@@ -765,7 +758,7 @@ try{if(!sessionStorage.getItem('cng.menu.intro.seen.session.v1'))document.docume
         img.style.cursor=data.itemName?'pointer':'default';
         img.onclick=()=>{if(card.dataset.itemName)viewMenuPopupItem()};
         card.dataset.popupId=String(data.id||data.updatedAt||'default');card.dataset.itemName=String(data.itemName||'');
-        menuPopupCurrent=data;rememberMenuPopupSession(data.slot,String(data.id||data.updatedAt||'default'));rememberMenuPopupShown(data.slot,String(data.id||data.updatedAt||'default'));
+        menuPopupCurrent=data;rememberMenuPopupSession(data.slot,String(data.id||data.updatedAt||'default'));
         card.inert=false;card.classList.add('show');card.setAttribute('aria-hidden','false');
       },delayMs);
     }
