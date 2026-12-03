@@ -696,6 +696,14 @@ try{if(!sessionStorage.getItem('cng.menu.intro.seen.session.v1'))document.docume
     // Two slots: popup1, popup2. One at a time, centred, item-photo sized, once per visit (session) each.
     // The small popup never locks page scroll, so closing it leaves the menu working normally.
     let menuPopupQueue=[],menuPopupCurrent=null,menuPopupScheduled=false,menuPopupTimer=null,menuPopupRetry=0;
+    // Popup-glitch fix (2026-12-03): when this page starts unloading (refresh /
+    // pull-to-refresh), cancel any still-pending popup/promo timer and hide the
+    // popup card + promo ad at once. On a slow connection the old page stays
+    // painted while the new one loads, and a pending timer could fire mid-reload
+    // and pop the card / white promo up — the glitch. Nothing else changes.
+    function cancelMenuPopupsOnUnload(){try{clearTimeout(menuPopupTimer)}catch(e){}try{clearTimeout(promoTimer)}catch(e){}try{const card=document.getElementById('menuPopupCard');if(card){card.classList.remove('show');card.setAttribute('aria-hidden','true');card.inert=true}}catch(e){}try{const ad=document.getElementById('menuPromoAd');if(ad){ad.classList.remove('show');ad.setAttribute('aria-hidden','true');ad.inert=true}}catch(e){}}
+    window.addEventListener('beforeunload',cancelMenuPopupsOnUnload);
+    window.addEventListener('pagehide',cancelMenuPopupsOnUnload);
     function menuPopupSessionKey(slot,id){return `cng.menu.popup.seen.${slot}.${String(id||'default')}`;}
     function menuPopupSeenThisSession(slot,id){try{return sessionStorage.getItem(menuPopupSessionKey(slot,id))==='1'}catch(e){return false}}
     function rememberMenuPopupSession(slot,id){try{sessionStorage.setItem(menuPopupSessionKey(slot,id),'1')}catch(e){}}
