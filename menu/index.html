@@ -615,9 +615,12 @@
     function restoreMenuRefreshState(){if(menuStateRestored)return;const s=readMenuRefreshState();if(!s)return;menuStateRestored=true;menuStateRestoredY=s.y;if(s.cat&&s.cat!=='all'&&allMenuCategories().includes(s.cat)){activeCategory=s.cat;renderCategories();renderMenu()}applyMenuRefreshScroll(s.y);if(s.preview){const p=products.find(x=>String(x.id??x.name??'')===s.preview);if(p){let tries=0;const tryOpen=()=>{const settled=Math.abs((window.scrollY||document.documentElement.scrollTop||0)-s.y)<40;if(settled||++tries>30){openPreview(encodeURIComponent(s.preview))}else{setTimeout(tryOpen,50)}};tryOpen()}}}
     window.addEventListener('scroll',()=>{if(!pageScrollLocked&&Date.now()-menuStateLastRestoreAt>500)menuStateUserScrolled=true;clearTimeout(menuStateSaveTimer);menuStateSaveTimer=setTimeout(saveMenuRefreshState,200)},{passive:true});
     window.addEventListener('pagehide',saveMenuRefreshState);
-    // Skip the intro on a refresh / repeat visit in this session. The menu popups
-    // still run on their normal timing (same 3.2s delay as after the intro).
-    if(menuIntroSeenThisSession()){introHidden=true;const _introEl=document.getElementById('menuIntro');if(_introEl)_introEl.remove();setTimeout(()=>{maybeShowMenuPromo();scheduleMenuPopups()},3200)}
+    // Skip the intro on a refresh / repeat visit in this session. No promo ad and
+    // no menu popups on a refresh — they show only on a fresh visit (via
+    // hideMenuIntro), so a refresh brings up just the menu, nothing popping up.
+    // A fresh visit marks the intro seen at once, so even a refresh while the
+    // intro is still playing never brings the intro back.
+    if(menuIntroSeenThisSession()){introHidden=true;const _introEl=document.getElementById('menuIntro');if(_introEl)_introEl.remove()}else{rememberMenuIntroSession()}
     async function loadMenuPromoData(){
       try{
         const cfgSnap=await db.ref('/customerIntroAd/config').once('value');const cfg=cfgSnap.val()||{};

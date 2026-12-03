@@ -14,8 +14,10 @@ html.cng-home-intro-active,html.cng-home-intro-active body{overflow:hidden}
 </style>
 <script id="cng-home-intro-gate">
 // Refresh fix (2026-12-03): show the intro only once per session — a refresh
-// in the same tab goes straight back to the page, not to the intro.
-try{if(!sessionStorage.getItem('cng.home.intro.seen.session.v1'))document.documentElement.classList.add('cng-home-intro-active')}catch(e){document.documentElement.classList.add('cng-home-intro-active')}
+// in the same tab goes straight back to the page, not to the intro. The visit
+// is marked seen at once, so even a refresh while the intro is still playing
+// never brings the intro back.
+try{if(!sessionStorage.getItem('cng.home.intro.seen.session.v1')){document.documentElement.classList.add('cng-home-intro-active');sessionStorage.setItem('cng.home.intro.seen.session.v1','1')}}catch(e){document.documentElement.classList.add('cng-home-intro-active')}
 </script><meta name="theme-color" content="#07130e"><meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta http-equiv="Expires" content="0"><link rel="canonical" href="https://cupandgoksa.com/"><!-- CNG SEO PACK 20260926 -->
 <meta name="description" content="كوب أند جو كافيه في السعودية يقدم قهوة اليوم وV60 والماتشا والمشروبات الباردة والحلويات. Cup And Go KSA coffee shop in Saudi Arabia.">
 <meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1">
