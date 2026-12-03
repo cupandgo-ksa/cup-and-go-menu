@@ -13,7 +13,9 @@ html.cng-home-intro-active,html.cng-home-intro-active body{overflow:hidden}
 @media(prefers-reduced-motion:reduce){.cng-home-intro-logo,.cng-home-intro-story,.cng-home-intro-lines p{animation:none;opacity:1;transform:none;clip-path:none}#cngHomeIntro{transition:opacity .15s ease}}
 </style>
 <script id="cng-home-intro-gate">
-document.documentElement.classList.add('cng-home-intro-active');
+// Refresh fix (2026-12-03): show the intro only once per session — a refresh
+// in the same tab goes straight back to the page, not to the intro.
+try{if(!sessionStorage.getItem('cng.home.intro.seen.session.v1'))document.documentElement.classList.add('cng-home-intro-active')}catch(e){document.documentElement.classList.add('cng-home-intro-active')}
 </script><meta name="theme-color" content="#07130e"><meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta http-equiv="Expires" content="0"><link rel="canonical" href="https://cupandgoksa.com/"><!-- CNG SEO PACK 20260926 -->
 <meta name="description" content="كوب أند جو كافيه في السعودية يقدم قهوة اليوم وV60 والماتشا والمشروبات الباردة والحلويات. Cup And Go KSA coffee shop in Saudi Arabia.">
 <meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1">
@@ -3896,7 +3898,13 @@ html[lang="ar"] #baristas .owner-bio-text{text-align:center!important}
 <script id="cng-home-intro-controller">
 (function(){
 const root=document.documentElement,overlay=document.getElementById('cngHomeIntro');
-if(!root.classList.contains('cng-home-intro-active')){overlay.remove();return}
+// Refresh fix (2026-12-03): stay where you were — same scroll position after a refresh.
+const CNG_HOME_SCROLL_KEY='cng.home.scroll.session.v1';let cngHomeLastRestoreAt=0,cngHomeUserScrolled=false,cngHomeSaveTimer=null;
+function cngHomeSaveScroll(){try{sessionStorage.setItem(CNG_HOME_SCROLL_KEY,String(Math.max(0,window.scrollY||document.documentElement.scrollTop||0)))}catch(e){}}
+function cngHomeRestoreScroll(){let y=0;try{y=Math.max(0,parseInt(sessionStorage.getItem(CNG_HOME_SCROLL_KEY)||'0',10)||0)}catch(e){}if(!y)return;cngHomeLastRestoreAt=Date.now();const go=()=>{if(!cngHomeUserScrolled)window.scrollTo({top:y,left:0,behavior:'instant'})};go();requestAnimationFrame(go);setTimeout(go,500);window.addEventListener('load',go,{once:true})}
+window.addEventListener('scroll',()=>{if(Date.now()-cngHomeLastRestoreAt>500)cngHomeUserScrolled=true;clearTimeout(cngHomeSaveTimer);cngHomeSaveTimer=setTimeout(cngHomeSaveScroll,200)},{passive:true});
+window.addEventListener('pagehide',cngHomeSaveScroll);
+if(!root.classList.contains('cng-home-intro-active')){overlay.remove();cngHomeRestoreScroll();return}
 try{if(localStorage.getItem('cng_website_lang')==='en'){
 document.getElementById('cngHomeIntroStory').textContent='Coffee starts with a small seed.';
 document.getElementById('cngHomeIntroLines').dir='ltr';
@@ -3905,8 +3913,9 @@ document.getElementById('cngHomeIntroLines').dir='ltr';
 let finished=false;
 function finish(){
 if(finished)return;finished=true;
+try{sessionStorage.setItem('cng.home.intro.seen.session.v1','1')}catch(e){}
 overlay.classList.add('cng-home-intro-out');
-setTimeout(()=>{root.classList.remove('cng-home-intro-active');overlay.remove();window.dispatchEvent(new Event('cng-home-intro-done'))},window.matchMedia('(prefers-reduced-motion: reduce)').matches?160:520);
+setTimeout(()=>{root.classList.remove('cng-home-intro-active');overlay.remove();cngHomeRestoreScroll();window.dispatchEvent(new Event('cng-home-intro-done'))},window.matchMedia('(prefers-reduced-motion: reduce)').matches?160:520);
 }
 const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 setTimeout(finish,reduced?800:3200);
