@@ -1981,6 +1981,10 @@ function printContent(elementId) {
   if(elementId==='stock-print-wrapper')return printStockPDF();
   const content = document.getElementById(elementId);
   if(!content) return showToast("Nothing to print!");
+  // FIX BATCH 19E — the per-order receipt prints on narrow 80mm thermal paper,
+  // not A4. The A4 @page rule below is only for reports; the receipt gets
+  // size:80mm auto so the browser print dialog defaults to the narrow size.
+  const isReceiptPrint=elementId==='cngReceiptContent';
 
   const html = `<!doctype html>
   <html>
@@ -1989,11 +1993,11 @@ function printContent(elementId) {
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>Cup And Go Receipt</title>
     <style>
-      @page{margin:8mm}
+      ${isReceiptPrint?'@page{size:80mm auto;margin:0}':'@page{margin:8mm}'}
       html,body{background:#fff!important;color:#000!important}
-      body{font-family:Arial,"Courier New",monospace;margin:0;padding:10px}
+      body{font-family:Arial,"Courier New",monospace;margin:0;${isReceiptPrint?'padding:0':'padding:10px'}}
       *{box-sizing:border-box;direction:ltr!important}
-      .print-shell{max-width:420px;margin:0 auto}.print-shell:has(.owner-document){max-width:none}@page{size:A4 portrait}tr{break-inside:avoid}thead{display:table-header-group}
+      ${isReceiptPrint?'.print-shell{max-width:80mm;margin:0 auto}':'.print-shell{max-width:420px;margin:0 auto}.print-shell:has(.owner-document){max-width:none}@page{size:A4 portrait}'}tr{break-inside:avoid}thead{display:table-header-group}
       img{max-width:100%}
       button{display:none!important}
     </style>
@@ -5858,6 +5862,16 @@ function removeWebsiteOwnerImage(){
    return cv.toDataURL('image/png');
   }catch(e){return '';}
  }
+ /* FIX BATCH 19E — short order number (last 5 digits) for Invoice/Ticket,
+    and the cash Change (change) = cash note - total, shown on Cash orders. */
+ function cngShortOrderNo(id){const s=String(id||'');return s.length>5?s.slice(-5):s;}
+ function cngReceiptChange(o,total){
+  if(customerPaymentMethod(o)!=='Cash')return null;
+  const note=parseFloat(String(o&&o.cashNote||'').replace(/[^0-9.]/g,''));
+  if(!isFinite(note))return 0;
+  return Math.max(0,note-Number(total||0));
+ }
+ window.cngReceiptChangeForTest=cngReceiptChange;
  function cngReceiptHTML(o){
   const shop=(appSettings&&appSettings.shopName)||'Cup And Go';
   const t=new Date(customerOrderBaseTime(o));
@@ -5874,6 +5888,8 @@ function removeWebsiteOwnerImage(){
   const balance=total-paidAmt;
   const payMethod=customerPaymentMethod(o)==='Card'?'CARD':'CASH';
   const cashNote=(customerPaymentMethod(o)==='Cash'&&o.cashNote)?cashNoteDisplay(o.cashNote,localPrefs.lang):'';
+  const change=cngReceiptChange(o,total);
+  const custNote=String(o.customerNote||'').trim();
   const sub=(o.subtotal!=null&&o.subtotal!==undefined)?Number(o.subtotal):items.reduce((s,i)=>s+(Number(i.qty)||0)*(Number(i.price)||0),0);
   const rows=items.map(i=>{const nm=esc(i.name||'Item')+(i.size?' ('+esc(cngSizeName(i.size))+')':'')+(i.flavour?'<br><small style="color:#555">'+esc(cngFlavourName(i.flavour))+'</small>':'');return '<tr><td style="text-align:left;color:#000;font-size:12px">'+nm+'</td><td style="text-align:right;color:#000;font-size:12px">'+Number(i.price||0).toFixed(2)+'</td><td style="text-align:center;color:#000;font-size:12px">'+(Number(i.qty)||0).toFixed(2)+'</td><td style="text-align:right;color:#000;font-size:12px">'+((Number(i.qty)||0)*(Number(i.price)||0)).toFixed(2)+'</td></tr>';}).join('');
   const meta=(en,ar,val)=>'<div style="display:flex;justify-content:space-between;gap:6px"><span>'+en+'</span><b>'+val+'</b><span style="color:#555">'+ar+'</span></div>';
@@ -5882,8 +5898,9 @@ function removeWebsiteOwnerImage(){
   return '<div style="max-width:80mm;margin:0 auto;background:#fff;color:#000;font-family:Arial,sans-serif;font-size:12px;line-height:1.6;padding:6px">'
   +'<div style="text-align:center"><b style="font-size:16px">'+esc(shop)+'</b><br><span style="font-size:11px">Hafar Al Bathen - Al Muhammadiyah<br>Saudi Arabia<br>0554998306</span><br><b style="font-size:12px">فاتورة ضريبية مبسطة</b><br><b style="font-size:12px">Simplified Tax Invoice</b><br><b style="font-size:13px;letter-spacing:1px">— WhatsApp Order —</b></div>'
   +'<div style="border-top:1px solid #000;margin:6px 0"></div>'
-  +meta('Invoice No','رقم الفاتورة','#'+esc(o.id))
-  +meta('Ticket No','رقم التذكرة','#'+esc(o.id))
+  +meta('Invoice No','رقم الفاتورة','#'+esc(cngShortOrderNo(o.id)))
+  +meta('Ticket No','رقم التذكرة','#'+esc(cngShortOrderNo(o.id)))
+  +meta('Order #','رقم الطلب','#'+esc(o.id))
   +meta('Invoice Date','تاريخ الفاتورة',esc(dateStr))
   +meta('Cashier','أمين الصندوق',esc(cashier))
   +'<div style="border-top:1px solid #000;margin:6px 0"></div>'
@@ -5892,6 +5909,7 @@ function removeWebsiteOwnerImage(){
   +(loc?'<div><a href="'+esc(loc)+'" style="color:#000">'+tr('Open map','فتح الخريطة')+'</a></div>':'')
   +'<div style="border-top:1px solid #000;margin:6px 0"></div>'
   +'<table style="width:100%;border-collapse:collapse;font-size:12px;color:#000"><thead><tr style="border-bottom:1px solid #000"><th style="text-align:left;padding:2px 0;color:#000;font-size:12px;text-transform:none">Name <span style="font-weight:400">اسم</span></th><th style="text-align:right;padding:2px 0;color:#000;font-size:12px;text-transform:none">Price <span style="font-weight:400">سعر</span></th><th style="text-align:center;padding:2px 0;color:#000;font-size:12px;text-transform:none">Qty <span style="font-weight:400">الكمية</span></th><th style="text-align:right;padding:2px 0;color:#000;font-size:12px;text-transform:none">Amount <span style="font-weight:400">كمية</span></th></tr></thead><tbody>'+rows+'</tbody></table>'
+  +(custNote?'<div style="margin:4px 0;overflow-wrap:anywhere"><b>Note <span style="color:#555">ملاحظة</span>:</b> '+esc(custNote)+'</div>':'')
   +'<div style="border-top:1px solid #000;margin:6px 0"></div>'
   +(o.subtotal!=null&&o.subtotal!==undefined?kv(tr('Subtotal','المجموع الفرعي'),Number(o.subtotal).toFixed(2)+' ﷼'):'')
   +(Number(o.discountAmount)>0?kv(tr('Discount','الخصم'),'−'+Number(o.discountAmount).toFixed(2)+' ﷼'):'')
@@ -5902,6 +5920,7 @@ function removeWebsiteOwnerImage(){
   +'<div style="display:flex;justify-content:space-between;gap:6px"><b>'+payMethod+'</b><span><b>PAID</b> '+paidAmt.toFixed(2)+'</span></div>'
   +'<div style="display:flex;justify-content:space-between;gap:6px"><span>Balance <span style="color:#555">الباقي</span></span><b>'+balance.toFixed(2)+'</b></div>'
   +(cashNote?'<div>'+tr('Cash note: ','الورقة: ')+esc(cashNote)+'</div>':'')
+  +(change!==null?'<div style="display:flex;justify-content:space-between;gap:6px"><span>Change <span style="color:#555">الباقي</span></span><b>'+change.toFixed(2)+'</b></div>':'')
   +(!paid?'<div style="color:#555">'+tr('Payment not collected','لم يتم تحصيل المبلغ')+'</div>':'')
   +'<div style="border-top:1px solid #000;margin:6px 0"></div>'
   +(qr?'<div style="text-align:center;margin:6px 0"><img src="'+qr+'" alt="QR" style="width:120px;height:120px;image-rendering:pixelated"><br><small style="color:#555">'+tr('Scan to view this order','امسح لعرض هذا الطلب')+'</small></div>':'')
@@ -5909,6 +5928,7 @@ function removeWebsiteOwnerImage(){
   +'<div style="text-align:center;margin-top:4px">Thank you</div>'
   +'</div>';
  }
+ window.cngReceiptHTMLForTest=cngReceiptHTML;
  window.cngShowOnlineReceipt=function(key){const o=live().concat(customerOrderHistoryCache).find(x=>orderKey(x)===key);if(!o){showToast(tr('Order not found','لم يتم العثور على الطلب'));return;}cngReceiptKey=key;const el=document.getElementById('cngReceiptContent');if(el)el.innerHTML=cngReceiptHTML(o);openModal('cng-online-receipt');};
  document.getElementById('cngReceiptPrint').onclick=()=>{printContent('cngReceiptContent');};
  document.getElementById('cngReceiptDownload').onclick=async()=>{try{await cngDownloadOnlineReceipt();}catch(e){showToast(tr('Could not download the receipt','تعذّر تنزيل الإيصال'));}};
@@ -5927,16 +5947,20 @@ function removeWebsiteOwnerImage(){
   const balance=total-paidAmt;
   const payMethod=customerPaymentMethod(o)==='Card'?'CARD':'CASH';
   const sub=(o.subtotal!=null&&o.subtotal!==undefined)?Number(o.subtotal):items.reduce((s,i)=>s+(Number(i.qty)||0)*(Number(i.price)||0),0);
+  const change=cngReceiptChange(o,total);
+  const custNote=String(o.customerNote||'').trim();
+  let custNoteAscii=waAscii(custNote);if(custNoteAscii==='-')custNoteAscii='';
   const qr=cngQrDataURL(cngReceiptQrText(o));
   const itemRows=items.map(i=>{const nm=waAscii(i.name||'Item')+(i.size?' ('+waAscii(cngSizeNameEn(i.size))+')':'')+(i.flavour?' - '+waAscii(cngFlavourNameEn(i.flavour)):'');return {lines:cngWrapText((i.qty||1)+' x '+nm,30),price:Number(i.price||0).toFixed(2),qty:(Number(i.qty)||0).toFixed(2),amt:((Number(i.qty)||0)*(Number(i.price)||0)).toFixed(2)};});
   const lineH=s=>s*0.55+1.2;
   let h=8;
   h+=lineH(14)+lineH(8)*3+lineH(10)*2+lineH(8);
-  h+=lineH(9)*5;
+  h+=lineH(9)*6;
   h+=lineH(9);
   if(isDel&&o.deliveryAddress)h+=lineH(9)*cngWrapText(waAscii(o.deliveryAddress),38).length;
   h+=lineH(8)+lineH(9);
   itemRows.forEach(r=>{h+=lineH(9)*r.lines.length;});
+  if(custNoteAscii)h+=lineH(9)*cngWrapText('Note: '+custNoteAscii,38).length;
   h+=lineH(8);
   if(o.subtotal!=null&&o.subtotal!==undefined)h+=lineH(9);
   if(Number(o.discountAmount)>0)h+=lineH(9);
@@ -5944,6 +5968,7 @@ function removeWebsiteOwnerImage(){
   h+=lineH(9)+lineH(12);
   h+=lineH(8)+lineH(9)*2;
   if(customerPaymentMethod(o)==='Cash'&&o.cashNote)h+=lineH(9);
+  if(customerPaymentMethod(o)==='Cash')h+=lineH(9);
   if(!paid)h+=lineH(9);
   h+=lineH(8);
   if(qr)h+=30;
@@ -5959,8 +5984,9 @@ function removeWebsiteOwnerImage(){
   put('Simplified Tax Invoice',40,y,10,true,'center');y+=lineH(10);
   put('WhatsApp Order',40,y,10,true,'center');y+=lineH(10);
   put('----------------------------------------',40,y,8,false,'center');y+=lineH(8);
-  put('Invoice No: #'+o.id,4,y,9);y+=lineH(9);
-  put('Ticket No: #'+o.id,4,y,9);y+=lineH(9);
+  put('Invoice No: #'+cngShortOrderNo(o.id),4,y,9);y+=lineH(9);
+  put('Ticket No: #'+cngShortOrderNo(o.id),4,y,9);y+=lineH(9);
+  put('Order #: #'+o.id,4,y,9);y+=lineH(9);
   put('Invoice Date: '+t.toLocaleString('en-GB',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}),4,y,9);y+=lineH(9);
   put('Cashier: '+waAscii(cngReceiptCashier()),4,y,9);y+=lineH(9);
   put('Customer: '+waAscii(o.customerName||'Customer')+'  '+waAscii(customerPhoneLabel(o,['completed','cancelled'].includes(customerOrderStatus(o)))),4,y,9);y+=lineH(9);
@@ -5969,6 +5995,7 @@ function removeWebsiteOwnerImage(){
   put('----------------------------------------',40,y,8,false,'center');y+=lineH(8);
   waPdfText(pdf,'Name',4,y,9,true);waPdfText(pdf,'Price',52,y,9,true,'right');waPdfText(pdf,'Qty',62,y,9,true,'right');waPdfText(pdf,'Amount',76,y,9,true,'right');y+=lineH(9);
   itemRows.forEach(r=>{r.lines.forEach((ln,idx)=>{put(ln,4,y,9);if(idx===0){waPdfText(pdf,r.price,52,y,9,false,'right');waPdfText(pdf,r.qty,62,y,9,false,'right');waPdfText(pdf,r.amt,76,y,9,false,'right');}y+=lineH(9);});});
+  if(custNoteAscii){cngWrapText('Note: '+custNoteAscii,38).forEach(x=>{put(x,4,y,9);y+=lineH(9);});}
   put('----------------------------------------',40,y,8,false,'center');y+=lineH(8);
   if(o.subtotal!=null&&o.subtotal!==undefined){put('Subtotal: '+Number(o.subtotal).toFixed(2)+' SAR',4,y,9);y+=lineH(9);}
   if(Number(o.discountAmount)>0){put('Discount: -'+Number(o.discountAmount).toFixed(2)+' SAR',4,y,9);y+=lineH(9);}
@@ -5979,6 +6006,7 @@ function removeWebsiteOwnerImage(){
   put(payMethod+'    PAID: '+paidAmt.toFixed(2)+' SAR',4,y,9);y+=lineH(9);
   put('Balance: '+balance.toFixed(2)+' SAR',4,y,9);y+=lineH(9);
   if(customerPaymentMethod(o)==='Cash'&&o.cashNote){const cn=cngCashNoteAscii(o.cashNote);if(cn){put('Cash note: '+cn,4,y,9);y+=lineH(9);}}
+  if(customerPaymentMethod(o)==='Cash'){put('Change: '+change.toFixed(2)+' SAR',4,y,9);y+=lineH(9);}
   if(!paid){put('Payment not collected',4,y,9);y+=lineH(9);}
   put('----------------------------------------',40,y,8,false,'center');y+=lineH(8);
   if(qr){try{pdf.addImage(qr,'PNG',26,y,28,28);y+=30;}catch(e){}}
