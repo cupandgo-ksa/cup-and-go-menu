@@ -2165,7 +2165,7 @@ function printContent(elementId) {
   },450);
 }
 
-function shareTextReceipt() { if(!activeOrderForShare) return; let txt = `*${appSettings.shopName}*\nInv: #${activeOrderForShare.id}\nDate: ${activeOrderForShare.time}\nCashier: ${activeOrderForShare.cashier}\n\n`; activeOrderForShare.items.forEach(i => { txt += `${i.name} x${i.qty} = ${(i.price*i.qty).toFixed(2)}\n`; }); txt += `\nTotal: ${activeOrderForShare.total}\nPaid: ${activeOrderForShare.paidAmount || activeOrderForShare.total}\nReturn: ${activeOrderForShare.returnAmount || '0.00'}\nMethod: ${activeOrderForShare.method}\n\nThank you! ☕`; if(navigator.share) { navigator.share({text:txt}).catch(e=>{}); } else { navigator.clipboard.writeText(txt); showToast("✅ Bill Copied!"); } }
+function shareTextReceipt() { if(!activeOrderForShare) return; let txt = `*${appSettings.shopName}*\nInv: #${activeOrderForShare.id}\nDate: ${activeOrderForShare.time}\nCashier: ${activeOrderForShare.cashier}\n\n`; activeOrderForShare.items.forEach(i => { txt += `${i.name}${i.flavour?(' — '+cngFlavourName(i.flavour)):''} x${i.qty} = ${(i.price*i.qty).toFixed(2)}\n`; }); txt += `\nTotal: ${activeOrderForShare.total}\nPaid: ${activeOrderForShare.paidAmount || activeOrderForShare.total}\nReturn: ${activeOrderForShare.returnAmount || '0.00'}\nMethod: ${activeOrderForShare.method}\n\nThank you! ☕`; if(navigator.share) { navigator.share({text:txt}).catch(e=>{}); } else { navigator.clipboard.writeText(txt); showToast("✅ Bill Copied!"); } }
 function prepareOwnerSharePDF(snapshot){
   if(snapshot.shareTask)return snapshot.shareTask;
   snapshot.shareTask=ownerPDFLibrary().then(jsPDF=>{
@@ -4324,7 +4324,7 @@ function customerOrderStatus(o){
   if(s === 'canceled') return 'cancelled';
   return s;
 }
-function customerOrderItemsText(o){ return (o?.items||[]).map(i=>`${i.qty||1}× ${i.name||'Item'}`).join(' • '); }
+function customerOrderItemsText(o){ return (o?.items||[]).map(i=>`${i.qty||1}× ${i.name||'Item'}${i.flavour?(' — '+cngFlavourName(i.flavour)):''}`).join(' • '); }
 function customerPaymentMethod(o){ const p=String(o?.paymentMethod||'').trim().toLowerCase(); return p==='card'?'Card':(p==='cash'?'Cash':'Not specified'); }
 function customerPaymentBadge(o){
   const p=customerPaymentMethod(o);
@@ -4445,9 +4445,9 @@ function showNextCustomerOrder(){
   activeNewCustomerOrder=newCustomerOrderQueue.shift()||null; if(!activeNewCustomerOrder)return;
   const o=activeNewCustomerOrder; const el=document.getElementById('new-customer-order-alert'); const c=document.getElementById('nco-content'); if(!el||!c)return;
   const items=o.items||[];const totalQty=items.reduce((sum,i)=>sum+(Number(i.qty)||1),0);const customer=o.customerName||((o.cashier||'').replace(/^.*?: /,''))||'Guest';
-  c.innerHTML=`<div class="nco-meta"><span class="nco-order-no">ORDER #${escCC(o.id)}</span><span id="nco-wait-time">Waiting 00:00</span><button id="nco-sound-btn" onclick="toggleCustomerAlertSound()" aria-label="Toggle order sound">${customerAlertSoundEnabled?'🔊':'🔇'}</button></div>
+  c.innerHTML=`<div class="nco-meta"><span class="nco-order-no">ORDER #${escCC(o.id)}</span><span id="nco-wait-time">Waiting 00:00</span>${cngReceivedBadgeHtml(o)}<button id="nco-sound-btn" onclick="toggleCustomerAlertSound()" aria-label="Toggle order sound">${customerAlertSoundEnabled?'🔊':'🔇'}</button></div>
   <div class="nco-customer"><div class="nco-customer-name"><span>👤</span><div><small>CUSTOMER</small><b>${escCC(customer)}</b></div></div><div class="nco-contact-grid"><div><small>📞 MOBILE</small><b>${escCC(customerPhoneLabel(o,false))}</b></div><div><small>🚗 PICKUP</small><b>${escCC(o.carNumber||'Walk-in')}</b></div></div></div>
-  <div class="nco-items-head"><b>Order items</b><span>${totalQty} item${totalQty===1?'':'s'}</span></div><div class="nco-items">${items.map(i=>`<div class="nco-item"><div><b>${escCC(i.name||'Item')}</b>${i.note?`<small>📝 ${escCC(i.note)}</small>`:''}</div><span>×${Number(i.qty)||1}</span><strong>${((Number(i.price)||0)*(Number(i.qty)||1)).toFixed(2)} ${escCC(appSettings.currency||'SR')}</strong></div>`).join('')}<div class="nco-total"><span>TOTAL</span><b>${parseFloat(o.total||0).toFixed(2)} ${escCC(appSettings.currency||'SR')}</b></div></div>
+  <div class="nco-items-head"><b>Order items</b><span>${totalQty} item${totalQty===1?'':'s'}</span></div><div class="nco-items">${items.map(i=>`<div class="nco-item"><div><b>${escCC(i.name||'Item')}</b>${i.flavour?`<small>${cngFlavourDotHtml(i.flavour)} ${escCC(cngFlavourName(i.flavour))}</small>`:''}${i.note?`<small>📝 ${escCC(i.note)}</small>`:''}</div><span>×${Number(i.qty)||1}</span><strong>${((Number(i.price)||0)*(Number(i.qty)||1)).toFixed(2)} ${escCC(appSettings.currency||'SR')}</strong></div>`).join('')}<div class="nco-total"><span>TOTAL</span><b>${parseFloat(o.total||0).toFixed(2)} ${escCC(appSettings.currency||'SR')}</b></div></div>
   ${o.customerNote?`<div class="nco-order-note"><small>ORDER NOTE</small><b>📝 ${escCC(o.customerNote)}</b></div>`:''}<div class="nco-payment-line">${customerPaymentBadge(o)}</div><div class="nco-privacy-line">🔒 Contact details stay only until Complete/Cancel</div>
   <div class="nco-actions"><button class="nco-cancel" onclick="cancelCustomerOrderFromAlert()">✕ Cancel</button><button class="nco-accept" onclick="acceptCustomerOrderFromAlert()">✓ ACCEPT & START</button></div>`;
   el.style.display='block'; resetAdminScrollTop(el); const nbox=el.querySelector('.nco-box'); if(nbox)nbox.scrollTop=0; startCustomerAlertRinging(); speakNewCustomerOrder(o,totalQty);
@@ -4536,7 +4536,7 @@ function renderOrderRows(list,mode){
     const late=customerOrderLateMinutes(o), status=customerOrderStatus(o), wait=Math.max(1,parseInt(appSettings.waitTime||15));
     const elapsed=Math.max(0,Math.floor((Date.now()-customerOrderBaseTime(o))/60000));
     const lateBadge=late>0?`<span class="late-badge">⚠️ LATE ${late}m</span>`:'';
-    return `<div class="customer-order-row ${late>0?'is-late':''}"><div class="cor-top"><span class="cor-name">👤 ${escCC(o.customerName||'Guest')}</span><span><span class="cor-status">${escCC(status.toUpperCase())}</span>${lateBadge}</span></div><div style="font-size:10px;color:var(--muted);margin-top:3px;">#${escCC(o.id)} · ${escCC(o.time||'')} · ${escCC(customerPhoneLabel(o,mode==='history'))}</div><div style="font-size:9px;color:${late>0?'#ff6b6b':'var(--muted)'};margin-top:4px;font-weight:${late>0?'900':'700'};">⏱ ${elapsed} min elapsed · Target ${wait} min</div>${customerPaymentBadge(o)}<div class="cor-items">${escCC(customerOrderItemsText(o))}</div><div style="font-size:12px;font-weight:900;color:var(--orange);margin-top:7px;">${parseFloat(o.total||0).toFixed(2)} ${escCC(appSettings.currency||'SR')}</div>${mode==='pending'?`<div class="cor-actions"><button class="btn btn-delete" onclick="adminCancelCustomerOrder('${escCC(o.id)}')">❌ Cancel</button><button class="btn btn-success" onclick="adminAcceptCustomerOrder('${escCC(o.id)}')">✅ Accept</button></div>`:''}${mode==='active'?`<div class="cor-actions">${status!=='ready'?`<button class="btn btn-primary" onclick="markCustomerOrderReady('${escCC(o.id)}')">🔔 Ready</button>`:`<button class="btn" disabled style="opacity:.7;">✅ Ready</button>`}<button class="btn btn-success" onclick="completeCustomerOrder('${escCC(o.id)}')">✅ Complete</button></div>`:''}</div>`;
+    return `<div class="customer-order-row ${late>0?'is-late':''}"><div class="cor-top"><span class="cor-name">👤 ${escCC(o.customerName||'Guest')}</span><span><span class="cor-status">${escCC(status.toUpperCase())}</span>${lateBadge}${cngReceivedBadgeHtml(o)}</span></div><div style="font-size:10px;color:var(--muted);margin-top:3px;">#${escCC(o.id)} · ${escCC(o.time||'')} · ${escCC(customerPhoneLabel(o,mode==='history'))}</div><div style="font-size:9px;color:${late>0?'#ff6b6b':'var(--muted)'};margin-top:4px;font-weight:${late>0?'900':'700'};">⏱ ${elapsed} min elapsed · Target ${wait} min</div>${customerPaymentBadge(o)}<div class="cor-items">${escCC(customerOrderItemsText(o))}</div><div style="font-size:12px;font-weight:900;color:var(--orange);margin-top:7px;">${parseFloat(o.total||0).toFixed(2)} ${escCC(appSettings.currency||'SR')}</div>${mode==='pending'?`<div class="cor-actions"><button class="btn btn-delete" onclick="adminCancelCustomerOrder('${escCC(o.id)}')">❌ Cancel</button><button class="btn btn-success" onclick="adminAcceptCustomerOrder('${escCC(o.id)}')">✅ Accept</button></div>`:''}${mode==='active'?`<div class="cor-actions">${status!=='ready'?`<button class="btn btn-primary" onclick="markCustomerOrderReady('${escCC(o.id)}')">🔔 Ready</button>`:`<button class="btn" disabled style="opacity:.7;">✅ Ready</button>`}<button class="btn btn-success" onclick="completeCustomerOrder('${escCC(o.id)}')">✅ Complete</button></div>`:''}</div>`;
   }).join('');
 }
 async function adminAcceptCustomerOrder(id){const o=customerOrdersCache.find(x=>String(x.id)===String(id));if(!o)return;await updateHeldCustomerOrder(id,{status:'active',acceptedAt:Date.now(),acceptedBy:sessionStorage.getItem('cng_active_cashier')||'Admin'});showToast('✅ Accepted');renderCustomerControlIfOpen();}
@@ -5079,6 +5079,7 @@ setTimeout(()=>{const last=Number(localStorage.getItem('cng_privacy_cleanup_at')
           <div><b>Phone:</b> <span id="chr-phone"></span></div>
           <div><b>Payment:</b> <span id="chr-payment" style="font-weight:900;"></span></div>
           <div id="chr-cancel-row" style="display:none;"><b>Cancel reason:</b> <span id="chr-cancel-reason"></span></div>
+          <div id="chr-received-row" style="display:none;"><b>Received:</b> <span id="chr-received"></span></div>
         </div>
         <table style="width:100%;border-collapse:collapse;font-size:11px;">
           <thead><tr style="border-bottom:1px solid #111;"><th style="text-align:left;padding:5px 0;">Item</th><th style="text-align:center;">Qty</th><th style="text-align:right;">Amount</th></tr></thead>
@@ -5145,6 +5146,17 @@ setTimeout(()=>{const last=Number(localStorage.getItem('cng_privacy_cleanup_at')
     const rr=document.getElementById('chr-cancel-row');
     if(rr) rr.style.display=reason?'block':'none';
     set('chr-cancel-reason',reason);
+    /* FIX BATCH 7.9 — receipt confirmation on the history receipt. */
+    try{
+      var _rr2=document.getElementById('chr-received-row');
+      if(_rr2) _rr2.style.display=o.receivedByCustomer?'block':'none';
+      var _rt='';
+      if(o.receivedByCustomer){
+        var _d=new Date(Number(o.receivedAt)||0);
+        if(!isNaN(_d.getTime())) _rt='✓ '+_d.toLocaleString((typeof localPrefs!=='undefined'&&localPrefs&&localPrefs.lang==='ar')?'ar-SA':'en-GB',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
+      }
+      set('chr-received',_rt);
+    }catch(e){}
 
     const tbody=document.getElementById('chr-items');
     if(tbody){
@@ -5157,7 +5169,7 @@ setTimeout(()=>{const last=Number(localStorage.getItem('cng_privacy_cleanup_at')
           const unit=Number(i?.price ?? i?.unitPrice ?? i?.amount ?? 0) || 0;
           const lineTotal=Number(i?.lineTotal ?? i?.total ?? (unit*qty)) || 0;
           return `<tr style="border-bottom:1px solid #eee;">
-            <td style="padding:8px 0;color:#111;font-weight:700;">${esc(name)}</td>
+            <td style="padding:8px 0;color:#111;font-weight:700;">${esc(name)}${i.flavour?(' — '+esc(typeof cngFlavourName==='function'?cngFlavourName(i.flavour):i.flavour)):''}</td>
             <td style="text-align:center;color:#111;">${qty}</td>
             <td style="text-align:right;color:#111;">${lineTotal.toFixed(2)}</td>
           </tr>`;
@@ -5213,7 +5225,7 @@ setTimeout(()=>{const last=Number(localStorage.getItem('cng_privacy_cleanup_at')
       return `<div class="customer-order-row">
         <div class="cor-top">
           <span class="cor-name">👤 ${esc(o.customerName||o.name||'Guest')}</span>
-          <span class="cor-status">${esc(status.toUpperCase())}</span>
+          <span class="cor-status">${esc(status.toUpperCase())}</span>${cngReceivedBadgeHtml(o)}
         </div>
         <div style="font-size:10px;color:var(--muted);margin-top:4px;">#${esc(o.id||'')} · ${esc(o.time||'')} · ${esc(typeof customerPhoneLabel==='function'?customerPhoneLabel(o,true):(o.customerPhoneMasked||'Private'))}</div>
         <div style="font-size:9px;color:var(--muted);margin-top:4px;">⏱ ${elapsed} min elapsed · Target ${wait} min</div>
@@ -5891,7 +5903,7 @@ function removeWebsiteOwnerImage(){
   else if(!done&&status!=='finishing'){if(!paid)buttons+=action(key,'paid',tr('Mark paid','تم الدفع'));buttons+=status==='ready'?action(key,'complete',tr('Delivered','تم التسليم'),true):action(key,'ready',tr('Ready','جاهز'),true);buttons+=action(key,'cancel',tr('Cancel','إلغاء'));}
   const labels={pending:tr('NEW','جديد'),active:tr('PREPARING','قيد التحضير'),ready:tr('READY','جاهز'),completed:tr('DELIVERED','تم التسليم'),cancelled:tr('CANCELLED','ملغي'),finishing:tr('Saving…','جاري الحفظ…')};
   const items=Array.isArray(o.items)?o.items:Object.values(o.items||{});
-  return '<article class="co-order"><div class="co-order-top"><div><b>'+esc(o.customerName||tr('Customer','عميل'))+'</b><small>#'+esc(o.id)+' · '+esc(new Date(Number(o.timestamp)||Number(o.id)).toLocaleString(localPrefs.lang==='ar'?'ar-SA':'en-GB',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}))+'</small></div><span style="display:flex;gap:6px;align-items:flex-start">'+(isWhatsAppOrder(o)?'<span class="co-wa-badge">💬 '+tr('WhatsApp','واتساب')+'</span>':'')+'<span class="co-pill">'+esc(labels[status]||status)+'</span></span></div><div class="co-contact">'+(!done&&o.customerPhone?'<a href="tel:'+esc(String(o.customerPhone).replace(/[^+\d]/g,''))+'">📞 '+esc(phone)+'</a>':'<span>📞 '+esc(phone)+'</span>')+'<span>🚗 '+esc(o.carNumber||tr('Counter pickup','استلام من الكاونتر'))+'</span></div><div class="co-items">'+items.map(i=>'<div class="co-item"><div><b>'+esc(i.qty)+' × '+esc(i.name)+'</b>'+(i.note?'<small>'+esc(i.note)+'</small>':'')+'</div><span>'+((Number(i.qty)||0)*(Number(i.price)||0)).toFixed(2)+' ﷼</span></div>').join('')+'</div>'+(window.cngDeliveryAdminMarkup?.(o,done)||'')+(o.customerNote?'<div class="co-note">📝 '+esc(o.customerNote)+'</div>':'')+(status==='cancelled'?'<div class="co-note">'+esc(localPrefs.lang==='ar'?(o.cancelReasonAr||o.cancelReason):(o.cancelReasonEn||o.cancelReason))+'</div>':'')+'<div class="co-total"><span>'+tr('TOTAL','الإجمالي')+'</span><b>'+Number(o.total||0).toFixed(2)+' ﷼</b></div><div class="co-payment">'+paymentLine(o)+' · '+(paid?'✓ '+tr('Paid','مدفوع'):tr('Payment not collected','لم يتم تحصيل المبلغ'))+'</div>'+(buttons?'<div class="co-actions">'+buttons+'</div>':'')+'</article>';
+  return '<article class="co-order"><div class="co-order-top"><div><b>'+esc(o.customerName||tr('Customer','عميل'))+'</b><small>#'+esc(o.id)+' · '+esc(new Date(Number(o.timestamp)||Number(o.id)).toLocaleString(localPrefs.lang==='ar'?'ar-SA':'en-GB',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}))+'</small></div><span style="display:flex;gap:6px;align-items:flex-start">'+(isWhatsAppOrder(o)?'<span class="co-wa-badge">💬 '+tr('WhatsApp','واتساب')+'</span>':'')+'<span class="co-pill">'+esc(labels[status]||status)+'</span>'+cngReceivedBadgeHtml(o)+'</span></div><div class="co-contact">'+(!done&&o.customerPhone?'<a href="tel:'+esc(String(o.customerPhone).replace(/[^+\d]/g,''))+'">📞 '+esc(phone)+'</a>':'<span>📞 '+esc(phone)+'</span>')+'<span>🚗 '+esc(o.carNumber||tr('Counter pickup','استلام من الكاونتر'))+'</span></div><div class="co-items">'+items.map(i=>'<div class="co-item"><div><b>'+esc(i.qty)+' × '+esc(i.name)+'</b>'+(i.flavour?'<small>'+cngFlavourDotHtml(i.flavour)+' '+esc(cngFlavourName(i.flavour))+'</small>':'')+(i.note?'<small>'+esc(i.note)+'</small>':'')+'</div><span>'+((Number(i.qty)||0)*(Number(i.price)||0)).toFixed(2)+' ﷼</span></div>').join('')+'</div>'+(window.cngDeliveryAdminMarkup?.(o,done)||'')+(o.customerNote?'<div class="co-note">📝 '+esc(o.customerNote)+'</div>':'')+(status==='cancelled'?'<div class="co-note">'+esc(localPrefs.lang==='ar'?(o.cancelReasonAr||o.cancelReason):(o.cancelReasonEn||o.cancelReason))+'</div>':'')+'<div class="co-total"><span>'+tr('TOTAL','الإجمالي')+'</span><b>'+Number(o.total||0).toFixed(2)+' ﷼</b></div><div class="co-payment">'+paymentLine(o)+' · '+(paid?'✓ '+tr('Paid','مدفوع'):tr('Payment not collected','لم يتم تحصيل المبلغ'))+'</div>'+(buttons?'<div class="co-actions">'+buttons+'</div>':'')+'</article>';
  }
  function render(){if(!host)return;const l=lists(),filtered=l[mode].filter(o=>!search||[o.id,o.customerName,o.customerPhone,o.customerPhoneMasked].some(v=>String(v||'').toLowerCase().includes(search.toLowerCase()))).sort((a,b)=>Number(b.timestamp||b.id)-Number(a.timestamp||a.id));
   const sig=JSON.stringify([localPrefs.lang,mode,search,navigator.onLine,cngCloudAuthorized,customerOrderInitialLoaded,l,Array.from(busy)]);if(sig===signature)return;signature=sig;
@@ -5959,7 +5971,7 @@ function removeWebsiteOwnerImage(){
  function phone(raw){const value=String(raw||'').replace(/[٠-٩]/g,x=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(x))).replace(/[\s()+-]/g,'');return /^05\d{8}$/.test(value)?'966'+value.slice(1):/^9665\d{8}$/.test(value)?value:'';}
  function locationURL(p){return p&&typeof p.lat==='number'&&Math.abs(p.lat)<=90&&typeof p.lng==='number'&&Math.abs(p.lng)<=180?'https://www.google.com/maps?q='+p.lat.toFixed(6)+','+p.lng.toFixed(6):'';}
  window.cngDeliveryAdminMarkup=function(o,done){if(o.fulfillment!=='delivery')return '<div class="co-payment">'+tr('🏪 Shop pickup','🏪 استلام من المتجر')+'</div>';let markup='<div class="co-note"><b>'+tr('🚗 Delivery','🚗 توصيل')+'</b>'+(o.deliveryAddress&&!done?'<p>'+escCC(o.deliveryAddress)+'</p>':'');const location=!done?locationURL(o.deliveryLocation):'';if(location)markup+='<a href="'+escCC(location)+'" target="_blank" rel="noopener noreferrer" style="color:var(--orange)">'+tr('📍 Open customer location','📍 فتح موقع العميل')+'</a>';markup+='</div>';if(done)return markup;
- const msg=tr('Cup And Go delivery order','طلب توصيل كوب آند جو')+'\n#'+o.id+'\n'+(o.items||[]).map(i=>i.qty+' × '+i.name).join('\n')+'\n'+tr('Total: ','الإجمالي: ')+Number(o.total||0).toFixed(2)+' ﷼\n'+tr('Payment: ','الدفع: ')+(customerPaymentMethod(o)==='Card'?tr('Card at counter','بطاقة عند الاستلام'):tr('Cash at counter','نقداً عند الاستلام'))+(customerPaymentMethod(o)==='Cash'&&o.cashNote?'\n'+tr('Cash note: ','الورقة: ')+cashNoteDisplay(o.cashNote,localPrefs.lang):'')+'\n'+tr('Name: ','الاسم: ')+(o.customerName||'')+'\n'+tr('Mobile: ','الجوال: ')+(o.customerPhone||'')+'\n'+(o.deliveryAddress||'')+'\n'+location;
+ const msg=tr('Cup And Go delivery order','طلب توصيل كوب آند جو')+'\n#'+o.id+'\n'+(o.items||[]).map(i=>i.qty+' × '+i.name+(i.flavour?(' — '+cngFlavourName(i.flavour)):'')) .join('\n')+'\n'+tr('Total: ','الإجمالي: ')+Number(o.total||0).toFixed(2)+' ﷼\n'+tr('Payment: ','الدفع: ')+(customerPaymentMethod(o)==='Card'?tr('Card at counter','بطاقة عند الاستلام'):tr('Cash at counter','نقداً عند الاستلام'))+(customerPaymentMethod(o)==='Cash'&&o.cashNote?'\n'+tr('Cash note: ','الورقة: ')+cashNoteDisplay(o.cashNote,localPrefs.lang):'')+'\n'+tr('Name: ','الاسم: ')+(o.customerName||'')+'\n'+tr('Mobile: ','الجوال: ')+(o.customerPhone||'')+'\n'+(o.deliveryAddress||'')+'\n'+location;
  const driver=phone(appSettings.driverWhatsApp),shop=phone(appSettings.shopWhatsApp||appSettings.ownerPhone);markup+='<div class="co-actions" style="margin-bottom:12px">';if(driver)markup+='<a class="co-action" style="text-align:center;text-decoration:none;color:#70db9e" href="https://wa.me/'+driver+'?text='+encodeURIComponent(msg)+'" target="_blank" rel="noopener noreferrer">'+tr('WhatsApp driver','واتساب السائق')+'</a>';if(shop)markup+='<a class="co-action" style="text-align:center;text-decoration:none;color:#70db9e" href="https://wa.me/'+shop+'?text='+encodeURIComponent(msg)+'" target="_blank" rel="noopener noreferrer">'+tr('WhatsApp shop','واتساب المتجر')+'</a>';return markup+'</div>';
  };
  const button=document.createElement('div');button.className='quick-card';button.id='admin-card-delivery';button.innerHTML='<div class="quick-icon">🚗</div><span style="font-size:12px;font-weight:700">Delivery / التوصيل</span>';button.onclick=()=>{document.getElementById('coDriverNumber').value=appSettings.driverWhatsApp||'';document.getElementById('coShopNumber').value=appSettings.shopWhatsApp||appSettings.ownerPhone||'';openModal('coDeliverySettings')};document.querySelector('#page-admin .quick-grid').appendChild(button);
@@ -6009,5 +6021,29 @@ function removeWebsiteOwnerImage(){
   visibility:visible!important;
 }
 </style>
+<script id="cng-flavour-received">
+/* FIX BATCH 7.6 + 7.9 — flavour names + receipt badge, shared by all order views.
+   Flavour is stored on the order item as a KEY (e.g. 'blue-raspberry'); the name
+   follows the admin's current language. The receipt badge shows only when the
+   customer confirmed receipt (receivedByCustomer + receivedAt). */
+var CNG_FLAVOUR_NAMES={
+ 'blue-raspberry':{en:'Blue Raspberry',ar:'توت أزرق',color:'#2563eb'},
+ 'bubble-gum-cherry':{en:'Bubble Gum Cherry',ar:'علكة الكرز',color:'#ec4899'},
+ 'strawberry':{en:'Strawberry',ar:'فراولة',color:'#ef4444'},
+ 'red-raspberry':{en:'Red Raspberry',ar:'توت أحمر',color:'#dc2626'},
+ 'green-apple':{en:'Green Apple',ar:'تفاح أخضر',color:'#22c55e'},
+ 'black-grape':{en:'Black Grape',ar:'عنب أسود',color:'#7c3aed'},
+ 'grenadine':{en:'Grenadine',ar:'غرينادين',color:'#be123c'},
+ 'peach':{en:'Peach',ar:'خوخ',color:'#fb923c'}
+};
+function cngFlavourName(f){var m=CNG_FLAVOUR_NAMES[String(f||'')]||null;if(!m)return String(f||'');try{return (typeof localPrefs!=='undefined'&&localPrefs&&localPrefs.lang==='ar')?m.ar:m.en;}catch(e){return m.en;}}
+function cngFlavourDotHtml(f){var m=CNG_FLAVOUR_NAMES[String(f||'')]||null;var c=m?m.color:'#999999';return '<span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:'+c+';vertical-align:middle;margin:0 3px;"></span>';}
+function cngReceivedBadgeHtml(o){
+  if(!o||!o.receivedByCustomer)return '';
+  var when='';
+  try{var d=new Date(Number(o.receivedAt)||0);if(!isNaN(d.getTime()))when=d.toLocaleString((typeof localPrefs!=='undefined'&&localPrefs&&localPrefs.lang==='ar')?'ar-SA':'en-GB',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});}catch(e){}
+  return '<span style="display:inline-flex;align-items:center;gap:4px;background:#e9f7ee;color:#15803d;border:1px solid #bfe8cb;border-radius:999px;padding:3px 9px;font-size:10px;font-weight:800;white-space:nowrap;">✓ '+((typeof localPrefs!=='undefined'&&localPrefs&&localPrefs.lang==='ar')?'تم الاستلام من العميل':'Received by customer')+(when?' · '+escCC(when):'')+'</span>';
+}
+</script>
 </body>
 </html>
