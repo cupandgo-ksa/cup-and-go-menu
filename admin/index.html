@@ -690,6 +690,10 @@ input,select,textarea{max-width:100%;}
   </div>
   <div class="dev-name-splash">Developed by Mohammed Ashik</div>
 </div>
+<script>
+/* FIX 19A-2 — refresh must NEVER show the intro, not even a flash while Firebase auth loads. Runs synchronously right after the intro div, before paint. Fresh entries keep the intro exactly as before. */
+try{var _rt=null;if(window.performance&&performance.getEntriesByType){var _n=performance.getEntriesByType('navigation');_rt=_n&&_n[0]&&_n[0].type;}if(!_rt&&window.performance&&performance.navigation){_rt=performance.navigation.type===1?'reload':'';}if(_rt==='reload'){var _is=document.getElementById('intro-screen');if(_is)_is.style.display='none';}}catch(e){}
+</script>
 
 <div id="toast-msg">Copied to Clipboard!</div>
 
