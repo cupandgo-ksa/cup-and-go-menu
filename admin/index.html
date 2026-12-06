@@ -5793,11 +5793,12 @@ window.cngShowWhatsAppOrders=function(){mode='whatsapp';search='';showPage('home
  const originalShowPage=showPage;showPage=function(id){originalShowPage(id);if(id==='home')render();};
  function live(){return customerOrdersCache.filter(isCustomerOrder)}
  function lists(){const all=live(),hist=customerOrderHistoryCache;return{new:all.filter(o=>customerOrderStatus(o)==='pending'),active:all.filter(o=>['active','ready','processing','accepted','finishing'].includes(customerOrderStatus(o))),completed:hist.filter(o=>customerOrderStatus(o)==='completed'),history:hist,whatsapp:all.filter(isWhatsAppOrder).concat(hist.filter(isWhatsAppOrder))};}
- function action(key,type,label,primary=false){return '<button class="co-action '+(primary?'primary':'')+'" '+(busy.has(key)?'disabled':'')+' data-order-key="'+esc(key)+'" data-action="'+type+'">'+label+'</button>'}
  function paymentLine(o){const m=customerPaymentMethod(o);if(m==='Card')return CNGI.card+' '+tr('Card at counter','بطاقة عند الاستلام');let s=CNGI.cash+' '+tr('Cash at counter','نقداً عند الاستلام');const cn=cashNoteDisplay(o.cashNote,localPrefs.lang);if(cn)s+=' · '+tr('Note: ','الورقة: ')+cn;return s;}
  function card(o){const key=orderKey(o),status=customerOrderStatus(o),done=['completed','cancelled'].includes(status),phone=customerPhoneLabel(o,done),paid=o.paymentStatus==='paid';let buttons='';
-  if(status==='pending')buttons=action(key,'cancel',tr('Cancel','إلغاء'))+action(key,'accept',tr('Accept order','قبول الطلب'),true);
-  else if(!done&&status!=='finishing'){if(!paid)buttons+=action(key,'paid',tr('Mark paid','تم الدفع'));buttons+=status==='ready'?action(key,'complete',tr('Delivered','تم التسليم'),true):action(key,'ready',tr('Ready','جاهز'),true);buttons+=action(key,'cancel',tr('Cancel','إلغاء'));}
+  /* FIX 19H — records-only admin: no status-action buttons on the order
+     card (no Mark paid / Ready / Delivered / Accept / Cancel). The card is
+     the history record; the only action is Receipt. Status is changed
+     nowhere in the admin — orders are handled on WhatsApp. */
   buttons+='<button class="co-action" data-receipt="'+esc(key)+'">'+CNGI.receipt+' '+tr('Receipt','إيصال')+'</button>';
   const labels={pending:tr('NEW','جديد'),active:tr('PREPARING','قيد التحضير'),ready:tr('READY','جاهز'),completed:tr('DELIVERED','تم التسليم'),cancelled:tr('CANCELLED','ملغي'),finishing:tr('Saving…','جاري الحفظ…')};
   const items=Array.isArray(o.items)?o.items:Object.values(o.items||{});
@@ -5812,25 +5813,7 @@ window.cngShowWhatsAppOrders=function(){mode='whatsapp';search='';showPage('home
   if(focus){const input=document.getElementById('coSearch');input.focus();try{input.setSelectionRange(selection,selection)}catch(e){}}
  }
  host.addEventListener('input',e=>{if(e.target.id==='coSearch'){search=e.target.value;render();}});
- host.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.filter){mode=b.dataset.filter;search='';render();}else if(b.hasAttribute('data-notifications'))window.cngOpenOrderNotifications();else if(b.hasAttribute('data-wa-report'))openWhatsAppDailyReport();else if(b.hasAttribute('data-load-history')){b.disabled=true;try{customerOrderHistoryCache=customerOrdersArray((await db.ref('/customerOrderHistory').once('value')).val());historyAll=true;signature='';render();}catch(err){showToast(tr('Could not load history','تعذر تحميل السجل'));b.disabled=false;}}else if(b.dataset.receipt)cngShowOnlineReceipt(b.dataset.receipt);else if(b.dataset.action)await perform(b.dataset.orderKey,b.dataset.action);});
- async function perform(key,type){if(busy.has(key)||!cngCloudAuthorized)return;const o=live().find(x=>orderKey(x)===key);if(!o)return;let reason=null;
-  if(type==='cancel'){reason=await chooseCustomerCancelReason();if(!reason)return;}
-  if(type==='complete'&&o.paymentStatus!=='paid'){showToast(tr('Confirm payment first','أكد استلام المبلغ أولاً'));return;}
-  if(type==='paid'&&!confirm(tr('Have you received the full payment?','هل استلمت المبلغ كاملاً؟')))return;
-  busy.add(key);signature='';render();let claimed=null,prior=null;const ref=db.ref('/customerOrders/'+key);
-  try{const result=await ref.transaction(current=>{if(!current||current.ownerUid!==o.ownerUid)return;const s=customerOrderStatus(current);if(s==='finishing')return;
-    if(type==='accept'&&s!=='pending'||type==='ready'&&s!=='active'||type==='complete'&&(s!=='ready'||current.paymentStatus!=='paid'))return;
-    if(!['pending','active','ready'].includes(s))return;
-    const now=Date.now(),who=sessionStorage.getItem('cng_active_cashier')||'Admin';
-    if(type==='accept')return{...current,status:'active',acceptedAt:now,acceptedBy:who};if(type==='ready')return{...current,status:'ready',readyAt:now,readyBy:who};if(type==='paid')return{...current,paymentStatus:'paid',paidAt:now,paidBy:who};
-    prior=current;claimed={...current,status:'finishing'};return claimed;
-  });if(!result.committed)throw new Error('Order changed');
-   if(type==='cancel'||type==='complete'){const finished=privacySafeFinishedOrder(prior,type==='cancel'?'cancelled':'completed',type==='cancel'?{cancelReason:reason.en,cancelReasonEn:reason.en,cancelReasonAr:reason.ar,cancelledAt:Date.now()}:{});await db.ref('/').update({['customerOrderHistory/'+key]:finished,['customerOrders/'+key]:null});if(type==='cancel')await notifyCustomerOrderCancelled(prior,reason).catch(()=>{});}
-   showToast(tr('Order updated','تم تحديث الطلب'));return true;
-  }catch(err){if(claimed&&prior){try{await ref.transaction(cur=>cur?.status==='finishing'?prior:undefined)}catch(e){}}showToast(tr('Could not update. Check connection and retry.','تعذر التحديث. تحقق من الاتصال وحاول مجدداً.'));}finally{busy.delete(key);signature='';render();}
- }
- acceptCustomerOrderFromAlert=async function(){const o=activeNewCustomerOrder;if(o&&await perform(orderKey(o),'accept'))dismissNewCustomerOrder();};
- cancelCustomerOrderFromAlert=async function(){const o=activeNewCustomerOrder;if(o&&await perform(orderKey(o),'cancel'))dismissNewCustomerOrder();};
+ host.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.filter){mode=b.dataset.filter;search='';render();}else if(b.hasAttribute('data-notifications'))window.cngOpenOrderNotifications();else if(b.hasAttribute('data-wa-report'))openWhatsAppDailyReport();else if(b.hasAttribute('data-load-history')){b.disabled=true;try{customerOrderHistoryCache=customerOrdersArray((await db.ref('/customerOrderHistory').once('value')).val());historyAll=true;signature='';render();}catch(err){showToast(tr('Could not load history','تعذر تحميل السجل'));b.disabled=false;}}else if(b.dataset.receipt)cngShowOnlineReceipt(b.dataset.receipt);});
  const oldCount=updateCustomerControlCounts;updateCustomerControlCounts=function(){oldCount();if(historyAll){historyAll=false;}render();};
  const oldQueue=queueNewCustomerOrder;queueNewCustomerOrder=function(o){oldQueue(o);window.cngShowOrderNotification?.(o);};
  // Avoid scanning and rewriting unrelated POS history on every launch.
