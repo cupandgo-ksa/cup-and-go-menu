@@ -1,0 +1,56 @@
+/* Batch 19L (domain copy) — Cup And Go customer PWA service worker.
+   Caches ONLY the app shell (page, manifest, icons) so the installed app opens
+   offline. NEVER intercepts Firebase, wa.me, Cloudinary or any other origin —
+   orders still save to Firebase and open WhatsApp exactly as before. */
+const CNG_SW_CACHE = 'cng-shell-v19l';
+const CNG_SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './icon-512-maskable.png', './cag-logo-circle.png', './cag-badge-circle.png'];
+const CNG_STATIC = ['manifest.json', 'icon-192.png', 'icon-512.png', 'icon-512-maskable.png'];
+
+self.addEventListener('install', function (e) {
+  e.waitUntil(
+    caches.open(CNG_SW_CACHE).then(function (c) { return c.addAll(CNG_SHELL); }).catch(function () {})
+      .then(function () { return self.skipWaiting(); })
+  );
+});
+
+self.addEventListener('activate', function (e) {
+  e.waitUntil(
+    caches.keys().then(function (keys) {
+      return Promise.all(keys.filter(function (k) { return k.indexOf('cng-shell-') === 0 && k !== CNG_SW_CACHE; }).map(function (k) { return caches.delete(k); }));
+    }).then(function () { return self.clients.claim(); })
+  );
+});
+
+self.addEventListener('fetch', function (e) {
+  var req = e.request;
+  if (req.method !== 'GET') return;
+  var url;
+  try { url = new URL(req.url); } catch (err) { return; }
+  if (url.origin !== self.location.origin) return; // Firebase / wa.me / Cloudinary: never touch
+  if (req.mode === 'navigate') {
+    // App page: fresh from the network when possible (so updates show), cached shell offline.
+    e.respondWith(
+      fetch(req).then(function (res) {
+        var copy = res.clone();
+        caches.open(CNG_SW_CACHE).then(function (c) { c.put('./index.html', copy); }).catch(function () {});
+        return res;
+      }).catch(function () { return caches.match('./index.html'); })
+    );
+    return;
+  }
+  var name = url.pathname.split('/').pop();
+  if (CNG_STATIC.indexOf(name) !== -1) {
+    // Manifest + icons: cache first, refresh in the background.
+    e.respondWith(
+      caches.match(req).then(function (hit) {
+        var net = fetch(req).then(function (res) {
+          var copy = res.clone();
+          caches.open(CNG_SW_CACHE).then(function (c) { c.put(req, copy); }).catch(function () {});
+          return res;
+        }).catch(function () { return hit; });
+        return hit || net;
+      })
+    );
+  }
+  // Everything else same-origin: let the browser handle it (no interception).
+});
