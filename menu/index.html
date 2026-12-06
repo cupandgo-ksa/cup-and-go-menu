@@ -1750,6 +1750,13 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
 .cng-assistant-overlay.show .cng-assistant-mark .cng-character-hand{animation:cngSaudiHello 8s ease-in-out infinite}
 @media(prefers-reduced-motion:reduce){.cng-assistant-overlay.show .cng-assistant-mark .cng-character-hand{animation:none}}
 </style>
+<style id="cng-v19n">
+/* Batch 19N — compact popup. Drop the forced 1/1 square (340px tall); let the card
+   shrink to the image. Image in-flow with a 54vh cap. The info overlay already
+   hides when empty (JS sets display:none when no title/price/item). */
+.menu-popup-card{width:min(300px,84vw)!important;aspect-ratio:auto!important;}
+.menu-popup-card img{position:relative!important;inset:auto!important;width:100%!important;height:auto!important;max-height:54vh!important;aspect-ratio:auto!important;object-fit:cover!important;}
+</style>
 </body>
 </html>
 

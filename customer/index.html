@@ -6424,6 +6424,16 @@ div.header #shopName,div.header .shop-title{text-shadow:0 1px 8px rgba(0,0,0,.28
   window.cngRecsMarquee={state:function(){return {paused:paused,pos:Math.round(pos*10)/10,half:Math.round(half),n:n0,cards:row.children.length,scrollLeft:row.scrollLeft,reduced:reduced,duplicated:row.dataset.cngMarquee==='1'};},pause:function(){pause(0);},resume:function(){paused=false;}};
 })();
 </script>
+<style id="cng-v19n">
+/* Batch 19N — compact popup. Root cause of the big white gap: the hidden <video>
+   rendered 150px tall because display:block!important overrode its hidden attr,
+   so the card was image (394px) + hidden video (150px) = 544px. Force hidden
+   media/title to collapse, shrink the card, cap the image height. */
+.cng-customer-popup-card{width:min(92vw,340px)!important;}
+.cng-customer-popup-card img,.cng-customer-popup-card video{max-height:54vh!important;}
+.cng-customer-popup-card img[hidden],.cng-customer-popup-card video[hidden]{display:none!important;}
+.cng-customer-popup-title[hidden]{display:none!important;}
+</style>
 </body>
 </html>
 
