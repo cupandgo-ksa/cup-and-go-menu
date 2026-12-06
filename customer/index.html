@@ -1038,7 +1038,7 @@ html.lang-ar .bottom-nav .nav-item span:last-child{direction:rtl!important;unico
 
     <div id="welcomeToast" class="welcome-toast notranslate" translate="no">أهلاً بك في كوب آند جو! <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="cng-ico" aria-hidden="true"><path d="M18 8h1a4 4 0 0 1 0 8h-1"/><path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"/><line x1="6" y1="1" x2="6" y2="4"/><line x1="10" y1="1" x2="10" y2="4"/><line x1="14" y1="1" x2="14" y2="4"/></svg></div>
 
-    <!-- CUSTOMER POPUP AD — content comes from Firebase /customerPopup/popup1 (admin adds it later). Silent when nothing is configured. -->
+    <!-- CUSTOMER POPUP AD — content comes from Firebase /menuPopup/popup1 (the admin popup, same source as the menu). Silent when nothing is configured. -->
     <div id="cngCustomerPopup" class="cng-customer-popup notranslate" role="dialog" aria-modal="true" aria-label="Promotion" hidden translate="no">
         <div class="cng-customer-popup-backdrop" onclick="cngCloseCustomerPopup()"></div>
         <div class="cng-customer-popup-card">
@@ -1667,13 +1667,14 @@ const db={ref:cngCustomerRef};
             });
         }
         /* Launch ad video REMOVED (batch v3): the menu's launch video does not belong in the customer file.
-           The customer popup ad system (maybeShowCustomerPopup, Firebase /customerPopup) replaces it. */
+           The customer popup ad system (maybeShowCustomerPopup, Firebase /menuPopup) replaces it. */
         async function maybeShowLaunchAd(){ return false; }
         window.closeLaunchAd=function(){ if(!window.__cngWelcomeShown) checkWelcomePromo(); };
-        /* CUSTOMER POPUP AD — reads Firebase /customerPopup/popup1 then popup2 (menu parity:
-           the menu file chains popup1 -> popup2). Fields: enabled (bool), mediaType
-           ("image"|"video"), mediaUrl (string), title (string, optional), delaySeconds
-           (number, optional, default 5). Each shows once per visit (sessionStorage, per key).
+        /* CUSTOMER POPUP AD — reads Firebase /menuPopup/popup1 then popup2 (the SAME
+           source as the menu file: the admin popup, set from the admin). The admin
+           stores /menuPopup/<key> as {config:{enabled,mediaType,titleAr,delaySeconds,...},
+           media:"<image URL>"}; we read config + media and build the flat cfg below.
+           Each shows once per visit (sessionStorage, per key).
            Silent when nothing is configured. */
         var __cngCustomerPopupShown=false,__cngCustomerPopupKey='';
         function cngCloseCustomerPopup(){
@@ -1691,8 +1692,10 @@ const db={ref:cngCustomerRef};
             if(__cngCustomerPopupShown) return false;
             try{
                 if(typeof db==='undefined'||!db) throw new Error('no db');
-                var snap=await db.ref('/customerPopup/'+key).once('value');
-                var cfg=snap&&snap.val();
+                var cfgSnap=await db.ref('/menuPopup/'+key+'/config').once('value');
+                var mediaSnap=await db.ref('/menuPopup/'+key+'/media').once('value');
+                var rawCfg=cfgSnap&&cfgSnap.val();
+                var cfg=rawCfg?{enabled:rawCfg.enabled,mediaType:rawCfg.mediaType||'image',mediaUrl:mediaSnap&&mediaSnap.val(),title:rawCfg.titleAr,delaySeconds:rawCfg.delaySeconds}:null;
                 if(!cfg||cfg.enabled===false){ if(key==='popup1') return maybeShowCustomerPopup(0,'popup2'); return false; }
                 var type=String(cfg.mediaType||'').toLowerCase();
                 var src=String(cfg.mediaUrl||cfg.media||cfg.image||cfg.video||'');
