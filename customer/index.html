@@ -895,6 +895,39 @@ html.lang-ar .bottom-nav .nav-item span:last-child{direction:rtl!important;unico
 @media(max-height:540px){.menu-intro-copy{transform:translateY(-36px)!important}.menu-intro-name{height:36dvh!important}.menu-intro-label{margin-top:5px!important}.menu-intro-dots{margin-top:7px!important}.menu-intro-story{bottom:47px}.menu-intro-story p{font-size:9px}.menu-intro-story p:first-child{font-size:10px}.menu-intro-story .menu-intro-origin{margin-top:3px;font-size:8px}.menu-intro-developer{bottom:14px!important}}
 @media(prefers-reduced-motion:reduce){.menu-intro-name,.menu-intro-label,.menu-intro-story,.menu-intro-developer{animation:none!important;opacity:1!important;transform:none!important;clip-path:none!important}.menu-intro-dots i{animation:none!important;opacity:.65!important}}
 </style>
+<style id="cng-b20-arch-offers">
+/* BATCH 20 — ARCH CATEGORY TILES + OFFERS ROW (home tab only).
+   Arch = cafe window/door echoing the building-sketch logo: tall dome-top
+   tile (NOT a circle), image fills the arch, name below. Offers = horizontal
+   "Weekly Offers" cards from /offers, hidden when no enabled offer. */
+#cngOffersRow[hidden]{display:none!important;}
+.cng-offers-row{margin:2px 0 4px;}
+.cng-offers-head h3{font-size:15px;font-weight:900;color:#111827;margin:0 15px 8px;}
+.cng-offers-scroll{display:flex;gap:12px;overflow-x:auto;padding:2px 15px 12px;scrollbar-width:none;-webkit-overflow-scrolling:touch;}
+.cng-offers-scroll::-webkit-scrollbar{display:none;}
+.cng-offer-card{flex:0 0 150px;width:150px;background:#fff;border:1px solid #eceef3;border-radius:18px;overflow:hidden;box-shadow:0 8px 20px rgba(17,24,39,.07);cursor:pointer;text-align:left;padding:0;}
+.cng-offer-img{height:88px;background:#f3f4f6;position:relative;overflow:hidden;}
+.cng-offer-img img{width:100%;height:100%;object-fit:cover;display:block;}
+.cng-offer-noimg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#b8862e;}
+.cng-offer-noimg svg{width:34px;height:34px;}
+.cng-offer-body{padding:8px 10px 10px;}
+.cng-offer-name{font-size:12px;font-weight:800;color:#202532;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.cng-offer-price-row{display:flex;align-items:baseline;gap:6px;margin-top:4px;}
+.cng-offer-price{font-size:13px;font-weight:900;color:#ff7a18;}
+.cng-offer-old{font-size:11px;color:#9aa1af;text-decoration:line-through;}
+.cng-offer-add{margin-top:8px;width:100%;border:0;border-radius:10px;padding:7px 0;background:linear-gradient(135deg,#ff8a22,#ffad48);color:#fff;font-weight:900;font-size:12px;cursor:pointer;}
+.cng-arch-row{display:flex;gap:12px;overflow-x:auto;padding:6px 15px 12px;scrollbar-width:none;-webkit-overflow-scrolling:touch;}
+.cng-arch-row::-webkit-scrollbar{display:none;}
+.cng-arch{flex:0 0 auto;width:72px;text-align:center;cursor:pointer;background:none;border:0;padding:0;}
+.cng-arch-img{width:68px;height:96px;margin:0 auto;border-radius:50% 50% 16px 16px;overflow:hidden;position:relative;background:#f3f4f6;border:1px solid #eceef3;box-shadow:0 8px 18px rgba(17,24,39,.10);}
+.cng-arch-img img{width:100%;height:100%;object-fit:cover;display:block;}
+.cng-arch-fallback{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#b8862e;}
+.cng-arch-fallback[hidden]{display:none!important;}
+.cng-arch-fallback svg{width:30px;height:30px;}
+.cng-arch-name{font-size:11px;font-weight:800;color:#202532;margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.cng-arch.active .cng-arch-img{border-color:#ff8a22;box-shadow:0 0 0 2px #ff8a22,0 8px 18px rgba(255,138,31,.25);}
+.cng-arch.active .cng-arch-name{color:#ff7a18;}
+</style>
 </head>
 <body>
 <!-- Session boot screen removed: no sign-in any more (guest WhatsApp ordering). -->
@@ -1098,6 +1131,13 @@ html.lang-ar .bottom-nav .nav-item span:last-child{direction:rtl!important;unico
             <div class="cng-home-recs-head"><h3 id="cngHomeRecsTitle">Items for you</h3></div>
             <div class="cng-home-recs-row" id="cngHomeRecsRow"></div>
         </section>
+        <!-- BATCH 20 — OFFERS ROW (from /offers; hidden when no enabled offer) -->
+        <section id="cngOffersRow" class="cng-offers-row" hidden>
+            <div class="cng-offers-head"><h3 id="cngOffersTitle">Weekly Offers</h3></div>
+            <div class="cng-offers-scroll" id="cngOffersScroll"></div>
+        </section>
+        <!-- BATCH 20 — ARCH CATEGORY TILES (visual picker above the text chips) -->
+        <div class="cng-arch-row" id="cngArchRow" role="list"></div>
         <div class="cat-slider" id="catSlider"></div>
         <div class="menu-grid" id="menuGrid">
         </div>
@@ -1874,6 +1914,9 @@ const db={ref:cngCustomerRef};
         listenForAdminNotifications();
 
         db.ref('/products').on('value', snap => { let data = snap.val(); cngCatalog=data||{}; menuProducts = data ? Object.values(data).filter(p => p != null) : []; try{localStorage.setItem('cng_cached_products',JSON.stringify(menuProducts));}catch(e){} window.cngProductsLoaded=true; renderCategories(); renderMenu(); try{ if(typeof window.cngIntroContentReady==='function') window.cngIntroContentReady(); }catch(e){} });
+        /* BATCH 20 — OFFERS: subscribe to /offers; renderCngOffers shows only enabled offers. */
+        /* FIX BATCH 20B — keep window.cngOffersMap (key -> offer) in sync so checkout can verify offer lines. */
+        db.ref('/offers').on('value', snap => { try{ var d = snap.val(); cngOffersCache = d ? Object.keys(d).map(function(k){ var o = d[k] || {}; o.key = k; return o; }) : []; window.cngOffersMap = {}; (cngOffersCache||[]).forEach(function(o){ if(o && o.key) window.cngOffersMap[String(o.key)] = o; }); }catch(e){ cngOffersCache = []; window.cngOffersMap = {}; } try{ renderCngOffers(); }catch(e){} });
 
         db.ref('/customerOrderHistory').on('value', snap => {
             const raw=snap.val(); const arr=raw ? (Array.isArray(raw)?raw:Object.values(raw)) : [];
@@ -1944,6 +1987,94 @@ const db={ref:cngCustomerRef};
         function getCustomerMenuCategories(items = menuProducts) {
             return [...new Set([...(adminCategories || []), ...items.map(customerProductCategory)].filter(Boolean))];
         }
+        /* BATCH 20 — ARCH CATEGORY TILES + OFFERS ROW. */
+        function cngB20Esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+        var CNG_ARCH_FALLBACKS = { 'coffee box':'https://i.ibb.co/HDNQKg8s/35568.jpg', 'sweet box':'https://i.ibb.co/6J7S0rcv/35574.jpg', 'special offer':'https://i.ibb.co/Jb8z2Wq/35584.png', 'coffee':'https://i.ibb.co/PGwpJm1p/35500.jpg', 'sweet':'https://i.ibb.co/vxVt5xCd/35510.jpg', 'cold drinks':'https://i.ibb.co/cGYgFbz/35566.jpg' };
+        function cngArchPhotoFor(cat) {
+            try {
+                var clean = String(cat||'').replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}\u{200D}]/gu,'').replace(/\s+/g,' ').trim().toLowerCase();
+                var p = menuProducts.find(function(x){ var u = x && (x.icon || x.imageHD || x.image); return x && customerProductCategory(x) === cat && u && String(u).length > 15; });
+                if(p) return String(p.icon || p.imageHD || p.image);
+                if(CNG_ARCH_FALLBACKS[clean]) return CNG_ARCH_FALLBACKS[clean];
+                if(clean.indexOf('coffee box') >= 0) return CNG_ARCH_FALLBACKS['coffee box'];
+                if(clean.indexOf('sweet box') >= 0) return CNG_ARCH_FALLBACKS['sweet box'];
+                if(clean.indexOf('offer') >= 0) return CNG_ARCH_FALLBACKS['special offer'];
+                if(clean.indexOf('coffee') >= 0 || clean.indexOf('hot') >= 0) return CNG_ARCH_FALLBACKS['coffee'];
+                if(clean.indexOf('sweet') >= 0 || clean.indexOf('dessert') >= 0) return CNG_ARCH_FALLBACKS['sweet'];
+                if(clean.indexOf('cold') >= 0 || clean.indexOf('drink') >= 0 || clean.indexOf('mojito') >= 0) return CNG_ARCH_FALLBACKS['cold drinks'];
+            } catch(e){}
+            return '';
+        }
+        function cngSyncArchActive() {
+            try { document.querySelectorAll('.cng-arch').forEach(function(a){ a.classList.toggle('active', a.getAttribute('data-cat') === activeCategory); }); } catch(e){}
+        }
+        window.cngArchImgFallback = function(img) {
+            try { img.style.display = 'none'; var fb = img.parentElement && img.parentElement.querySelector('.cng-arch-fallback'); if(fb) fb.hidden = false; } catch(e){}
+        };
+        window.cngArchTap = function(cat, el) {
+            var chip = null;
+            try { chip = document.querySelector('.cat-chip[data-cat="' + String(cat).replace(/"/g,'') + '"]'); } catch(e){}
+            filterCategory(cat, chip || el);
+            cngSyncArchActive();
+        };
+        function renderArchRow() {
+            var row = document.getElementById('cngArchRow');
+            if(!row) return;
+            var cats = getCustomerMenuCategories();
+            var allLabel = isArabic ? dict.ar.allItems : dict.en.allItems;
+            var html = '<div class="cng-arch' + (activeCategory === 'All Items' ? ' active' : '') + '" data-cat="All Items" role="listitem" onclick="cngArchTap(\'All Items\', this)"><div class="cng-arch-img"><img src="./icon-192.png" alt="" loading="lazy" decoding="async" onerror="cngArchImgFallback(this)"><span class="cng-arch-fallback" hidden>' + cngIcon('coffee') + '</span></div><div class="cng-arch-name">' + cngB20Esc(allLabel) + '</div></div>';
+            cats.forEach(function(c){
+                var isActive = c === activeCategory ? ' active' : '';
+                var dispName = getCatTranslation(c);
+                var photo = cngArchPhotoFor(c);
+                var inner = photo ? '<img src="' + cngB20Esc(photo) + '" alt="" loading="lazy" decoding="async" onerror="cngArchImgFallback(this)">' : '';
+                var fb = catChipIcon(c) || cngIcon('coffee');
+                html += '<div class="cng-arch' + isActive + '" data-cat="' + cngB20Esc(c) + '" role="listitem" onclick="cngArchTap(\'' + String(c).replace(/'/g,"\\'") + '\', this)"><div class="cng-arch-img">' + inner + '<span class="cng-arch-fallback"' + (photo ? ' hidden' : '') + '>' + fb + '</span></div><div class="cng-arch-name">' + cngB20Esc(dispName) + '</div></div>';
+            });
+            row.innerHTML = html;
+        }
+        /* BATCH 20 — OFFERS (/offers): enabled-only, sorted by createdAt. */
+        var cngOffersCache = [];
+        function cngOfferName(o){ return isArabic ? (o.nameAr || o.name || '') : (o.name || o.nameAr || ''); }
+        function renderCngOffers() {
+            var sec = document.getElementById('cngOffersRow');
+            var wrap = document.getElementById('cngOffersScroll');
+            if(!sec || !wrap) return;
+            var title = document.getElementById('cngOffersTitle');
+            if(title) title.textContent = isArabic ? 'عروض الأسبوع' : 'Weekly Offers';
+            var list = (cngOffersCache || []).filter(function(o){ return o && (o.enabled === true || o.enabled === 'true' || o.enabled === 1); });
+            list.sort(function(a,b){ return (Number(a.createdAt)||0) - (Number(b.createdAt)||0); });
+            if(!list.length) { sec.hidden = true; wrap.innerHTML = ''; return; }
+            sec.hidden = false;
+            wrap.innerHTML = list.map(function(o){
+                var name = cngOfferName(o);
+                var price = Number(o.price||0);
+                var old = Number(o.oldPrice||0);
+                var img = (o.image && String(o.image).length > 10) ? '<img src="' + cngB20Esc(o.image) + '" alt="" loading="lazy" decoding="async" onerror="this.style.display=\'none\'">' : '<span class="cng-offer-noimg">' + cngIcon('tag') + '</span>';
+                var oldHtml = (old > 0) ? '<span class="cng-offer-old">' + old.toFixed(2) + ' ﷼</span>' : '';
+                var keyJs = String(o.key).replace(/'/g,"\\'");
+                return '<article class="cng-offer-card" data-offer="' + cngB20Esc(o.key) + '" onclick="cngAddOfferToCart(\'' + keyJs + '\', this)"><div class="cng-offer-img">' + img + '</div><div class="cng-offer-body"><div class="cng-offer-name">' + cngB20Esc(name) + '</div><div class="cng-offer-price-row"><span class="cng-offer-price">' + price.toFixed(2) + ' ﷼</span>' + oldHtml + '</div><button type="button" class="cng-offer-add" onclick="event.stopPropagation();cngAddOfferToCart(\'' + keyJs + '\', this)">+ ' + (isArabic ? 'إضافة' : 'Add') + '</button></div></article>';
+            }).join('');
+        }
+        window.cngAddOfferToCart = function(key, btn) {
+            var o = null;
+            try { o = (cngOffersCache||[]).find(function(x){ return x && String(x.key) === String(key); }); } catch(e){}
+            if(!o) return;
+            var id = 'offer-' + String(key);
+            var price = Number(o.price||0);
+            var existing = cart.find(function(c){ return String(c.id) === id && !c.note; });
+            if(existing) existing.qty += 1;
+            else cart.push({id:id, name:cngOfferName(o), price:price, qty:1, note:'', flavour:''});
+            updateCartBadge();
+            showToast(isArabic ? 'تمت الإضافة' : 'Added');
+            if(btn && btn.tagName === 'BUTTON') {
+                if(btn.__cngAddTimer) clearTimeout(btn.__cngAddTimer); else btn.__cngAddOld = btn.innerHTML;
+                var w = btn.offsetWidth, h = btn.offsetHeight;
+                if(w > 0) { btn.style.width = w + 'px'; btn.style.minWidth = w + 'px'; btn.style.height = h + 'px'; btn.style.minHeight = h + 'px'; btn.style.whiteSpace = 'nowrap'; btn.style.overflow = 'hidden'; }
+                btn.innerHTML = '✓';
+                btn.__cngAddTimer = setTimeout(function(){ btn.innerHTML = btn.__cngAddOld || ''; btn.style.width=''; btn.style.minWidth=''; btn.style.height=''; btn.style.minHeight=''; btn.style.whiteSpace=''; btn.style.overflow=''; btn.__cngAddTimer = null; btn.__cngAddOld = null; }, 650);
+            }
+        };
         function renderCategories() {
             let cats = getCustomerMenuCategories();
 
@@ -1966,6 +2097,7 @@ const db={ref:cngCustomerRef};
                 cats.forEach(c => { let isActive = c === activeCategory ? 'active' : ''; let dispName = getCatTranslation(c); const ico = catChipIcon(c); html += `<div class="cat-chip ${isActive}" data-cat="${c}" onclick="filterCategory('${c}', this)">${ico?'<span class="cat-chip-ico">'+ico+'</span>':''}${dispName}</div>`; });
                 catSlider.innerHTML = html;
             }
+            renderArchRow(); renderCngOffers();
         }
 
         window.goToMenu = function(cat) {
@@ -1975,13 +2107,14 @@ const db={ref:cngCustomerRef};
                 document.querySelectorAll('.cat-chip').forEach(el => el.classList.remove('active'));
                 let targetChip = document.querySelector(`.cat-chip[data-cat="${cat}"]`);
                 if(targetChip) targetChip.classList.add('active');
+                try{ cngSyncArchActive(); }catch(e){}
                 renderMenu();
             }, 100); 
         }
 
         window.filterCategory = function(cat, element) { 
             activeCategory = cat; document.querySelectorAll('.cat-chip').forEach(el => el.classList.remove('active')); 
-            if(element) element.classList.add('active'); renderMenu(); 
+            if(element) element.classList.add('active'); try{ cngSyncArchActive(); }catch(e){} renderMenu(); 
         }
 
         function renderMenu() {
@@ -2111,7 +2244,35 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
             const paymentMethod=paymentChoice.value;
             let cashNote='';
             if(paymentMethod==='Cash'){const cashChoice=document.querySelector('input[name="coCashNote"]:checked');if(!cashChoice){await appDialog(isArabic?'اختر فئة النقد التي ستدفع بها':'Choose which cash notes you will pay with',{icon:cngIcon('cash')});return;}cashNote=cashChoice.value;}
-            const verifiedItems=[];for(const item of cart){const entry=Object.entries(cngCatalog).find(([key,p])=>p&&String(p.id)===String(item.id));/* FIX BATCH 11 — the expected price is size-aware: a Large Hot Chocolate is 13.75, not the catalog 10.00. */var _exp=Number(entry?entry[1].price:NaN);if(entry&&window.cngExpectedItemPrice){try{_exp=window.cngExpectedItemPrice(entry[1],item);}catch(e){}}if(!entry||Number(_exp)!==Number(item.price)||entry[1].soldOut===true||entry[1].customerUnavailable===true||!Number.isInteger(Number(item.qty))||Number(item.qty)<1||Number(item.qty)>99){showToast('An item changed. Refresh the menu and check your cart.');return;}verifiedItems.push({id:entry[1].id,productKey:entry[0],name:String(entry[1].name||item.name),price:Number(_exp),qty:Number(item.qty),note:String(item.note||''),...(item.flavour?{flavour:String(item.flavour)}:{}),...(item.size?{size:String(item.size)}:{})});}if(!verifiedItems.length)return;
+            const verifiedItems=[];
+            /* FIX BATCH 20B — offer lines (id 'offer-<key>') are verified against /offers, not /products. */
+            var _cngHasOfferLine = cart.some(function(it){ return it && String(it.id||'').indexOf('offer-')===0; });
+            if(_cngHasOfferLine){
+              try{ window.cngOffersMap = window.cngOffersMap || {}; (cngOffersCache||[]).forEach(function(o){ if(o && o.key && !window.cngOffersMap[String(o.key)]) window.cngOffersMap[String(o.key)] = o; }); }catch(e){ window.cngOffersMap = window.cngOffersMap || {}; }
+              var _cngB20OfferMapEmpty = !Object.keys(window.cngOffersMap||{}).length;
+              var _cngB20OfferKeyMissing = cart.some(function(it){ return it && String(it.id||'').indexOf('offer-')===0 && !window.cngOffersMap[String(it.id).slice(6)]; });
+              if(_cngB20OfferMapEmpty || _cngB20OfferKeyMissing){
+                try{
+                  var _cngB20OfferSnap = await db.ref('/offers').once('value');
+                  var _cngB20OfferData = (_cngB20OfferSnap && _cngB20OfferSnap.val) ? _cngB20OfferSnap.val() : null;
+                  window.cngOffersMap = {};
+                  if(_cngB20OfferData) Object.keys(_cngB20OfferData).forEach(function(k){ var _oo = _cngB20OfferData[k] || {}; _oo.key = k; window.cngOffersMap[String(k)] = _oo; });
+                }catch(e){}
+              }
+            }
+            for(const item of cart){
+              if(item && String(item.id||'').indexOf('offer-')===0){
+                var _cngB20OKey = String(item.id).slice(6);
+                var _cngB20Off = (window.cngOffersMap||{})[_cngB20OKey];
+                var _cngB20OffEnabled = _cngB20Off && (_cngB20Off.enabled===true || _cngB20Off.enabled==='true' || _cngB20Off.enabled===1);
+                var _cngB20OffPrice = _cngB20Off ? Number(_cngB20Off.price||0) : NaN;
+                if(!_cngB20Off || !_cngB20OffEnabled || Number(_cngB20OffPrice)!==Number(item.price) || !Number.isInteger(Number(item.qty)) || Number(item.qty)<1 || Number(item.qty)>99){ showToast('An item changed. Refresh the menu and check your cart.'); return; }
+                verifiedItems.push({id:String(item.id), name:String(_cngB20Off.name || _cngB20Off.nameAr || item.name || ''), price:Number(_cngB20OffPrice), qty:Number(item.qty), note:String(item.note||''), isOffer:true, offerKey:_cngB20OKey});
+                continue;
+              }
+              const entry=Object.entries(cngCatalog).find(([key,p])=>p&&String(p.id)===String(item.id));/* FIX BATCH 11 — the expected price is size-aware: a Large Hot Chocolate is 13.75, not the catalog 10.00. */var _exp=Number(entry?entry[1].price:NaN);if(entry&&window.cngExpectedItemPrice){try{_exp=window.cngExpectedItemPrice(entry[1],item);}catch(e){}}if(!entry||Number(_exp)!==Number(item.price)||entry[1].soldOut===true||entry[1].customerUnavailable===true||!Number.isInteger(Number(item.qty))||Number(item.qty)<1||Number(item.qty)>99){showToast('An item changed. Refresh the menu and check your cart.');return;}verifiedItems.push({id:entry[1].id,productKey:entry[0],name:String(entry[1].name||item.name),price:Number(_exp),qty:Number(item.qty),note:String(item.note||''),...(item.flavour?{flavour:String(item.flavour)}:{}),...(item.size?{size:String(item.size)}:{})});
+            }
+            if(!verifiedItems.length)return;
             let btn = document.getElementById('btnPlaceOrder'); btn.innerText = "Processing..."; btn.disabled = true;
             try{if(typeof window.cngEnsureHousePhotoUploaded==='function')await window.cngEnsureHousePhotoUploaded();}catch(e){}
             let orderNote = (document.getElementById('checkoutOrderNote')?.value || '').trim();
