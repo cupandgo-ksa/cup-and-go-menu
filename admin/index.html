@@ -984,7 +984,7 @@ try{var _rt=null;if(window.performance&&performance.getEntriesByType){var _n=per
 
 <div id="modal-items" class="modal"><div class="modal-box"><div class="modal-header"><h3 style="color:var(--orange); font-size:16px; font-weight:900;" data-i18n="item_mgmt">Item Management</h3><button class="btn" style="padding:4px 10px; border-radius:10px;" onclick="closeModal('modal-items')">✕</button></div><div class="modal-body"><div style="display:flex; gap:10px; margin-bottom:15px;"><button class="btn btn-primary" style="flex:2; border-radius:12px;" onclick="openItemModal()">+ New Item</button><button class="btn" style="flex:1; border-radius:12px; background:rgba(255,255,255,0.1);" onclick="openCategoryManager()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg> Categories</button></div><table style="width:100%;"><tbody id="products-table"></tbody></table></div></div></div>
 
-<div id="modal-cats" class="modal"><div class="modal-box"><div class="modal-header"><h3 style="color:var(--orange); font-size:16px; font-weight:900;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg> Categories</h3><button class="btn" style="padding:4px 10px; border-radius:10px;" onclick="closeModal('modal-cats')">✕</button></div><div class="modal-body"><div style="display:flex; gap:8px; margin-bottom:15px;"><input type="text" id="new-cat-name" placeholder="New Category" style="flex:1; padding:10px; border-radius:10px; border:1px solid var(--glass-border); background:rgba(255,255,255,0.05); color:#fff;"><button class="btn btn-success" onclick="addCategoryUI()">Add</button></div><div id="cat-list-ui"></div></div></div></div>
+<div id="modal-cats" class="modal"><div class="modal-box"><div class="modal-header"><h3 style="color:var(--orange); font-size:16px; font-weight:900;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg> Categories</h3><button class="btn" style="padding:4px 10px; border-radius:10px;" onclick="closeModal('modal-cats')">✕</button></div><div class="modal-body"><div style="display:flex; gap:8px; margin-bottom:15px;"><input type="text" id="new-cat-name" placeholder="New Category" style="flex:1; padding:10px; border-radius:10px; border:1px solid var(--glass-border); background:rgba(255,255,255,0.05); color:#fff;"><button class="btn btn-success" onclick="addCategoryUI()">Add</button></div><div id="cat-list-ui"></div><input type="file" id="cngCatImgInput" accept="image/*" style="display:none" onchange="handleCatImgFile(event)"></div></div></div>
 
 <div id="p-modal" class="modal"><div class="modal-box"><div class="modal-header"><h3 id="p-modal-title" style="color:var(--orange); font-size:16px; font-weight:900;">Create Item</h3><button class="btn" style="padding:4px 10px; border-radius:10px;" onclick="closeModal('p-modal')">✕</button></div><div class="modal-body"><div class="field"><label>English Item Name</label><input type="text" id="inp-name" placeholder="e.g. Spanish Latte"></div><div class="field"><label>Category</label><select id="inp-cat-select" style="width:100%; border:1.5px solid var(--glass-border); background:rgba(255,255,255,0.05); color:var(--text); border-radius:16px; padding:12px; font-weight:600;"></select></div><div class="field"><label>Price (<span class="dyn-currency">SR</span>)</label><input type="number" id="inp-price" placeholder="18" step="0.01"></div><div class="field"><label>Customer App Availability</label><label style="display:flex;align-items:center;gap:10px;padding:11px 12px;border:1px solid var(--glass-border);border-radius:14px;background:rgba(255,255,255,.04);cursor:pointer;"><input type="checkbox" id="inp-customer-soldout" style="width:18px;height:18px;accent-color:#ff5252;"><span style="font-size:12px;font-weight:800;">Mark as SOLD OUT / Unavailable for customers</span></label></div><div class="field"><label>Menu Image (Fast Card + HD Preview)</label><div style="display:flex; gap:10px;"><input type="text" id="inp-icon" value="☕" style="flex:1;"><label for="inp-file" class="btn" style="background:rgba(255,255,255,0.1); color:var(--orange); display:flex; align-items:center; justify-content:center; padding:0 15px; cursor:pointer; border-radius:16px; border:1px solid var(--orange);"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg> Gallery</label><input type="file" id="inp-file" accept="image/*" style="display:none;" onchange="handleImageUploadFree(event)"></div><div class="hd-upload-note">One photo automatically creates a lightweight card image and a separate HD preview.</div><div id="upload-status" style="font-size:11px; font-weight:bold; color:var(--orange); margin-top:6px; display:none;">Preparing fast card + HD preview...</div><img id="inp-image-preview" class="admin-hd-upload-preview" alt="Selected menu item preview" style="display:none;"></div></div><div class="modal-footer"><button class="btn btn-primary" id="btn-save-product" style="width:100%; border-radius:16px;" onclick="saveProduct()">Save Item</button></div></div></div>
 
@@ -1287,7 +1287,7 @@ function cngGuardReference(ref){
 const db = { ref:path=>cngGuardReference(cngRawDb.ref(path)) };
 
 function cngBuildPublicSettings(){
-  const keys=['shopName','shopLogo','ownerPhone','categories','waitTime','promoBanners','offerPosterImage','location','currency','pushEndpoint','shopWhatsApp'];
+  const keys=['shopName','shopLogo','ownerPhone','categories','categoryImages','waitTime','promoBanners','offerPosterImage','location','currency','pushEndpoint','shopWhatsApp'];
   const out={};
   keys.forEach(k=>{ if(appSettings && appSettings[k]!==undefined && appSettings[k]!==null) out[k]=appSettings[k]; });
   return out;
@@ -1424,6 +1424,7 @@ let appSettings = JSON.parse(localStorage.getItem('cng_settings')) || {
   shopName: "Cup And Go", currency: "SR", vatRate: 15, adminPin: "1234",
   cashiers: [{name: "Ashiq", pin: "0000", permissions: {stock:true, owner:true, items:true, closing:true, history:true, monthly:true, settings:true, free:true}}],
   categories: ["☕ Coffee", "🍩 Sweet", "🥤 Cold Drinks", "🍔 Other"],
+  categoryImages: {},
   targetSales: 2000, targetOrders: 100, ownerPhone: "", shopLogo: "", stockThreshold: 5,
   menuColumns: 2
 };
@@ -3196,9 +3197,30 @@ function confirmDuePayment() { let pay=parseFloat(document.getElementById('due-p
 
 // ======= CATEGORIES =======
 function openCategoryManager() { closeModal('modal-items'); renderCategoryListUI(); setTimeout(()=>openModal('modal-cats'),200); }
-function renderCategoryListUI() { let list=document.getElementById('cat-list-ui'); list.innerHTML=''; appSettings.categories.forEach((cat,idx)=>{ list.innerHTML+=`<div style="display:flex;justify-content:space-between;padding:10px;background:rgba(255,255,255,0.05);border:1px solid var(--glass-border);border-radius:10px;margin-bottom:8px;"><span>${cat}</span><button class="btn btn-delete" style="padding:4px 8px;font-size:10px;" onclick="deleteCategoryUI(${idx})">${CNGI.trash}</button></div>`; }); }
+/* BATCH 22 — category pictures (admin-set, stored in /publicSettings/categoryImages). */
+function cngCatImages(){ if(!appSettings.categoryImages||typeof appSettings.categoryImages!=='object'||Array.isArray(appSettings.categoryImages)) appSettings.categoryImages={}; return appSettings.categoryImages; }
+function cngCatImgEsc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function renderCategoryListUI() { let list=document.getElementById('cat-list-ui'); if(!list) return; list.innerHTML=''; var imgs=cngCatImages(); appSettings.categories.forEach((cat,idx)=>{ var url=imgs[cat]||''; var thumb=url?'<img src="'+cngCatImgEsc(url)+'" alt="" style="width:48px;height:48px;object-fit:cover;border-radius:10px;border:1px solid var(--glass-border);display:block;flex:none;">':'<span style="width:48px;height:48px;border-radius:10px;border:1px dashed var(--glass-border);display:flex;align-items:center;justify-content:center;color:var(--muted);flex:none;">'+CNGI.image.replace('<svg','<svg width="22" height="22"')+'</span>'; var rm=url?'<button class="btn" style="padding:4px 8px;font-size:10px;" title="Remove picture" onclick="cngCatImgRemove('+idx+')">'+CNGI.x+'</button>':''; list.innerHTML+='<div style="display:flex;align-items:center;gap:10px;padding:10px;background:rgba(255,255,255,0.05);border:1px solid var(--glass-border);border-radius:10px;margin-bottom:8px;">'+thumb+'<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">'+cat+'</span><button class="btn" style="padding:4px 10px;font-size:11px;flex:none;" onclick="cngCatImgPick('+idx+')">'+CNGI.image+' Picture</button>'+rm+'<button class="btn btn-delete" style="padding:4px 8px;font-size:10px;" onclick="deleteCategoryUI('+idx+')">'+CNGI.trash+'</button></div>'; }); }
 function addCategoryUI() { let val=document.getElementById('new-cat-name').value.trim(); if(val) { appSettings.categories.push(val); document.getElementById('new-cat-name').value=''; renderCategoryListUI(); saveData(); renderCatBar(); } }
-function deleteCategoryUI(idx) { if(appSettings.categories.length<=1) return showToast("Need 1 category!"); appSettings.categories.splice(idx,1); renderCategoryListUI(); saveData(); renderCatBar(); }
+function deleteCategoryUI(idx) { if(appSettings.categories.length<=1) return showToast("Need 1 category!"); var cat=appSettings.categories[idx]; appSettings.categories.splice(idx,1); if(cat&&appSettings.categoryImages) delete appSettings.categoryImages[cat]; renderCategoryListUI(); saveData(); renderCatBar(); }
+let cngCatImgTarget=null; let cngCatImgUploading=false;
+function cngCatImgPick(idx){ var cat=appSettings.categories[idx]; if(cat==null) return; cngCatImgTarget=cat; var inp=document.getElementById('cngCatImgInput'); if(inp) inp.click(); }
+async function handleCatImgFile(event){
+  var f=event&&event.target&&event.target.files&&event.target.files[0]; if(!f) return;
+  var cat=cngCatImgTarget; cngCatImgTarget=null;
+  if(!cat){ event.target.value=''; return; }
+  try{
+    if(!(f.type||'').startsWith('image/')){ showToast('Choose a photo'); event.target.value=''; return; }
+    if(cngCatImgUploading) return; cngCatImgUploading=true;
+    showToast('Uploading picture...');
+    var url=await cngUploadOfferPhoto(f);
+    cngCatImages()[cat]=url;
+    saveData(); renderCategoryListUI();
+    showToast('Category picture saved');
+  }catch(e){ console.error(e); showToast('Could not upload picture'); }
+  cngCatImgUploading=false; event.target.value='';
+}
+function cngCatImgRemove(idx){ var cat=appSettings.categories[idx]; if(cat==null) return; if(appSettings.categoryImages) delete appSettings.categoryImages[cat]; saveData(); renderCategoryListUI(); showToast('Category picture removed'); }
 function productCategory(p) { return String((p && p.category) || 'Other').trim() || 'Other'; }
 function getAllProductCategories() {
   return [...new Set([...(appSettings.categories || []), ...products.map(productCategory)].filter(Boolean))];
