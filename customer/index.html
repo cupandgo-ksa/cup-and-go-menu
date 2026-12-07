@@ -1017,6 +1017,27 @@ html.lang-ar .bottom-nav .nav-item span:last-child{direction:rtl!important;unico
         </div>
     </div>
 
+    <!-- ANDROID MANUAL INSTALL STEPS (2026-12-07) — Chrome on Android can always
+         install via the browser menu, even when the native beforeinstallprompt
+         never fires (dismissed before / SW not in control yet). Shown by
+         cngInstallApp() instead of the old misleading toast.
+         Text is set in the current language by syncAndroidModal() on every open. -->
+    <div class="modal notranslate" id="cngInstallAndroidModal" translate="no" onclick="closeModalOverlay(event, 'cngInstallAndroidModal')">
+        <div class="modal-box" onclick="event.stopPropagation()" style="text-align:center; padding: 26px 20px;">
+            <button type="button" class="cng-modal-close" onclick="closeModal('cngInstallAndroidModal')" aria-label="Close">✕</button>
+            <div style="margin:0 0 8px;"><img src="./icon-192.png" alt="Cup And Go" style="width:56px;height:56px;border-radius:14px;box-shadow:0 6px 18px rgba(17,24,39,.15)"></div>
+            <h2 id="cngInstallAndroidTitle" style="margin:0 0 8px; padding:0 40px; font-weight:900; font-size:19px; color:#783344;">Install Cup And Go on your phone</h2>
+            <div class="cng-ios-steps" style="text-align:start; margin-top:14px;">
+                <div class="cng-ios-step"><span class="cng-ios-num">1</span><div><b id="cngInstallAndroidStep1T">Tap the ⋮ menu</b><p id="cngInstallAndroidStep1">Tap the three-dot menu at the top-right of Chrome.</p></div></div>
+                <div class="cng-ios-step"><span class="cng-ios-num">2</span><div><b id="cngInstallAndroidStep2T">Add to Home screen</b><p id="cngInstallAndroidStep2">Tap "Add to Home screen" (or "Install app").</p></div></div>
+                <div class="cng-ios-step"><span class="cng-ios-num">3</span><div><b id="cngInstallAndroidStep3T">Tap Install</b><p id="cngInstallAndroidStep3">Tap "Install" / "Add" — the app appears on your home screen.</p></div></div>
+            </div>
+            <div style="display:flex; gap:10px; margin-top:18px;">
+                <button type="button" id="cngInstallAndroidClose" onclick="closeModal('cngInstallAndroidModal')" style="flex:1; border:0; border-radius:12px; padding:13px 8px; background:linear-gradient(135deg,#783344,#a34a5e); color:#fff; font-weight:800; font-family:inherit; font-size:13px; cursor:pointer; min-height:46px;">Got it</button>
+            </div>
+        </div>
+    </div>
+
     <!-- FULL-HD MENU IMAGE PREVIEW -->
     <div class="modal" id="hdProductImageModal" onclick="closeModalOverlay(event, 'hdProductImageModal')">
         <div class="modal-box hd-product-image-box" onclick="event.stopPropagation()">
@@ -6454,6 +6475,21 @@ html .bottom-nav .nav-item.active:not(#cngNavHome) i{color:#783344!important;}</
   function lsSet(k,v){try{localStorage.setItem(k,v);}catch(e){}}
   function tr(en,ar){try{return (typeof isArabic!=='undefined'&&isArabic)?ar:en;}catch(e){return en;}}
   function toast(msg){try{if(typeof window.showToast==='function')window.showToast(msg);}catch(e){}}
+  /* Android manual install steps (2026-12-07): modal text in the current
+     language — set fresh every time cngInstallApp opens the modal. */
+  function syncAndroidModal(){
+    var t=[
+      ['cngInstallAndroidTitle','Install Cup And Go on your phone','ثبّت كوب أند جو على هاتفك'],
+      ['cngInstallAndroidStep1T','Tap the ⋮ menu','اضغط على قائمة ⋮'],
+      ['cngInstallAndroidStep1','Tap the three-dot menu at the top-right of Chrome.','اضغط على قائمة النقاط الثلاث أعلى يمين متصفح كروم.'],
+      ['cngInstallAndroidStep2T','Add to Home screen','إضافة إلى الشاشة الرئيسية'],
+      ['cngInstallAndroidStep2',"Tap 'Add to Home screen' (or 'Install app').","اضغط على 'إضافة إلى الشاشة الرئيسية' (أو 'تثبيت التطبيق')."],
+      ['cngInstallAndroidStep3T','Tap Install','اضغط على تثبيت'],
+      ['cngInstallAndroidStep3',"Tap 'Install' / 'Add' — the app appears on your home screen.","اضغط على 'تثبيت' / 'إضافة' — وسيظهر التطبيق على شاشتك الرئيسية."],
+      ['cngInstallAndroidClose','Got it','فهمت']
+    ];
+    t.forEach(function(r){var el=document.getElementById(r[0]);if(el)el.textContent=tr(r[1],r[2]);});
+  }
   function card(){return document.getElementById('cngInstallCard');}
   function banner(){return document.getElementById('cngInstallBanner');}
   function syncInstallUI(){
@@ -6495,7 +6531,13 @@ html .bottom-nav .nav-item.active:not(#cngNavHome) i{color:#783344!important;}</
       try{if(typeof window.openModal==='function')window.openModal('cngInstallIosModal');}catch(e){}
       return;
     }
-    toast(tr('To install, open this page on your phone (iPhone or Android).','للتثبيت، افتح هذه الصفحة من هاتفك (آيفون أو أندرويد).'));
+    /* Android, no native prompt (e.g. prompt dismissed before / SW not in
+       control yet): show the manual steps — Chrome on Android can always
+       install via the browser menu. Never tell the user to open the page
+       on his phone: the user is already on his phone. */
+    var shown=false;
+    try{syncAndroidModal();if(typeof window.openModal==='function'){window.openModal('cngInstallAndroidModal');shown=true;}}catch(e){}
+    if(!shown)toast(tr('To install: tap the ⋮ menu in Chrome, then "Add to Home screen", then "Install".','للتثبيت: اضغط على قائمة ⋮ في كروم، ثم "إضافة إلى الشاشة الرئيسية"، ثم "تثبيت".'));
   };
   window.cngDismissInstall=function(){
     dismissedThisLoad=true;
@@ -6788,12 +6830,13 @@ div.header #shopName,div.header .shop-title{text-shadow:0 1px 8px rgba(0,0,0,.28
 </style>
 <style id="cng-assistant-customer-pos">
 /* MOVED ASSISTANT — customer positioning: the pill nav occupies the bottom
-   ~88-100px of the viewport, so the launcher + greeting sit ABOVE it (the same
-   slot the hidden #cngChatFab used: bottom 112px). They never cover
-   Cart / Profile / Home. While the install banner is showing, the greeting
-   script hides the launcher (visibility) so it never covers Install / dismiss. */
-.cng-assistant-launcher{bottom:calc(112px + env(safe-area-inset-bottom,0px))!important}
-.cng-saudi-greeting{bottom:calc(126px + env(safe-area-inset-bottom,0px))!important}
+   ~88-100px of the viewport, and the install banner sits above it (bottom
+   ~118px, ~66px tall, top ~184px). So the launcher + greeting sit ABOVE the
+   banner (launcher bottom 210px, greeting 224px) — they are always visible
+   and tappable, even while the install banner is showing. They never cover
+   Cart / Profile / Home, nor the banner's Install / dismiss buttons. */
+.cng-assistant-launcher{bottom:calc(210px + env(safe-area-inset-bottom,0px))!important}
+.cng-saudi-greeting{bottom:calc(224px + env(safe-area-inset-bottom,0px))!important}
 </style>
 <script id="cng-smart-assistant-script">
 (function(){
@@ -6928,11 +6971,10 @@ var greeting=document.getElementById('cngSaudiGreeting'),launcher=document.getEl
 var messages={ar:['هلا! أساعدك تختار؟','وش مزاجك اليوم؟','شوف عروضنا','قهوة ومعها حلى؟'],en:['Hi! Need a hand?','Your coffee mood?','Explore our offers','Coffee + a sweet?']};
 function sync(){var ar=document.documentElement.lang==='ar';document.getElementById('cngSaudiGreetingText').textContent=messages[ar?'ar':'en'][index];document.getElementById('cngSaudiGreetingLabel').textContent=ar?'مساعد كوب أند جو':'Cup And Go Assistant';document.getElementById('cngSaudiGreetingClose').setAttribute('aria-label',ar?'إغلاق':'Close');launcher.setAttribute('aria-label',ar?'افتح مساعد كوب أند جو':'Open Cup And Go Assistant');launcher.setAttribute('aria-controls','cngAssistantPanel');launcher.setAttribute('aria-expanded',overlay.classList.contains('show')?'true':'false');if(overlay.classList.contains('show'))greeting.hidden=true}
 function dismiss(){stopped=true;greeting.hidden=true;clearTimeout(timer)}
-function bannerVisible(){var b=document.getElementById('cngInstallBanner');if(!b)return false;try{return b.style.display!=='none'&&getComputedStyle(b).display!=='none'}catch(e){return b.style.display==='flex'}}
 function introUp(){if(window.__cngIntroHidden)return false;var s=document.getElementById('splash-screen');if(!s)return false;if(s.style.display==='none')return false;if(s.classList.contains('hide'))return false;return true}
 function anyModalOpen(){var m=document.querySelector('.modal.open');if(!m)return false;try{return getComputedStyle(m).display!=='none'}catch(e){return true}}
-function blocked(){return document.hidden||overlay.classList.contains('show')||introUp()||anyModalOpen()||bannerVisible()}
-function syncLauncher(){try{launcher.style.visibility=bannerVisible()?'hidden':''}catch(e){}}
+function blocked(){return document.hidden||overlay.classList.contains('show')||introUp()||anyModalOpen()}
+function syncLauncher(){try{launcher.style.visibility=''}catch(e){}}
 function showMessage(){syncLauncher();if(stopped)return;if(blocked()){timer=setTimeout(showMessage,1000);return}if(!shown){shown=true;launcher.classList.add('cng-welcoming')}sync();greeting.hidden=false;timer=setTimeout(function(){index=(index+1)%messages.en.length;showMessage()},6000)}
 document.getElementById('cngSaudiGreetingClose').addEventListener('click',dismiss);launcher.addEventListener('click',function(){launcher.classList.add('cng-welcoming');dismiss()});greeting.addEventListener('click',function(e){if(!e.target.closest('#cngSaudiGreetingClose'))launcher.click()});
 new MutationObserver(sync).observe(document.documentElement,{attributes:true,attributeFilter:['lang','dir']});new MutationObserver(sync).observe(overlay,{attributes:true,attributeFilter:['class']});sync();syncLauncher();var _bn=document.getElementById('cngInstallBanner');if(_bn)new MutationObserver(syncLauncher).observe(_bn,{attributes:true,attributeFilter:['style']});timer=setTimeout(showMessage,1200);
