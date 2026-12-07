@@ -420,6 +420,7 @@ try{if(!sessionStorage.getItem('cng.menu.intro.seen.session.v1'))document.docume
   <main class="app-shell content">
     <section id="slider" class="slider" aria-label="العروض"><div id="sliderTrack" class="slider-track"></div><div id="sliderDots" class="dots"></div></section>
     <div class="menu-head"><div><h2 id="menuTitle" translate="no">منيو كوب أند جو</h2><div id="menuSub" class="menu-item-ticker" translate="no" aria-label="أصناف القائمة"><span id="menuItemTickerTrack" class="menu-item-ticker-track show">قهوتك، مزاجك، ويومك يصير أجمل ☕</span></div></div></div>
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><clipPath id="cngFoldClip" clipPathUnits="objectBoundingBox"><path d="M0,0 L0.69,0 Q1,0.04 1,0.31 L1,1 L0.31,1 Q0.04,0.96 0,0.69 Z"/></clipPath></defs></svg>
     <nav id="categories" translate="no" class="categories" aria-label="فئات القائمة"></nav>
     <section id="menuGrid" translate="no" class="menu-grid"><div class="loading">جاري تحميل القائمة…</div></section>
     <footer id="menuFooter" translate="no" class="footer">© كوب أند جو · المملكة العربية السعودية</footer>
@@ -816,7 +817,15 @@ try{if(!sessionStorage.getItem('cng.menu.intro.seen.session.v1'))document.docume
     function initSlider(images){slides=(images||[]).filter(Boolean).slice(0,3);const box=document.getElementById('slider'),track=document.getElementById('sliderTrack'),dots=document.getElementById('sliderDots');clearInterval(sliderTimer);clearTimeout(sliderResumeTimer);slideIndex=0;if(!slides.length){box.style.display='none';return}box.style.display='block';track.innerHTML=slides.map((src,i)=>`<div class="slide"><img src="${esc(src)}" alt="${isArabic?'عرض':'Offer'} ${i+1}" loading="${i?'lazy':'eager'}" decoding="async" draggable="false"></div>`).join('');dots.innerHTML=slides.map((_,i)=>`<span class="dot ${i===0?'active':''}"></span>`).join('');track.style.transform='translateX(0)';track.onpointerdown=e=>{sliderTapX=e.clientX;sliderTapY=e.clientY;try{track.setPointerCapture(e.pointerId)}catch(_){}};track.onpointerup=e=>{if(slides.length<2)return;const dx=(e.clientX||0)-sliderTapX,dy=(e.clientY||0)-sliderTapY,swipeAt=Math.min(120,Math.max(50,box.clientWidth*0.15));if(Math.abs(dx)<swipeAt||Math.abs(dx)<=Math.abs(dy))return;const dir=isArabic?1:-1;goToSlide(dx*dir>0?(slideIndex+1)%slides.length:(slideIndex-1+slides.length)%slides.length);pauseSlider();scheduleSliderResume()};track.onclick=e=>{if(Math.abs(sliderTapX-(e.clientX||0))>12||Math.abs(sliderTapY-(e.clientY||0))>12)return;openBannerLightbox(slides[slideIndex])};[...dots.children].forEach((d,i)=>d.onclick=()=>{goToSlide(i);pauseSlider();scheduleSliderResume()});startSliderTimer()}
     function productCategory(p){return String((p&&p.category)||'Other').trim()||'Other'}
     function allMenuCategories(items=products){return [...new Set([...(adminCategories||[]),...items.map(productCategory)].filter(Boolean))]}
-    function renderCategories(){const cats=allMenuCategories();const box=document.getElementById('categories');box.innerHTML=`<button class="cat-btn ${activeCategory==='all'?'active':''}" onclick="setCategory('all')">${isArabic?text.ar.all:text.en.all}</button>`+cats.map(c=>`<button class="cat-btn ${activeCategory===c?'active':''}" onclick="setCategory(decodeURIComponent('${encodeURIComponent(c)}'))">${esc(categoryName(c))}</button>`).join('')}
+    /* BATCH 21F — folded category tiles in the MENU (same design as the customer app).
+       Admin picture wins (settings.categoryImages, from /publicSettings), then the
+       first product photo in the category, then a hardcoded fallback. One admin
+       setting changes BOTH the menu and the customer app. */
+    var MENU_ARCH_FALLBACKS={'coffee box':'https://i.ibb.co/HDNQKg8s/35568.jpg','sweet box':'https://i.ibb.co/6J7S0rcv/35574.jpg','special offer':'https://i.ibb.co/Jb8z2Wq/35584.png','coffee':'https://i.ibb.co/PGwpJm1p/35500.jpg','sweet':'https://i.ibb.co/vxVt5xCd/35510.jpg','cold drinks':'https://i.ibb.co/cGYgFbz/35566.jpg'};
+    var MENU_ARCH_CUP_SVG='<svg viewBox="0 0 100 100" width="30" height="30" aria-hidden="true"><path d="M24 37h48v25a18 18 0 0 1-18 18H42a18 18 0 0 1-18-18V37zm48 7h7a11 11 0 0 1 0 22h-8" fill="none" stroke="#783344" stroke-width="7" stroke-linecap="round"/><path d="M37 25c-7-8 7-10 0-18M55 25c-7-8 7-10 0-18" fill="none" stroke="#783344" stroke-width="5" stroke-linecap="round"/></svg>';
+    function menuArchPhotoFor(cat){try{var adminImgs=(settings&&settings.categoryImages)||{};if(adminImgs&&adminImgs[cat]&&String(adminImgs[cat]).length>15)return String(adminImgs[cat]);var clean=normalizeProductKey(cat);var p=products.find(function(x){var u=x&&(x.icon||x.imageHD||x.image);return x&&productCategory(x)===cat&&u&&String(u).length>15});if(p)return String(p.icon||p.imageHD||p.image);if(MENU_ARCH_FALLBACKS[clean])return MENU_ARCH_FALLBACKS[clean];if(clean.indexOf('coffee box')>=0)return MENU_ARCH_FALLBACKS['coffee box'];if(clean.indexOf('sweet box')>=0)return MENU_ARCH_FALLBACKS['sweet box'];if(clean.indexOf('offer')>=0)return MENU_ARCH_FALLBACKS['special offer'];if(clean.indexOf('coffee')>=0||clean.indexOf('hot')>=0)return MENU_ARCH_FALLBACKS['coffee'];if(clean.indexOf('sweet')>=0||clean.indexOf('dessert')>=0)return MENU_ARCH_FALLBACKS['sweet'];if(clean.indexOf('cold')>=0||clean.indexOf('drink')>=0||clean.indexOf('mojito')>=0)return MENU_ARCH_FALLBACKS['cold drinks'];}catch(e){}return '';}
+    window.menuArchImgFallback=function(img){try{img.style.display='none';var fb=img.parentElement&&img.parentElement.querySelector('.cng-arch-fallback');if(fb)fb.hidden=false;}catch(e){}};
+    function renderCategories(){const cats=allMenuCategories();const box=document.getElementById('categories');if(!box)return;const allLabel=isArabic?text.ar.all:text.en.all;const allLogo=(settings&&settings.shopLogo)||FALLBACK_LOGO;box.innerHTML=`<section class="cng-arch-box" id="cngArchBox"><div class="cng-arch-row" id="cngArchRow" role="list"><div class="cng-arch ${activeCategory==='all'?'active':''}" data-cat="all" role="listitem" onclick="setCategory('all')"><span class="cng-arch-frame" aria-hidden="true"></span><div class="cng-arch-img"><div class="cng-arch-inner"><img src="${esc(allLogo)}" alt="" loading="lazy" decoding="async" onerror="menuArchImgFallback(this)"><span class="cng-arch-fallback" hidden>${MENU_ARCH_CUP_SVG}</span></div></div><div class="cng-arch-name">${esc(allLabel)}</div></div>`+cats.map(c=>{const photo=menuArchPhotoFor(c);const inner=photo?`<img src="${esc(photo)}" alt="" loading="lazy" decoding="async" onerror="menuArchImgFallback(this)">`:'';return `<div class="cng-arch ${activeCategory===c?'active':''}" data-cat="${esc(c)}" role="listitem" onclick="setCategory(decodeURIComponent('${encodeURIComponent(c)}'))"><span class="cng-arch-frame" aria-hidden="true"></span><div class="cng-arch-img"><div class="cng-arch-inner">${inner}<span class="cng-arch-fallback"${photo?' hidden':''}>${MENU_ARCH_CUP_SVG}</span></div></div><div class="cng-arch-name">${esc(categoryName(c))}</div></div>`}).join('')+`</div></section>`}
     function setCategory(c){activeCategory=c;renderCategories();renderMenu()}
     function ratingKey(p){const raw=String(p.id??p.name??p.nameEn??'item');return'p_'+Array.from(new TextEncoder().encode(raw)).map(v=>v.toString(16).padStart(2,'0')).join('')}
     function ratingInfo(p){const node=menuRatings[ratingKey(p)]||{},votes=node.votes||node;const values=Object.values(votes||{}).map(v=>Number(v&&typeof v==='object'?v.stars:v)).filter(v=>v>=1&&v<=5);const total=values.reduce((a,b)=>a+b,0);return{count:values.length,average:values.length?total/values.length:0,my:Number(votes?.[ratingDeviceId]?.stars||votes?.[ratingDeviceId]||0)}}
@@ -1756,6 +1765,41 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
    hides when empty (JS sets display:none when no title/price/item). */
 .menu-popup-card{width:min(300px,84vw)!important;aspect-ratio:auto!important;}
 .menu-popup-card img{position:relative!important;inset:auto!important;width:100%!important;height:auto!important;max-height:54vh!important;aspect-ratio:auto!important;object-fit:cover!important;}
+</style>
+<style id="cng-v21f">
+/* BATCH 21F — folded category tiles in the MENU, same design as the customer app
+   (Batches 21/21C/21D/21E): folded shape (cngFoldClip, rounded cuts), maroon
+   no corner accents (21G), picture fills the full frame (cover),
+   glassy box, maroon shape-frame + lift (21G), press scale. The old text chips
+   (.cat-btn) are gone; the tile row is the ONLY category selector. One admin
+   setting (categoryImages) changes BOTH the menu and the customer app. */
+/* Neutralise the old chips container: it now just holds the glassy box. */
+#categories{display:block!important;overflow:visible!important;padding:0!important;margin:0!important;background:transparent!important;border:0!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;}
+#cngArchBox{margin:10px 0 4px;background:linear-gradient(145deg,rgba(255,255,255,.72),rgba(255,255,255,.55));-webkit-backdrop-filter:blur(18px) saturate(1.3);backdrop-filter:blur(18px) saturate(1.3);border:1px solid rgba(255,255,255,.65);border-radius:22px;overflow:hidden;box-shadow:inset 0 1px 0 rgba(255,255,255,.8),0 10px 26px rgba(72,48,40,.08);}
+#cngArchBox #cngArchRow{display:flex;gap:20px;overflow-x:auto;padding:14px 12px 16px;scrollbar-width:none;-webkit-overflow-scrolling:touch;}
+#cngArchBox #cngArchRow::-webkit-scrollbar{display:none;}
+#cngArchRow .cng-arch{flex:0 0 auto;width:88px;text-align:center;cursor:pointer;background:none;border:0;padding:0;position:relative;transition:transform .18s ease,box-shadow .18s ease;}
+#cngArchRow .cng-arch-img{width:84px;height:84px;margin:0 auto;position:relative;background:#fff;border:0!important;border-radius:0!important;box-shadow:none!important;overflow:visible!important;clip-path:url(#cngFoldClip);-webkit-clip-path:url(#cngFoldClip);animation:none;}
+#cngArchRow .cng-arch-inner{position:absolute;inset:0;background:#fff;clip-path:url(#cngFoldClip);-webkit-clip-path:url(#cngFoldClip);overflow:hidden;}
+#cngArchRow .cng-arch-inner img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;display:block;}
+#cngArchRow .cng-arch-fallback{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#783344;}
+#cngArchRow .cng-arch-fallback[hidden]{display:none!important;}
+#cngArchRow .cng-arch-fallback svg{width:30px;height:30px;}
+#cngArchRow .cng-arch-name{font-size:11px;font-weight:800;color:#202532;margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+#cngArchRow .cng-arch.active{box-shadow:0 10px 20px rgba(120,51,68,.28);transform:translateY(-2px);}
+#cngArchRow .cng-arch.active .cng-arch-name{color:#783344;font-weight:900;}
+#cngArchRow .cng-arch:active{transform:scale(.93);box-shadow:0 8px 18px rgba(17,24,39,.16);}
+#cngArchRow .cng-arch.active:active{transform:translateY(-2px) scale(.93);box-shadow:0 14px 26px rgba(120,51,68,.45);}
+@media (prefers-reduced-motion: reduce){#cngArchRow .cng-arch{transition:none!important;}#cngArchRow .cng-arch.active{transform:none!important;}#cngArchRow .cng-arch:active,#cngArchRow .cng-arch.active:active{transform:none!important;}}
+</style>
+<style id="cng-v21g">
+/* BATCH 21G — selected frame follows the tile's OWN folded shape (same-to-same).
+   Maroon corner accents removed. The selected tile gets a maroon frame that hugs
+   the folded outline: a slightly larger element behind the image using the SAME
+   objectBoundingBox clip-path (cngFoldClip), so ~2.5px of maroon peeks out around
+   the whole folded edge, including the diagonal cuts. No frame on unselected tiles. */
+#cngArchRow .cng-arch-frame{position:absolute;left:-0.5px;top:-2.5px;width:89px;height:89px;background:#783344;clip-path:url(#cngFoldClip);-webkit-clip-path:url(#cngFoldClip);pointer-events:none;display:none;z-index:0;}
+#cngArchRow .cng-arch.active .cng-arch-frame{display:block;}
 </style>
 </body>
 </html>

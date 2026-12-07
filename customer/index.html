@@ -1138,7 +1138,7 @@ html.lang-ar .bottom-nav .nav-item span:last-child{direction:rtl!important;unico
         </section>
         <!-- BATCH 21 — FOLDED CATEGORY TILES (unique shape, NOT round/arch) -->
         <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><clipPath id="cngFoldClip" clipPathUnits="objectBoundingBox"><path d="M0,0 L0.69,0 Q1,0.04 1,0.31 L1,1 L0.31,1 Q0.04,0.96 0,0.69 Z"/></clipPath></defs></svg>
-        <div class="cng-arch-row" id="cngArchRow" role="list"></div>
+        <section class="cng-arch-box" id="cngArchBox"><div class="cng-arch-row" id="cngArchRow" role="list"></div></section>
         <div class="cat-slider" id="catSlider"></div>
         <div class="menu-grid" id="menuGrid">
         </div>
@@ -2032,14 +2032,14 @@ const db={ref:cngCustomerRef};
             if(!row) return;
             var cats = getCustomerMenuCategories();
             var allLabel = isArabic ? dict.ar.allItems : dict.en.allItems;
-            var html = '<div class="cng-arch' + (activeCategory === 'All Items' ? ' active' : '') + '" data-cat="All Items" role="listitem" onclick="cngArchTap(\'All Items\', this)"><div class="cng-arch-img"><div class="cng-arch-inner"><img src="./icon-192.png" alt="" loading="lazy" decoding="async" onerror="cngArchImgFallback(this)"><span class="cng-arch-fallback" hidden>' + cngIcon('coffee') + '</span></div><span class="cng-arch-gold cng-arch-gold-tr"><svg viewBox="0 0 30 30" width="30" height="30" aria-hidden="true"><path d="M3.96,0 Q30,3.36 30,26.04" stroke="#783344" stroke-width="4" stroke-linecap="round" fill="none"/></svg></span><span class="cng-arch-gold cng-arch-gold-bl"><svg viewBox="0 0 30 30" width="30" height="30" aria-hidden="true"><path d="M26.04,30 Q3.36,26.64 0,3.96" stroke="#783344" stroke-width="4" stroke-linecap="round" fill="none"/></svg></span></div><div class="cng-arch-name">' + cngB20Esc(allLabel) + '</div></div>';
+            var html = '<div class="cng-arch' + (activeCategory === 'All Items' ? ' active' : '') + '" data-cat="All Items" role="listitem" onclick="cngArchTap(\'All Items\', this)"><span class="cng-arch-frame" aria-hidden="true"></span><div class="cng-arch-img"><div class="cng-arch-inner"><img src="./icon-192.png" alt="" loading="lazy" decoding="async" onerror="cngArchImgFallback(this)"><span class="cng-arch-fallback" hidden>' + cngIcon('coffee') + '</span></div></div><div class="cng-arch-name">' + cngB20Esc(allLabel) + '</div></div>';
             cats.forEach(function(c){
                 var isActive = c === activeCategory ? ' active' : '';
                 var dispName = getCatTranslation(c);
                 var photo = cngArchPhotoFor(c);
                 var inner = photo ? '<img src="' + cngB20Esc(photo) + '" alt="" loading="lazy" decoding="async" onerror="cngArchImgFallback(this)">' : '';
                 var fb = catChipIcon(c) || cngIcon('coffee');
-                html += '<div class="cng-arch' + isActive + '" data-cat="' + cngB20Esc(c) + '" role="listitem" onclick="cngArchTap(\'' + String(c).replace(/'/g,"\\'") + '\', this)"><div class="cng-arch-img"><div class="cng-arch-inner">' + inner + '<span class="cng-arch-fallback"' + (photo ? ' hidden' : '') + '>' + fb + '</span></div><span class="cng-arch-gold cng-arch-gold-tr"><svg viewBox="0 0 30 30" width="30" height="30" aria-hidden="true"><path d="M3.96,0 Q30,3.36 30,26.04" stroke="#783344" stroke-width="4" stroke-linecap="round" fill="none"/></svg></span><span class="cng-arch-gold cng-arch-gold-bl"><svg viewBox="0 0 30 30" width="30" height="30" aria-hidden="true"><path d="M26.04,30 Q3.36,26.64 0,3.96" stroke="#783344" stroke-width="4" stroke-linecap="round" fill="none"/></svg></span></div><div class="cng-arch-name">' + cngB20Esc(dispName) + '</div></div>';
+                html += '<div class="cng-arch' + isActive + '" data-cat="' + cngB20Esc(c) + '" role="listitem" onclick="cngArchTap(\'' + String(c).replace(/'/g,"\\'") + '\', this)"><span class="cng-arch-frame" aria-hidden="true"></span><div class="cng-arch-img"><div class="cng-arch-inner">' + inner + '<span class="cng-arch-fallback"' + (photo ? ' hidden' : '') + '>' + fb + '</span></div></div><div class="cng-arch-name">' + cngB20Esc(dispName) + '</div></div>';
             });
             row.innerHTML = html;
         }
@@ -6605,19 +6605,36 @@ div.header #shopName,div.header .shop-title{text-shadow:0 1px 8px rgba(0,0,0,.28
 #cngArchRow .cng-arch-img{width:84px;height:84px;margin:0 auto;position:relative;background:#fff;border:0!important;border-radius:0!important;box-shadow:none!important;overflow:visible!important;clip-path:url(#cngFoldClip);-webkit-clip-path:url(#cngFoldClip);animation:none;}
 #cngArchRow .cng-arch-inner{position:absolute;inset:0;background:#fff;clip-path:url(#cngFoldClip);-webkit-clip-path:url(#cngFoldClip);overflow:hidden;}
 #cngArchRow .cng-arch-inner img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;display:block;}
-#cngArchRow .cng-arch-gold{position:absolute;width:30px;height:30px;z-index:3;pointer-events:none;animation:cngCornerGlint 2s ease-in-out infinite;}
-#cngArchRow .cng-arch-gold svg{display:block;width:30px;height:30px;}
-#cngArchRow .cng-arch-gold-tr{top:0;right:0;}
-#cngArchRow .cng-arch-gold-bl{bottom:0;left:0;}
 #cngArchRow .cng-arch-name{font-size:11px;font-weight:800;color:#202532;margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 #cngArchRow .cng-arch.active .cng-arch-name{color:#ff7a18;}
 #cngArchRow .cng-arch.active .cng-arch-img{border:0!important;box-shadow:none!important;}
-@keyframes cngCornerGlint{0%,100%{filter:drop-shadow(0 0 1px rgba(120,51,68,.45));}50%{filter:drop-shadow(0 0 6px rgba(120,51,68,.95)) drop-shadow(0 0 2px rgba(120,51,68,.8));}}
-@media (prefers-reduced-motion: reduce){#cngArchRow .cng-arch-gold{animation:none!important;filter:drop-shadow(0 0 1px rgba(120,51,68,.45));}}
 /* BATCH 21 — text chips removed: the picture tiles are the ONLY category selector.
    #catSlider stays in the DOM (empty + hidden) ONLY so injectUI() can still anchor
    the search box before it. Zero .cat-chip elements are ever created. */
 #catSlider{display:none!important;}
+</style>
+<style id="cng-v21e">
+/* BATCH 21E — (1) category tiles inside a glassy box, same glass as "Items for you";
+   (2) clear active/tap state: maroon shape-frame (21G) + glow + lift + maroon bold name.
+   NOTE: a box-shadow ring on .cng-arch-img is invisible (its clip-path clips it),
+   so the ring lives on the outer .cng-arch wrapper (no clip-path). */
+#cngArchBox{margin:10px 14px 4px;background:linear-gradient(145deg,rgba(255,255,255,.72),rgba(255,255,255,.55));-webkit-backdrop-filter:blur(18px) saturate(1.3);backdrop-filter:blur(18px) saturate(1.3);border:1px solid rgba(255,255,255,.65);border-radius:22px;overflow:hidden;box-shadow:inset 0 1px 0 rgba(255,255,255,.8),0 10px 26px rgba(72,48,40,.08);}
+#cngArchBox #cngArchRow{padding:14px 12px 16px;gap:20px;}
+#cngArchRow .cng-arch{position:relative;transition:transform .18s ease,box-shadow .18s ease;}
+#cngArchRow .cng-arch.active{box-shadow:0 10px 20px rgba(120,51,68,.28);transform:translateY(-2px);}
+#cngArchRow .cng-arch.active .cng-arch-name{color:#783344;font-weight:900;}
+#cngArchRow .cng-arch:active{transform:scale(.93);box-shadow:0 8px 18px rgba(17,24,39,.16);}
+#cngArchRow .cng-arch.active:active{transform:translateY(-2px) scale(.93);box-shadow:0 14px 26px rgba(120,51,68,.45);}
+@media (prefers-reduced-motion: reduce){#cngArchRow .cng-arch{transition:none!important;}#cngArchRow .cng-arch.active{transform:none!important;}#cngArchRow .cng-arch:active,#cngArchRow .cng-arch.active:active{transform:none!important;}}
+</style>
+<style id="cng-v21g">
+/* BATCH 21G — selected frame follows the tile's OWN folded shape (same-to-same).
+   Maroon corner accents removed. The selected tile gets a maroon frame that hugs
+   the folded outline: a slightly larger element behind the image using the SAME
+   objectBoundingBox clip-path (cngFoldClip), so ~2.5px of maroon peeks out around
+   the whole folded edge, including the diagonal cuts. No frame on unselected tiles. */
+#cngArchRow .cng-arch-frame{position:absolute;left:-0.5px;top:-2.5px;width:89px;height:89px;background:#783344;clip-path:url(#cngFoldClip);-webkit-clip-path:url(#cngFoldClip);pointer-events:none;display:none;z-index:0;}
+#cngArchRow .cng-arch.active .cng-arch-frame{display:block;}
 </style>
 </body>
 </html>
