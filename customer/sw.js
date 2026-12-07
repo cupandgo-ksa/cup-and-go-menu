@@ -4,9 +4,9 @@
    orders still save to Firebase and open WhatsApp exactly as before.
    Cache bumped v19l -> v21g so phones holding the pre-Batch-22 shell purge it
    on activate and fetch the fresh app (admin category pictures). */
-const CNG_SW_CACHE = 'cng-shell-v21k';
-const CNG_SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './icon-512-maskable.png', './cag-logo-circle.png', './cag-badge-circle.png'];
-const CNG_STATIC = ['manifest.json', 'icon-192.png', 'icon-512.png', 'icon-512-maskable.png'];
+const CNG_SW_CACHE = 'cng-shell-v21l';
+const CNG_SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './icon-512-maskable.png', './cag-logo-circle.png', './cag-badge-circle.png', './assistant-character.png'];
+const CNG_STATIC = ['manifest.json', 'icon-192.png', 'icon-512.png', 'icon-512-maskable.png', 'assistant-character.png'];
 
 self.addEventListener('install', function (e) {
   e.waitUntil(
