@@ -1545,8 +1545,14 @@ function syncAllDataToFirebase() {
   updateSyncStatus('syncing');
   // IMPORTANT: use update(), not set(), so customer-only realtime branches
   // (/customerNotifications and /customerOrderHistory) are never deleted by an admin sync.
-  db.ref('/').update({settings:appSettings, publicSettings:cngBuildPublicSettings(), products:products, ledMatrix:ledMatrixSettings, stockItemHeaders:stockItemHeaders, stockRecords:stockRecords, lastUpdated:Date.now()
-  }).then(() => { updateSyncStatus('synced'); if(!isFirstLoad) showToast('✅ Data Synced to Cloud!'); })
+  // BATCH 22B — /publicSettings is written as MULTI-PATH keys ('publicSettings/'+key),
+  // never as one wholesale object: if the admin's local copy is missing a key
+  // (e.g. categoryImages after a stale load), that key is simply left untouched
+  // in Firebase instead of being deleted by a wholesale replace.
+  var cngSyncUpdates={settings:appSettings, products:products, ledMatrix:ledMatrixSettings, stockItemHeaders:stockItemHeaders, stockRecords:stockRecords, lastUpdated:Date.now()};
+  var cngPubSettings=cngBuildPublicSettings();
+  Object.keys(cngPubSettings).forEach(function(k){ cngSyncUpdates['publicSettings/'+k]=cngPubSettings[k]; });
+  db.ref('/').update(cngSyncUpdates).then(() => { updateSyncStatus('synced'); if(!isFirstLoad) showToast('✅ Data Synced to Cloud!'); })
   .catch((err) => { updateSyncStatus('error',err); console.log('Sync error:', err); });
 }
 
@@ -3200,9 +3206,52 @@ function openCategoryManager() { closeModal('modal-items'); renderCategoryListUI
 /* BATCH 22 — category pictures (admin-set, stored in /publicSettings/categoryImages). */
 function cngCatImages(){ if(!appSettings.categoryImages||typeof appSettings.categoryImages!=='object'||Array.isArray(appSettings.categoryImages)) appSettings.categoryImages={}; return appSettings.categoryImages; }
 function cngCatImgEsc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
-function renderCategoryListUI() { let list=document.getElementById('cat-list-ui'); if(!list) return; list.innerHTML=''; var imgs=cngCatImages(); appSettings.categories.forEach((cat,idx)=>{ var url=imgs[cat]||''; var thumb=url?'<img src="'+cngCatImgEsc(url)+'" alt="" style="width:48px;height:48px;object-fit:cover;border-radius:10px;border:1px solid var(--glass-border);display:block;flex:none;">':'<span style="width:48px;height:48px;border-radius:10px;border:1px dashed var(--glass-border);display:flex;align-items:center;justify-content:center;color:var(--muted);flex:none;">'+CNGI.image.replace('<svg','<svg width="22" height="22"')+'</span>'; var rm=url?'<button class="btn" style="padding:4px 8px;font-size:10px;" title="Remove picture" onclick="cngCatImgRemove('+idx+')">'+CNGI.x+'</button>':''; list.innerHTML+='<div style="display:flex;align-items:center;gap:10px;padding:10px;background:rgba(255,255,255,0.05);border:1px solid var(--glass-border);border-radius:10px;margin-bottom:8px;">'+thumb+'<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">'+cat+'</span><button class="btn" style="padding:4px 10px;font-size:11px;flex:none;" onclick="cngCatImgPick('+idx+')">'+CNGI.image+' Picture</button>'+rm+'<button class="btn btn-delete" style="padding:4px 8px;font-size:10px;" onclick="deleteCategoryUI('+idx+')">'+CNGI.trash+'</button></div>'; }); }
+function renderCategoryListUI() {
+  let list=document.getElementById('cat-list-ui'); if(!list) return; list.innerHTML='';
+  var imgs=cngCatImages();
+  appSettings.categories.forEach((cat,idx)=>{
+    var url=imgs[cat]||'';
+    var thumb=url?'<img src="'+cngCatImgEsc(url)+'" alt="" style="width:48px;height:48px;object-fit:cover;border-radius:10px;border:1px solid var(--glass-border);display:block;flex:none;">':'<span style="width:48px;height:48px;border-radius:10px;border:1px dashed var(--glass-border);display:flex;align-items:center;justify-content:center;color:var(--muted);flex:none;">'+CNGI.image.replace('<svg','<svg width="22" height="22"')+'</span>';
+    var rm=url?'<button class="btn" style="padding:4px 8px;font-size:10px;" title="Remove picture" onclick="cngCatImgRemove('+idx+')">'+CNGI.x+'</button>':'';
+    if(cngCatRenameIdx===idx){
+      list.innerHTML+='<div style="display:flex;align-items:center;gap:10px;padding:10px;background:rgba(255,255,255,0.05);border:1px solid var(--glass-border);border-radius:10px;margin-bottom:8px;">'+thumb+'<input id="cng-cat-rename-input" type="text" value="'+cngCatImgEsc(cat)+'" style="flex:1;min-width:0;padding:8px 10px;border-radius:10px;border:1px solid var(--orange);background:rgba(255,255,255,0.07);color:#fff;"><button class="btn btn-success" style="padding:4px 10px;font-size:11px;flex:none;" onclick="cngCatRenameSave('+idx+')">Save</button><button class="btn" style="padding:4px 10px;font-size:11px;flex:none;" onclick="cngCatRenameCancel()">Cancel</button></div>';
+    } else {
+      list.innerHTML+='<div style="display:flex;align-items:center;gap:10px;padding:10px;background:rgba(255,255,255,0.05);border:1px solid var(--glass-border);border-radius:10px;margin-bottom:8px;">'+thumb+'<span style="flex:1;min-width:0;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;">'+cat+'</span><button class="btn" style="padding:4px 8px;font-size:10px;" title="Rename category" onclick="cngCatRenameStart('+idx+')">'+CNGI.pencil+'</button><button class="btn" style="padding:4px 10px;font-size:11px;flex:none;" onclick="cngCatImgPick('+idx+')">'+CNGI.image+' Picture</button>'+rm+'<button class="btn btn-delete" style="padding:4px 8px;font-size:10px;" onclick="deleteCategoryUI('+idx+')">'+CNGI.trash+'</button></div>';
+    }
+  });
+  var cngRenameInput=document.getElementById('cng-cat-rename-input');
+  if(cngRenameInput) cngRenameInput.addEventListener('keydown',function(e){ if(e.key==='Enter'){ e.preventDefault(); cngCatRenameSave(cngCatRenameIdx); } else if(e.key==='Escape'){ cngCatRenameCancel(); } });
+}
 function addCategoryUI() { let val=document.getElementById('new-cat-name').value.trim(); if(val) { appSettings.categories.push(val); document.getElementById('new-cat-name').value=''; renderCategoryListUI(); saveData(); renderCatBar(); } }
 function deleteCategoryUI(idx) { if(appSettings.categories.length<=1) return showToast("Need 1 category!"); var cat=appSettings.categories[idx]; appSettings.categories.splice(idx,1); if(cat&&appSettings.categoryImages) delete appSettings.categoryImages[cat]; renderCategoryListUI(); saveData(); renderCatBar(); }
+/* BATCH 22B — category rename (pencil button in the Categories manager).
+   One save updates the category list, EVERY product in that category, the
+   categoryImages picture key, and the current filter if it pointed at the
+   old name. Duplicate check is case-insensitive, emoji ignored. */
+var cngCatRenameIdx=null;
+function cngCatCleanKey(name){ return String(name||'').replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2190}-\u{21FF}\u{2300}-\u{23FF}\u{2B00}-\u{2BFF}\u{FE0F}\u{200D}]/gu,'').replace(/\s+/g,' ').trim().toLowerCase(); }
+function cngCatRenameStart(idx){ if(appSettings.categories[idx]==null) return; cngCatRenameIdx=idx; renderCategoryListUI(); var inp=document.getElementById('cng-cat-rename-input'); if(inp){ inp.focus(); inp.select(); } }
+function cngCatRenameCancel(){ cngCatRenameIdx=null; renderCategoryListUI(); }
+function cngCatRenameSave(idx){
+  var oldName=appSettings.categories[idx];
+  if(oldName==null){ cngCatRenameIdx=null; renderCategoryListUI(); return; }
+  var inp=document.getElementById('cng-cat-rename-input');
+  if(!inp){ cngCatRenameIdx=null; renderCategoryListUI(); return; }
+  var newName=String(inp.value||'').trim();
+  if(!newName){ showToast('Enter a category name'); inp.focus(); return; }
+  if(newName===oldName){ cngCatRenameIdx=null; renderCategoryListUI(); return; }
+  var nk=cngCatCleanKey(newName);
+  var dup=appSettings.categories.some(function(c,i){ return i!==idx && cngCatCleanKey(c)===nk; });
+  if(dup){ showToast('Category name already exists'); inp.focus(); return; }
+  appSettings.categories[idx]=newName;
+  products.forEach(function(p){ if(productCategory(p)===oldName) p.category=newName; });
+  var imgs=cngCatImages();
+  if(imgs[oldName]!==undefined){ imgs[newName]=imgs[oldName]; delete imgs[oldName]; }
+  if(currentCategory===oldName) currentCategory=newName;
+  cngCatRenameIdx=null;
+  renderCategoryListUI(); saveData(); renderCatBar(); initUI();
+  showToast('Category renamed');
+}
 let cngCatImgTarget=null; let cngCatImgUploading=false;
 function cngCatImgPick(idx){ var cat=appSettings.categories[idx]; if(cat==null) return; cngCatImgTarget=cat; var inp=document.getElementById('cngCatImgInput'); if(inp) inp.click(); }
 async function handleCatImgFile(event){
