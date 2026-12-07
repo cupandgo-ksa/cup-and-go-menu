@@ -1074,23 +1074,9 @@ html.lang-ar .bottom-nav .nav-item span:last-child{direction:rtl!important;unico
         <button type="button" class="cng-modal-close" onclick="closeModal('cngTrackModal')" aria-label="Close">✕</button>
     <section id="cngTrackSection" style="display:none" aria-live="polite">
       <!-- PREPARING state (order placed, driver not sent yet) -->
-      <div class="cng-trk-prep" id="cngTrackPrep" style="display:none">
-        <div class="cng-trk-prep-cup">
-          <svg width="64" height="64" viewBox="0 0 64 64" fill="none" aria-hidden="true">
-            <path class="cng-trk-steam cng-trk-s1" d="M26 22 q3 -5 0 -9 q-3 -4 0 -8" stroke="#b98a8a" stroke-width="2.4" stroke-linecap="round"/>
-            <path class="cng-trk-steam cng-trk-s2" d="M33 22 q3 -5 0 -9 q-3 -4 0 -8" stroke="#b98a8a" stroke-width="2.4" stroke-linecap="round"/>
-            <path class="cng-trk-steam cng-trk-s3" d="M40 22 q3 -5 0 -9 q-3 -4 0 -8" stroke="#b98a8a" stroke-width="2.4" stroke-linecap="round"/>
-            <path d="M14 26 h36 v14 a12 12 0 0 1 -12 12 h-12 a12 12 0 0 1 -12 -12 Z" fill="#783344"/>
-            <path d="M50 29 h5 a6 6 0 0 1 0 12 h-6" stroke="#783344" stroke-width="3" fill="none"/>
-            <rect x="12" y="54" width="40" height="4" rx="2" fill="#e8b64c"/>
-          </svg>
-        </div>
-        <div class="cng-trk-prep-text">
-          <div class="cng-trk-prep-title" id="cngTrackPrepTitle">جاري تحضير طلبك</div>
-          <div class="cng-trk-prep-sub" id="cngTrackPrepSub">سيتم إرسال السائق قريباً</div>
-        </div>
-      </div>
-      <!-- LIVE / DELIVERED frame: white glassy -->
+      <!-- LIVE / DELIVERED frame: white glassy — ONE frame for both states:
+           preparing shows this same frame with the preparing title/subtitle,
+           the bike parked at the shop pin and 00:00 on the timer. -->
       <div class="cng-trk-frame" id="cngTrackFrame" style="display:none">
         <div class="cng-trk-head">
           <span class="cng-trk-live-dot"></span>
@@ -1253,19 +1239,11 @@ html.lang-ar .bottom-nav .nav-item span:last-child{direction:rtl!important;unico
     .cng-trk-step.cng-trk-muted{opacity:.55;}
     .cng-trk-frame.cng-trk-delivered .cng-trk-live-dot,.cng-trk-frame.cng-trk-delivered .cng-trk-live-text{display:none;}
     .cng-trk-frame.cng-trk-delivered .cng-trk-reassure{display:none;}
-    .cng-trk-prep{background:linear-gradient(160deg,#fbf7f3 0%,#f3e9e4 100%);border:1.5px solid rgba(120,51,68,.25);border-radius:16px;padding:16px;display:flex;align-items:center;gap:14px;box-shadow:0 4px 16px rgba(120,51,68,.08);}
-    .cng-trk-prep-cup{flex:0 0 auto;width:64px;height:64px;position:relative;animation:cngTrkCupBreathe 2.4s ease-in-out infinite;}
-    @keyframes cngTrkCupBreathe{0%,100%{transform:scale(1)}50%{transform:scale(1.05)}}
-    .cng-trk-steam{animation:cngTrkSteamRise 2.2s ease-in-out infinite;opacity:0;}
-    .cng-trk-steam.cng-trk-s2{animation-delay:.7s;}
-    .cng-trk-steam.cng-trk-s3{animation-delay:1.4s;}
-    @keyframes cngTrkSteamRise{0%{transform:translateY(4px);opacity:0}35%{opacity:.8}100%{transform:translateY(-7px);opacity:0}}
-    .cng-trk-prep-text{min-width:0;}
-    .cng-trk-prep-title{font-size:17px;font-weight:900;color:#783344;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-    .cng-trk-prep-sub{font-size:12px;color:#666;margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
     /* Tracking modal: the frame lives ONLY here, opened from the Tracking button. */
     #cngTrackModal .modal-box{width:min(400px,calc(100vw - 24px))!important;max-width:400px!important;height:auto!important;max-height:calc(100dvh - 24px)!important;padding:20px 14px 16px!important;overflow-y:auto!important;display:block!important;}
-    /* Receipt + WhatsApp actions below the live frame (on-the-way only). */
+    #cngTrackModal .modal-box{position:relative!important}
+    #cngTrackModal .cng-modal-close{position:absolute!important;top:12px!important;inset-inline-end:12px!important;width:32px!important;height:32px!important;border-radius:50%!important;border:1px solid #e5e7eb!important;background:#fff!important;color:#6b7280!important;font-size:15px!important;line-height:1!important;cursor:pointer!important;z-index:2!important;display:flex!important;align-items:center!important;justify-content:center!important}
+    /* Received + WhatsApp actions below the live frame (on-the-way only). */
     .cng-trk-actions{margin-top:12px;}
     .cng-trk-prompt{font-size:12px;line-height:1.7;color:#5e2836;margin:0 0 10px;text-align:center;font-weight:600;}
     .cng-trk-btnrow{display:flex;gap:8px;}
@@ -6398,7 +6376,7 @@ var CNG_CHECK_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
       driverLbl:'Driver Name:', reassure:'Driver will call when he arrives',
       step1:'Received', step2:'On the way', step3:'Delivered',
       pinShop:'Cup and Go', pinHome:'Your home',
-      prepTitle:'Preparing your order', prepSub:'The driver will be sent soon', trackBtn:'Tracking', prompt:'If you received the items, tap Received. If you did not receive them, contact us on WhatsApp.', receiptBtn:'Receipt', waBtn:'WhatsApp' }
+      prepTitle:'Preparing your order', prepSub:'The driver will be sent soon', trackBtn:'Tracking', prompt:'If you received the items, tap Received. If you did not receive them, contact us on WhatsApp.', receiptBtn:'Received', waBtn:'WhatsApp' }
   };
   var ROTATE_SUBS = {
     ar: ['قادم إليك مباشرة من Cup and Go','سيتصل بك السائق عند وصوله','شكراً لانتظارك'],
@@ -6418,7 +6396,7 @@ var CNG_CHECK_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
     return String(raw||'');
   }
 
-  var section=$('cngTrackSection'), prepEl=$('cngTrackPrep'), frameEl=$('cngTrackFrame'),
+  var section=$('cngTrackSection'), frameEl=$('cngTrackFrame'),
       bikeEl=$('cngTrackBike'), routeEl=$('cngTrackRoute'), mapEl=$('cngTrackMap'),
       actionsEl=$('cngTrackActions');
   if(!section||!frameEl){ return; }
@@ -6508,8 +6486,6 @@ var CNG_CHECK_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
     set('cngTrackStep3Lbl',t.step3);
     set('cngTrackPinShop',t.pinShop);
     set('cngTrackPinHome',t.pinHome);
-    set('cngTrackPrepTitle',t.prepTitle);
-    set('cngTrackPrepSub',t.prepSub);
     set('cngTrackPrompt',t.prompt);
     set('cngTrackReceiptLbl',t.receiptBtn);
     set('cngTrackWaLbl',t.waBtn);
@@ -6544,17 +6520,30 @@ var CNG_CHECK_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
   function positionBike(frac){
     if(!bikeEl||!routeEl||!mapEl) return;
     try{
-      var r=mapEl.getBoundingClientRect();
-      if(r.width<10||r.height<10) return;
+      /* Layout size, NOT getBoundingClientRect: the rect includes the
+         modal open scale animation, so measuring mid-animation parked the
+         bike slightly off the shop pin until the next render corrected it.
+         clientWidth/clientHeight are the untransformed layout size, so the
+         bike lands exactly on the pin from the first call. */
+      var w=mapEl.clientWidth, h=mapEl.clientHeight;
+      if(w<10||h<10) return;
       var len=routeEl.getTotalLength();
       var pt=routeEl.getPointAtLength(Math.max(0,Math.min(1,frac))*len);
       var vbW=330, vbH=120;
       try{ var svgEl=routeEl.ownerSVGElement||routeEl.closest('svg'); if(svgEl&&svgEl.viewBox&&svgEl.viewBox.baseVal){ vbW=svgEl.viewBox.baseVal.width||330; vbH=svgEl.viewBox.baseVal.height||120; } }catch(e){}
-      bikeEl.style.left=((pt.x/vbW)*r.width)+'px';
-      bikeEl.style.top=((pt.y/vbH)*r.height)+'px';
+      bikeEl.style.left=((pt.x/vbW)*w)+'px';
+      bikeEl.style.top=((pt.y/vbH)*h)+'px';
     }catch(e){}
   }
   function updateTimerAndBike(){
+    if(curState==='preparing'){
+      /* Driver not sent yet: timer reads 00:00 (nothing elapsed) and the
+         bike stays parked at the shop pin. */
+      var timerEl=$('cngTrackTimer');
+      if(timerEl) timerEl.textContent='00:00 / 15:00';
+      positionBike(0);
+      return;
+    }
     if(curState!=='ontheway'&&curState!=='delivered') return;
     var sentAt=Number((curOrder&&curOrder.sentAt)||0);
     var elapsed=curState==='delivered'?JOURNEY_MS:Math.max(0,Date.now()-sentAt);
@@ -6581,7 +6570,7 @@ var CNG_CHECK_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
     applyTexts();
     var openBtn=$('cngTrackOpenBtn');
     if(state==='none'){
-      section.style.display='none'; prepEl.style.display='none'; frameEl.style.display='none';
+      section.style.display='none'; frameEl.style.display='none';
       if(actionsEl) actionsEl.style.display='none';
       if(openBtn) openBtn.style.display='none';
       stopRotation(); stopTick();
@@ -6591,17 +6580,27 @@ var CNG_CHECK_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
     section.style.display='';
     if(openBtn) openBtn.style.display='';
     var t=T();
-    if(state==='preparing'){
-      prepEl.style.display=''; frameEl.style.display='none';
-      if(actionsEl) actionsEl.style.display='none';
-      stopRotation(); stopTick();
-      return;
-    }
-    prepEl.style.display='none'; frameEl.style.display='';
-    if(actionsEl) actionsEl.style.display=(state==='ontheway')?'':'none';
-    var _rb=$('cngTrackReceiptBtn'); if(_rb) _rb.disabled=false;
+    /* ONE frame for both states (2026-12-08): the frame is visible from the
+       moment the order is placed; only its text changes. Preparing shows
+       the preparing title/subtitle, the bike parked at the shop pin and
+       00:00 on the timer (driver not sent yet). On the way, the same frame
+       switches to the live title, rotating sub-texts, the running timer
+       and the moving bike. The separate preparing card is gone. */
+    frameEl.style.display='';
     frameEl.classList.toggle('cng-trk-delivered', state==='delivered');
     var titleEl=$('cngTrackTitle'), subEl=$('cngTrackSub');
+    if(state==='preparing'){
+      if(titleEl) titleEl.textContent=t.prepTitle;
+      if(subEl) subEl.textContent=t.prepSub;
+      if(actionsEl) actionsEl.style.display='none';
+      var dr=$('cngTrackDriver'); if(dr) dr.style.display='none';
+      renderSteps('preparing');
+      stopRotation(); stopTick();
+      updateTimerAndBike();
+      return;
+    }
+    if(actionsEl) actionsEl.style.display=(state==='ontheway')?'':'none';
+    var _rb=$('cngTrackReceiptBtn'); if(_rb) _rb.disabled=false;
     if(state==='ontheway'){
       if(titleEl) titleEl.textContent=t.titleOnWay;
       startRotation();
@@ -6637,10 +6636,10 @@ var CNG_CHECK_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
   }catch(e){}
   try{
     window.addEventListener('resize',function(){
-      if(curState==='ontheway'||curState==='delivered') updateTimerAndBike();
+      if(curState==='preparing'||curState==='ontheway'||curState==='delivered') updateTimerAndBike();
     });
   }catch(e){}
-  /* ---------- Tracking button (order-success popup) + Receipt / WhatsApp actions ---------- */
+  /* ---------- Tracking button (order-success popup) + Received / WhatsApp actions ---------- */
   window.cngOpenTrackModal=function(){
     if(curState==='none'||!curOrder) return;
     try{ if(typeof window.openModal==='function') window.openModal('cngTrackModal'); }catch(e){}
