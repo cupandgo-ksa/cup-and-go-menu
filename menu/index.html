@@ -1544,7 +1544,7 @@ body{
 
 
 <style id="cng-menu-scroll-recovery-20261007">
-html,body{overscroll-behavior:none!important;overscroll-behavior-y:none!important}
+html,body{overscroll-behavior-y:auto}
 .menu-promo-ad:not(.show){pointer-events:none!important}
 </style>
 
@@ -1629,10 +1629,6 @@ html,body{overscroll-behavior:none!important;overscroll-behavior-y:none!importan
 /* BATCH 21I — short category names slightly bigger (13px vs 11px) so the
    customer can read the name and match it with the picture. Long names keep 11px. */
 #cngArchRow .cng-arch-name.cng-name-big{font-size:13px;}
-</style>
-<style id="cng-nopull">
-/* NO-PULL — pull-to-refresh OFF everywhere: a downward swipe at the top of the page must never reload it (on slow net the reload renders broken). overscroll-behavior:none on html+body kills the browser pull gesture; normal vertical scrolling, horizontal category-row scrolling and modal scrolling are untouched. */
-html,body{overscroll-behavior:none!important;overscroll-behavior-y:none!important}
 </style>
 </body>
 </html>
