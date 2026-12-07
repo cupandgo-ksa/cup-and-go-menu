@@ -3,8 +3,15 @@
    offline. NEVER intercepts Firebase, wa.me, Cloudinary or any other origin —
    orders still save to Firebase and open WhatsApp exactly as before.
    Cache bumped v19l -> v21g so phones holding the pre-Batch-22 shell purge it
-   on activate and fetch the fresh app (admin category pictures). */
-const CNG_SW_CACHE = 'cng-shell-v21m';
+   on activate and fetch the fresh app (admin category pictures).
+   Batch imgcache — ImgBB product images: i.ibb.co sends
+   `Cache-Control: public, no-cache, must-revalidate`, so the browser re-asks
+   for EVERY product picture on EVERY load (slow on his connection). The SW now
+   caches i.ibb.co images cache-first (cng-img-v21n): first load downloads and
+   stores them, later loads serve from cache instantly with NO network request.
+   Cache bumped v21m -> v21n. */
+const CNG_SW_CACHE = 'cng-shell-v21n';
+const CNG_IMG_CACHE = 'cng-img-v21n';
 const CNG_SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './icon-512-maskable.png', './cag-logo-circle.png', './cag-badge-circle.png', './assistant-character.png'];
 const CNG_STATIC = ['manifest.json', 'icon-192.png', 'icon-512.png', 'icon-512-maskable.png', 'assistant-character.png'];
 
@@ -28,6 +35,25 @@ self.addEventListener('fetch', function (e) {
   if (req.method !== 'GET') return;
   var url;
   try { url = new URL(req.url); } catch (err) { return; }
+  // ImgBB product images (icon / imageHD / logo / banners): cache-first.
+  // i.ibb.co answers `no-cache`, so without this the browser re-asks the
+  // server for every picture on every load. First load downloads + stores,
+  // later loads serve from this cache with NO network request. Only i.ibb.co
+  // is touched here — Firebase / wa.me / Cloudinary go through untouched.
+  if (url.hostname === 'i.ibb.co' && req.destination === 'image') {
+    e.respondWith(
+      caches.open(CNG_IMG_CACHE).then(function (c) {
+        return c.match(req, { ignoreVary: true }).then(function (hit) {
+          if (hit) return hit;
+          return fetch(req).then(function (res) {
+            if (res && (res.ok || res.type === 'opaque')) { var copy = res.clone(); c.put(req, copy).catch(function () {}); }
+            return res;
+          });
+        });
+      })
+    );
+    return;
+  }
   if (url.origin !== self.location.origin) return; // Firebase / wa.me / Cloudinary: never touch
   if (req.mode === 'navigate') {
     // App page: fresh from the network when possible (so updates show), cached shell offline.
