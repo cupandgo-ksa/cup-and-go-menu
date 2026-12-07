@@ -592,8 +592,10 @@ try{if(!sessionStorage.getItem('cng.menu.intro.seen.session.v1'))document.docume
       const arAliases=[['العروض الخاصة','Special Offer'],['العروض','Offers'],['بوكس القهوة','Coffee Box'],['بوكس الحلويات','Sweet Box'],['مشروبات باردة','Cold Drinks'],['قهوة','Coffee'],['حلويات','Sweet'],['ماتشا','Matcha'],['شاي','Tea'],['فطور','Breakfast'],['أخرى','Other']];
       let key=(aliases.find(x=>clean===x[0]||clean.includes(x[0]))||[])[1];
       if(!key)key=(arAliases.find(x=>raw.includes(x[0]))||[])[1];
-      if(isArabic)return key?(catAr[key]||raw)+(icons?' '+icons:''):raw;
-      return key?key+(icons?' '+icons:''):raw;
+      /* Emoji-free display names: the Firebase category names carry emoji (e.g. "☕ Coffee") — never re-attach them. */
+      const plain=raw.replace(/\p{Extended_Pictographic}/gu,'').replace(/\s+/g,' ').trim();
+      if(isArabic)return key?(catAr[key]||plain):plain;
+      return key?key:plain;
     }
     function updateClock(){const d=new Date();document.getElementById('clock').textContent=d.toLocaleTimeString(isArabic?'ar-SA':'en-US',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:true});const h=d.getHours();document.getElementById('greeting').textContent=isArabic?(h<12?'صباح الخير':h<17?'مساء الخير':'مساء النور'):(h<12?'Good Morning':h<17?'Good Afternoon':h<21?'Good Evening':'Have a great night')}
     function syncFixedHeaderHeight(){const header=document.querySelector('.header');if(!header)return;const height=Math.ceil(header.getBoundingClientRect().height);if(height>0&&document.documentElement.style.getPropertyValue('--cng-fixed-header-h')!==`${height}px`)document.documentElement.style.setProperty('--cng-fixed-header-h',`${height}px`)}
