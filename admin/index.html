@@ -6499,5 +6499,9 @@ span svg{width:1em;height:1em;vertical-align:-0.15em}
 .stock-table svg{width:13px;height:13px;vertical-align:-2px}
 </style>
 <style id="cng-v21a">.co-change{display:flex;justify-content:space-between;align-items:center;gap:8px;background:rgba(229,193,88,.14);border:1px solid var(--orange);border-radius:12px;padding:10px 12px;margin:2px 0 12px;font-size:13px;font-weight:700}.co-change b{font-size:19px;color:var(--orange)}</style>
+<style id="cng-nopull">
+/* NO-PULL — pull-to-refresh OFF: a downward swipe at the top of the page must never reload it (on slow net the reload renders broken). overscroll-behavior:none on html+body kills the browser pull gesture; normal vertical scrolling and modal scrolling are untouched. */
+html,body{overscroll-behavior:none!important;overscroll-behavior-y:none!important}
+</style>
 </body>
 </html>
