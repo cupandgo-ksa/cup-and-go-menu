@@ -1137,7 +1137,7 @@ html.lang-ar .bottom-nav .nav-item span:last-child{direction:rtl!important;unico
             <div class="cng-offers-scroll" id="cngOffersScroll"></div>
         </section>
         <!-- BATCH 21 — FOLDED CATEGORY TILES (unique shape, NOT round/arch) -->
-        <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><clipPath id="cngFoldClip" clipPathUnits="objectBoundingBox"><path d="M0,0 L0.69,0 Q1,0.04 1,0.31 L1,1 L0.31,1 Q0.04,0.96 0,0.69 Z"/></clipPath></defs></svg>
+        <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><clipPath id="cngFoldClip" clipPathUnits="objectBoundingBox"><path d="M0,0 L0.69,0 Q1,0.04 1,0.31 L1,0.93 Q1,1 0.93,1 L0.38,1 Q0.31,1 0.27,0.96 Q0.04,0.96 0,0.69 Z"/></clipPath></defs></svg>
         <section class="cng-arch-box" id="cngArchBox"><div class="cng-arch-row" id="cngArchRow" role="list"></div></section>
         <div class="cat-slider" id="catSlider"></div>
         <div class="menu-grid" id="menuGrid">
@@ -2027,21 +2027,81 @@ const db={ref:cngCustomerRef};
         /* BATCH 21 — FOLDED category tiles (unique shape, NOT round/arch).
            Gold outer (clip-path) + white inner (same clip-path, inset) = gold border.
            ✕ marks sit on the two folded corners. No text inside the tile. */
+        /* BATCH 21I — short category names render slightly bigger (13px) so the
+           customer can read the name and match it with the picture; long names
+           stay 11px. Length is measured on the display name with emoji stripped. */
+        function cngArchNameBig(name){
+            try{ var t=String(name||'').replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}\u{200D}]/gu,'').replace(/\s+/g,' ').trim(); return t.length>0 && t.length<=10; }catch(e){ return false; }
+        }
         function renderArchRow() {
             var row = document.getElementById('cngArchRow');
             if(!row) return;
             var cats = getCustomerMenuCategories();
             var allLabel = isArabic ? dict.ar.allItems : dict.en.allItems;
-            var html = '<div class="cng-arch' + (activeCategory === 'All Items' ? ' active' : '') + '" data-cat="All Items" role="listitem" onclick="cngArchTap(\'All Items\', this)"><span class="cng-arch-frame" aria-hidden="true"></span><div class="cng-arch-img"><div class="cng-arch-inner"><img src="./icon-192.png" alt="" loading="lazy" decoding="async" onerror="cngArchImgFallback(this)"><span class="cng-arch-fallback" hidden>' + cngIcon('coffee') + '</span></div></div><div class="cng-arch-name">' + cngB20Esc(allLabel) + '</div></div>';
+            /* BATCH 21H — All Items tile cycles through ALL category pictures (cross-fade,
+               like the centre Home button rotation): admin image first, else first product
+               photo per category. 0-1 pictures = static. */
+            var allPhotos = [];
+            cats.forEach(function(c){ var u = cngArchPhotoFor(c); if(u && String(u).length > 15 && allPhotos.indexOf(u) < 0) allPhotos.push(u); });
+            var allInner;
+            if(allPhotos.length > 1){
+                allInner = allPhotos.map(function(u,i){ return '<img class="cng-all-cycle' + (i===0 ? ' on' : '') + '" src="' + cngB20Esc(u) + '" alt="" loading="eager" decoding="async" onerror="cngAllCycleImgError(this)">'; }).join('') + '<span class="cng-arch-fallback" hidden>' + cngIcon('coffee') + '</span>';
+            } else if(allPhotos.length === 1){
+                allInner = '<img src="' + cngB20Esc(allPhotos[0]) + '" alt="" loading="lazy" decoding="async" onerror="cngArchImgFallback(this)"><span class="cng-arch-fallback" hidden>' + cngIcon('coffee') + '</span>';
+            } else {
+                allInner = '<img src="./icon-192.png" alt="" loading="lazy" decoding="async" onerror="cngArchImgFallback(this)"><span class="cng-arch-fallback" hidden>' + cngIcon('coffee') + '</span>';
+            }
+            var html = '<div class="cng-arch' + (activeCategory === 'All Items' ? ' active' : '') + '" data-cat="All Items" role="listitem" onclick="cngArchTap(\'All Items\', this)"><span class="cng-arch-frame" aria-hidden="true"></span><div class="cng-arch-img"><div class="cng-arch-inner">' + allInner + '</div></div><div class="cng-arch-name' + (cngArchNameBig(allLabel) ? ' cng-name-big' : '') + '">' + cngB20Esc(allLabel) + '</div></div>';
             cats.forEach(function(c){
                 var isActive = c === activeCategory ? ' active' : '';
                 var dispName = getCatTranslation(c);
                 var photo = cngArchPhotoFor(c);
                 var inner = photo ? '<img src="' + cngB20Esc(photo) + '" alt="" loading="lazy" decoding="async" onerror="cngArchImgFallback(this)">' : '';
                 var fb = catChipIcon(c) || cngIcon('coffee');
-                html += '<div class="cng-arch' + isActive + '" data-cat="' + cngB20Esc(c) + '" role="listitem" onclick="cngArchTap(\'' + String(c).replace(/'/g,"\\'") + '\', this)"><span class="cng-arch-frame" aria-hidden="true"></span><div class="cng-arch-img"><div class="cng-arch-inner">' + inner + '<span class="cng-arch-fallback"' + (photo ? ' hidden' : '') + '>' + fb + '</span></div></div><div class="cng-arch-name">' + cngB20Esc(dispName) + '</div></div>';
+                html += '<div class="cng-arch' + isActive + '" data-cat="' + cngB20Esc(c) + '" role="listitem" onclick="cngArchTap(\'' + String(c).replace(/'/g,"\\'") + '\', this)"><span class="cng-arch-frame" aria-hidden="true"></span><div class="cng-arch-img"><div class="cng-arch-inner">' + inner + '<span class="cng-arch-fallback"' + (photo ? ' hidden' : '') + '>' + fb + '</span></div></div><div class="cng-arch-name' + (cngArchNameBig(dispName) ? ' cng-name-big' : '') + '">' + cngB20Esc(dispName) + '</div></div>';
             });
             row.innerHTML = html;
+            cngStartAllCycle();
+        }
+        /* BATCH 21H — All Items cross-fade cycle (2.5s per picture, opacity + gentle
+           scale, like the centre Home button rotation). The timer restarts on every
+           renderArchRow so re-renders never stack timers. Reduced motion = static
+           first picture, no cycling. */
+        var cngAllCycleTimer = null;
+        window.cngAllCycleImgError = function(img){
+            try{
+                var wasOn = img.classList.contains('on');
+                img.style.display = 'none';
+                if(!wasOn) return;
+                var row = document.getElementById('cngArchRow');
+                if(!row) return;
+                var list = row.querySelectorAll('.cng-arch[data-cat="All Items"] .cng-all-cycle');
+                for(var i=0;i<list.length;i++){ if(list[i].style.display !== 'none'){ list[i].classList.add('on'); return; } }
+            }catch(e){}
+        };
+        function cngStartAllCycle(){
+            try{
+                if(cngAllCycleTimer){ clearInterval(cngAllCycleTimer); cngAllCycleTimer = null; }
+                if(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+                var row = document.getElementById('cngArchRow');
+                if(!row) return;
+                var imgs = row.querySelectorAll('.cng-arch[data-cat="All Items"] .cng-all-cycle');
+                if(!imgs || imgs.length < 2) return;
+                cngAllCycleTimer = setInterval(function(){
+                    try{
+                        var list = row.querySelectorAll('.cng-arch[data-cat="All Items"] .cng-all-cycle');
+                        if(!list || list.length < 2){ clearInterval(cngAllCycleTimer); cngAllCycleTimer = null; return; }
+                        var cur = -1;
+                        for(var i=0;i<list.length;i++){ if(list[i].classList.contains('on') && list[i].style.display !== 'none'){ cur = i; break; } }
+                        if(cur < 0){ list[0].classList.add('on'); return; }
+                        var next = cur, tries = 0;
+                        do { next = (next + 1) % list.length; tries++; } while(tries <= list.length && list[next].style.display === 'none');
+                        if(tries > list.length || next === cur) return;
+                        list[cur].classList.remove('on');
+                        list[next].classList.add('on');
+                    }catch(e){}
+                }, 2500);
+            }catch(e){}
         }
         /* BATCH 20 — OFFERS (/offers): enabled-only, sorted by createdAt. */
         var cngOffersCache = [];
@@ -6635,6 +6695,20 @@ div.header #shopName,div.header .shop-title{text-shadow:0 1px 8px rgba(0,0,0,.28
    the whole folded edge, including the diagonal cuts. No frame on unselected tiles. */
 #cngArchRow .cng-arch-frame{position:absolute;left:-0.5px;top:-2.5px;width:89px;height:89px;background:#783344;clip-path:url(#cngFoldClip);-webkit-clip-path:url(#cngFoldClip);pointer-events:none;display:none;z-index:0;}
 #cngArchRow .cng-arch.active .cng-arch-frame{display:block;}
+</style>
+<style id="cng-v21h">
+/* BATCH 21H — All Items tile cross-fades through ALL category pictures (opacity +
+   gentle scale, 2.5s each, like the centre Home button rotation). The clip-path
+   cngFoldClip rounds the two sharp corners (top-left + bottom-right); the diagonal
+   cuts are unchanged. */
+#cngArchRow .cng-all-cycle{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;display:block;opacity:0;transform:scale(1.05);transition:opacity .6s ease,transform .6s ease;}
+#cngArchRow .cng-all-cycle.on{opacity:1;transform:scale(1);}
+@media (prefers-reduced-motion: reduce){#cngArchRow .cng-all-cycle{transition:none!important;}}
+</style>
+<style id="cng-v21i">
+/* BATCH 21I — short category names slightly bigger (13px vs 11px) so the
+   customer can read the name and match it with the picture. Long names keep 11px. */
+#cngArchRow .cng-arch-name.cng-name-big{font-size:13px;}
 </style>
 </body>
 </html>
