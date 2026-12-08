@@ -1006,13 +1006,18 @@ html.lang-ar .bottom-nav .nav-item span:last-child{direction:rtl!important;unico
             <button type="button" class="cng-modal-close" onclick="closeModal('cngInstallIosModal')" aria-label="Close">✕</button>
             <div style="margin:0 0 8px;"><img src="./icon-192.png" alt="Cup And Go" style="width:56px;height:56px;border-radius:14px;box-shadow:0 6px 18px rgba(17,24,39,.15)"></div>
             <h2 id="cngInstallIosTitle" style="margin:0 0 8px; padding:0 40px; font-weight:900; font-size:19px; color:#783344;">Install Cup And Go on your iPhone</h2>
-            <div class="cng-ios-steps" style="text-align:start; margin-top:14px;">
+            <div style="display:flex; align-items:center; justify-content:center; gap:6px; margin:0 0 2px;">
+                <span id="cngInstallIosWorksOn" style="font-size:11px; font-weight:800; color:#6b7280;">Works on</span>
+                <span class="cng-platform-chip"><svg viewBox="0 0 24 24" fill="#111827" aria-hidden="true"><path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></svg>iPhone</span>
+                <span class="cng-platform-chip"><svg viewBox="0 0 24 24" fill="#3DDC84" aria-hidden="true"><path d="M18.4395 5.5586c-.675 1.1664-1.352 2.3318-2.0274 3.498-.0366-.0155-.0742-.0286-.1113-.043-1.8249-.6957-3.484-.8-4.42-.787-1.8551.0185-3.3544.4643-4.2597.8203-.084-.1494-1.7526-3.021-2.0215-3.4864a1.1451 1.1451 0 0 0-.1406-.1914c-.3312-.364-.9054-.4859-1.379-.203-.475.282-.7136.9361-.3886 1.5019 1.9466 3.3696-.0966-.2158 1.9473 3.3593.0172.031-.4946.2642-1.3926 1.0177C2.8987 12.176.452 14.772 0 18.9902h24c-.119-1.1108-.3686-2.099-.7461-3.0683-.7438-1.9118-1.8435-3.2928-2.7402-4.1836a12.1048 12.1048 0 0 0-2.1309-1.6875c.6594-1.122 1.312-2.2559 1.9649-3.3848.2077-.3615.1886-.7956-.0079-1.1191a1.1001 1.1001 0 0 0-.8515-.5332c-.5225-.0536-.9392.3128-1.0488.5449zm-.0391 8.461c.3944.5926.324 1.3306-.1563 1.6503-.4799.3197-1.188.0985-1.582-.4941-.3944-.5927-.324-1.3307.1563-1.6504.4727-.315 1.1812-.1086 1.582.4941zM7.207 13.5273c.4803.3197.5506 1.0577.1563 1.6504-.394.5926-1.1038.8138-1.584.4941-.48-.3197-.5503-1.0577-.1563-1.6504.4008-.6021 1.1087-.8106 1.584-.4941z"/></svg>Android</span>
+            </div>
+            <div class="cng-ios-steps" id="cngInstallIosSteps" style="text-align:start; margin-top:14px;">
                 <div class="cng-ios-step"><span class="cng-ios-num">1</span><div><b id="cngInstallIosStep1T">Tap the Share button</b><p id="cngInstallIosStep1">In Safari, tap the Share icon (the square with an arrow) at the bottom.</p></div></div>
                 <div class="cng-ios-step"><span class="cng-ios-num">2</span><div><b id="cngInstallIosStep2T">Add to Home Screen</b><p id="cngInstallIosStep2">Scroll down and tap "Add to Home Screen".</p></div></div>
                 <div class="cng-ios-step"><span class="cng-ios-num">3</span><div><b id="cngInstallIosStep3T">Tap Add</b><p id="cngInstallIosStep3">Tap "Add" at the top right — the app appears on your home screen.</p></div></div>
             </div>
             <div style="display:flex; gap:10px; margin-top:18px;">
-                <button type="button" id="cngInstallIosClose" onclick="closeModal('cngInstallIosModal')" style="flex:1; border:0; border-radius:12px; padding:13px 8px; background:linear-gradient(135deg,#783344,#a34a5e); color:#fff; font-weight:800; font-family:inherit; font-size:13px; cursor:pointer; min-height:46px;">Got it</button>
+                <button type="button" id="cngInstallIosClose" onclick="cngInstallModalAction('cngInstallIosModal')" style="flex:1; border:0; border-radius:12px; padding:13px 8px; background:linear-gradient(135deg,#783344,#a34a5e); color:#fff; font-weight:800; font-family:inherit; font-size:13px; cursor:pointer; min-height:46px;">Install</button>
             </div>
         </div>
     </div>
@@ -1027,13 +1032,18 @@ html.lang-ar .bottom-nav .nav-item span:last-child{direction:rtl!important;unico
             <button type="button" class="cng-modal-close" onclick="closeModal('cngInstallAndroidModal')" aria-label="Close">✕</button>
             <div style="margin:0 0 8px;"><img src="./icon-192.png" alt="Cup And Go" style="width:56px;height:56px;border-radius:14px;box-shadow:0 6px 18px rgba(17,24,39,.15)"></div>
             <h2 id="cngInstallAndroidTitle" style="margin:0 0 8px; padding:0 40px; font-weight:900; font-size:19px; color:#783344;">Install Cup And Go on your phone</h2>
-            <div class="cng-ios-steps" style="text-align:start; margin-top:14px;">
+            <div style="display:flex; align-items:center; justify-content:center; gap:6px; margin:0 0 2px;">
+                <span id="cngInstallAndroidWorksOn" style="font-size:11px; font-weight:800; color:#6b7280;">Works on</span>
+                <span class="cng-platform-chip"><svg viewBox="0 0 24 24" fill="#111827" aria-hidden="true"><path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></svg>iPhone</span>
+                <span class="cng-platform-chip"><svg viewBox="0 0 24 24" fill="#3DDC84" aria-hidden="true"><path d="M18.4395 5.5586c-.675 1.1664-1.352 2.3318-2.0274 3.498-.0366-.0155-.0742-.0286-.1113-.043-1.8249-.6957-3.484-.8-4.42-.787-1.8551.0185-3.3544.4643-4.2597.8203-.084-.1494-1.7526-3.021-2.0215-3.4864a1.1451 1.1451 0 0 0-.1406-.1914c-.3312-.364-.9054-.4859-1.379-.203-.475.282-.7136.9361-.3886 1.5019 1.9466 3.3696-.0966-.2158 1.9473 3.3593.0172.031-.4946.2642-1.3926 1.0177C2.8987 12.176.452 14.772 0 18.9902h24c-.119-1.1108-.3686-2.099-.7461-3.0683-.7438-1.9118-1.8435-3.2928-2.7402-4.1836a12.1048 12.1048 0 0 0-2.1309-1.6875c.6594-1.122 1.312-2.2559 1.9649-3.3848.2077-.3615.1886-.7956-.0079-1.1191a1.1001 1.1001 0 0 0-.8515-.5332c-.5225-.0536-.9392.3128-1.0488.5449zm-.0391 8.461c.3944.5926.324 1.3306-.1563 1.6503-.4799.3197-1.188.0985-1.582-.4941-.3944-.5927-.324-1.3307.1563-1.6504.4727-.315 1.1812-.1086 1.582.4941zM7.207 13.5273c.4803.3197.5506 1.0577.1563 1.6504-.394.5926-1.1038.8138-1.584.4941-.48-.3197-.5503-1.0577-.1563-1.6504.4008-.6021 1.1087-.8106 1.584-.4941z"/></svg>Android</span>
+            </div>
+            <div class="cng-ios-steps" id="cngInstallAndroidSteps" style="text-align:start; margin-top:14px;">
                 <div class="cng-ios-step"><span class="cng-ios-num">1</span><div><b id="cngInstallAndroidStep1T">Tap the ⋮ menu</b><p id="cngInstallAndroidStep1">Tap the three-dot menu at the top-right of Chrome.</p></div></div>
                 <div class="cng-ios-step"><span class="cng-ios-num">2</span><div><b id="cngInstallAndroidStep2T">Add to Home screen</b><p id="cngInstallAndroidStep2">Tap "Add to Home screen" (or "Install app").</p></div></div>
                 <div class="cng-ios-step"><span class="cng-ios-num">3</span><div><b id="cngInstallAndroidStep3T">Tap Install</b><p id="cngInstallAndroidStep3">Tap "Install" / "Add" — the app appears on your home screen.</p></div></div>
             </div>
             <div style="display:flex; gap:10px; margin-top:18px;">
-                <button type="button" id="cngInstallAndroidClose" onclick="closeModal('cngInstallAndroidModal')" style="flex:1; border:0; border-radius:12px; padding:13px 8px; background:linear-gradient(135deg,#783344,#a34a5e); color:#fff; font-weight:800; font-family:inherit; font-size:13px; cursor:pointer; min-height:46px;">Got it</button>
+                <button type="button" id="cngInstallAndroidClose" onclick="cngInstallModalAction('cngInstallAndroidModal')" style="flex:1; border:0; border-radius:12px; padding:13px 8px; background:linear-gradient(135deg,#783344,#a34a5e); color:#fff; font-weight:800; font-family:inherit; font-size:13px; cursor:pointer; min-height:46px;">Install</button>
             </div>
         </div>
     </div>
@@ -4860,7 +4870,7 @@ async function cngShortenUrl(u){
  window.cngUpdateWhatsAppConfirmButton=function(){};
  const oldConfirm=document.getElementById('cngWhatsAppConfirmBtn');if(oldConfirm)oldConfirm.remove();
  function language(){
-  const labels={coFulfillmentTitle:tr('Home delivery','توصيل للمنزل'),coUseGPS:tr('Share my location','مشاركة موقعي'),coPickMap:tr('Choose on map','اختيار من الخريطة'),coClearLocation:tr('Clear pin','مسح الموقع'),coAddressLabel:tr('Address / building / apartment','العنوان / المبنى / الشقة'),coLocationConsent:tr('Confirming shares your delivery location with the shop for your driver.','عند التأكيد يُرسل موقع التوصيل للمتجر ليشاركه مع السائق.'),coDeliveryTerms:tr('Delivery availability and any fee are confirmed by the shop.','المتجر يؤكد توفر التوصيل وأي رسوم قبل التنفيذ.'),coMapTitle:tr('Choose your delivery location','حدد موقع التوصيل'),coMapCaption:tr('Tap the map to place your pin, then confirm.','اضغط على الخريطة لتحديد موقعك ثم أكد.'),coMapConfirm:tr('Confirm this location','تأكيد هذا الموقع'),coCashNoteTitle:tr('Which cash notes will you pay with?','ما فئة النقد التي ستدفع بها؟'),coCashNoteHint:tr('So the shop knows what change to bring.','ليعرف المتجر ما الصرف الذي يحضره.'),coCashNoteExact:tr('Exact amount','المبلغ بالضبط'),checkoutNoteTitle:tr('Order Note','ملاحظة الطلب'),cngPaymentTitle:tr('Payment Method','طريقة الدفع'),cngPayCash:tr('Cash','نقداً'),cngPayCard:tr('Card','بطاقة'),cngInstallCardTitle:tr('Install our app','ثبّت تطبيقنا'),cngInstallCardSub:tr('Add Cup And Go to your home screen','أضف كوب أند جو إلى شاشتك الرئيسية'),cngInstallBtnTxt:tr('Install app','تثبيت التطبيق'),cngInstallBannerTitle:tr('Install Cup And Go','ثبّت كوب أند جو'),cngInstallBannerSub:tr('One tap — order faster from your home screen','بضغطة واحدة — اطلب أسرع من شاشتك الرئيسية'),cngInstallBannerBtnTxt:tr('Install','تثبيت'),cngInstallIosTitle:tr('Install Cup And Go on your iPhone','ثبّت كوب أند جو على آيفونك'),cngInstallIosStep1T:tr('Tap the Share button','اضغط زر المشاركة'),cngInstallIosStep1:tr('In Safari, tap the Share icon (the square with an arrow) at the bottom.','في سفاري، اضغط أيقونة المشاركة (مربع مع سهم) في الأسفل.'),cngInstallIosStep2T:tr('Add to Home Screen','إضافة إلى الشاشة الرئيسية'),cngInstallIosStep2:tr('Scroll down and tap "Add to Home Screen".','مرّر للأسفل واضغط "إضافة إلى الشاشة الرئيسية".'),cngInstallIosStep3T:tr('Tap Add','اضغط "إضافة"'),cngInstallIosStep3:tr('Tap "Add" at the top right — the app appears on your home screen.','اضغط "إضافة" في الأعلى — وسيظهر التطبيق على شاشتك الرئيسية.'),cngInstallIosClose:tr('Got it','حسناً')};Object.entries(labels).forEach(([id,text])=>{const el=document.getElementById(id); if(!el) return; if(id==='coUseGPS'){ el.innerHTML=cngIcon('pin')+' '+text; } else if(id==='coCashNoteTitle'){ el.innerHTML=cngIcon('cash')+' '+text; } else el.textContent=text;});address.placeholder=tr('Street, building, floor, delivery instructions…','الشارع، المبنى، الدور، تعليمات التوصيل…');var __coNote=document.getElementById('checkoutOrderNote');if(__coNote)__coNote.placeholder=tr('e.g. Less ice, no sugar, call when ready...','مثال: ثلج أقل، بدون سكر، اتصل بي عند التجهيز...');locationView();}
+  const labels={coFulfillmentTitle:tr('Home delivery','توصيل للمنزل'),coUseGPS:tr('Share my location','مشاركة موقعي'),coPickMap:tr('Choose on map','اختيار من الخريطة'),coClearLocation:tr('Clear pin','مسح الموقع'),coAddressLabel:tr('Address / building / apartment','العنوان / المبنى / الشقة'),coLocationConsent:tr('Confirming shares your delivery location with the shop for your driver.','عند التأكيد يُرسل موقع التوصيل للمتجر ليشاركه مع السائق.'),coDeliveryTerms:tr('Delivery availability and any fee are confirmed by the shop.','المتجر يؤكد توفر التوصيل وأي رسوم قبل التنفيذ.'),coMapTitle:tr('Choose your delivery location','حدد موقع التوصيل'),coMapCaption:tr('Tap the map to place your pin, then confirm.','اضغط على الخريطة لتحديد موقعك ثم أكد.'),coMapConfirm:tr('Confirm this location','تأكيد هذا الموقع'),coCashNoteTitle:tr('Which cash notes will you pay with?','ما فئة النقد التي ستدفع بها؟'),coCashNoteHint:tr('So the shop knows what change to bring.','ليعرف المتجر ما الصرف الذي يحضره.'),coCashNoteExact:tr('Exact amount','المبلغ بالضبط'),checkoutNoteTitle:tr('Order Note','ملاحظة الطلب'),cngPaymentTitle:tr('Payment Method','طريقة الدفع'),cngPayCash:tr('Cash','نقداً'),cngPayCard:tr('Card','بطاقة'),cngInstallCardTitle:tr('Install our app','ثبّت تطبيقنا'),cngInstallCardSub:tr('Add Cup And Go to your home screen','أضف كوب أند جو إلى شاشتك الرئيسية'),cngInstallBtnTxt:tr('Install app','تثبيت التطبيق'),cngInstallBannerTitle:tr('Install Cup And Go','ثبّت كوب أند جو'),cngInstallBannerSub:tr('One tap — order faster from your home screen','بضغطة واحدة — اطلب أسرع من شاشتك الرئيسية'),cngInstallBannerBtnTxt:tr('Install','تثبيت'),cngInstallIosTitle:tr('Install Cup And Go on your iPhone','ثبّت كوب أند جو على آيفونك'),cngInstallIosWorksOn:tr('Works on','يعمل على'),cngInstallIosStep1T:tr('Tap the Share button','اضغط زر المشاركة'),cngInstallIosStep1:tr('In Safari, tap the Share icon (the square with an arrow) at the bottom.','في سفاري، اضغط أيقونة المشاركة (مربع مع سهم) في الأسفل.'),cngInstallIosStep2T:tr('Add to Home Screen','إضافة إلى الشاشة الرئيسية'),cngInstallIosStep2:tr('Scroll down and tap "Add to Home Screen".','مرّر للأسفل واضغط "إضافة إلى الشاشة الرئيسية".'),cngInstallIosStep3T:tr('Tap Add','اضغط "إضافة"'),cngInstallIosStep3:tr('Tap "Add" at the top right — the app appears on your home screen.','اضغط "إضافة" في الأعلى — وسيظهر التطبيق على شاشتك الرئيسية.'),cngInstallIosClose:tr('Install','تثبيت')};Object.entries(labels).forEach(([id,text])=>{const el=document.getElementById(id); if(!el) return; if(id==='coUseGPS'){ el.innerHTML=cngIcon('pin')+' '+text; } else if(id==='coCashNoteTitle'){ el.innerHTML=cngIcon('cash')+' '+text; } else el.textContent=text;});address.placeholder=tr('Street, building, floor, delivery instructions…','الشارع، المبنى، الدور، تعليمات التوصيل…');var __coNote=document.getElementById('checkoutOrderNote');if(__coNote)__coNote.placeholder=tr('e.g. Less ice, no sugar, call when ready...','مثال: ثلج أقل، بدون سكر، اتصل بي عند التجهيز...');locationView();}
  const oldTranslations=applyTranslations;applyTranslations=function(...args){const value=oldTranslations.apply(this,args);language();return value;};
  // Cash-note section: show only when Cash is the chosen payment method.
  document.querySelectorAll('input[name="checkoutPaymentMethod"]').forEach(r=>r.addEventListener('change',()=>{const w=document.getElementById('coCashNoteWrap');if(w)w.hidden=document.querySelector('input[name="checkoutPaymentMethod"]:checked')?.value!=='Cash';}));
@@ -6927,6 +6937,17 @@ html .bottom-nav .nav-item.active:not(#cngNavHome) i{color:#783344!important;}</
 /* FIX BATCH 18J — closed-entry popup: same squarer glassy card as the Received popup. */
 #cngClosedModal .modal-box{border-radius:16px!important;background:rgba(255,255,255,.93)!important;-webkit-backdrop-filter:blur(24px) saturate(1.3)!important;backdrop-filter:blur(24px) saturate(1.3)!important;border:1px solid rgba(255,255,255,.75)!important;box-shadow:0 24px 60px rgba(60,20,30,.28)!important;}
 #cngClosedModal .cng-modal-close{position:absolute!important;top:12px!important;inset-inline-end:12px!important;width:32px!important;height:32px!important;border-radius:50%!important;border:1px solid #e5e7eb!important;background:#fff!important;color:#6b7280!important;font-size:15px!important;line-height:1!important;cursor:pointer!important;z-index:2!important;display:flex!important;align-items:center!important;justify-content:center!important;}
+/* FIX — install modals X (2026-12-08): same round 32px top-corner X as the other
+   modals. The install modals had no scoped rule, so their X rendered as an
+   unstyled square at the top centre. modal-box must be relative for the
+   absolute X to anchor to the card. */
+#cngInstallIosModal .modal-box,#cngInstallAndroidModal .modal-box{position:relative!important}
+#cngInstallIosModal .cng-modal-close,#cngInstallAndroidModal .cng-modal-close{position:absolute!important;top:12px!important;inset-inline-end:12px!important;width:32px!important;height:32px!important;border-radius:50%!important;border:1px solid #e5e7eb!important;background:#fff!important;color:#6b7280!important;font-size:15px!important;line-height:1!important;cursor:pointer!important;z-index:2!important;display:flex!important;align-items:center!important;justify-content:center!important}
+/* FIX — install modals: "Works on iPhone & Android" platform chips (2026-12-08).
+   Apple + Android brand marks (Simple Icons, CC0) show the app installs on
+   both — the row sits under the title, above the steps. */
+.cng-platform-chip{display:inline-flex!important;align-items:center!important;gap:5px!important;padding:5px 10px!important;border-radius:999px!important;background:#f3f4f6!important;border:1px solid #e5e7eb!important;font-size:11px!important;font-weight:800!important;color:#374151!important;line-height:1!important}
+.cng-platform-chip svg{width:14px!important;height:14px!important;flex:none!important}
 /* FIX BATCH 19C — delivery option greyed out when outside delivery hours. */
 .co-methods label.cng-delivery-off{opacity:.45!important;}
 #cngDeliveryOffNote{font-size:11px;color:#b3261e;line-height:1.6;margin:8px 0 0;}
@@ -7274,18 +7295,33 @@ html .bottom-nav .nav-item.active:not(#cngNavHome) i{color:#783344!important;}</
   function lsSet(k,v){try{localStorage.setItem(k,v);}catch(e){}}
   function tr(en,ar){try{return (typeof isArabic!=='undefined'&&isArabic)?ar:en;}catch(e){return en;}}
   function toast(msg){try{if(typeof window.showToast==='function')window.showToast(msg);}catch(e){}}
+  /* Install modal — Install button (2026-12-08): if the browser has a native
+     install prompt ready (deferredPrompt), show it; otherwise just close
+     the modal and the user follows the manual steps above. (An earlier
+     "Uninstall" version was his slip of the tongue — he meant Install.) */
+  window.cngInstallModalAction=function(modalId){
+    if(deferredPrompt){
+      var p=deferredPrompt;deferredPrompt=null;
+      try{closeModal(modalId);}catch(e){}
+      try{p.prompt();}catch(e){return;}
+      try{p.userChoice.then(function(choice){if(choice&&choice.outcome==='accepted'){isStandalone=true;}syncInstallUI();}).catch(function(){});}catch(e){}
+      return;
+    }
+    try{closeModal(modalId);}catch(e){}
+  };
   /* Android manual install steps (2026-12-07): modal text in the current
      language — set fresh every time cngInstallApp opens the modal. */
   function syncAndroidModal(){
     var t=[
       ['cngInstallAndroidTitle','Install Cup And Go on your phone','ثبّت كوب أند جو على هاتفك'],
+      ['cngInstallAndroidWorksOn','Works on','يعمل على'],
       ['cngInstallAndroidStep1T','Tap the ⋮ menu','اضغط على قائمة ⋮'],
       ['cngInstallAndroidStep1','Tap the three-dot menu at the top-right of Chrome.','اضغط على قائمة النقاط الثلاث أعلى يمين متصفح كروم.'],
       ['cngInstallAndroidStep2T','Add to Home screen','إضافة إلى الشاشة الرئيسية'],
       ['cngInstallAndroidStep2',"Tap 'Add to Home screen' (or 'Install app').","اضغط على 'إضافة إلى الشاشة الرئيسية' (أو 'تثبيت التطبيق')."],
       ['cngInstallAndroidStep3T','Tap Install','اضغط على تثبيت'],
       ['cngInstallAndroidStep3',"Tap 'Install' / 'Add' — the app appears on your home screen.","اضغط على 'تثبيت' / 'إضافة' — وسيظهر التطبيق على شاشتك الرئيسية."],
-      ['cngInstallAndroidClose','Got it','فهمت']
+      ['cngInstallAndroidClose','Install','تثبيت']
     ];
     t.forEach(function(r){var el=document.getElementById(r[0]);if(el)el.textContent=tr(r[1],r[2]);});
   }
