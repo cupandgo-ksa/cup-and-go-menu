@@ -1451,8 +1451,7 @@ html.lang-ar .bottom-nav .nav-item span:last-child{direction:rtl!important;unico
             <div class="profile-about-mini">
                 <b id="profileAboutTitle">About Cup And Go</b>
                 <p class="about-desc" id="aboutDesc">Welcome to Cup And Go, where passion meets coffee. We serve the finest blends and freshly baked desserts tailored just for you.</p>
-                <div class="cng-hours-line" id="cngAboutHours"></div>
-                <div class="cng-hours-line" id="cngAboutFridayHours" style="margin-top:4px"></div>
+                <div id="cngHoursList"></div>
             </div>
             <!-- FIX BATCH 7.8 — social links directly below About: same links as the
                  website (/website/config), website's own SVG icons, theme-matched
@@ -1487,6 +1486,7 @@ html.lang-ar .bottom-nav .nav-item span:last-child{direction:rtl!important;unico
 
     <!-- PREMIUM CUSTOMER BOTTOM DOCK -->
     <div class="bottom-nav notranslate" translate="no">
+        <span class="cng-nav-indicator" id="cngNavIndicator" aria-hidden="true"></span>
         <button class="nav-item" data-tab="cart" onclick="switchTab('cart', this)" aria-label="Cart"><i aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3.5 5h2l1.8 9h9.9l2-6.5H6"></path><circle cx="9" cy="18.5" r="1.2"></circle><circle cx="17" cy="18.5" r="1.2"></circle></svg></i><span class="cart-nav-badge" id="cartNavBadge">0</span><span id="navCart">السلة</span></button>
         <button id="cngNavHome" class="nav-item nav-item-home active" data-tab="home" onclick="switchTab('home', this)" aria-label="Home"><span class="cng-nav-cag-circle" aria-hidden="true"><img class="cng-rot-item cng-rot-logo" src="./cag-logo-circle.png" alt=""><span id="navHome" class="cng-rot-item cng-rot-tap">اضغط</span><img class="cng-rot-item cng-rot-badge" src="./cag-badge-circle.png" alt=""></span></button>
         <button class="nav-item" data-tab="about" onclick="switchTab('about', this)" aria-label="Profile"><i aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.2"></circle><path d="M5.5 20a6.5 6.5 0 0 1 13 0"></path></svg></i><span id="navAbout">الحساب</span></button>
@@ -2020,7 +2020,7 @@ const db={ref:cngCustomerRef};
                 /* BATCH 22 — admin-set category pictures: store the map, then renderCategories() below re-renders the arch row with them. */
                 if(s.categoryImages && typeof s.categoryImages === 'object') window.cngCategoryImages = s.categoryImages; else window.cngCategoryImages = window.cngCategoryImages || {};
                 if(s.waitTime) adminWaitTimeMin = parseInt(s.waitTime);
-                window.cngShopHours=window.cngShopHours||{open:'05:30',close:'03:30'};if(s.openTime)window.cngShopHours.open=String(s.openTime);if(s.closeTime)window.cngShopHours.close=String(s.closeTime);if(s.deliveryHours&&s.deliveryHours.from&&s.deliveryHours.to)window.cngDeliveryHours={from:String(s.deliveryHours.from),to:String(s.deliveryHours.to)};try{if(typeof window.cngApplyDeliveryHours==='function')window.cngApplyDeliveryHours();}catch(e){}try{if(typeof cngRenderShopHours==='function')cngRenderShopHours();}catch(e){}try{var _od={freeOn:true,freeThreshold:50,charge:5,discOn:true,discThreshold:100,discPercent:10};var _oo=window.cngOfferSettings||(window.cngOfferSettings=Object.assign({},_od));if(s.offerFreeDelivery!==undefined)_oo.freeOn=!!s.offerFreeDelivery;if(s.offerFreeThreshold!==undefined&&Number(s.offerFreeThreshold)>=0)_oo.freeThreshold=Number(s.offerFreeThreshold);if(s.offerDeliveryCharge!==undefined&&Number(s.offerDeliveryCharge)>=0)_oo.charge=Number(s.offerDeliveryCharge);if(s.offerDiscount!==undefined)_oo.discOn=!!s.offerDiscount;if(s.offerDiscountThreshold!==undefined&&Number(s.offerDiscountThreshold)>=0)_oo.discThreshold=Number(s.offerDiscountThreshold);if(s.offerDiscountPercent!==undefined&&Number(s.offerDiscountPercent)>=0)_oo.discPercent=Number(s.offerDiscountPercent);if(typeof cngRenderOfferTotals==='function')cngRenderOfferTotals();}catch(e){}
+                window.cngShopHours=window.cngShopHours||{open:'05:30',close:'03:30'};if(s.openTime)window.cngShopHours.open=String(s.openTime);if(s.closeTime)window.cngShopHours.close=String(s.closeTime);if(s.openingHours&&typeof s.openingHours==='object')window.cngOpeningHours=s.openingHours;if(s.fridayPrayerBreak&&s.fridayPrayerBreak.from&&s.fridayPrayerBreak.to)window.cngFridayBreak={from:String(s.fridayPrayerBreak.from),to:String(s.fridayPrayerBreak.to)};try{if(typeof window.cngSyncTodayHours==='function')window.cngSyncTodayHours();}catch(e){}if(s.deliveryHours&&s.deliveryHours.from&&s.deliveryHours.to)window.cngDeliveryHours={from:String(s.deliveryHours.from),to:String(s.deliveryHours.to)};try{if(typeof window.cngApplyDeliveryHours==='function')window.cngApplyDeliveryHours();}catch(e){}try{if(typeof cngRenderShopHours==='function')cngRenderShopHours();}catch(e){}try{var _od={freeOn:true,freeThreshold:50,charge:5,discOn:true,discThreshold:100,discPercent:10};var _oo=window.cngOfferSettings||(window.cngOfferSettings=Object.assign({},_od));if(s.offerFreeDelivery!==undefined)_oo.freeOn=!!s.offerFreeDelivery;if(s.offerFreeThreshold!==undefined&&Number(s.offerFreeThreshold)>=0)_oo.freeThreshold=Number(s.offerFreeThreshold);if(s.offerDeliveryCharge!==undefined&&Number(s.offerDeliveryCharge)>=0)_oo.charge=Number(s.offerDeliveryCharge);if(s.offerDiscount!==undefined)_oo.discOn=!!s.offerDiscount;if(s.offerDiscountThreshold!==undefined&&Number(s.offerDiscountThreshold)>=0)_oo.discThreshold=Number(s.offerDiscountThreshold);if(s.offerDiscountPercent!==undefined&&Number(s.offerDiscountPercent)>=0)_oo.discPercent=Number(s.offerDiscountPercent);if(typeof cngRenderOfferTotals==='function')cngRenderOfferTotals();}catch(e){}
                 
                 let banners = []; if(s.promoBanners && Array.isArray(s.promoBanners)) banners = s.promoBanners; else if(s.offerPosterImage) banners = [s.offerPosterImage]; 
                 initSlider(banners); 
@@ -4648,7 +4648,7 @@ if('serviceWorker' in navigator && location.protocol==='https:'){
 </script>
 <style id="cng-professional-order-theme">
 /* FIX BATCH 7.4 — returning loads KEEP the intro as a loading cover (menu-style); it is no longer hidden by CSS. cngHideIntro lifts it once the menu data is ready (600ms min on refresh, 6s max fallback). No welcome/customer popup on refresh. */
-:root{--cng-accent:#783344;--cng-soft:#f6edef}.header{background:linear-gradient(135deg,#fff,#faf3f1)!important;border-bottom:1px solid #eadde0!important;box-shadow:0 5px 22px #7833440c!important;border-radius:0 0 22px 22px!important;overflow:visible!important}.header .shop-title,#shopName{color:var(--cng-accent)!important}.header .greeting-msg,.header .live-clock{color:#8e6a73!important}.header .nav-icon-btn,.header .lang-btn{background:#f4e9ec!important;color:var(--cng-accent)!important;border-color:#ead8de!important}.header .shop-logo{background:transparent!important;box-shadow:none!important}.btn-confirm-add,.home-menu-cta{background:var(--cng-accent)!important;color:#fff!important}.co-account-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:12px 18px 4px;padding:12px 14px;background:#fff;border:1px solid #ecdfe3;border-radius:18px;color:#783344}.co-account-bar small{display:block;font-size:10px;color:#968088;margin-top:3px}.co-account-bar b{font-size:12px}.co-account-bar button{background:#783344;color:#fff;border:0;border-radius:12px;padding:11px 15px;font-family:inherit;font-weight:800;min-height:42px;font-size:11px}.cng-account-entry{display:none!important}.co-delivery{padding:16px;border:1px solid #e8dce0;border-radius:20px;background:#fff;margin:12px 0;color:#342c30}.co-delivery h4{font-size:13px;margin:0 0 12px}.co-methods{display:grid;grid-template-columns:1fr 1fr;gap:8px}.co-methods label{cursor:pointer;border:1px solid #e9e1e4;border-radius:13px;padding:12px;font-size:12px;display:flex;gap:8px;align-items:center}.co-methods label:has(input:checked){background:#f6edef;border-color:#783344;color:#783344}.co-location-actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.co-location-actions button,.co-map-btn{border:1px solid #e8dce0;border-radius:12px;padding:11px;background:#f9f5f6;color:#783344;font:700 11px inherit;cursor:pointer;min-height:42px}.co-delivery textarea{width:100%;resize:vertical;min-height:75px;border:1px solid #e9e1e4;border-radius:12px;background:#fcfafb;padding:11px;font-family:inherit;color:#342c30;margin:8px 0}.co-location-status{font-size:11px;color:#755963;line-height:1.65}.co-location-preview{display:block;border-radius:14px;margin:10px 0;padding:12px;background:#f6edef;color:#783344;text-decoration:none;font-size:12px}.co-share-panel{border:1px solid #e8dce0;background:#fff;border-radius:18px;padding:14px;margin-top:12px;color:#342c30;text-align:start}.co-share-panel a{display:block;background:#218b59;color:white;padding:13px;border-radius:12px;text-decoration:none;font-size:12px;font-weight:800;text-align:center;margin:10px 0}.co-share-panel small{font-size:10px;color:#887680;line-height:1.6;display:block}.co-map-dialog{position:fixed;inset:0;z-index:2147483100;background:#1e0d16aa;display:grid;place-items:center;padding:16px}#coLocationPreview[hidden],.co-share-panel[hidden],#coShareShop[hidden],.co-map-dialog[hidden],#cngSessionBoot[hidden],#coDeliveryFields[hidden]{display:none!important}.co-map-box{width:100%;max-width:540px;border-radius:22px;background:#fff;padding:16px;color:#342c30}.co-map-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;font-size:13px}.co-map-head button{border:0;background:#f6edef;color:#783344;border-radius:10px;padding:9px 13px}#coMapCanvas{height:min(50vh,420px);border-radius:16px;background:#f6edef}.co-map-caption{font-size:11px;color:#806873;line-height:1.5;margin:12px 0}#coMapConfirm{width:100%;background:#783344;color:#fff}#cngSessionBoot{position:fixed;inset:0;z-index:2147483500;display:grid;place-items:center;background:#faf6f5;color:#783344}.co-boot-card{text-align:center;padding:30px}.co-boot-logo{font-size:38px;margin-bottom:16px}.co-boot-card b{font-size:20px;display:block}.co-boot-card p{font-size:12px;color:#937b84}.co-dots{display:flex;justify-content:center;gap:8px;margin:22px 0}.co-dots span{width:8px;height:8px;background:#783344;border-radius:50%;animation:co-dot .95s infinite ease-in-out}.co-dots span:nth-child(2){animation-delay:.16s}.co-dots span:nth-child(3){animation-delay:.32s}@keyframes co-dot{0%,70%,100%{opacity:.3;transform:translateY(0)}35%{opacity:1;transform:translateY(-7px)}}#cngAccount{background:#27101c88!important}#cngAccount .account-actions button{background:#f6edef!important;color:#783344!important}#cngAccount input:focus{outline:2px solid #c699a7;outline-offset:1px}@media(prefers-reduced-motion:reduce){.co-dots span{animation:none;opacity:.65}}
+:root{--cng-accent:#783344;--cng-soft:#f6edef}.header{background:linear-gradient(135deg,#fff,#faf3f1)!important;border-bottom:1px solid #eadde0!important;box-shadow:0 5px 22px #7833440c!important;border-radius:0 0 22px 22px!important;overflow:visible!important}.header .shop-title,#shopName{color:var(--cng-accent)!important}.header .greeting-msg,.header .live-clock{color:#8e6a73!important}.header .nav-icon-btn,.header .lang-btn{background:#f4e9ec!important;color:var(--cng-accent)!important;border-color:#ead8de!important}.header .shop-logo{background:transparent!important;box-shadow:none!important}.btn-confirm-add,.home-menu-cta{background:var(--cng-accent)!important;color:#fff!important}.co-account-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:12px 18px 4px;padding:12px 14px;background:#fff;border:1px solid #ecdfe3;border-radius:18px;color:#783344}.co-account-bar small{display:block;font-size:10px;color:#968088;margin-top:3px}.co-account-bar b{font-size:12px}.co-account-bar button{background:#783344;color:#fff;border:0;border-radius:12px;padding:11px 15px;font-family:inherit;font-weight:800;min-height:42px;font-size:11px}.cng-account-entry{display:none!important}.co-delivery{padding:16px;border:1px solid #e8dce0;border-radius:20px;background:#fff;margin:12px 0;color:#342c30}.co-delivery h4{font-size:13px;margin:0 0 12px}.co-methods{display:grid;grid-template-columns:1fr 1fr;gap:8px}.co-methods label{cursor:pointer;border:1px solid #e9e1e4;border-radius:13px;padding:12px;font-size:12px;display:flex;gap:8px;align-items:center}.co-methods label:has(input:checked){background:#f6edef;border-color:#783344;color:#783344}.co-location-actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.co-location-actions button,.co-map-btn{border:1px solid #e8dce0;border-radius:12px;padding:11px;background:#f9f5f6;color:#783344;font:700 11px inherit;cursor:pointer;min-height:42px}.co-delivery textarea{width:100%;resize:none;min-height:75px;border:1px solid #e9e1e4;border-radius:12px;background:#fcfafb;padding:11px;font-family:inherit;color:#342c30;margin:8px 0}.co-location-status{font-size:11px;color:#755963;line-height:1.65}.co-location-preview{display:block;border-radius:14px;margin:10px 0;padding:12px;background:#f6edef;color:#783344;text-decoration:none;font-size:12px}.co-share-panel{border:1px solid #e8dce0;background:#fff;border-radius:18px;padding:14px;margin-top:12px;color:#342c30;text-align:start}.co-share-panel a{display:block;background:#218b59;color:white;padding:13px;border-radius:12px;text-decoration:none;font-size:12px;font-weight:800;text-align:center;margin:10px 0}.co-share-panel small{font-size:10px;color:#887680;line-height:1.6;display:block}.co-map-dialog{position:fixed;inset:0;z-index:2147483100;background:#1e0d16aa;display:grid;place-items:center;padding:16px}#coLocationPreview[hidden],.co-share-panel[hidden],#coShareShop[hidden],.co-map-dialog[hidden],#cngSessionBoot[hidden],#coDeliveryFields[hidden]{display:none!important}.co-map-box{width:100%;max-width:540px;border-radius:22px;background:#fff;padding:16px;color:#342c30}.co-map-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;font-size:13px}.co-map-head button{border:0;background:#f6edef;color:#783344;border-radius:10px;padding:9px 13px}#coMapCanvas{height:min(50vh,420px);border-radius:16px;background:#f6edef}.co-map-caption{font-size:11px;color:#806873;line-height:1.5;margin:12px 0}#coMapConfirm{width:100%;background:#783344;color:#fff}#cngSessionBoot{position:fixed;inset:0;z-index:2147483500;display:grid;place-items:center;background:#faf6f5;color:#783344}.co-boot-card{text-align:center;padding:30px}.co-boot-logo{font-size:38px;margin-bottom:16px}.co-boot-card b{font-size:20px;display:block}.co-boot-card p{font-size:12px;color:#937b84}.co-dots{display:flex;justify-content:center;gap:8px;margin:22px 0}.co-dots span{width:8px;height:8px;background:#783344;border-radius:50%;animation:co-dot .95s infinite ease-in-out}.co-dots span:nth-child(2){animation-delay:.16s}.co-dots span:nth-child(3){animation-delay:.32s}@keyframes co-dot{0%,70%,100%{opacity:.3;transform:translateY(0)}35%{opacity:1;transform:translateY(-7px)}}#cngAccount{background:#27101c88!important}#cngAccount .account-actions button{background:#f6edef!important;color:#783344!important}#cngAccount input:focus{outline:2px solid #c699a7;outline-offset:1px}@media(prefers-reduced-motion:reduce){.co-dots span{animation:none;opacity:.65}}
 </style>
 <style id="cng-flavours-style">
 /* FIX BATCH 7.6 — flavour choice (Mojito + Code Red only). Round colour dots. */
@@ -4994,33 +4994,63 @@ async function cngShortenUrl(u){
    shop can change them without code. FIX 13.G — saved-location profile card. */
 (function(){
   window.cngShopHours=window.cngShopHours||{open:'05:30',close:'03:30'};
-  /* FIX BATCH 19D — Friday prayer break (a FIXED rule, not an admin setting):
-     every Friday the shop closes 10:00 AM and reopens 1:00 PM, then stays
-     open until the normal 3:30 AM close. All other days: 5:30 AM–3:30 AM. */
-  var CNG_FRIDAY_BREAK_FROM=600, CNG_FRIDAY_BREAK_TO=780; /* 10:00 / 13:00 */
-  window.cngIsFridayBreak=function(now){var d=now||new Date();if(d.getDay()!==5)return false;var mins=d.getHours()*60+d.getMinutes();return mins>=CNG_FRIDAY_BREAK_FROM&&mins<CNG_FRIDAY_BREAK_TO;};
-  /* Next opening time as 'HH:MM': 1:00 PM during the Friday break, otherwise
-     the normal opening time from /publicSettings. */
-  window.cngNextOpenAt=function(now){if(window.cngIsFridayBreak(now))return '13:00';return window.cngShopHours.open;};
+  /* Per-day opening hours (Google-Maps style, admin-set via /publicSettings/openingHours):
+     {sunday:{open:'05:30',close:'03:30',closed:false}, ... saturday:{...}}.
+     Absent = every day 05:30–03:30. A day's hours may cross midnight (a close
+     earlier than the open means open until that time the NEXT day). */
+  var CNG_HOURS_DAYS=['sunday','monday','tuesday','wednesday','thursday','friday','saturday'];
+  window.cngOpeningHours=window.cngOpeningHours||null;
+  /* Friday prayer break — an admin setting (/publicSettings/fridayPrayerBreak),
+     default 10:00–13:00. Only Friday. */
+  window.cngFridayBreak=window.cngFridayBreak||{from:'10:00',to:'13:00'};
   function cngHoursToMin(s){const m=String(s||'').match(/^(\d{1,2}):(\d{2})$/);if(!m)return null;return (parseInt(m[1],10)%24)*60+parseInt(m[2],10);}
-  window.cngIsShopOpen=function(now){const d=now||new Date();const o=cngHoursToMin(window.cngShopHours.open),c=cngHoursToMin(window.cngShopHours.close);if(o==null||c==null)return true;const mins=d.getHours()*60+d.getMinutes();let open;if(o===c)open=true;else if(o<c)open=mins>=o&&mins<c;else open=mins>=o||mins<c;if(open&&window.cngIsFridayBreak(d))open=false;return open;};
+  /* Entry for a day: pass a Date or a day index (0=Sunday..6=Saturday). */
+  function cngDayEntry(day){var idx=(day instanceof Date)?day.getDay():((typeof day==='number')?day:new Date().getDay());var key=CNG_HOURS_DAYS[idx];var h=window.cngOpeningHours;var e=(h&&h[key]&&typeof h[key]==='object')?h[key]:null;if(!e)return {open:'05:30',close:'03:30',closed:false};return {open:(/^\d{1,2}:\d{2}$/.test(String(e.open||''))?String(e.open):'05:30'),close:(/^\d{1,2}:\d{2}$/.test(String(e.close||''))?String(e.close):'03:30'),closed:!!e.closed};}
+  window.cngDayEntry=cngDayEntry;
+  /* Keep the legacy single-day cngShopHours in sync with TODAY's entry, so the
+     badge, closed popup and order-blocking keep working unchanged. */
+  window.cngSyncTodayHours=function(){var e=cngDayEntry(new Date());window.cngShopHours={open:e.open,close:e.close};return e;};
+  window.cngIsFridayBreak=function(now){var d=now||new Date();if(d.getDay()!==5)return false;var f=cngHoursToMin(window.cngFridayBreak.from),t=cngHoursToMin(window.cngFridayBreak.to);if(f==null||t==null)return false;var mins=d.getHours()*60+d.getMinutes();return mins>=f&&mins<t;};
+  /* Open if now falls inside TODAY's window or YESTERDAY's overnight tail
+     (a close earlier than the open rolls to the next day). A closed day has
+     no window of its own, but yesterday's tail still ends at its close time. */
+  window.cngIsShopOpen=function(now){const d=now||new Date();const nowMs=d.getTime();for(var i=0;i>=-1;i--){var dd=new Date(d);dd.setDate(d.getDate()+i);var e=cngDayEntry(dd);if(e.closed)continue;var o=cngHoursToMin(e.open),c=cngHoursToMin(e.close);if(o==null||c==null)continue;var base=new Date(dd);base.setHours(0,0,0,0);var start=base.getTime()+o*60000;var end=base.getTime()+c*60000;if(c<=o)end+=24*3600*1000;if(nowMs>=start&&nowMs<end){if(window.cngIsFridayBreak(d))return false;return true;}}return false;};
+  /* Close time ('HH:MM') of the window the shop is currently open in, or null. */
+  window.cngOpenWindowEnd=function(now){const d=now||new Date();const nowMs=d.getTime();for(var i=0;i>=-1;i--){var dd=new Date(d);dd.setDate(d.getDate()+i);var e=cngDayEntry(dd);if(e.closed)continue;var o=cngHoursToMin(e.open),c=cngHoursToMin(e.close);if(o==null||c==null)continue;var base=new Date(dd);base.setHours(0,0,0,0);var start=base.getTime()+o*60000;var end=base.getTime()+c*60000;if(c<=o)end+=24*3600*1000;if(nowMs>=start&&nowMs<end)return e.close;}return null;};
+  /* Next opening time as 'HH:MM': break end during the Friday break, otherwise
+     the next non-closed day's opening time (today's if it is still ahead). */
+  window.cngNextOpenAt=function(now){var d=now||new Date();if(window.cngIsFridayBreak(d))return window.cngFridayBreak.to;for(var i=0;i<8;i++){var dd=new Date(d);dd.setDate(d.getDate()+i);var e=cngDayEntry(dd);if(e.closed)continue;if(i===0){var o=cngHoursToMin(e.open);if(o!=null&&(d.getHours()*60+d.getMinutes())<o)return e.open;if(window.cngIsShopOpen&&window.cngIsShopOpen(d))return e.open;continue;}return e.open;}return window.cngShopHours.open;};
   function cngFmtHour(hhmm){const m=String(hhmm||'').match(/^(\d{1,2}):(\d{2})$/);if(!m)return String(hhmm||'');let hh=parseInt(m[1],10);const mm=m[2];const ap=hh>=12?'PM':'AM';hh=hh%12;if(hh===0)hh=12;if(!isArabic)return hh+':'+mm+' '+ap;const ar=n=>String(n).replace(/\d/g,x=>'٠١٢٣٤٥٦٧٨٩'[x]);return ar(hh)+':'+ar(mm)+' '+(ap==='AM'?'ص':'م');}
   window.cngRenderShopHours=function(){
     const open=window.cngIsShopOpen(new Date());
     const friBreak=(typeof window.cngIsFridayBreak==='function')&&window.cngIsFridayBreak(new Date());
     const badge=document.getElementById('cngOpenBadge');
+    var untilTxt=(typeof window.cngOpenWindowEnd==='function'&&window.cngOpenWindowEnd(new Date()))||window.cngShopHours.close;
+    var statusTxt;
+    if(open)statusTxt=(isArabic?'مفتوح الآن · حتى '+cngFmtHour(untilTxt):'Open now · until '+cngFmtHour(untilTxt));
+    else if(friBreak)statusTxt=(isArabic?'مغلق · استراحة الصلاة · يفتح '+cngFmtHour(window.cngFridayBreak.to):'Closed · prayer break · reopens '+cngFmtHour(window.cngFridayBreak.to));
+    else statusTxt=(isArabic?'مغلق · يفتح '+cngFmtHour(window.cngNextOpenAt(new Date())):'Closed · opens at '+cngFmtHour(window.cngNextOpenAt(new Date())));
     if(badge){
-      var badgeTxt;
-      if(open)badgeTxt=(isArabic?'مفتوح الآن · حتى '+cngFmtHour(window.cngShopHours.close):'Open now · until '+cngFmtHour(window.cngShopHours.close));
-      else if(friBreak)badgeTxt=(isArabic?'مغلق · استراحة الصلاة · يفتح '+cngFmtHour('13:00'):'Closed · prayer break · reopens '+cngFmtHour('13:00'));
-      else badgeTxt=(isArabic?'مغلق · يفتح '+cngFmtHour(window.cngNextOpenAt(new Date())):'Closed · opens at '+cngFmtHour(window.cngNextOpenAt(new Date())));
-      badge.innerHTML='<span class="dot"></span>'+badgeTxt;
+      badge.innerHTML='<span class="dot"></span>'+statusTxt;
       badge.classList.toggle('closed',!open);
     }
-    const about=document.getElementById('cngAboutHours');
-    if(about){about.textContent=(isArabic?'مفتوح يومياً ':'Open daily ')+cngFmtHour(window.cngShopHours.open)+' – '+cngFmtHour(window.cngShopHours.close);}
-    const fri=document.getElementById('cngAboutFridayHours');
-    if(fri){fri.textContent=tr('Friday: closed ','الجمعة: مغلق ')+cngFmtHour('10:00')+' – '+cngFmtHour('13:00')+tr(' (prayer break), then open until ',' (استراحة الصلاة)، ثم مفتوح حتى ')+cngFmtHour(window.cngShopHours.close);}
+    /* Google-Maps-style week list in the About section: one row per day,
+       today highlighted, Closed where the day is closed, Friday prayer-break
+       note under Friday's row. */
+    var list=document.getElementById('cngHoursList');
+    if(list){
+      var todayIdx=new Date().getDay();
+      var dayNames=[['Sunday','الأحد'],['Monday','الاثنين'],['Tuesday','الثلاثاء'],['Wednesday','الأربعاء'],['Thursday','الخميس'],['Friday','الجمعة'],['Saturday','السبت']];
+      var html='<div class="cng-hours-status '+(open?'open':'closed')+'"><span class="dot"></span>'+escHtml(statusTxt)+'</div>';
+      for(var i=0;i<7;i++){
+        var e=cngDayEntry(i);
+        var nm=isArabic?dayNames[i][1]:dayNames[i][0];
+        var hrs=e.closed?(isArabic?'مغلق':'Closed'):cngFmtHour(e.open)+' – '+cngFmtHour(e.close);
+        html+='<div class="cng-hours-row'+(i===todayIdx?' today':'')+'"><span class="cng-hours-day">'+escHtml(nm)+(i===todayIdx?' <em>'+(isArabic?'اليوم':'Today')+'</em>':'')+'</span><span class="cng-hours-time'+(e.closed?' closed':'')+'">'+escHtml(hrs)+'</span></div>';
+        if(i===5){html+='<div class="cng-hours-note">'+escHtml((isArabic?'استراحة صلاة الجمعة: ':'Friday prayer break: ')+cngFmtHour(window.cngFridayBreak.from)+' – '+cngFmtHour(window.cngFridayBreak.to))+'</div>';}
+      }
+      list.innerHTML=html;
+    }
   };
   /* tr() lives in the Received-popup IIFE, not here — a local copy, same logic. */
   function tr(en,ar){return (typeof isArabic!=='undefined'&&isArabic)?ar:en;}
@@ -5030,7 +5060,7 @@ async function cngShortenUrl(u){
     var b=document.getElementById('cngClosedBody');
     if(b){
       if(window.cngIsFridayBreak&&window.cngIsFridayBreak(new Date())){
-        b.innerHTML=escHtml(tr('Friday prayer break — closed 10:00 AM – 1:00 PM.','استراحة صلاة الجمعة — مغلق 10:00 ص – 1:00 م.'))+'<br>'+escHtml(tr('Reopens at ','يُعاد فتحه الساعة ')+cngFmtHour('13:00'))+'<br>'+escHtml(tr('You can still browse the menu.','يمكنك تصفح القائمة.'));
+        b.innerHTML=escHtml(tr('Friday prayer break — closed ','استراحة صلاة الجمعة — مغلق ')+cngFmtHour(window.cngFridayBreak.from)+' – '+cngFmtHour(window.cngFridayBreak.to)+'.')+'<br>'+escHtml(tr('Reopens at ','يُعاد فتحه الساعة ')+cngFmtHour(window.cngFridayBreak.to))+'<br>'+escHtml(tr('You can still browse the menu.','يمكنك تصفح القائمة.'));
       }else{
         b.innerHTML=escHtml(tr('Opens at ','يفتح الساعة ')+cngFmtHour(window.cngNextOpenAt?window.cngNextOpenAt(new Date()):window.cngShopHours.open))+'<br>'+escHtml(tr('You can still browse the menu.','يمكنك تصفح القائمة.'));
       }
@@ -5091,6 +5121,20 @@ async function cngShortenUrl(u){
 })();
 </script>
 
+<style id="cng-hours-list-css">
+/* Per-day opening hours list (Google-Maps style, About section). */
+#cngHoursList{margin-top:8px}
+.cng-hours-status{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:800;padding:7px 10px;border-radius:12px;background:#f0fdf4;color:#14532d;margin-bottom:6px}
+.cng-hours-status.closed{background:#fef2f2;color:#7f1d1d}
+.cng-hours-status .dot{width:7px;height:7px;border-radius:50%;background:#22c55e;box-shadow:0 0 0 3px rgba(34,197,94,.25);flex:0 0 auto}
+.cng-hours-status.closed .dot{background:#ef4444;box-shadow:0 0 0 3px rgba(239,68,68,.22)}
+.cng-hours-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:7px 10px;border-radius:12px;font-size:11px;font-weight:700;color:#5b4a52}
+.cng-hours-row.today{background:#fff7ed;font-weight:900;color:#783344}
+.cng-hours-day em{font-style:normal;font-size:9px;font-weight:800;color:#b45309;background:#ffedd5;border-radius:99px;padding:1px 7px;margin-inline-start:5px}
+.cng-hours-time{white-space:nowrap}
+.cng-hours-time.closed{color:#b91c1c}
+.cng-hours-note{font-size:10px;color:#8a7a82;padding:2px 10px 6px}
+</style>
 
 <style id="cng-unified-premium-customer-v1">
 :root{
@@ -7050,6 +7094,163 @@ html .bottom-nav .nav-item.active:not(#cngNavHome) i{color:#783344!important;}</
   100%{opacity:0;transform:scale(1.06)}
 }
 </style>
+<style id="cng-compact-round-nav">
+/* ===== APPROVED compact round glass bottom bar (2026-12-08) =====
+   Replaces the old wide pill with a small centred round water-glass bar:
+   3 icon-only buttons (Cart | Home | Profile), ALL the same 56px size,
+   Home in the middle with the CAG logo and a MAROON ring (no gold/yellow),
+   sliding pink indicator that glides to the active tab. Placed AFTER every
+   older nav override so these rules win (same/higher specificity + !important). */
+.bottom-nav{
+  position:fixed!important;
+  left:50%!important;right:auto!important;
+  transform:translateX(-50%)!important;
+  bottom:calc(18px + env(safe-area-inset-bottom))!important;
+  width:auto!important;height:auto!important;min-height:0!important;max-height:none!important;
+  padding:8px 14px!important;
+  display:flex!important;align-items:center!important;justify-content:center!important;gap:14px!important;
+  border-radius:999px!important;
+  background:linear-gradient(135deg,rgba(255,255,255,.38),rgba(255,255,255,.16))!important;
+  border:1px solid rgba(255,255,255,.50)!important;
+  box-shadow:0 18px 45px rgba(20,27,43,.18),inset 0 1px 0 rgba(255,255,255,.9)!important;
+  -webkit-backdrop-filter:blur(30px) saturate(180%)!important;
+  backdrop-filter:blur(30px) saturate(180%)!important;
+  overflow:visible!important;
+  z-index:1000!important;
+}
+.bottom-nav::before,.bottom-nav::after{content:none!important}
+/* sliding active indicator (pink circle behind the active button).
+   NOTE: left/top/width/height have NO !important here on purpose — the JS
+   moves the indicator by setting those as inline styles, and an !important
+   stylesheet value would beat the inline style and freeze it in place. */
+.bottom-nav .cng-nav-indicator{
+  position:absolute!important;top:8px;left:14px;
+  width:56px;height:56px;border-radius:50%!important;
+  background:#f3e8ea!important;border:1px solid rgba(120,51,68,.14)!important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.7)!important;
+  transition:left .38s cubic-bezier(.34,1.4,.64,1),width .38s cubic-bezier(.34,1.4,.64,1),height .38s cubic-bezier(.34,1.4,.64,1),top .38s cubic-bezier(.34,1.4,.64,1)!important;
+  z-index:0!important;pointer-events:none!important;
+}
+/* side buttons: identical 56px icon-only circles, label written small
+   underneath the icon (Cart / Profile) — labels back at his word, buttons
+   stay exactly equal in size, only the word length differs. */
+.bottom-nav .nav-item[data-tab="cart"],
+.bottom-nav .nav-item[data-tab="about"]{
+  position:relative!important;flex:0 0 auto!important;
+  width:56px!important;min-width:56px!important;max-width:56px!important;
+  height:56px!important;min-height:56px!important;max-height:56px!important;
+  margin:0!important;padding:0!important;
+  display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;gap:2px!important;
+  background:transparent!important;border:0!important;box-shadow:none!important;border-radius:50%!important;
+  color:#8b93a2!important;text-shadow:none!important;
+  z-index:1!important;
+}
+.bottom-nav .nav-item[data-tab="cart"] i,
+.bottom-nav .nav-item[data-tab="about"] i{
+  width:auto!important;height:auto!important;min-width:0!important;min-height:0!important;
+  margin:0!important;padding:0!important;border:0!important;border-radius:0!important;
+  background:transparent!important;box-shadow:none!important;
+  display:flex!important;align-items:center!important;justify-content:center!important;
+  font-size:0!important;font-style:normal!important;transform:none!important;
+}
+.bottom-nav .nav-item[data-tab="cart"] i svg,
+.bottom-nav .nav-item[data-tab="about"] i svg{
+  width:22px!important;height:22px!important;min-width:22px!important;min-height:22px!important;
+  fill:none!important;stroke:currentColor!important;stroke-width:1.8!important;
+  stroke-linecap:round!important;stroke-linejoin:round!important;
+  transition:transform .3s cubic-bezier(.34,1.56,.64,1)!important;
+}
+/* the small label written underneath the icon (Cart / Profile) */
+.bottom-nav .nav-item[data-tab="cart"] #navCart,
+.bottom-nav .nav-item[data-tab="about"] #navAbout{
+  display:block!important;
+  font-size:9px!important;font-weight:800!important;line-height:1!important;
+  color:inherit!important;
+}
+/* active side button: maroon icon, slight scale (on the svg, not the i) */
+.bottom-nav .nav-item[data-tab="cart"].active,
+.bottom-nav .nav-item[data-tab="about"].active{
+  background:transparent!important;box-shadow:none!important;color:#783344!important;
+}
+.bottom-nav .nav-item[data-tab="cart"].active i,
+.bottom-nav .nav-item[data-tab="about"].active i{
+  background:transparent!important;box-shadow:none!important;transform:none!important;
+}
+.bottom-nav .nav-item[data-tab="cart"].active i svg,
+.bottom-nav .nav-item[data-tab="about"].active i svg{
+  transform:translateY(-1px) scale(1.12)!important;
+}
+/* (labels #navCart / #navAbout are shown small under the icons — see above) */
+/* cart count badge: top-right of the 56px Cart circle */
+.bottom-nav .nav-item[data-tab="cart"] .cart-nav-badge{
+  top:-4px!important;right:-4px!important;left:auto!important;z-index:2!important;
+}
+/* centre Home: SAME 56px size as the other buttons, inside the glass bar
+   (not raised), CAG logo with a maroon ring to match the app theme. */
+#cngNavHome{
+  position:relative!important;flex:0 0 auto!important;
+  width:56px!important;min-width:56px!important;max-width:56px!important;
+  height:56px!important;min-height:56px!important;max-height:56px!important;
+  margin:0!important;padding:0!important;
+  display:flex!important;align-items:center!important;justify-content:center!important;
+  background:transparent!important;background-image:none!important;background-color:transparent!important;
+  border:0!important;box-shadow:none!important;border-radius:50%!important;transform:none!important;gap:0!important;
+  z-index:1!important;
+}
+/* the rotating CAG circle fills the 56px Home button; maroon ring (no gold) */
+#cngNavHome .cng-nav-cag-circle{
+  left:0!important;top:0!important;margin:0!important;
+  width:56px!important;height:56px!important;
+  border:2px solid #783344!important;
+  box-shadow:0 0 0 3px rgba(120,51,68,.18),0 6px 16px rgba(120,51,68,.22)!important;
+}
+#cngNavHome.active .cng-nav-cag-circle{
+  box-shadow:0 0 0 3px rgba(120,51,68,.30),0 0 24px rgba(120,51,68,.35),0 6px 18px rgba(120,51,68,.30)!important;
+}
+@media (prefers-reduced-motion: reduce){
+  .bottom-nav .cng-nav-indicator{transition:none!important}
+  .bottom-nav .nav-item[data-tab="cart"] i svg,.bottom-nav .nav-item[data-tab="about"] i svg{transition:none!important}
+}
+</style>
+<script id="cng-compact-round-nav-js">
+/* ===== APPROVED compact round nav — sliding active indicator =====
+   Moves the pink highlight behind whichever tab is active. Follows the
+   .active class (not just clicks) so it stays correct when switchTab is
+   called programmatically (other code, returning-load restore, search
+   focus, etc.). MutationObserver on each nav button's class + a click
+   fallback + resize/load re-sync. */
+(function(){
+  var nav=document.querySelector('.bottom-nav');
+  var ind=document.getElementById('cngNavIndicator');
+  if(!nav||!ind) return;
+  function moveTo(btn){
+    if(!btn) return;
+    var navR=nav.getBoundingClientRect();
+    var r=btn.getBoundingClientRect();
+    if(!r.width||!r.height) return;
+    var size=Math.max(r.width,r.height);
+    ind.style.width=size+'px';
+    ind.style.height=size+'px';
+    ind.style.left=(r.left-navR.left+(r.width-size)/2)+'px';
+    ind.style.top=(r.top-navR.top+(r.height-size)/2)+'px';
+  }
+  function moveToActive(){
+    var a=nav.querySelector('.nav-item.active')||nav.querySelector('[data-tab="home"]');
+    moveTo(a);
+  }
+  var btns=nav.querySelectorAll('.nav-item');
+  if(window.MutationObserver){
+    var mo=new MutationObserver(function(){ moveToActive(); });
+    btns.forEach(function(b){ mo.observe(b,{attributes:true,attributeFilter:['class']}); });
+  }
+  nav.addEventListener('click',function(){ setTimeout(moveToActive,30); });
+  window.addEventListener('resize',moveToActive);
+  window.addEventListener('load',function(){ setTimeout(moveToActive,300); });
+  setTimeout(moveToActive,100);
+  setTimeout(moveToActive,600);
+  setTimeout(moveToActive,1500);
+})();
+</script>
 <script id="cng-pwa-install">
 /* FIX 19I — PWA install (iPhone + Android). Captures beforeinstallprompt for
    Android/Chrome; on iPhone (Safari, no prompt) shows Share → Add to Home Screen
@@ -7433,8 +7634,8 @@ div.header #shopName,div.header .shop-title{text-shadow:0 1px 8px rgba(0,0,0,.28
    banner (launcher bottom 210px, greeting 224px) — they are always visible
    and tappable, even while the install banner is showing. They never cover
    Cart / Profile / Home, nor the banner's Install / dismiss buttons. */
-.cng-assistant-launcher{bottom:calc(210px + env(safe-area-inset-bottom,0px))!important}
-.cng-saudi-greeting{bottom:calc(224px + env(safe-area-inset-bottom,0px))!important}
+.cng-assistant-launcher{bottom:calc(240px + env(safe-area-inset-bottom,0px))!important}
+.cng-saudi-greeting{bottom:calc(254px + env(safe-area-inset-bottom,0px))!important}
 </style>
 <script id="cng-smart-assistant-script">
 (function(){
@@ -7576,6 +7777,87 @@ function syncLauncher(){try{launcher.style.visibility=''}catch(e){}}
 function showMessage(){syncLauncher();if(stopped)return;if(blocked()){timer=setTimeout(showMessage,1000);return}if(!shown){shown=true;launcher.classList.add('cng-welcoming')}sync();greeting.hidden=false;timer=setTimeout(function(){index=(index+1)%messages.en.length;showMessage()},6000)}
 document.getElementById('cngSaudiGreetingClose').addEventListener('click',dismiss);launcher.addEventListener('click',function(){launcher.classList.add('cng-welcoming');dismiss()});greeting.addEventListener('click',function(e){if(!e.target.closest('#cngSaudiGreetingClose'))launcher.click()});
 new MutationObserver(sync).observe(document.documentElement,{attributes:true,attributeFilter:['lang','dir']});new MutationObserver(sync).observe(overlay,{attributes:true,attributeFilter:['class']});sync();syncLauncher();var _bn=document.getElementById('cngInstallBanner');if(_bn)new MutationObserver(syncLauncher).observe(_bn,{attributes:true,attributeFilter:['style']});timer=setTimeout(showMessage,1200);
+})();
+</script>
+
+<style id="cng-hide-assistant-on-scroll">
+/* ===== Hide the floating assistant launcher (and its greeting bubble) while
+   the customer is scrolling, show them again ~400ms after scrolling stops.
+   The hide is a SLIDE TO THE SIDE (off the screen edge on the side the
+   assistant sits on), and it slides back out from the side when scrolling
+   stops — no fade. The launcher's look, character, greeting and buttons are
+   untouched; only show/hide behaviour is added. The bottom nav pill is NOT
+   affected. */
+#cngAssistantLauncher,
+#cngSaudiGreeting{
+  transition:transform .35s cubic-bezier(.4,0,.2,1)!important;
+  will-change:transform;
+}
+#cngAssistantLauncher.cng-assistant-hidden,
+#cngSaudiGreeting.cng-assistant-hidden{
+  transform:translateX(220%)!important;
+  pointer-events:none!important;
+}
+[dir="rtl"] #cngAssistantLauncher.cng-assistant-hidden,
+[dir="rtl"] #cngSaudiGreeting.cng-assistant-hidden{
+  transform:translateX(-220%)!important;
+}
+@media (prefers-reduced-motion: reduce){
+  #cngAssistantLauncher,#cngSaudiGreeting{transition:none!important;}
+}
+</style>
+
+<script id="cng-hide-assistant-on-scroll-js">
+/* Hide the floating assistant launcher (and its greeting bubble) while the
+   customer is scrolling; show them again ~400ms after the last scroll
+   event. The hide SLIDES them off to the side (translateX, off the screen
+   edge on the side they sit on); they slide back out from the side when
+   scrolling stops. Scroll-ACTIVITY based (not direction based): any scroll
+   hides them, stillness brings them back. Window scroll only — the app's tabs
+   scroll the page itself, so inner scroll containers are unaffected.
+   Only USER scroll input hides them (wheel / touch-drag / scroll keys).
+   Programmatic or layout-driven scrolls — e.g. switching to a shorter tab
+   so the page height shrinks and scrollY clamps — must NOT hide them, or a
+   quick tap right after a tab switch would miss them while sliding away.
+   Never hide while the assistant chat overlay is open. */
+(function(){
+  var launcher=document.getElementById('cngAssistantLauncher');
+  var greeting=document.getElementById('cngSaudiGreeting');
+  if(!launcher) return;
+  var timer=null, inputTimer=null, userScrolling=false;
+  function noteInput(){
+    userScrolling=true;
+    if(inputTimer) clearTimeout(inputTimer);
+    inputTimer=setTimeout(function(){ userScrolling=false; inputTimer=null; },500);
+  }
+  window.addEventListener('wheel',noteInput,{passive:true});
+  window.addEventListener('touchmove',noteInput,{passive:true});
+  window.addEventListener('keydown',function(e){
+    if(e.key==='PageDown'||e.key==='PageUp'||e.key==='ArrowDown'||e.key==='ArrowUp'||e.key===' '||e.key==='Home'||e.key==='End') noteInput();
+  },{passive:true});
+  function overlayOpen(){
+    var o=document.getElementById('cngAssistantOverlay');
+    return !!(o && o.classList.contains('show'));
+  }
+  function setHidden(h){
+    if(h){
+      launcher.classList.add('cng-assistant-hidden');
+      if(greeting) greeting.classList.add('cng-assistant-hidden');
+    }else{
+      launcher.classList.remove('cng-assistant-hidden');
+      if(greeting) greeting.classList.remove('cng-assistant-hidden');
+    }
+  }
+  function onScroll(){
+    if(!userScrolling || overlayOpen()) return;
+    setHidden(true);
+    if(timer) clearTimeout(timer);
+    timer=setTimeout(function(){
+      setHidden(false);
+      timer=null;
+    },400);
+  }
+  window.addEventListener('scroll',onScroll,{passive:true});
 })();
 </script>
 </body>
