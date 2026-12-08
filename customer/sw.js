@@ -9,8 +9,11 @@
    for EVERY product picture on EVERY load (slow on his connection). The SW now
    caches i.ibb.co images cache-first (cng-img-v21n): first load downloads and
    stores them, later loads serve from cache instantly with NO network request.
-   Cache bumped v21m -> v21n. */
-const CNG_SW_CACHE = 'cng-shell-v21n';
+   Cache bumped v21m -> v21n.
+   Cache bumped v21n -> v22n (2026-12-08, transparent icon-192 fix: the old
+   shell cache kept serving the white-square icon-192.png to the splash
+   screen, so the new transparent icon never showed on his phone). */
+const CNG_SW_CACHE = 'cng-shell-v22n';
 const CNG_IMG_CACHE = 'cng-img-v21n';
 const CNG_SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './icon-512-maskable.png', './cag-logo-circle.png', './cag-badge-circle.png', './assistant-character.png'];
 const CNG_STATIC = ['manifest.json', 'icon-192.png', 'icon-512.png', 'icon-512-maskable.png', 'assistant-character.png'];
