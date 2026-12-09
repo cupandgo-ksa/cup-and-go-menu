@@ -1477,7 +1477,7 @@ html.lang-ar .bottom-nav .nav-item span:last-child{direction:rtl!important;unico
                 <a class="cng-social-btn" id="cngSocialLoc" target="_blank" rel="noopener noreferrer" aria-label="Location" hidden><svg viewBox="0 0 24 24"><path d="M12 21s6-5.2 6-12a6 6 0 1 0-12 0c0 6.8 6 12 6 12Z"/><circle cx="12" cy="9" r="2.2"/></svg></a>
                 <a class="cng-social-btn" id="cngSocialWa" target="_blank" rel="noopener noreferrer" aria-label="WhatsApp" hidden><svg viewBox="0 0 24 24"><path d="M20 11.6a8 8 0 0 1-11.8 7L4 20l1.4-4A8 8 0 1 1 20 11.6Z"/><path d="M9 8.2c.3 2 2 3.8 4.1 4.6l1.1-1c.3-.2.7-.2 1 0l1.3.8c.3.2.4.5.3.8-.4 1.2-1.5 1.8-2.7 1.6-3.9-.7-7-3.8-7.7-7.7-.2-1.2.4-2.3 1.6-2.7.3-.1.6 0 .8.3l.8 1.3c.2.3.2.7 0 1L9 8.2Z"/></svg></a>
                 <a class="cng-social-btn" id="cngSocialIg" target="_blank" rel="noopener noreferrer" aria-label="Instagram" hidden><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="5"/><circle cx="12" cy="12" r="3.5"/><circle cx="17.3" cy="6.8" r=".8" fill="currentColor" stroke="none"/></svg></a>
-                <a class="cng-social-btn" id="cngSocialTk" target="_blank" rel="noopener noreferrer" aria-label="TikTok" hidden><svg viewBox="0 0 24 24"><path d="M14 4v10.2a4 4 0 1 1-3.3-3.9"/><path d="M14 4c.6 2.6 2.2 4.1 4.5 4.5"/></svg></a>
+                <a class="cng-social-btn" id="cngSocialTk" target="_blank" rel="noopener noreferrer" aria-label="TikTok" hidden><svg viewBox="0 0 24 24"><path d="M14 4v10.2a4 4 0 1 1-3.3-3.9"/><path d="M14 4c.6 2.6 2.2 4.1 4.5 4.5"/></svg></a>                 <a class="cng-social-btn" id="cngSocialEm" aria-label="Email" hidden><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg></a>
             </div>
             <div class="cng-dev-credit" id="cngDevCredit">Developed by Mohammed Ashik</div>
             <div class="cng-customer-footer" id="cngCustomerFooter">© Cup And Go · Saudi Arabia</div>
@@ -4724,7 +4724,8 @@ if('serviceWorker' in navigator && location.protocol==='https:'){
       ['cngSocialLoc', String(cfg.locationUrl||'')],
       ['cngSocialWa', waUrl(cfg.whatsapp||'')],
       ['cngSocialIg', socialUrl(cfg.instagram||'', 'https://instagram.com/')],
-      ['cngSocialTk', socialUrl(cfg.tiktok||'', 'https://www.tiktok.com/@')]
+      ['cngSocialTk', socialUrl(cfg.tiktok||'', 'https://www.tiktok.com/@')],
+      ['cngSocialEm', 'mailto:info@cupandgoksa.com']
     ];
     map.forEach(function(pair){
       var a = document.getElementById(pair[0]);
