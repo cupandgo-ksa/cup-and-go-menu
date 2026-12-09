@@ -7807,7 +7807,7 @@ div.header #shopName,div.header .shop-title{text-shadow:0 1px 8px rgba(0,0,0,.28
 </script>
 <script id="cng-saudi-greeting-script">
 (function(){
-var greeting=document.getElementById('cngSaudiGreeting'),launcher=document.getElementById('cngAssistantLauncher'),overlay=document.getElementById('cngAssistantOverlay'),shown=false,stopped=false,timer,index=0;
+var greeting=document.getElementById('cngSaudiGreeting'),launcher=document.getElementById('cngAssistantLauncher'),overlay=document.getElementById('cngAssistantOverlay'),shown=false,stopped=true,timer,index=0; // 2026-12-09: greeting bubble REMOVED (his instruction) — stopped=true so the periodic greeting text never shows; launcher + "Assistant" label stay.
 var messages={ar:['هلا! أساعدك تختار؟','وش مزاجك اليوم؟','شوف عروضنا','قهوة ومعها حلى؟'],en:['Hi! Need a hand?','Your coffee mood?','Explore our offers','Coffee + a sweet?']};
 function sync(){var ar=document.documentElement.lang==='ar';document.getElementById('cngSaudiGreetingText').textContent=messages[ar?'ar':'en'][index];document.getElementById('cngSaudiGreetingLabel').textContent=ar?'مساعد كوب أند جو':'Cup And Go Assistant';document.getElementById('cngSaudiGreetingClose').setAttribute('aria-label',ar?'إغلاق':'Close');launcher.setAttribute('aria-label',ar?'افتح مساعد كوب أند جو':'Open Cup And Go Assistant');launcher.setAttribute('aria-controls','cngAssistantPanel');launcher.setAttribute('aria-expanded',overlay.classList.contains('show')?'true':'false');if(overlay.classList.contains('show'))greeting.hidden=true}
 function dismiss(){stopped=true;greeting.hidden=true;clearTimeout(timer)}
