@@ -1958,7 +1958,9 @@
       function fieldEl(key) {
         return document.getElementById('admOwner-' + key);
       }
+      var adminRow = null;
       function formValues() {
+        if (admin) return adminRow || {};
         var v = {};
         OR.FIELDS.forEach(function (k) {
           v[k] = parseFloat(fieldEl(k).value) || 0;
@@ -1967,6 +1969,12 @@
       }
       function recalc() {
         var c = OR.calc(formValues());
+        if (admin) {
+          document.getElementById('admOwner-sum-sale').textContent = OR.money(c.sale);
+          document.getElementById('admOwner-sum-atm').textContent = OR.money(c.atm);
+          document.getElementById('admOwner-sum-extra').textContent =
+            OR.money(c.more + c.plastic + c.cupSmall + c.cupBig);
+        }
         document.getElementById('admOwner-exp-total').textContent =
           OR.money(c.totalExp);
         document.getElementById('admOwner-total-cash').textContent =
@@ -1975,7 +1983,8 @@
       }
       function loadDate(date) {
         var row = ownerRows().find(function (r) { return r.date === date; });
-        OR.FIELDS.forEach(function (k) {
+        adminRow = row || null;
+        if (!admin) OR.FIELDS.forEach(function (k) {
           fieldEl(k).value = row && row[k] != null ? row[k] : '';
         });
         document.getElementById('admOwner-note').textContent = row
@@ -1994,7 +2003,7 @@
         saveLocal(st); loadDate(dateEl.value);
       });
       dateEl.onchange = function () { loadDate(dateEl.value); };
-      OR.FIELDS.forEach(function (k) { fieldEl(k).oninput = recalc; });
+      if (!admin) OR.FIELDS.forEach(function (k) { fieldEl(k).oninput = recalc; });
       if (!admin) document.getElementById('admOwnerSave').onclick = function () {
         var date = dateEl.value || OR.todayRiyadh();
         if (!OR.validDate(date)) { msg('Select Date first!', 'err'); return; }

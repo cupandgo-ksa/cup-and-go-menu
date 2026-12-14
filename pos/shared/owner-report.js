@@ -309,13 +309,23 @@
       'padding:8px 10px;font-weight:600;font-size:14px;color-scheme:light;"></div>' +
       '<div id="' + prefix + '-note" role="status" style="font-size:13px;' +
       'color:#7a5a62;margin:-2px 0 7px;line-height:1.3;font-size:12px;"></div>' +
-      row(field('sale'), field('atm')) +
-      head('Expenses') +
-      row(field('water', 'water'), field('lemon', 'lemon')) +
-      row(field('nana', 'nana'), '<div style="flex:1;"></div>') +
-      head('Extra &amp; Cup Sales') +
-      row(field('more', 'more'), field('plastic', 'plastic')) +
-      row(field('cupSmall', 'cup'), field('cupBig', 'cup')) +
+      (admin
+        ? '<div style="background:#fff;padding:4px 11px;border-radius:11px;' +
+          'border:1px solid #f0dde2;">' +
+          [['Sale Today', 'sum-sale'], ['ATM', 'sum-atm'],
+           ['Extra &amp; Cup Sales', 'sum-extra']].map(function (r) {
+            return '<div style="display:flex;justify-content:space-between;' +
+              'font-size:13px;padding:7px 0;border-bottom:1px dashed #e8ccd3;">' +
+              '<span>' + r[0] + '</span><b id="' + prefix + '-' + r[1] +
+              '">0.00</b></div>';
+          }).join('') + '</div>'
+        : row(field('sale'), field('atm')) +
+          head('Expenses') +
+          row(field('water', 'water'), field('lemon', 'lemon')) +
+          row(field('nana', 'nana'), '<div style="flex:1;"></div>') +
+          head('Extra &amp; Cup Sales') +
+          row(field('more', 'more'), field('plastic', 'plastic')) +
+          row(field('cupSmall', 'cup'), field('cupBig', 'cup'))) +
       '<div style="background:#fdf3f5;padding:9px 11px;' +
       'border-radius:11px;border:1px solid #f0dde2;margin-top:2px;">' +
       '<div style="display:flex;justify-content:space-between;font-size:12px;' +
@@ -335,7 +345,7 @@
       '</div>' +
       (admin
         ? '<div style="display:flex;gap:7px;margin-top:7px;">' +
-          btn('Pdf', 'PDF', 'pdf',
+          btn('Pdf', 'Download PDF', 'pdf',
             'background:#7a1226;color:#fff;') +
           btn('Monthly', 'Monthly', 'monthly',
             'background:rgba(0,132,255,0.2);color:#0A84FF;') +
