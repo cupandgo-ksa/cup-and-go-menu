@@ -111,7 +111,10 @@
     var subtotal = raw.subtotal != null ? round2(raw.subtotal)
       : round2(items.reduce(function (a, i) { return a + i.price * i.qty; }, 0));
     var discount = round2(raw.discountAmount || raw.discount || 0);
-    var deliveryCharge = round2(raw.deliveryCharge || 0);
+    var fulfillment = String(raw.fulfillment || 'delivery').toLowerCase() === 'pickup'
+      ? 'pickup' : 'delivery';
+    var deliveryCharge = fulfillment === 'pickup' ? 0
+      : round2(raw.deliveryCharge || 0);
     var total = raw.total != null ? round2(raw.total)
       : round2(subtotal - discount + deliveryCharge);
     var ts = Number(raw.timestamp || raw.id) || 0;
@@ -123,7 +126,7 @@
       ts: ts,
       status: normStatus(raw.status),
       items: items,
-      subtotal: subtotal, discount: discount,
+      subtotal: subtotal, discount: discount, fulfillment: fulfillment,
       deliveryCharge: deliveryCharge, total: total,
       customerName: str(raw.customerName || raw.cashier, 100),
       customerPhone: str(raw.customerPhone, 24),
@@ -169,7 +172,8 @@
     return {
       ts: Number(opts.ts) || Date.now(),
       date: opts.date || '',
-      mode: 'delivery',
+      mode: o.fulfillment === 'pickup' ? 'shop' : 'delivery',
+      fulfillment: o.fulfillment === 'pickup' ? 'pickup' : 'delivery',
       payment: o.paymentMethod,
       cashier: str(opts.cashier, 80) || 'Online',
       items: o.items.map(function (i) {
@@ -180,7 +184,8 @@
       vat: round2(total - total / (1 + vatRate / 100)),
       vatRate: vatRate,
       discount: round2(o.discount || 0),
-      deliveryCharge: round2(o.deliveryCharge || 0),
+      deliveryCharge: o.fulfillment === 'pickup' ? 0
+        : round2(o.deliveryCharge || 0),
       received: o.paymentMethod === 'Cash' ? due.received : total,
       change: o.paymentMethod === 'Cash' ? due.change : 0,
       cashNote: o.paymentMethod === 'Cash' && !due.exact,
@@ -207,7 +212,8 @@
      Cancelled/new are counted separately, never in money. */
   function aggregate(orders) {
     var r = { orders: 0, accepted: 0, cancelled: 0, waiting: 0,
-      onTheWay: 0, delivered: 0,
+      onTheWay: 0, delivered: 0, pickupOrders: 0, deliveryOrders: 0,
+      pickupTotal: 0, deliveryTotal: 0, deliveryItems: 0, itemsTotal: 0,
       total: 0, cash: 0, card: 0, deliveryCharge: 0, discount: 0,
       itemsQty: 0, items: {} };
     (orders || []).forEach(function (o) {
@@ -222,6 +228,18 @@
       if (o.paymentMethod === 'Card') r.card = round2(r.card + o.total);
       else r.cash = round2(r.cash + o.total);
       r.deliveryCharge = round2(r.deliveryCharge + (o.deliveryCharge || 0));
+      /* Separate accounts for the owner: delivery-charge money apart
+         from delivery item money apart from pickup (shop) money.
+         itemsTotal = total - deliveryCharge (net of discount). */
+      var itemsNet = round2(o.total - (o.deliveryCharge || 0));
+      r.itemsTotal = round2(r.itemsTotal + itemsNet);
+      if (o.fulfillment === 'pickup') {
+        r.pickupOrders++; r.pickupTotal = round2(r.pickupTotal + o.total);
+      } else {
+        r.deliveryOrders++;
+        r.deliveryTotal = round2(r.deliveryTotal + o.total);
+        r.deliveryItems = round2(r.deliveryItems + itemsNet);
+      }
       r.discount = round2(r.discount + (o.discount || 0));
       o.items.forEach(function (i) {
         r.itemsQty += i.qty;
@@ -256,6 +274,9 @@
      mode 'delivery' + source 'Online Order' + onlineOrderKey. */
   function saleChannel(sale) {
     if (!sale) return 'shop';
+    /* Pickup order keeps its own PICKUP label in receipts/reports
+       (Mohammed 2026-12-15: original status where it came from). */
+    if (sale.fulfillment === 'pickup') return 'pickup';
     if (sale.onlineOrderKey || sale.source === 'Online Order')
       return 'online';
     if (sale.mode === 'delivery' || sale.payment === 'Delivery')
@@ -272,6 +293,37 @@
       if (isFinite(ia) && isFinite(ib) && ia !== ib) return ib - ia;
       return (Number(b.ts) || 0) - (Number(a.ts) || 0);
     });
+  }
+  /* Day Close breakdown over booked sales (one account, split for
+     the owner): shop sales (counter + online pickup), delivery item
+     sales, delivery-charge money, cash/card, grand total. Credit
+     notes (negative totals) net in their own channel. */
+  function dayBreakdown(sales) {
+    var r = { shop: 0, deliveryItems: 0, deliveryCharge: 0, pickup: 0,
+      deliveryTotal: 0, cash: 0, card: 0, total: 0, invoices: 0,
+      shopInvoices: 0, deliveryInvoices: 0 };
+    (sales || []).forEach(function (s) {
+      if (!s) return;
+      var total = round2(s.total || 0);
+      var charge = round2(s.deliveryCharge || 0);
+      r.invoices++; r.total = round2(r.total + total);
+      if (s.payment === 'Split') {
+        r.cash = round2(r.cash + (s.cashPart || 0));
+        r.card = round2(r.card + (s.cardPart || 0));
+      } else if (s.payment === 'Card') r.card = round2(r.card + total);
+      else r.cash = round2(r.cash + total);
+      if (s.mode === 'delivery' || s.payment === 'Delivery') {
+        r.deliveryInvoices++;
+        r.deliveryCharge = round2(r.deliveryCharge + charge);
+        r.deliveryItems = round2(r.deliveryItems + total - charge);
+        r.deliveryTotal = round2(r.deliveryTotal + total);
+      } else {
+        r.shopInvoices++; r.shop = round2(r.shop + total);
+        if (s.fulfillment === 'pickup')
+          r.pickup = round2(r.pickup + total);
+      }
+    });
+    return r;
   }
   /* Status write payload for Firebase (partial update). */
   function statusPatch(o, to, by, now, reasonCode) {
@@ -303,6 +355,6 @@
     orderDay: orderDay, saleChannel: saleChannel,
     REJECT_REASONS: REJECT_REASONS,
     rejectReasonLabel: rejectReasonLabel,
-    sortReceipts: sortReceipts,
+    sortReceipts: sortReceipts, dayBreakdown: dayBreakdown,
     statusPatch: statusPatch };
 });

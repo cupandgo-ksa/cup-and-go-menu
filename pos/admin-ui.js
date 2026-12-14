@@ -593,7 +593,8 @@
   }
   function closingOfOrders(list) {
     var out = { shop: emptyClosingSec(), delivery: emptyClosingSec(),
-                discount: 0, vat: 0, extra: 0, total: 0 };
+                discount: 0, vat: 0, extra: 0, total: 0,
+                bd: { shop: 0, deliveryItems: 0, deliveryCharge: 0, pickup: 0 } };
     var maps = { shop: { c: {}, i: {} }, delivery: { c: {}, i: {} } };
     (list || []).forEach(function (o) {
       var isDel = o.payment === 'Delivery' || o.mode === 'delivery';
@@ -606,6 +607,15 @@
       }
       var other = (!c && !k) ? total : 0;
       var mode = isDel ? 'delivery' : 'shop';
+      var chg = (isCredit ? -1 : 1) * Math.abs(o.deliveryCharge || 0);
+      if (isDel) {
+        out.bd.deliveryCharge = Q.round2(out.bd.deliveryCharge + chg);
+        out.bd.deliveryItems = Q.round2(out.bd.deliveryItems + total - chg);
+      } else {
+        out.bd.shop = Q.round2(out.bd.shop + total);
+        if (o.fulfillment === 'pickup')
+          out.bd.pickup = Q.round2(out.bd.pickup + total);
+      }
       var sec = out[mode];
       sec.total = Q.round2(sec.total + total);
       out.total = Q.round2(out.total + total);
@@ -653,7 +663,14 @@
       discount: Q.round2((a.discount || 0) + (b.discount || 0)),
       vat: Q.round2((a.vat || 0) + (b.vat || 0)),
       extra: Q.round2((a.extra || 0) + (b.extra || 0)),
-      total: Q.round2((a.total || 0) + (b.total || 0)) };
+      total: Q.round2((a.total || 0) + (b.total || 0)),
+      bd: { shop: 0, deliveryItems: 0, deliveryCharge: 0, pickup: 0 } };
+    [a.bd, b.bd].forEach(function (bd) {
+      if (!bd) return;
+      Object.keys(out.bd).forEach(function (k) {
+        out.bd[k] = Q.round2(out.bd[k] + (bd[k] || 0));
+      });
+    });
     ['shop', 'delivery'].forEach(function (mode) {
       var cm = {}, im = {};
       [a[mode], b[mode]].forEach(function (sec) {
@@ -689,7 +706,8 @@
   function archClosing(arch, from, to) {
     if (!arch || !arch.days || !arch.start) return null;
     var out = { shop: emptyClosingSec(), delivery: emptyClosingSec(),
-                discount: 0, vat: 0, extra: 0, total: 0 };
+                discount: 0, vat: 0, extra: 0, total: 0,
+                bd: { shop: 0, deliveryItems: 0, deliveryCharge: 0, pickup: 0 } };
     var cm = {};
     arch.days.forEach(function (d, idx) {
       if (!d || !d[4]) return;
@@ -697,6 +715,7 @@
         idx * 86400000).toISOString().slice(0, 10);
       if ((from && date < from) || (to && date > to)) return;
       out.shop.total = Q.round2(out.shop.total + d[4]);
+      out.bd.shop = Q.round2(out.bd.shop + d[4]);
       out.total = Q.round2(out.total + d[4]);
       var cashiers = d[6] || [];
       if (cashiers.length && arch.cashierNames) {
@@ -734,7 +753,9 @@
     var out = { shop: emptyClosingSec(), delivery: emptyClosingSec(),
       discount: r.discount || 0, vat: r.vat || 0,
       extra: r.extra || r.extraCharge || 0,
-      total: r.total || 0 };
+      total: r.total || 0,
+      bd: r.bd || { shop: shopTotal, deliveryItems: del,
+                    deliveryCharge: 0, pickup: 0 } };
     out.shop.total = shopTotal;
     out.shop.items = r.items || [];
     out.shop.qty = out.shop.items.reduce(function (a, i) {
@@ -781,7 +802,8 @@
     }
     return { items: Object.keys(items).sort().map(function (n) {
       return items[n]; }), cash: cash, card: card, total: total,
-      discount: disc, extra: extra };
+      discount: disc, extra: extra,
+      bd: onlyMode ? null : (closing.bd || null) };
   }
   function closingLines(title, closing, onlyMode) {
     var d = simpleClosing(closing, onlyMode);
@@ -809,6 +831,13 @@
       lines.push({ r: ['Discount الخصم', num2(d.discount)], size: 27, bold: true });
     if (d.extra > 0)
       lines.push({ r: ['Extra Charge رسوم إضافية', num2(d.extra)], size: 27, bold: true });
+    if (d.bd) {
+      lines.push({ r: ['Shop Sales مبيعات المحل', num2(d.bd.shop)], size: 27, bold: true });
+      lines.push({ r: ['Delivery Items أصناف التوصيل', num2(d.bd.deliveryItems)], size: 27, bold: true });
+      lines.push({ r: ['Delivery Charge رسوم التوصيل', num2(d.bd.deliveryCharge)], size: 27, bold: true });
+      lines.push({ r: ['Pickup استلام من المتجر', num2(d.bd.pickup)], size: 27, bold: true });
+      lines.push({ hr: true, size: 16 });
+    }
     lines.push({ r: ['Cash نقداً', num2(d.cash)], size: 27, bold: true });
     lines.push({ r: ['Card بطاقة', num2(d.card)], size: 27, bold: true });
     lines.push({ r: ['Total الإجمالي', num2(d.total)],
@@ -901,6 +930,11 @@
       '<hr style="border:0;border-top:1px dashed #bbb;margin:12px 0">' +
       (d.discount > 0 ? rrow(bi('Discount','الخصم'), num2(d.discount)) : '') +
       (d.extra > 0 ? rrow(bi('Extra Charge','رسوم إضافية'), num2(d.extra)) : '') +
+      (d.bd ? rrow(bi('Shop Sales','مبيعات المحل'), num2(d.bd.shop)) +
+        rrow(bi('Delivery Items','أصناف التوصيل'), num2(d.bd.deliveryItems)) +
+        rrow(bi('Delivery Charge','رسوم التوصيل'), num2(d.bd.deliveryCharge)) +
+        rrow(bi('Pickup','استلام من المتجر'), num2(d.bd.pickup)) +
+        '<hr style="border:0;border-top:1px dashed #bbb;margin:8px 0">' : '') +
       rrow(bi('Cash','نقداً'), num2(d.cash)) +
       rrow(bi('Card','بطاقة'), num2(d.card)) +
       big(bi('Total','الإجمالي'), num2(d.total)) + '</div>';
@@ -1429,6 +1463,10 @@
         esc(OO.rejectReasonLabel(o.rejectReason, ui.getLang())) + '</b>' : '') +
       '</div>';
     var btns = '';
+    if (adminView && o.invoice)
+      btns = '<div class="admBtns one"><button class="admBtn primary" ' +
+        'data-oo-print="' + esc(o.key) + '">' +
+        ooT('Print inside', 'طباعة بالداخل') + '</button></div>';
     if (!adminView) {
       if (o.status === 'new')
         btns = '<div class="admBtns"><button class="admBtn" data-oo="accept" data-k="' +
@@ -1440,6 +1478,10 @@
         btns = '<div class="admBtns one"><button class="admBtn" data-oo="ready" data-k="' +
           esc(o.key) + '" style="background:linear-gradient(135deg,#0a7a55,#065f43);color:#fff;border:0">' +
           ooT('Ready', 'جاهز') + '</button></div>';
+      else if (o.status === 'ready' && o.fulfillment === 'pickup')
+        btns = '<div class="admBtns one"><button class="admBtn" data-oo="delivered" data-k="' +
+          esc(o.key) + '" style="background:linear-gradient(135deg,#0a7a55,#065f43);color:#fff;border:0">' +
+          ooT('Collected by customer', 'استلمها العميل') + '</button></div>';
       else if (o.status === 'ready' && !o.sentToDriver)
         btns = '<div class="admBtns one"><button class="admBtn" data-oo="ontheway" data-k="' +
           esc(o.key) + '" style="background:linear-gradient(135deg,#0a7a55,#065f43);color:#fff;border:0">' +
@@ -1454,7 +1496,10 @@
       '<b style="font-size:16px">' + ooT('Online Order', 'طلب إلكتروني') + ' #' +
       OO.shortId(o) + '</b><span style="font-size:12px;font-weight:900;' +
       'background:#f7ecd2;color:#8a6a14;border-radius:999px;padding:4px 11px">' +
-      ooDisplayStatus(o) + '</span></div>' +
+      ooDisplayStatus(o) + '</span><span style="font-size:12px;font-weight:900;' +
+          'background:#e9f7ee;color:#15803d;border-radius:999px;padding:4px 11px">' +
+          (o.fulfillment === 'pickup' ? ooT('PICKUP', 'استلام من المتجر')
+            : ooT('DELIVERY', 'توصيل')) + '</span></div>' +
       '<div style="font-size:12px;color:#7a6a6e;font-weight:700;margin:3px 0 6px">' +
       esc(new Date(o.ts).toLocaleString(ui.getLang() === 'ar' ? 'ar-SA' : 'en-GB',
         { day: '2-digit', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true })) +
@@ -1685,7 +1730,10 @@
         stat(ooT('WAITING', 'بانتظار'), agg.waiting) +
         stat(ooT('ON THE WAY', 'في الطريق'), agg.onTheWay || 0) +
         stat(ooT('DELIVERED', 'تم التوصيل'), agg.delivered || 0) +
-        stat(ooT('REJECTED', 'المرفوضة'), agg.cancelled) + '</div>' +
+        stat(ooT('REJECTED', 'المرفوضة'), agg.cancelled) +
+        stat(ooT('DELIVERY ITEMS SAR', 'أصناف التوصيل'), (agg.deliveryItems || 0).toFixed(2)) +
+        stat(ooT('DELIVERY CHARGE SAR', 'رسوم التوصيل'), (agg.deliveryCharge || 0).toFixed(2)) +
+        stat(ooT('PICKUP SAR', 'استلام من المتجر'), (agg.pickupTotal || 0).toFixed(2)) + '</div>' +
         '<h3>' + ooT('Items sold online', 'الأصناف المباعة إلكترونياً') + '</h3>' +
         '<table class="admTable"><tr><th>' + ooT('Name', 'الصنف') + '</th><th>' +
         ooT('Price', 'السعر') + '</th><th>' + ooT('Qty', 'الكمية') + '</th><th>' +
@@ -1722,6 +1770,20 @@
       el.querySelector('#ooReportInput').onchange = function () { applySearch(false); };
       el.querySelector('#ooReportInput').oninput = function () { applySearch(true); };
       el.querySelector('#ooReportView').onclick = function () { applySearch(false); };
+      el.querySelectorAll('[data-oo-print]').forEach(function (b) {
+        b.onclick = function () {
+          var o = ooCache.find(function (x) {
+            return x.key === b.dataset.ooPrint; });
+          if (!o || !o.invoice) return;
+          b.disabled = true;
+          live.reprint({ invoice: o.invoice }).then(function (r) {
+            msg(r && r.ok ? ooT('Printed inside', 'تمت الطباعة بالداخل')
+              : ooT('Print failed', 'فشلت الطباعة'), r && r.ok ? 'ok' : 'err');
+          }).catch(function () {
+            msg(ooT('Print failed', 'فشلت الطباعة'), 'err');
+          }).then(function () { b.disabled = false; });
+        };
+      });
       el.querySelectorAll('[data-oo-view]').forEach(function (b) {
         b.onclick = function () {
           ooReportViewKey = (ooReportViewKey === b.dataset.ooView)
@@ -1772,6 +1834,20 @@
       if (unseen.length) {
         unseen.forEach(function (o) { ooSeen[o.key] = 1; });
         try { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); } catch (e) {}
+        try {
+          if ('speechSynthesis' in window) {
+            var u0 = unseen[0];
+            var say = new SpeechSynthesisUtterance(
+              (u0.fulfillment === 'pickup' ? 'New pickup order. ' : 'New online order. ') +
+              'Order number ' + String(u0.key || '').slice(-6) + '. ' +
+              (u0.items || []).map(function (i) { return i.qty + ' ' + i.name; }).join(', ') + '.');
+            say.lang = 'en-US'; say.rate = 0.95; say.volume = 1;
+            var vs = window.speechSynthesis.getVoices() || [];
+            var ev = vs.filter(function (v) { return /^en/i.test(v.lang || ''); })[0];
+            if (ev) say.voice = ev;
+            window.speechSynthesis.speak(say);
+          }
+        } catch (e) {}
         try {
           var AC = window.AudioContext || window.webkitAudioContext;
           if (AC) {
@@ -1829,8 +1905,8 @@
         list = OO ? OO.sortReceipts(list) : list;
         document.getElementById('admReceiptList').innerHTML = list.length ? list.map(function (o, i) {
           var ch = OO ? OO.saleChannel(o) : 'shop';
-          var chTxt = ch === 'online' ? 'ONLINE' : ch === 'delivery' ? 'DELIVERY' : 'SHOP';
-          var chBg = ch === 'online' ? '#0a7a55' : ch === 'delivery' ? '#8a6a14' : '#e8dde0';
+          var chTxt = ch === 'online' ? 'ONLINE' : ch === 'pickup' ? 'PICKUP' : ch === 'delivery' ? 'DELIVERY' : 'SHOP';
+          var chBg = ch === 'online' ? '#0a7a55' : ch === 'pickup' ? '#1d6fb8' : ch === 'delivery' ? '#8a6a14' : '#e8dde0';
           var chFg = ch === 'shop' ? '#3a0d15' : '#fff';
           return '<div class="admRow"><div class="admGrow"><b>#' + esc(o.invoice || '—') + ' · ' + money(o.total) +
             ' <span style="background:' + chBg + ';color:' + chFg + ';border-radius:999px;' +

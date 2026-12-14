@@ -13,7 +13,7 @@
    Cache bumped v21n -> v22n (2026-12-08, transparent icon-192 fix: the old
    shell cache kept serving the white-square icon-192.png to the splash
    screen, so the new transparent icon never showed on his phone). */
-const CNG_SW_CACHE = 'cng-shell-v23b';
+const CNG_SW_CACHE = 'cng-shell-v24-pickup';
 const CNG_IMG_CACHE = 'cng-img-v21n';
 const CNG_SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './icon-512-maskable.png', './cag-logo-circle.png', './cag-badge-circle.png', './assistant-character.png'];
 const CNG_STATIC = ['manifest.json', 'icon-192.png', 'icon-512.png', 'icon-512-maskable.png', 'assistant-character.png'];

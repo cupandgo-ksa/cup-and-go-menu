@@ -640,7 +640,8 @@
         const sec = () => ({ total: 0, qty: 0, cashiers: {}, items: {},
           discount: 0, extra: 0 });
         const out = { shop: sec(), delivery: sec(), discount: 0,
-          vat: 0, extra: 0, total: 0 };
+          vat: 0, extra: 0, total: 0,
+          bd: { shop: 0, deliveryItems: 0, deliveryCharge: 0, pickup: 0 } };
         list.forEach(s2 => {
           const isDel = s2.payment === 'Delivery' || s2.mode === 'delivery';
           const isCredit = s2.type === 'credit-note';
@@ -652,6 +653,18 @@
           }
           const other = (!c && !k) ? total : 0;
           const target = isDel ? out.delivery : out.shop;
+          const chg = (isCredit ? -1 : 1) *
+            Math.abs(s2.deliveryCharge || 0);
+          if (isDel) {
+            out.bd.deliveryCharge = Schema.round2(
+              out.bd.deliveryCharge + chg);
+            out.bd.deliveryItems = Schema.round2(
+              out.bd.deliveryItems + total - chg);
+          } else {
+            out.bd.shop = Schema.round2(out.bd.shop + total);
+            if (s2.fulfillment === 'pickup')
+              out.bd.pickup = Schema.round2(out.bd.pickup + total);
+          }
           target.total = Schema.round2(target.total + total);
           out.total = Schema.round2(out.total + total);
           if (!isCredit) {
@@ -765,7 +778,17 @@
         more: { when: bDay, rows: [row('Grand', day)],
           item: { rows: Object.keys(itemGroups).sort().map(k => itemGroups[k]) },
           cashier: { rows: groupRows(day, s2 => s2.cashier || '-') },
-          payment: { rows: groupRows(day, s2 => s2.payment || '-') },
+          payment: { rows: groupRows(day, s2 => s2.payment || '-')
+            .concat((() => {
+              const bd = closingOf(day).bd;
+              const mk = (label, total) => ({ label, orders: 0, cash: 0,
+                card: 0, delivery: 0, vat: 0, total,
+                items: [], closing: closingOf(day) });
+              return [mk('Shop Sales', bd.shop),
+                mk('Delivery Items', bd.deliveryItems),
+                mk('Delivery Charge', bd.deliveryCharge),
+                mk('Pickup', bd.pickup)];
+            })()) },
           vat: { rows: [row('VAT', day)] } },
         vatPeriod, creditNotes, audit, auditRecent: audit, backup,
         stock,
