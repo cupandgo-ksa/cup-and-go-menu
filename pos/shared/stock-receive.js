@@ -92,7 +92,7 @@
       '<h3 style="margin:0;text-transform:uppercase;font-size:15px;color:#7a1226;">' +
       esc(shopName || 'CUP AND GO') + '</h3>' +
       '<p style="margin:2px 0;font-size:12px;color:#8a6a72;">Monthly Stock Report - ' +
-      '<b style="color:#fff;">' + esc(monthValue) + '</b></p></div>' +
+      '<b style="color:#7a1226;">' + esc(monthValue) + '</b></p></div>' +
       '<div style="overflow-x:auto;max-height:52vh;overflow-y:auto;' +
       'border:1px solid #f0dde2;border-radius:8px;">' +
       '<table class="stock-table" style="width:100%;border-collapse:collapse;' +
@@ -136,8 +136,8 @@
       breakdown + '</div>' +
       '<div style="border-top:2px dashed #e8ccd3;padding-top:7px;display:flex;' +
       'justify-content:space-between;flex-wrap:wrap;gap:10px;font-size:13px;' +
-      'color:#8a6a72;"><span><b style="color:#fff;">Total Days:</b> ' +
-      m.daysInMonth + '</span><span><b style="color:#fff;">Total Items:</b> ' +
+      'color:#8a6a72;"><span><b style="color:#2b1218;">Total Days:</b> ' +
+      m.daysInMonth + '</span><span><b style="color:#2b1218;">Total Items:</b> ' +
       m.headers.length + '</span><span style="font-size:15px;color:#7a1226;' +
       'font-weight:900;">GRAND TOTAL: ' + m.grandTotal + ' units</span></div></div>';
     return html;
@@ -170,18 +170,18 @@
     return msg;
   }
 
-  /* Computer small thermal print (72mm): same monthly totals,
+  /* Computer small thermal print (64mm safe width): same monthly totals,
      item-wise, sized for the receipt printer. */
   function thermalHTML(headers, records, monthValue, shopName) {
     const m = monthly(headers, records, monthValue);
     const rows = m.headers.map(h =>
       '<div style="display:flex;justify-content:space-between;gap:8px;' +
       'padding:2px 0;border-bottom:1px dotted #999;font-size:13px;">' +
-      '<span>' + esc(h) + '</span><b>' + m.totals[h] + ' pcs</b></div>').join('');
-    return '<div style="width:72mm;margin:0 auto;font-family:Arial,Helvetica,' +
+      '<span style="min-width:0;">' + esc(h) + '</span><b style="white-space:nowrap;flex:none;">' + m.totals[h] + ' pcs</b></div>').join('');
+    return '<div style="width:64mm;max-width:64mm;box-sizing:border-box;padding:0 1.5mm;margin:0 auto;font-family:Arial,Helvetica,' +
       'sans-serif;color:#000;line-height:1.35;">' +
-      '<h3 style="text-align:center;margin:0;font-size:19px;font-weight:900;' +
-      'letter-spacing:2px;">' + esc((shopName || 'CUP AND GO').toUpperCase()) + '</h3>' +
+      '<h3 style="text-align:center;margin:0;font-size:17px;font-weight:900;' +
+      'letter-spacing:1px;">' + esc((shopName || 'CUP AND GO').toUpperCase()) + '</h3>' +
       '<div style="text-align:center;font-size:12px;font-weight:900;">' +
       'Monthly Stock Sheet</div>' +
       '<div style="text-align:center;font-size:12px;">' + esc(monthValue) +
@@ -190,10 +190,10 @@
       '<div style="display:flex;justify-content:space-between;font-size:12px;' +
       'font-weight:900;border-bottom:1px solid #000;padding:2px 0;">' +
       '<span>Item</span><span>Total</span></div>' + rows +
-      '<div style="display:flex;justify-content:space-between;font-size:16px;' +
+      '<div style="display:flex;justify-content:space-between;gap:6px;font-size:14px;' +
       'font-weight:900;border:2px solid #000;outline:1px solid #000;' +
       'outline-offset:2px;padding:5px 7px;margin:8px 2px;">' +
-      '<span>GRAND TOTAL</span><span>' + m.grandTotal + ' units</span></div>' +
+      '<span style="min-width:0;">GRAND TOTAL</span><span style="white-space:nowrap;flex:none;">' + m.grandTotal + ' units</span></div>' +
       '<div style="display:flex;justify-content:space-between;font-size:12px;">' +
       '<span>Total Days: ' + m.daysInMonth + '</span>' +
       '<span>Active Days: ' + m.activeDays + '</span></div>' +

@@ -99,9 +99,12 @@
   }
   /* Previous website-admin stock/owner reports direct (read-only),
      merged into phone cache — no waiting for shop computer. */
-  var legacyPromise = null;
+  var legacyPromise = null, legacyPromiseAt = 0;
   function legacyReports() {
-    if (!legacyPromise) {
+    /* 60s cache: a stock item just added in the website admin
+       shows on the phone without restarting the app. */
+    if (!legacyPromise || Date.now() - legacyPromiseAt > 60000) {
+      legacyPromiseAt = Date.now();
       var ready = live.ensureStaffSession
         ? live.ensureStaffSession().catch(function () { return false; })
         : Promise.resolve(true);
@@ -1872,8 +1875,12 @@
         var cached = local().legacyStock;
         if (cached && cached.records) {
           var merged = Object.assign({}, cached.records, fromCat.records);
-          fromCat = { headers: (cat && cat.stock && cat.stock.receive)
-              ? fromCat.headers : (cached.headers || fromCat.headers),
+          var unionH = fromCat.headers.slice();
+          (cached.headers || []).forEach(function (h) {
+            h = String(h || '').trim();
+            if (h && unionH.indexOf(h) < 0) unionH.push(h);
+          });
+          fromCat = { headers: unionH,
             records: merged, threshold: fromCat.threshold };
         }
         var st = local();
@@ -1890,7 +1897,11 @@
             if (pend.records && pend.records[d]) records[d] = pend.records[d];
             else delete records[d];
           });
-          return { headers: pend.headers || fromCat.headers,
+          var pendH = (pend.headers || []).slice();
+          fromCat.headers.forEach(function (h) {
+            if (pendH.indexOf(h) < 0) pendH.push(h);
+          });
+          return { headers: pendH.length ? pendH : fromCat.headers,
             records: records, threshold: fromCat.threshold };
         }
         return fromCat;
