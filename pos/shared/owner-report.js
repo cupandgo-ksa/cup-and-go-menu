@@ -265,17 +265,21 @@
     const c = monthClosing(list);
     const gross = list.reduce((a, r) => a + (Number(r.sale) || 0), 0);
     const extra = list.reduce((a, r) => a + (Number(r.more) || 0), 0);
+    const finalCash = list.reduce((a, r) =>
+      a + stepData(r).final, 0);
     const f = n => (Math.round((n || 0) * 100) / 100).toFixed(2);
+    /* Exact old-admin sendMonthlyOwnerWhatsApp format/emoji. */
     return '*☕ Cup And Go*\n📊 *Monthly Owner Report*\n📅 Month: ' + month +
       '\n━━━━━━━━━━━━━━━━━━\n💰 Gross Sale: ' + f(gross) + ' SR' +
-      '\n🏧 Total ATM: ' + f(c.atm) + ' SR\n━━━━━━━━━━━━━━━━━━' +
+      '\n💳 Total ATM: ' + f(c.atm) + ' SR\n━━━━━━━━━━━━━━━━━━' +
       '\n📉 Total Expenses: ' + f(c.expenses) + ' SR' +
-      '\n⭐ Extra Sales: ' + f(extra) + ' SR\n━━━━━━━━━━━━━━━━━━' +
-      '\n💵 *Final Cash: ' + f(c.cashAfterExpenses) + ' SR* ✅' +
+      '\n📈 Extra Sales: ' + f(extra) + ' SR\n━━━━━━━━━━━━━━━━━━' +
+      '\n💵 *Final Cash: ' + f(finalCash) + ' SR* ✅' +
       '\n_(Based on ' + list.length + ' daily reports)_';
   }
   /* ---- exact website-admin form (modal-owner) ---- */
-  function formHTML(prefix, admin) {
+  function formHTML(prefix, admin, opts) {
+    const adminPdf = !!(opts && opts.adminPdf);
     const field = (key, iconName) =>
       '<div style="flex:1;min-width:0;margin-bottom:7px;">' +
       '<label style="font-size:12px;font-weight:800;color:#7a1226;' +
@@ -339,6 +343,8 @@
       'Daily Reports</h4><div id="' + prefix + '-daily-list" ' +
       'style="max-height:220px;overflow:auto;"></div>' +
       (admin ? '<div style="display:flex;gap:7px;margin-top:9px;">' +
+        (adminPdf ? btn('Pdf', 'Save / Download PDF', 'pdf',
+          'background:#7a1226;color:#fff;') : '') +
         btn('Monthly', 'Monthly', 'monthly',
           'background:rgba(0,132,255,0.2);color:#0A84FF;') + '</div>'
       : '<div style="display:flex;gap:7px;margin-top:9px;">' +
@@ -354,7 +360,7 @@
         btn('Monthly', 'Monthly', 'monthly',
           'background:rgba(0,132,255,0.2);color:#0A84FF;') + '</div>') +
       (admin ? '<p style="font-size:11px;color:#8a6a72;margin:10px 2px 0;">' +
-        'View only — cashiers enter and save the daily report.</p>' :
+        (adminPdf ? 'View + Save / Download PDF — cashiers enter the daily report.</p>' : 'View only — cashiers enter and save the daily report.</p>') :
         '<p style="font-size:11px;color:#8a6a72;margin:10px 2px 0;">' +
         'Calculate, Save Daily, view daily / monthly, Copy, WhatsApp or PDF.</p>') +
       '</div>';

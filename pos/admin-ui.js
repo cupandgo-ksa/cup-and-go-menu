@@ -1922,8 +1922,7 @@
          Expenses, Total Cash, Save Daily / PDF / Monthly. Separate
          cashier sector: ALL cashiers enter + save daily; it syncs
          via stock.add kind:'owner-report' to the shop computer
-         (master) and back in the catalog. PDF + Monthly: Admin
-         only. Reports are never deleted. */
+         (master) and back in the catalog. Mobile Admin view + Save/Download PDF; cashier entry + PDF. Reports are never deleted. */
       var OR = window.CNGOwnerReport;
       var admin = isAdmin();
       function ownerRows() {
@@ -1954,7 +1953,7 @@
         var s = (cat && cat.settings) || local().settings || {};
         return s.name || s.receiptName || 'CUP AND GO';
       }
-      el.insertAdjacentHTML('beforeend', OR.formHTML('admOwner', admin));
+      el.insertAdjacentHTML('beforeend', OR.formHTML('admOwner', admin, { adminPdf: true }));
       function fieldEl(key) {
         return document.getElementById('admOwner-' + key);
       }
@@ -2040,8 +2039,7 @@
         copyText(OR.dailyText(dailyRow()), 'Report copied!');
       };
       if (document.getElementById('admOwnerWhatsApp')) document.getElementById('admOwnerWhatsApp').onclick = function () {
-        var text = OR.dailyText(dailyRow())
-          .replace(/[═─]/g, '').replace(/☕/g, '');
+        var text = OR.dailyText(dailyRow()); /* exact screenshot format + emoji */
         window.open('https://wa.me/?text=' + encodeURIComponent(text),
           '_blank');
       };
@@ -2067,14 +2065,12 @@
             'style="font-size:12px;margin-bottom:10px;"></div>' +
             '<div id="admOwnerMonthBody" style="background:#fff;' +
             'border-radius:12px;padding:8px;overflow-x:auto;"></div>' +
-            (admin ? '<p class="muted">View only.</p>'
-            : '<div class="admBtns">' +
+            ('<div class="admBtns">' +
             '<button class="admBtn primary" id="admOwnerMonthPdf">PDF</button>' +
             '<button class="admBtn" id="admOwnerMonthShare">' +
             t('share') + '</button>' +
             '<button class="admBtn" id="admOwnerMonthWhatsApp">WhatsApp</button>' +
             '<button class="admBtn" id="admOwnerMonthCopy">Copy</button>' +
-            '<button class="admBtn" id="admOwnerMonthPrint">Print</button>' +
             '</div><p class="muted">Month-end: tap Share and send the ' +
             'PDF to the owner. Print is on the shop computer ' +
             '(Admin &gt; Owner Report).</p>'));
@@ -2116,9 +2112,6 @@
           }
           if (document.getElementById('admOwnerMonthPdf')) document.getElementById('admOwnerMonthPdf').onclick = function () {
             saveMonthPdf(false);
-          };
-          if (document.getElementById('admOwnerMonthPrint')) document.getElementById('admOwnerMonthPrint').onclick = function () {
-            saveMonthPdf(true);
           };
           if (document.getElementById('admOwnerMonthShare')) document.getElementById('admOwnerMonthShare').onclick = function () {
             saveMonthPdf(true);
