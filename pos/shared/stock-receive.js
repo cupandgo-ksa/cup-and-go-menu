@@ -218,7 +218,7 @@
     const pageW = 297, pageH = 210, margin = 10, contentW = pageW - margin * 2;
     const dayW = 18, S = 6; /* px per mm */
     const dark = '#1a1a2e', gold = '#f1c40f', ink = '#141414', muted = '#696969';
-    const label = pdfLabel(shopName, 'CUP AND GO');
+    const label = pdfLabel(shopName, 'Cup And Go');
     const maxItems = Math.max(1, Math.floor((contentW - dayW) / 28));
     const chunks = [];
     for (let i = 0; i < m.headers.length; i += maxItems)
