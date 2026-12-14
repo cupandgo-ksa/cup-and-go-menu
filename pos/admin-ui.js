@@ -1,0 +1,2411 @@
+/* Cup and Go Mobile POS — Admin/employee sector full pages (mobile/www).
+ *
+ * Every drawer sector opens as its own separate full page inside
+ * #sectorScreen (approved UI: no popups, back = one page). Employee PIN
+ * sees only employee sectors (sale, receipts, hold, today-count,
+ * language, logout, close); Admin PIN sees all sectors.
+ *
+ * Wiring: Admin changes queue through the existing shared command
+ * interface (MobileClient.queueAdminCommand -> transport.submitCommand,
+ * computer applies once + republishes catalog). Reports/receipts/stock
+ * use window.CNG_ADAPTER read models when provided (see adapter.js);
+ * otherwise they compute from phone-local order history and say so.
+ * Destructive actions (close-day, product/user delete, restore-backup,
+ * reset-reports, change-admin-pin) require the Admin PIN again on a
+ * full PIN page AND an online check here, then still need a human
+ * confirmation on the shop computer — never finalized offline.
+ */
+(function () {
+  'use strict';
+  var ui = window.CNG_UI;
+  var live = window.CNG_LIVE;
+  var Q = window.CNGMobileQueue;
+  if (!ui || !live) return;
+
+  var L = {
+    en: { save: 'Save', add: 'Add', edit: 'Edit', del: 'Delete', back: 'Back',
+      queued: 'Sent to shop computer — waiting to apply', queuedPrint: 'Queued — will print inside', searching: 'Searching…', sendFailed: 'Could not send to shop computer — check internet and try again', waiting: 'Waiting…',
+      noInternet: 'No internet — will retry automatically', received: 'Received by shop',
+      printed: 'Printed inside', printedOk: '✓ Printed inside successfully', savedNoPrint: '✓ Saved in shop — auto-print off', printFailed: 'Print failed — retry', rejected: 'Order rejected', localOnly: 'Saved on this phone only',
+      phoneOnly: 'Phone orders only — shop totals appear after computer sync',
+      noData: 'No data yet', total: 'Total', orders: 'Orders', download: 'Download CSV', saveDownload: 'Save / Download', savePdf: 'Save', saveAll: 'Save All', savedPdf: 'Saved to Downloads', share: 'Share',
+      confirmPin: 'Enter Admin PIN again', wrongPin: 'Wrong PIN', offline: 'Offline — this action is never done offline',
+      awaitingPc: 'Waiting for confirmation on the shop computer', cancel: 'Cancel', confirm: 'Confirm',
+      search: 'Search', name: 'Name', price: 'Price', category: 'Category', photo: 'Photo (gallery)',
+      reprint: 'Reprint inside', view: 'View', print: 'Print', restore: 'Restore', holdNow: 'Hold current bill',
+      amount: 'Amount', date: 'Date', phone: 'Phone', points: 'Points', role: 'Role', active: 'Active',
+      newPin: 'New PIN (4 digits, optional)', qty: 'Quantity', vendor: 'Vendor / note' },
+    ar: { save: 'حفظ', add: 'إضافة', edit: 'تعديل', del: 'حذف', back: 'رجوع',
+      queued: 'أُرسل إلى كمبيوتر المحل — بانتظار التطبيق', queuedPrint: 'في الانتظار — ستُطبع بالداخل', searching: 'جارٍ البحث…', sendFailed: 'تعذر الإرسال إلى كمبيوتر المحل — تحقق من الإنترنت وحاول مجدداً', waiting: 'جارٍ الانتظار…',
+      noInternet: 'لا يوجد إنترنت — ستتم إعادة المحاولة تلقائياً', received: 'استلمه المحل',
+      printed: 'طُبع بالداخل', printedOk: '✓ طُبع بالداخل بنجاح', savedNoPrint: '✓ حُفظ في المحل — الطباعة التلقائية متوقفة', printFailed: 'فشلت الطباعة — حاول مجدداً', rejected: 'رُفض الطلب', localOnly: 'حُفظ في هذا الهاتف فقط',
+      phoneOnly: 'طلبات الهاتف فقط — تظهر مجاميع المحل بعد المزامنة',
+      noData: 'لا توجد بيانات بعد', total: 'المجموع', orders: 'طلبات', download: 'تنزيل CSV', saveDownload: 'حفظ / تنزيل', savePdf: 'حفظ', saveAll: 'حفظ الكل', savedPdf: 'حُفظ في التنزيلات', share: 'مشاركة',
+      confirmPin: 'أدخل رقم المدير مرة أخرى', wrongPin: 'رقم خاطئ', offline: 'غير متصل — هذا الإجراء لا يتم أبداً دون اتصال',
+      awaitingPc: 'بانتظار التأكيد على كمبيوتر المحل', cancel: 'إلغاء', confirm: 'تأكيد',
+      search: 'بحث', name: 'الاسم', price: 'السعر', category: 'التصنيف', photo: 'صورة (المعرض)',
+      reprint: 'إعادة طباعة بالداخل', view: 'عرض', print: 'طباعة', restore: 'استعادة', holdNow: 'تعليق الفاتورة الحالية',
+      amount: 'المبلغ', date: 'التاريخ', phone: 'الهاتف', points: 'النقاط', role: 'الدور', active: 'نشط',
+      newPin: 'رقم جديد (٤ أرقام، اختياري)', qty: 'الكمية', vendor: 'المورد / ملاحظة' }
+  };
+  function t(k) { return (L[ui.getLang()] || L.en)[k] || L.en[k] || k; }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function money(n) { return 'SAR ' + Q.round2(n || 0).toFixed(2); }
+  /* Clean friendly label only — raw status codes / technical error
+     text never reach the screen; raw values stay stored for auto-heal. */
+  function statusLabel(o) {
+    var status = (o && o.status) || 'queued';
+    var err = String((o && o.error) || '').toLowerCase();
+    var offline = /unknownhost|offline|unable to resolve|no address|network|timed? ?out|failed to fetch|connection|dns/.test(err);
+    if (status === 'printed_inside') return t('printed');
+    /* Auto-print tick OFF: received + saved is the clean final state. */
+    if (o && (o.noPrintFinal ||
+        (status === 'received_by_shop' && live.autoPrintOff && live.autoPrintOff())))
+      return t('savedNoPrint');
+    if (status === 'received_print_failed') return t('printFailed');
+    if (status === 'rejected') return t('rejected');
+    if (status === 'queued_offline' || offline) return t('noInternet');
+    if (status === 'received_by_shop' || status === 'claimed' || status === 'held_for_admin') return t('received');
+    return t('waiting');
+  }
+  function today() { return new Date().toISOString().slice(0, 10); }
+  function isAdmin() { var u = ui.getUser(); return u && u.role === 'admin'; }
+
+  /* ---------- local state (functional offline, syncs by command) ---------- */
+  var KEY = 'cng_mobile_admin_local_v1';
+  function local() {
+    return live.storage.load(KEY, { customers: [], expenses: [], holds: [], users: [], settings: {}, stock: {} });
+  }
+  function saveLocal(v) { live.storage.save(KEY, v); }
+
+  /* Phone-local audit trail (settings save, credit-note request,
+     backup). Computer audit events arrive inside computer reports;
+     More Reports shows both. Never deleted by restore/reset. */
+  var AUDIT_KEY = 'cng_mobile_audit_log_v1';
+  function auditLog() {
+    var v = live.storage.load(AUDIT_KEY, []);
+    return Array.isArray(v) ? v : [];
+  }
+  function addAudit(type, detail) {
+    try {
+      var u = ui.getUser() || {};
+      var list = auditLog();
+      list.push({ ts: Date.now(), type: type, actor: u.name || 'Admin',
+        role: u.role || 'admin', detail: detail || '' });
+      live.storage.save(AUDIT_KEY, list.slice(-200));
+    } catch (e) {}
+  }
+  function lastBackupAt() {
+    return local().lastBackupAt ||
+      live.storage.load('cng_mobile_last_backup_at', null) || null;
+  }
+  function backupReminderHtml(computerBackupAt) {
+    var last = lastBackupAt();
+    var comp = computerBackupAt || null;
+    var newest = Math.max(last ? new Date(last).getTime() || 0 : 0,
+      comp ? new Date(comp).getTime() || 0 : 0);
+    var stale = !newest || (Date.now() - newest > 24 * 60 * 60 * 1000);
+    var when = newest ? new Date(newest).toLocaleString() : 'never';
+    return '<div class="admMsg on ' + (stale ? 'err' : 'ok') + '">' +
+      (stale
+        ? 'Daily backup reminder: last backup ' + esc(when) +
+          ' — please download a backup today (Backup / Restore).'
+        : 'Backup OK — last backup ' + esc(when) + '.') + '</div>';
+  }
+  function kv(label, value) {
+    return '<div class="admKV"><span>' + esc(label) + '</span><b>' + esc(value) + '</b></div>';
+  }
+  /* VAT period section (computer vatPeriod when synced, else computed
+     from phone orders + phone expenses via shared vatPeriodReport). */
+  function vatPeriodHtml(vp, source) {
+    if (!vp) return '<p class="muted">' + t('noData') + '</p>';
+    var cn = vp.creditNotes || {};
+    var range = (vp.invoiceFrom != null && vp.invoiceTo != null)
+      ? vp.invoiceFrom + ' – ' + vp.invoiceTo : '—';
+    return '<p class="muted">' + esc(source || '') + ' · ' +
+      esc(vp.from || '') + ' → ' + esc(vp.to || '') + '</p>' +
+      kv('Gross incl. VAT', money(vp.grossInclVat != null ? vp.grossInclVat : vp.gross)) +
+      kv('Taxable (ex VAT)', money(vp.taxableExVat != null ? vp.taxableExVat : vp.taxable)) +
+      kv('Output VAT', money(vp.outputVat)) +
+      kv('Discounts', money(vp.discounts != null ? vp.discounts : vp.discount)) +
+      kv('Credit notes', (cn.count != null ? cn.count : vp.creditNoteCount || 0) +
+        ' · ' + money(cn.total != null ? cn.total : vp.creditNoteTotal) +
+        ' · VAT ' + money(cn.vat != null ? cn.vat : vp.creditNoteVat)) +
+      kv('Invoices', (vp.invoiceCount != null ? vp.invoiceCount : vp.orders || 0) +
+        ' · No. ' + range) +
+      kv('Cash / Card / Delivery', money(vp.cash) + ' / ' + money(vp.card) +
+        ' / ' + money(vp.delivery)) +
+      kv('Purchases', money(vp.purchasesTotal != null ? vp.purchasesTotal : vp.purchases)) +
+      kv('Input VAT', money(vp.inputVat)) +
+      kv('Net VAT payable', money(vp.netVatPayable != null ? vp.netVatPayable : vp.netVat));
+  }
+  function phoneVatPeriod() {
+    if (!Q.vatPeriodReport) return null;
+    var d = new Date(), y = d.getUTCFullYear();
+    var qStart = Math.floor(d.getUTCMonth() / 3) * 3;
+    var from = new Date(Date.UTC(y, qStart, 1)).toISOString().slice(0, 10);
+    var to = new Date(Date.UTC(y, qStart + 3, 0)).toISOString().slice(0, 10);
+    return Q.vatPeriodReport(paidOrders(), local().expenses || [], from, to);
+  }
+  function auditHtml(computerAudit) {
+    var rows = (computerAudit || []).map(function (e) {
+      return Object.assign({ source: 'computer' }, e);
+    }).concat(auditLog().map(function (e) {
+      return Object.assign({ source: 'phone' }, e);
+    }));
+    rows.sort(function (a, b) { return (b.ts || 0) - (a.ts || 0); });
+    rows = rows.slice(0, 50);
+    if (!rows.length) return '<p class="muted">' + t('noData') + '</p>';
+    return rows.map(function (e) {
+      var detail = e.detail != null ? e.detail
+        : (e.reason || e.result || e.originalInvoice || '');
+      if (detail && typeof detail === 'object') {
+        try { detail = JSON.stringify(detail); } catch (x) { detail = ''; }
+      }
+      return '<div class="admRow"><div class="admGrow"><b>' +
+        esc(e.type || e.action || e.event || 'event') + '</b><small>' +
+        esc(e.ts ? new Date(e.ts).toLocaleString() : '') + ' · ' +
+        esc(e.actor || e.actorName || e.by || '') + ' · ' + esc(e.source) +
+        (detail ? ' · ' + esc(String(detail).slice(0, 120)) : '') +
+        '</small></div></div>';
+    }).join('');
+  }
+
+  /* ---------- styles: minimal equal one-line buttons, approved theme ---------- */
+  var style = document.createElement('style');
+  style.textContent =
+    '.admMsg{margin:10px 0;padding:10px 12px;border-radius:12px;background:#fff4d6;border:1px solid #e7c65a;color:#6d4d00;font-weight:800;font-size:13px;line-height:1.4;display:none}' +
+    '.admMsg.on{display:block}.admMsg.err{background:#fdecea;border-color:#f2b8b2;color:#8f1d14}' +
+    '.admMsg.ok{background:#e7f6ee;border-color:#9fd8b8;color:#0d5c37}' +
+    '.admRow{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #f0dde2}' +
+    '.admRow img{width:52px;height:52px;border-radius:12px;object-fit:cover;object-position:center 63%;flex:0 0 auto;background:#f6ece7}' +
+    '.admGrow{flex:1;min-width:0}.admGrow b{display:block;font-size:14px;white-space:normal;overflow-wrap:break-word;line-height:1.3}' +
+    '.admGrow small{color:#7a6870;font-size:12px;white-space:normal;overflow-wrap:break-word;display:block;line-height:1.3}' +
+    '.admBtns{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:12px}' +
+    '.admBtns.one{grid-template-columns:1fr}.admBtns.three{grid-template-columns:1fr 1fr 1fr}' +
+    '.admBtn{min-height:50px;border-radius:14px;border:1.5px solid #d9b8c1;background:#fff;color:#7a1226;font-weight:900;font-size:14px;padding:0 8px;overflow:hidden;text-overflow:ellipsis}' +
+    '.admBtn.primary{border:0;background:linear-gradient(135deg,#8c1730,#5c0d1d);color:#fff}' +
+    '.admBtn.danger{border-color:#b42318;color:#b42318}.admBtn.small{min-height:42px;font-size:13px;flex:0 0 auto;padding:0 14px}' +
+    '.admTable{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}' +
+    '.admTable th,.admTable td{padding:7px 4px;border-bottom:1px solid #f0dde2;text-align:end;white-space:normal;overflow-wrap:break-word;vertical-align:top}' +
+    '.admTable th:first-child,.admTable td:first-child{text-align:start}' +
+    '.updBar{height:14px;border-radius:999px;background:#f3e4e8;overflow:hidden;margin:12px 0 8px}' +
+    '.updFill{height:100%;width:0;border-radius:999px;background:linear-gradient(90deg,#8c1730,#c9a227);transition:width .25s}' +
+    '.updPct{font-size:30px;font-weight:900;color:#4a0d1b;text-align:center}' +
+    '.admBig{font-size:40px;font-weight:900;color:#4a0d1b;text-align:center;margin:14px 0 2px}' +
+    '.admCenter{text-align:center;color:#7a6870;font-size:13px}' +
+    '.admLow{color:#b42318;font-weight:900}' +
+    '.admKV{display:flex;justify-content:space-between;gap:12px;padding:11px 0;border-bottom:1px solid #f0dde2;font-size:14px}' +
+    '.admKV span{color:#7a6870;font-weight:700}.admKV b{text-align:end;word-break:break-word}' +
+    '.admPin{font-size:26px;text-align:center;letter-spacing:10px;height:58px}' +
+    '.admCheck{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 0;border-bottom:1px solid #f0dde2;font-weight:800;font-size:14px}' +
+    '.admCheck input{width:24px;height:24px;flex:0 0 auto}' +
+    '#sectorBody label{white-space:normal}';
+  document.head.appendChild(style);
+
+  /* ---------- navigation: full pages, back one page ---------- */
+  var currentSector = null;
+  var stack = []; /* [{title, desc, render}] sub-pages */
+  function body() { return document.getElementById('sectorBody'); }
+  function msg(text, kind) {
+    var el = document.getElementById('admMsg');
+    if (!el) return;
+    el.textContent = text || '';
+    el.className = 'admMsg' + (text ? ' on ' : '') + (kind || '');
+  }
+  function toast(text) {
+    var el = document.getElementById('admMsg');
+    if (el && document.getElementById('sectorScreen').classList.contains('on')) { msg(text); return; }
+    var help = document.getElementById('statusHelp');
+    if (help) help.textContent = text;
+  }
+  function renderPage(render) {
+    body().innerHTML = '<div class="admMsg" id="admMsg"></div>';
+    render(body());
+    window.scrollTo(0, 0);
+  }
+  function openSub(title, desc, render) {
+    stack.push({ title: document.getElementById('sectorTitle').textContent,
+      desc: document.getElementById('sectorDesc').textContent, render: currentRender });
+    ui.sectorTitle(title, desc || '');
+    currentRender = render;
+    renderPage(render);
+  }
+  var currentRender = null;
+  function back() {
+    if (!stack.length) return false;
+    var prev = stack.pop();
+    ui.sectorTitle(prev.title, prev.desc);
+    currentRender = prev.render;
+    renderPage(prev.render);
+    return true;
+  }
+  function refreshLang() {
+    if (currentSector && document.getElementById('sectorScreen').classList.contains('on') && currentRender) {
+      renderPage(currentRender);
+    }
+  }
+
+  /* ---------- command helpers ---------- */
+  function send(type, payload, opts) {
+    if (!isAdmin() && type !== 'stock.add') { msg(t('localOnly')); return null; }
+    try {
+      var cmd = live.queueCommand(type, payload, opts || {});
+      msg(type === 'report.print' ? t('queuedPrint') : t('queued'), 'ok');
+      return cmd;
+    } catch (e) {
+      /* Never show raw technical errors to the shop. */
+      msg(t('sendFailed'), 'err');
+      return null;
+    }
+  }
+  /* Destructive guard: Admin PIN again (full page) + online, then queue;
+     the shop computer must still confirm on its own screen. */
+  function destructive(title, run) {
+    openSub(title, t('confirmPin'), function (el) {
+      el.insertAdjacentHTML('beforeend',
+        '<label>' + t('confirmPin') + '</label>' +
+        '<input class="admPin" id="admPinIn" type="password" inputmode="numeric" maxlength="4" autocomplete="off">' +
+        '<div class="admBtns"><button class="admBtn" id="admPinCancel">' + t('cancel') + '</button>' +
+        '<button class="admBtn primary" id="admPinOk">' + t('confirm') + '</button></div>' +
+        '<p class="muted">' + t('awaitingPc') + '</p>');
+      document.getElementById('admPinCancel').onclick = function () { back(); };
+      document.getElementById('admPinOk').onclick = function () {
+        var pin = document.getElementById('admPinIn').value;
+        if (!/^\d{4}$/.test(pin)) { msg(t('wrongPin'), 'err'); return; }
+        if (!live.isOnline()) { msg(t('offline'), 'err'); return; }
+        live.verifyPin(pin).then(function (ok) {
+          if (!ok) { msg(t('wrongPin'), 'err'); return; }
+          if (!live.isOnline()) { msg(t('offline'), 'err'); return; }
+          back();
+          run();
+          msg(t('awaitingPc'), 'ok');
+        });
+      };
+    });
+  }
+  function val(id) { var e = document.getElementById(id); return e ? e.value.trim() : ''; }
+  function num(id) { return parseFloat(val(id)) || 0; }
+  function field(label, id, value, type, extra) {
+    return '<label>' + esc(label) + '</label><input id="' + id + '" type="' + (type || 'text') +
+      '" value="' + esc(value == null ? '' : value) + '" ' + (extra || '') + '>';
+  }
+  function photoField(currentImg) {
+    return '<label>' + t('photo') + '</label>' +
+      (currentImg ? '<img id="admPhotoPreview" src="' + currentImg + '" style="width:100%;height:150px;object-fit:cover;object-position:center 63%;border-radius:14px;display:block">' : '<img id="admPhotoPreview" style="width:100%;height:150px;object-fit:cover;border-radius:14px;display:none">') +
+      '<input id="admPhoto" type="file" accept="image/*" style="margin-top:8px">';
+  }
+  var pendingPhoto = null;
+  function bindPhoto() {
+    pendingPhoto = null;
+    var input = document.getElementById('admPhoto');
+    if (!input) return;
+    input.onchange = function () {
+      var file = input.files && input.files[0];
+      if (!file) return;
+      var img = new Image();
+      img.onload = function () {
+        var scale = Math.min(1, 520 / Math.max(img.width, img.height));
+        var canvas = document.createElement('canvas');
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+        pendingPhoto = canvas.toDataURL('image/jpeg', 0.82);
+        var prev = document.getElementById('admPhotoPreview');
+        prev.src = pendingPhoto; prev.style.display = 'block';
+        URL.revokeObjectURL(img.src);
+      };
+      img.src = URL.createObjectURL(file);
+    };
+  }
+  function csvDownload(name, rows) {
+    var text = rows.map(function (r) {
+      return r.map(function (c) { return '"' + String(c == null ? '' : c).replace(/"/g, '""') + '"'; }).join(',');
+    }).join('\n');
+    live.saveTextFile(name, text);
+    msg(t('download') + ': ' + name, 'ok');
+  }
+
+  /* ---------- reports from phone history (+ adapter when wired) ---------- */
+  function paidOrders() { return live.history().filter(function (o) { return o.paid !== false; }); }
+  function summarize(orders) {
+    var s = { orders: orders.filter(function (o) {
+        return o.type !== 'credit-note';
+      }).length, total: 0, cash: 0, card: 0, delivery: 0, vat: 0 };
+    orders.forEach(function (o) {
+      var isCredit = o.type === 'credit-note';
+      var total = isCredit ? -Math.abs(o.total || 0) : (o.total || 0);
+      var vat = isCredit ? -Math.abs(o.vat || 0) : (o.vat || 0);
+      s.total += total; s.vat += vat;
+      if (o.payment === 'Delivery') s.delivery += total;
+      var c = o.cashPart || 0, k = o.cardPart || 0;
+      if (isCredit && !c && !k) {
+        if (o.payment === 'Card') k = total;
+        else if (o.payment !== 'Delivery') c = total;
+      }
+      s.cash += c; s.card += k;
+    });
+    Object.keys(s).forEach(function (k) { if (k !== 'orders') s[k] = Q.round2(s[k]); });
+    return s;
+  }
+  /* Compact report rows: date/label + View + Save only — no wide
+     table, no mobile report printing (Mohammed 2026-12-14: inside
+     Daily/Monthly/Yearly/More only View and Save/Download; computer
+     print unchanged). View = full-page detail with Save/Download at
+     the bottom; Save builds a PDF on the phone (offline, history +
+     new sales already merged in rows) and saves it to Downloads,
+     with Share when the native bridge offers it. The PDF page is
+     rendered on a canvas first so Arabic shapes correctly with the
+     phone font, then embedded as a JPEG page — no library, no net. */
+  var reportSeq = 0;
+  function mergeItemLists(a, b) {
+    var g = {};
+    (a || []).concat(b || []).forEach(function (i) {
+      if (!i || !i.name) return;
+      var r = g[i.name] || (g[i.name] =
+        { name: i.name, price: i.price || 0, qty: 0, total: 0 });
+      r.qty += i.qty || 0;
+      r.total = Q.round2(r.total + (i.total || 0));
+      if (i.price) r.price = i.price;
+    });
+    return Object.keys(g).map(function (k) { return g[k]; })
+      .sort(function (x, y) { return y.total - x.total; });
+  }
+  function itemsOfOrders(list) {
+    var g = {};
+    (list || []).forEach(function (o) { (o.items || []).forEach(function (i) {
+      var r = g[i.name] || (g[i.name] =
+        { name: i.name, price: i.price || 0, qty: 0, total: 0 });
+      var sign = o.type === 'credit-note' ? -1 : 1;
+      r.qty += sign * Math.abs(i.qty || 0);
+      r.total = Q.round2(r.total +
+        sign * Math.abs((i.price || 0) * (i.qty || 0)));
+      if (i.price) r.price = i.price;
+    }); });
+    return mergeItemLists(Object.keys(g).map(function (k) { return g[k]; }), []);
+  }
+  function archItems(arch, from, to) {
+    if (!arch || !arch.days || !arch.start || !arch.itemNames) return [];
+    var out = [];
+    arch.days.forEach(function (d, idx) {
+      if (!d || !d[5] || !d[5].length) return;
+      var date = new Date(Date.parse(arch.start + 'T12:00:00') +
+        idx * 86400000).toISOString().slice(0, 10);
+      if ((from && date < from) || (to && date > to)) return;
+      d[5].forEach(function (tr) {
+        var n = arch.itemNames[tr[0]]; if (!n) return;
+        out.push({ name: n, qty: tr[1], total: tr[2],
+                   price: (arch.itemPrices || [])[tr[0]] || 0 });
+      });
+    });
+    return mergeItemLists(out, []);
+  }
+  /* Simple report: receipt header, items, Cash/Card/Total. */
+  function emptyClosingSec() {
+    return { total: 0, qty: 0, cashiers: [], items: [],
+             discount: 0, extra: 0 };
+  }
+  function closingOfOrders(list) {
+    var out = { shop: emptyClosingSec(), delivery: emptyClosingSec(),
+                discount: 0, vat: 0, extra: 0, total: 0 };
+    var maps = { shop: { c: {}, i: {} }, delivery: { c: {}, i: {} } };
+    (list || []).forEach(function (o) {
+      var isDel = o.payment === 'Delivery' || o.mode === 'delivery';
+      var isCredit = o.type === 'credit-note';
+      var total = isCredit ? -Math.abs(o.total || 0) : (o.total || 0);
+      var c = o.cashPart || 0, k = o.cardPart || 0;
+      if (isCredit && !c && !k) {
+        if (o.payment === 'Card') k = total;
+        else if (!isDel) c = total;
+      }
+      var other = (!c && !k) ? total : 0;
+      var mode = isDel ? 'delivery' : 'shop';
+      var sec = out[mode];
+      sec.total = Q.round2(sec.total + total);
+      out.total = Q.round2(out.total + total);
+      if (!isCredit) {
+        out.discount = Q.round2(out.discount + (o.discount || 0));
+        out.extra = Q.round2(out.extra + (o.extra || o.extraCharge || 0));
+        sec.discount = Q.round2((sec.discount || 0) + (o.discount || 0));
+        sec.extra = Q.round2((sec.extra || 0) +
+          (o.extra || o.extraCharge || 0));
+      }
+      out.vat = Q.round2(out.vat +
+        (isCredit ? -Math.abs(o.vat || 0) : (o.vat || 0)));
+      var name = o.cashier || 'Cashier';
+      var co = maps[mode].c[name] || (maps[mode].c[name] =
+        { name: name, cash: 0, card: 0, other: 0, total: 0 });
+      co.cash = Q.round2(co.cash + c); co.card = Q.round2(co.card + k);
+      co.other = Q.round2(co.other + other);
+      co.total = Q.round2(co.total + total);
+      (o.items || []).forEach(function (i) {
+        var sign = isCredit ? -1 : 1;
+        var qty = sign * Math.abs(i.qty || 0);
+        sec.qty += qty;
+        var io = maps[mode].i[i.name] || (maps[mode].i[i.name] =
+          { name: i.name, price: i.price || 0, qty: 0, total: 0 });
+        io.qty += qty;
+        io.total = Q.round2(io.total +
+          sign * Math.abs((i.price || 0) * (i.qty || 0)));
+        if (i.price) io.price = i.price;
+      });
+    });
+    ['shop', 'delivery'].forEach(function (mode) {
+      out[mode].cashiers = Object.keys(maps[mode].c).map(function (n) {
+        return maps[mode].c[n];
+      }).sort(function (a, b) { return b.total - a.total; });
+      out[mode].items = Object.keys(maps[mode].i).map(function (n) {
+        return maps[mode].i[n];
+      }).sort(function (a, b) { return a.name < b.name ? -1 : 1; });
+    });
+    return out;
+  }
+  function mergeClosing(a, b) {
+    if (!a) return b || null;
+    if (!b) return a;
+    var out = { shop: emptyClosingSec(), delivery: emptyClosingSec(),
+      discount: Q.round2((a.discount || 0) + (b.discount || 0)),
+      vat: Q.round2((a.vat || 0) + (b.vat || 0)),
+      extra: Q.round2((a.extra || 0) + (b.extra || 0)),
+      total: Q.round2((a.total || 0) + (b.total || 0)) };
+    ['shop', 'delivery'].forEach(function (mode) {
+      var cm = {}, im = {};
+      [a[mode], b[mode]].forEach(function (sec) {
+        if (!sec) return;
+        out[mode].total = Q.round2(out[mode].total + (sec.total || 0));
+        out[mode].qty += sec.qty || 0;
+        out[mode].discount = Q.round2((out[mode].discount || 0) +
+          (sec.discount || 0));
+        out[mode].extra = Q.round2((out[mode].extra || 0) +
+          (sec.extra || 0));
+        (sec.cashiers || []).forEach(function (c) {
+          var o = cm[c.name] || (cm[c.name] =
+            { name: c.name, cash: 0, card: 0, other: 0, total: 0 });
+          ['cash', 'card', 'other', 'total'].forEach(function (f) {
+            o[f] = Q.round2(o[f] + (c[f] || 0));
+          });
+        });
+        (sec.items || []).forEach(function (i) {
+          var o = im[i.name] || (im[i.name] =
+            { name: i.name, price: i.price || 0, qty: 0, total: 0 });
+          o.qty += i.qty || 0;
+          o.total = Q.round2(o.total + (i.total || 0));
+          if (i.price) o.price = i.price;
+        });
+      });
+      out[mode].cashiers = Object.keys(cm).map(function (n) { return cm[n]; })
+        .sort(function (x, y) { return y.total - x.total; });
+      out[mode].items = Object.keys(im).map(function (n) { return im[n]; })
+        .sort(function (x, y) { return x.name < y.name ? -1 : 1; });
+    });
+    return out;
+  }
+  function archClosing(arch, from, to) {
+    if (!arch || !arch.days || !arch.start) return null;
+    var out = { shop: emptyClosingSec(), delivery: emptyClosingSec(),
+                discount: 0, vat: 0, extra: 0, total: 0 };
+    var cm = {};
+    arch.days.forEach(function (d, idx) {
+      if (!d || !d[4]) return;
+      var date = new Date(Date.parse(arch.start + 'T12:00:00') +
+        idx * 86400000).toISOString().slice(0, 10);
+      if ((from && date < from) || (to && date > to)) return;
+      out.shop.total = Q.round2(out.shop.total + d[4]);
+      out.total = Q.round2(out.total + d[4]);
+      var cashiers = d[6] || [];
+      if (cashiers.length && arch.cashierNames) {
+        cashiers.forEach(function (tr) {
+          var name = arch.cashierNames[tr[0]] || 'Cashier';
+          var o = cm[name] || (cm[name] =
+            { name: name, cash: 0, card: 0, other: 0, total: 0 });
+          o.cash = Q.round2(o.cash + (tr[1] || 0));
+          o.card = Q.round2(o.card + (tr[2] || 0));
+          o.other = Q.round2(o.other + (tr[3] || 0));
+          o.total = Q.round2(o.total + (tr[4] || 0));
+        });
+      } else {
+        var o2 = cm.Cashier || (cm.Cashier =
+          { name: 'Cashier', cash: 0, card: 0, other: 0, total: 0 });
+        o2.cash = Q.round2(o2.cash + (d[1] || 0));
+        o2.card = Q.round2(o2.card + (d[2] || 0));
+        o2.other = Q.round2(o2.other + (d[3] || 0));
+        o2.total = Q.round2(o2.total + d[4]);
+      }
+    });
+    if (!out.total) return null;
+    out.shop.cashiers = Object.keys(cm).map(function (n) { return cm[n]; })
+      .sort(function (a, b) { return b.total - a.total; });
+    out.shop.items = archItems(arch, from, to);
+    out.shop.qty = out.shop.items.reduce(function (a, i) {
+      return a + (i.qty || 0);
+    }, 0);
+    return out;
+  }
+  function closingFromRow(r) {
+    if (r.closing) return r.closing;
+    var del = r.delivery || 0;
+    var shopTotal = Q.round2((r.total || 0) - del);
+    var out = { shop: emptyClosingSec(), delivery: emptyClosingSec(),
+      discount: r.discount || 0, vat: r.vat || 0,
+      extra: r.extra || r.extraCharge || 0,
+      total: r.total || 0 };
+    out.shop.total = shopTotal;
+    out.shop.items = r.items || [];
+    out.shop.qty = out.shop.items.reduce(function (a, i) {
+      return a + (i.qty || 0);
+    }, 0);
+    if (shopTotal || r.cash || r.card)
+      out.shop.cashiers = [{ name: 'Cashier', cash: r.cash || 0,
+        card: r.card || 0,
+        other: Q.round2(shopTotal - (r.cash || 0) - (r.card || 0)),
+        total: shopTotal }];
+    var dsec = r.label === 'Delivery' ? out.delivery : out.shop;
+    dsec.discount = out.discount; dsec.extra = out.extra;
+    out.delivery.total = del;
+    if (del) out.delivery.cashiers = [{ name: 'Cashier', cash: 0,
+      card: 0, other: del, total: del }];
+    return out;
+  }
+  function num2(v) { return (+v || 0).toFixed(2); }
+  function simpleClosing(closing, onlyMode) {
+    var secs = onlyMode === 'shop' ? [closing.shop]
+      : onlyMode === 'delivery' ? [closing.delivery]
+      : [closing.shop, closing.delivery];
+    var items = {}, cash = 0, card = 0, total = 0, disc = 0, extra = 0;
+    secs.forEach(function (sec) {
+      if (!sec) return;
+      total = Q.round2(total + (sec.total || 0));
+      disc = Q.round2(disc + (sec.discount || 0));
+      extra = Q.round2(extra + (sec.extra || 0));
+      (sec.cashiers || []).forEach(function (c) {
+        cash = Q.round2(cash + (c.cash || 0));
+        card = Q.round2(card + (c.card || 0));
+      });
+      (sec.items || []).forEach(function (i) {
+        var o = items[i.name] || (items[i.name] =
+          { name: i.name, price: i.price || 0, qty: 0, total: 0 });
+        o.qty += i.qty || 0;
+        o.total = Q.round2(o.total + (i.total || 0));
+        if (i.price) o.price = i.price;
+      });
+    });
+    if (!onlyMode) {
+      if (!disc) disc = closing.discount || 0;
+      if (!extra) extra = closing.extra || 0;
+    }
+    return { items: Object.keys(items).sort().map(function (n) {
+      return items[n]; }), cash: cash, card: card, total: total,
+      discount: disc, extra: extra };
+  }
+  function closingLines(title, closing, onlyMode) {
+    var d = simpleClosing(closing, onlyMode);
+    var lines = [
+      { center: 'CUP AND GO', size: 42, bold: true, spacing: 6 },
+      { center: 'Al Muhammadiyah, Hafar Al-Batin, Saudi Arabia', size: 24 },
+      { center: '0554998306', size: 24 },
+      { center: '- \u2022 -', size: 22 },
+      { center: title, size: 29, bold: true },
+      { center: new Date().toLocaleString(), size: 24 },
+      { text: '', size: 12 },
+      { cols: ['Name الاسم', 'Price السعر', 'Qty الكمية', 'Amount المبلغ'],
+        widths: [0.46, 0.18, 0.14, 0.22], size: 25, bold: true }];
+    var tq = 0;
+    d.items.forEach(function (i) {
+      tq += i.qty || 0;
+      lines.push({ cols: [String(i.name), num2(i.price),
+        num2(i.qty), num2(i.total)],
+        widths: [0.46, 0.18, 0.14, 0.22], size: 24 });
+    });
+    lines.push({ cols: ['Total Quantity الكمية الكلية', '', num2(tq), num2(d.total)],
+      widths: [0.46, 0.18, 0.14, 0.22], size: 25, bold: true, tot: true });
+    lines.push({ hr: true, size: 16 });
+    if (d.discount > 0)
+      lines.push({ r: ['Discount الخصم', num2(d.discount)], size: 27, bold: true });
+    if (d.extra > 0)
+      lines.push({ r: ['Extra Charge رسوم إضافية', num2(d.extra)], size: 27, bold: true });
+    lines.push({ r: ['Cash نقداً', num2(d.cash)], size: 27, bold: true });
+    lines.push({ r: ['Card بطاقة', num2(d.card)], size: 27, bold: true });
+    lines.push({ r: ['Total الإجمالي', num2(d.total)],
+      size: 32, bold: true, big: true });
+    lines.push({ text: '', size: 20 });
+    return lines;
+  }
+  function reportLines(title, sections) {
+    var lines = [];
+    (sections || []).forEach(function (sec) {
+      if (sec.closing) {
+        lines = lines.concat(closingLines(sec.title || title,
+          sec.closing, sec.onlyMode));
+        return;
+      }
+      (sec.rows || []).forEach(function (r) {
+        if (r.closing || (!r.itemRow && !r.qtyOnly)) {
+          var only = r.label === 'Shop' ? 'shop'
+            : r.label === 'Delivery' ? 'delivery' : null;
+          var t2 = /^\d{4}/.test(String(r.label))
+            ? title + ' — ' + r.label
+            : (r.label === 'Grand' || r.label === t('total'))
+              ? title + ' — Total' : title;
+          lines = lines.concat(closingLines(t2, closingFromRow(r), only));
+        } else {
+          lines.push({ center: 'CUP AND GO', size: 42, bold: true, spacing: 6 });
+          lines.push({ center: 'Al Muhammadiyah, Hafar Al-Batin, Saudi Arabia', size: 24 });
+          lines.push({ center: '0554998306', size: 24 });
+          lines.push({ center: '- \u2022 -', size: 22 });
+          lines.push({ center: title, size: 28, bold: true });
+          lines.push({ center: new Date().toLocaleString(), size: 24 });
+          lines.push({ text: String(r.label), size: 28, bold: true });
+          lines.push({ cols: ['Name الاسم', 'Price السعر', 'Qty الكمية', 'Amount المبلغ'],
+            widths: [0.46, 0.18, 0.14, 0.22], size: 25, bold: true });
+          lines.push({ cols: [String(r.label), num2(r.price),
+            num2(r.orders), num2(r.total)],
+            widths: [0.46, 0.18, 0.14, 0.22], size: 25 });
+          lines.push({ r: ['Total الإجمالي', num2(r.total)],
+            size: 32, bold: true, big: true });
+        }
+      });
+    });
+    return lines;
+  }
+  function bi(en, ar) {
+    return '<span style="display:inline-flex;gap:5px;align-items:baseline;flex-wrap:wrap">' +
+      '<span dir="ltr">' + en + '</span>' +
+      '<span dir="rtl" lang="ar" style="font-family:Tahoma,Arial,sans-serif;unicode-bidi:isolate">' +
+      ar + '</span></span>';
+  }
+  function closingHTML(title, closing, onlyMode) {
+    var d = simpleClosing(closing, onlyMode);
+    function big(label, val) {
+      return '<div style="display:flex;justify-content:space-between;' +
+        'font-size:18px;font-weight:900;border:2px solid #222;' +
+        'outline:1px solid #222;outline-offset:2px;padding:6px 8px;margin:8px 2px">' +
+        '<span>' + label + '</span><span>' + val + '</span></div>';
+    }
+    function rrow(label, val) {
+      return '<div style="display:flex;justify-content:space-between;' +
+        'padding:3px 0;font-weight:900"><span>' + label +
+        '</span><span>' + val + '</span></div>';
+    }
+    var tq = 0;
+    var rows = d.items.map(function (i) {
+      tq += i.qty || 0;
+      return '<tr><td>' + esc(i.name) + '</td>' +
+        '<td style="text-align:right">' + num2(i.price) + '</td>' +
+        '<td style="text-align:right">' + num2(i.qty) + '</td>' +
+        '<td style="text-align:right">' + num2(i.total) + '</td></tr>';
+    }).join('');
+    var now = new Date().toLocaleString();
+    return '<div class="cngrep" style="background:#fff;border-radius:6px;padding:22px 20px;' +
+      'font-family:Arial,Helvetica,"Segoe UI",Tahoma,sans-serif;color:#222;font-size:13px;' +
+      'border-top:6px dashed rgba(122,18,38,.25);line-height:1.45;letter-spacing:0">' +
+      '<style>.cngrep td{border-bottom:1px dotted #999;padding:3px}.cngrep th{border-bottom:1px solid #222;padding:3px}</style>' +
+      '<h3 style="text-align:center;font-size:21px;letter-spacing:3px;font-weight:900;margin:0">CUP AND GO</h3>' +
+      '<div style="text-align:center;font-size:12px">Al Muhammadiyah, Hafar Al-Batin, Saudi Arabia<br>0554998306</div>' +
+      '<div style="text-align:center;font-size:11px;letter-spacing:2px">- \u2022 -</div>' +
+      '<div style="text-align:center;font-size:14px;font-weight:900">' + esc(title) + '</div>' +
+      '<div style="text-align:center;font-size:12px;color:#555">' + now + '</div>' +
+      '<hr style="border:0;border-top:3px double #222;margin:6px 0">' +
+      '<table style="width:100%;border-collapse:collapse;table-layout:fixed;border-top:3px double #222;border-bottom:1px solid #222;font-size:12px;font-variant-numeric:tabular-nums">' +
+      '<tr><th style="text-align:left">' + bi('Name','الاسم') + '</th><th style="text-align:right">' + bi('Price','السعر') + '</th>' +
+      '<th style="text-align:right">' + bi('Qty','الكمية') + '</th><th style="text-align:right">' + bi('Amount','المبلغ') + '</th></tr>' +
+      rows +
+      '<tr style="font-weight:900;border-top:1.5px solid #222;border-bottom:1.5px solid #222"><td>' + bi('Total Quantity','الكمية الكلية') + '</td><td></td>' +
+      '<td style="text-align:right">' + num2(tq) + '</td>' +
+      '<td style="text-align:right">' + num2(d.total) + '</td></tr></table>' +
+      '<hr style="border:0;border-top:1px dashed #bbb;margin:12px 0">' +
+      (d.discount > 0 ? rrow(bi('Discount','الخصم'), num2(d.discount)) : '') +
+      (d.extra > 0 ? rrow(bi('Extra Charge','رسوم إضافية'), num2(d.extra)) : '') +
+      rrow(bi('Cash','نقداً'), num2(d.cash)) +
+      rrow(bi('Card','بطاقة'), num2(d.card)) +
+      big(bi('Total','الإجمالي'), num2(d.total)) + '</div>';
+  }
+  function pdfFromLines(lines) {
+    var W = 1240, H = 1754, margin = 90, pages = [], page = [], y = margin;
+    lines.forEach(function (ln) {
+      var h = (ln.size || 26) * 1.55;
+      if (y + h > H - margin && page.length) { pages.push(page); page = []; y = margin; }
+      page.push({ ln: ln, y: y }); y += h;
+    });
+    if (page.length || !pages.length) pages.push(page);
+    var images = pages.map(function (pg) {
+      var c = document.createElement('canvas'); c.width = W; c.height = H;
+      var x = c.getContext('2d');
+      x.fillStyle = '#ffffff'; x.fillRect(0, 0, W, H);
+      x.fillStyle = '#222222';
+      function fit(text, size, bold, maxW) {
+        var sz = size;
+        x.font = (bold ? '700 ' : '400 ') + sz + 'px Arial,Helvetica,"Segoe UI",Tahoma,sans-serif';
+        while (sz > 15 && x.measureText(text).width > maxW) {
+          sz -= 1;
+          x.font = (bold ? '700 ' : '400 ') + sz + 'px Arial,Helvetica,"Segoe UI",Tahoma,sans-serif';
+        }
+        return sz;
+      }
+      pg.forEach(function (item) {
+        var ln = item.ln, size = ln.size || 26, y = item.y;
+        x.textBaseline = 'top'; x.direction = 'ltr';
+        x.fillStyle = ln.color || '#222222';
+        if (ln.sect) {
+          fit(ln.sect, size, true, W - margin * 2 - 70);
+          x.strokeStyle = '#222222'; x.lineWidth = 3;
+          var sw = Math.min(W - margin * 2, x.measureText(ln.sect).width + 80);
+          x.beginPath(); x.roundRect(W / 2 - sw / 2, y - 4, sw, size * 1.45, size * 0.72); x.stroke(); x.lineWidth = 1;
+          x.fillStyle = '#222222';
+          x.textAlign = 'center';
+          x.fillText(ln.sect, W / 2, y);
+        } else if (ln.center) {
+          fit(ln.center, size, ln.bold, W - margin * 2);
+          x.textAlign = 'center';
+          try { x.letterSpacing = (ln.spacing || 0) + 'px'; } catch (e) {}
+          x.fillText(ln.center, W / 2, y);
+          try { x.letterSpacing = '0px'; } catch (e) {}
+        } else if (ln.hr) {
+          x.strokeStyle = '#999999'; x.setLineDash([6, 5]);
+          x.beginPath(); x.moveTo(margin, y + 6);
+          x.lineTo(W - margin, y + 6); x.stroke(); x.setLineDash([]);
+        } else if (ln.cols) {
+          var cx = margin, avail = W - margin * 2;
+          if (ln.tot) {
+            x.strokeStyle = '#222222'; x.lineWidth = 2;
+            x.beginPath(); x.moveTo(margin, y - 3);
+            x.lineTo(W - margin, y - 3); x.stroke();
+            x.beginPath(); x.moveTo(margin, y + size * 1.35);
+            x.lineTo(W - margin, y + size * 1.35); x.stroke();
+            x.lineWidth = 1;
+          }
+          ln.cols.forEach(function (cell, ci) {
+            var w = avail * (ln.widths[ci] || 0.25);
+            fit(String(cell), size, ln.bold, w - 8);
+            x.textAlign = ci === 0 ? 'left' : 'right';
+            x.fillText(String(cell), ci === 0 ? cx : cx + w - 4, y);
+            cx += w;
+          });
+        } else if (ln.r) {
+          if (ln.big) {
+            x.strokeStyle = '#222222'; x.lineWidth = 3;
+            x.strokeRect(margin, y - 6, W - margin * 2, size * 1.55);
+            x.lineWidth = 1.5;
+            x.strokeRect(margin - 5, y - 11, W - margin * 2 + 10, size * 1.55 + 10);
+            x.lineWidth = 1;
+          }
+          fit(String(ln.r[0]), size, ln.bold, avail0() * 0.68);
+          x.textAlign = 'left'; x.fillText(String(ln.r[0]), margin + (ln.big ? 16 : 0), y);
+          fit(String(ln.r[1]), size, ln.bold, avail0() * 0.3);
+          x.textAlign = 'right'; x.fillText(String(ln.r[1]), W - margin - (ln.big ? 16 : 0), y);
+        } else if (ln.left != null) {
+          fit(ln.left, size, ln.bold, avail0() * 0.72);
+          x.textAlign = 'left'; x.fillText(ln.left, margin, y);
+          fit(String(ln.right), size, ln.bold, avail0() * 0.26);
+          x.textAlign = 'right'; x.fillText(String(ln.right), W - margin, y);
+        } else if (ln.text) {
+          fit(ln.text, size, ln.bold, avail0());
+          x.textAlign = 'left'; x.fillText(ln.text, margin, y);
+        }
+        function avail0() { return W - margin * 2; }
+      });
+      return c.toDataURL('image/jpeg', 0.88).split(',')[1];
+    });
+    /* Minimal multi-page PDF, one JPEG (DCTDecode) per page. */
+    function b64bytes(b64) {
+      var bin = atob(b64), out = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+      return out;
+    }
+    var enc = new TextEncoder(), chunks = [], offsets = [], pos = 0;
+    function push(data) {
+      var b = typeof data === 'string' ? enc.encode(data) : data;
+      chunks.push(b); pos += b.length;
+    }
+    function obj(n, body) { offsets[n] = pos; push(n + ' 0 obj\n'); push(body); push('\nendobj\n'); }
+    push('%PDF-1.4\n');
+    var pageObjs = images.map(function (_, i) { return 3 + i * 3; });
+    obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
+    obj(2, '<< /Type /Pages /Kids [' + pageObjs.map(function (n) {
+      return n + ' 0 R'; }).join(' ') + '] /Count ' + images.length + ' >>');
+    images.forEach(function (img, i) {
+      var base = 3 + i * 3, bytes = b64bytes(img);
+      obj(base, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] ' +
+        '/Resources << /XObject << /Im0 ' + (base + 2) + ' 0 R >> >> ' +
+        '/Contents ' + (base + 1) + ' 0 R >>');
+      var content = 'q 595 0 0 842 0 0 cm /Im0 Do Q';
+      obj(base + 1, '<< /Length ' + content.length + ' >>\nstream\n' +
+        content + '\nendstream');
+      offsets[base + 2] = pos;
+      push((base + 2) + ' 0 obj\n<< /Type /XObject /Subtype /Image ' +
+        '/Width ' + W + ' /Height ' + H + ' /ColorSpace /DeviceRGB ' +
+        '/BitsPerComponent 8 /Filter /DCTDecode /Length ' + bytes.length +
+        ' >>\nstream\n');
+      push(bytes); push('\nendstream\nendobj\n');
+    });
+    var xref = pos, count = 3 + images.length * 3;
+    push('xref\n0 ' + count + '\n0000000000 65535 f \n');
+    for (var n = 1; n < count; n++)
+      push(String(offsets[n] || 0).padStart(10, '0') + ' 00000 n \n');
+    push('trailer\n<< /Size ' + count + ' /Root 1 0 R >>\nstartxref\n' +
+      xref + '\n%%EOF');
+    var total = chunks.reduce(function (a, b) { return a + b.length; }, 0);
+    var out = new Uint8Array(total), at = 0;
+    chunks.forEach(function (b) { out.set(b, at); at += b.length; });
+    return out;
+  }
+  function saveReportPdf(title, sections, share) {
+    try {
+      var bytes = pdfFromLines(reportLines(title, sections));
+      var stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
+      var name = 'cup-and-go-' + title.toLowerCase().replace(/[^a-z0-9]+/g, '-') +
+        '-' + stamp + '.pdf';
+      if (live.savePdfFile) live.savePdfFile(name, bytes, !!share);
+      else if (window.CupGoApp && window.CupGoApp.savePdfFile) {
+        var bin = '';
+        for (var i = 0; i < bytes.length; i += 32768)
+          bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 32768));
+        if (share && window.CupGoApp.sharePdfFile) window.CupGoApp.sharePdfFile(name, btoa(bin));
+        else window.CupGoApp.savePdfFile(name, btoa(bin));
+      } else {
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+        a.download = name; document.body.appendChild(a); a.click();
+        setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+      }
+      msg(t('savedPdf') + ': ' + name, 'ok');
+      return name;
+    } catch (e) {
+      msg(t('sendFailed'), 'err');
+      return null;
+    }
+  }
+  function saveReport(title, rows) {
+    /* Daily Shop/Delivery/Grand rows: one report (Grand contains
+       both), not three copies. */
+    if (rows && rows.length === 3 && rows[0].label === 'Shop' &&
+        rows[1].label === 'Delivery' && rows[2].label === 'Grand')
+      rows = [rows[2]];
+    /* Range (e.g. 6 months): one combined item-wise report for the
+       whole range + Cash/Card/Total — not per-month sections.
+       The Total row already carries the combined closing; if it is
+       absent, merge the period closings. Individual month/year row
+       Save/View still shows only that period. */
+    if (rows && rows.length > 1 &&
+        rows.some(function (r) { return /^\d{4}/.test(String(r.label)); })) {
+      var tot = rows.filter(function (r) {
+        return r.label === 'Grand' || r.label === t('total') ||
+          r.label === 'Total';
+      })[0];
+      if (tot) rows = [tot];
+      else {
+        var merged = null;
+        rows.forEach(function (r) {
+          merged = mergeClosing(merged, closingFromRow(r));
+        });
+        return saveReportPdf(title,
+          [{ title: title, closing: merged }]);
+      }
+    }
+    return saveReportPdf(title, [{ rows: rows }]);
+  }
+  function reportDetail(title, rows) {
+    openSub(title, '', function (el) {
+      el.insertAdjacentHTML('beforeend', rows.map(function (r) {
+        if (r.itemRow || r.qtyOnly) {
+          return '<h2 style="margin:14px 0 2px">' + esc(r.label) + '</h2>' +
+            '<div class="admKV"><span>Price</span><b>' + money(r.price) +
+            '</b></div><div class="admKV"><span>' + t('qty') + '</span><b>' +
+            r.orders + '</b></div><div class="admKV"><span>' + t('total') +
+            '</span><b>' + money(r.total) + '</b></div>';
+        }
+        var only = r.label === 'Shop' ? 'shop'
+          : r.label === 'Delivery' ? 'delivery' : null;
+        var t2 = /^\d{4}/.test(String(r.label))
+          ? title + ' — ' + r.label
+          : (r.label === 'Grand' || r.label === t('total'))
+            ? title + ' — Total' : title;
+        return closingHTML(t2, closingFromRow(r), only);
+      }).join('') +
+      '<div class="admBtns"><button class="admBtn primary" id="admReportSave">' +
+      t('saveDownload') + '</button>' +
+      '<button class="admBtn" id="admReportShare">' + t('share') + '</button></div>');
+      document.getElementById('admReportSave').onclick = function () { saveReport(title, rows); };
+      document.getElementById('admReportShare').onclick = function () {
+        saveReportPdf(title, [{ rows: rows }], true);
+      };
+    });
+  }
+  function reportList(rows, title) {
+    if (!rows.length) return '<p class="muted">' + t('noData') + '</p>';
+    var id = 'admRep' + (++reportSeq);
+    setTimeout(function () {
+      var box = document.getElementById(id);
+      if (!box) return;
+      box.querySelectorAll('[data-repview]').forEach(function (b) {
+        b.onclick = function () { reportDetail(title, [rows[Number(b.dataset.repview)]]); };
+      });
+      box.querySelectorAll('[data-repsave]').forEach(function (b) {
+        b.onclick = function () { saveReport(title, [rows[Number(b.dataset.repsave)]]); };
+      });
+    }, 0);
+    return '<div id="' + id + '">' + rows.map(function (r, i) {
+      return '<div class="admRow"><div class="admGrow"><b>' + esc(r.label) + '</b></div>' +
+        '<button class="admBtn small" data-repview="' + i + '">' + t('view') + '</button>' +
+        '<button class="admBtn small" data-repsave="' + i + '">' + t('savePdf') + '</button></div>';
+    }).join('') + '</div>';
+  }
+  function reportTable(rows) { return reportList(rows, 'Report'); }
+  /* Parity with computer POS reports (Mohammed 2026-12-12): Daily =
+     one date only (Shop/Delivery/Grand + Close Day inside, like
+     computer); Monthly = From/To range grouped by MONTH; Yearly =
+     From/To range grouped by YEAR. Never daily rows inside Monthly. */
+  function normalizePeriodRows(rows, kind, from, to) {
+    var len = kind === 'monthly' ? 7 : 4, groups = {};
+    (rows || []).forEach(function (r) {
+      if (!r || !/^\d{4}/.test(String(r.label))) return; /* drop old Total */
+      var key = String(r.label).slice(0, len);
+      var g = groups[key] || (groups[key] = { label: key, orders: 0, cash: 0, card: 0, delivery: 0, vat: 0, total: 0, items: [], closing: null });
+      ['orders', 'cash', 'card', 'delivery', 'vat', 'total'].forEach(function (k) { g[k] += r[k] || 0; });
+      g.items = mergeItemLists(g.items, r.items);
+      g.closing = mergeClosing(g.closing, r.closing || closingFromRow(r));
+    });
+    var out = Object.keys(groups).sort().reverse().filter(function (k) {
+      return k >= from.slice(0, len) && k <= to.slice(0, len);
+    }).map(function (k) {
+      var g = groups[k];
+      ['cash', 'card', 'delivery', 'vat', 'total'].forEach(function (f) { g[f] = Q.round2(g[f]); });
+      return g;
+    });
+    if (out.length) {
+      var tot = { label: t('total'), orders: 0, cash: 0, card: 0, delivery: 0, vat: 0, total: 0, items: [], closing: null };
+      out.forEach(function (g) { ['orders', 'cash', 'card', 'delivery', 'vat', 'total'].forEach(function (f) { tot[f] += g[f]; }); tot.items = mergeItemLists(tot.items, g.items); tot.closing = mergeClosing(tot.closing, g.closing); });
+      ['cash', 'card', 'delivery', 'vat', 'total'].forEach(function (f) { tot[f] = Q.round2(tot[f]); });
+      out.push(tot);
+    }
+    return out;
+  }
+  function reportPage(kind) {
+    return function (el) {
+      var title = kind.charAt(0).toUpperCase() + kind.slice(1) + ' Report';
+      el.insertAdjacentHTML('beforeend',
+        (kind === 'daily'
+          ? field(t('date'), 'admReportWhen', today(), 'date')
+          : field('From', 'admReportFrom', '2020-01-01', 'date') +
+            field('To', 'admReportTo', today(), 'date')) +
+        '<p class="muted" id="admReportNote">' + t('phoneOnly') + '</p><div id="admReportBody"></div>' +
+        '<div class="admBtns"><button class="admBtn primary" id="admReportSearch">' +
+        t('search') + '</button>' +
+        '<button class="admBtn" id="admReportSaveRange">' +
+        (kind === 'daily' ? t('saveDownload')
+          : t('saveAll')) + '</button></div>' +
+        '<div class="admBtns one">' +
+        (kind === 'daily'
+          ? '<button class="admBtn primary" id="admGoClose">Close Day</button>'
+          : '<button class="admBtn" id="admReportRefresh">Refresh</button>') + '</div>');
+      var lastRows = [];
+      function draw(rows, note) {
+        lastRows = rows;
+        document.getElementById('admReportBody').innerHTML = reportList(rows, title);
+        if (note) document.getElementById('admReportNote').textContent = note;
+      }
+      function compute() {
+        var orders = paidOrders();
+        var dateOf = function (o) { return o.date || new Date(o.ts).toISOString().slice(0, 10); };
+        if (kind === 'daily') {
+          var when = val('admReportWhen') || today();
+          var day = orders.filter(function (o) { return dateOf(o) === when; });
+          var shopDay = day.filter(function (o) { return o.payment !== 'Delivery'; });
+          var delDay = day.filter(function (o) { return o.payment === 'Delivery'; });
+          draw([Object.assign({ label: 'Shop', items: itemsOfOrders(shopDay), closing: closingOfOrders(shopDay) }, summarize(shopDay)),
+                Object.assign({ label: 'Delivery', items: itemsOfOrders(delDay), closing: closingOfOrders(delDay) }, summarize(delDay)),
+                Object.assign({ label: 'Grand', items: itemsOfOrders(day), closing: closingOfOrders(day) }, summarize(day))]);
+        } else {
+          var from = val('admReportFrom') || today(), to = val('admReportTo') || today();
+          if (from > to) { var tmp = from; from = to; to = tmp; }
+          var inRange = orders.filter(function (o) { var d = dateOf(o); return d >= from && d <= to; });
+          var len = kind === 'monthly' ? 7 : 4, groups = {};
+          inRange.forEach(function (o) {
+            var k = dateOf(o).slice(0, len);
+            (groups[k] = groups[k] || []).push(o);
+          });
+          var rows = Object.keys(groups).sort().reverse().map(function (k) {
+            return Object.assign({ label: k, items: itemsOfOrders(groups[k]),
+              closing: closingOfOrders(groups[k]) }, summarize(groups[k]));
+          });
+          if (rows.length) rows.push(Object.assign(
+            { label: t('total'), items: itemsOfOrders(inRange),
+              closing: closingOfOrders(inRange) }, summarize(inRange)));
+          draw(rows);
+        }
+        var reportSource = (live.adapter && live.adapter.getReport)
+          ? live.adapter.getReport(kind, {})
+          : (live.transport.getReports ? live.transport.getReports() : null);
+        if (reportSource && reportSource.then) {
+          reportSource.then(function (r) {
+            if (!r) return;
+            /* Old imported history aggregates ride r.archive (compact
+               daily arrays + monthly/yearly rows, Admin-only blob). */
+            var arch = r.archive || null;
+            function archDay(date) {
+              if (!arch || !arch.days || !arch.start) return null;
+              var idx = Math.round((Date.parse(date + 'T12:00:00') -
+                Date.parse(arch.start + 'T12:00:00')) / 86400000);
+              var d = arch.days[idx];
+              if (!d || !d[4]) return null;
+              return { label: 'Shop', orders: d[0], cash: d[1], card: d[2],
+                       delivery: 0, vat: 0, total: d[4],
+                       items: archItems(arch, date, date),
+                       closing: archClosing(arch, date, date) };
+            }
+            if (kind === 'daily') {
+              var when2 = val('admReportWhen') || today();
+              var dayRows = (r.daily && r.daily.when === when2 && r.daily.rows) ||
+                (r.days && r.days[when2]);
+              var oldDay = archDay(when2);
+              if (oldDay) {
+                var base = Array.isArray(dayRows) && dayRows.length ? dayRows : [
+                  { label: 'Shop', orders: 0, cash: 0, card: 0, delivery: 0, vat: 0, total: 0 },
+                  { label: 'Delivery', orders: 0, cash: 0, card: 0, delivery: 0, vat: 0, total: 0 },
+                  { label: 'Grand', orders: 0, cash: 0, card: 0, delivery: 0, vat: 0, total: 0 }];
+                dayRows = base.map(function (row) {
+                  if (row.label === 'Delivery') return row;
+                  var merged = Object.assign({}, row);
+                  ['orders', 'cash', 'card', 'total'].forEach(function (k) {
+                    merged[k] = Q.round2((merged[k] || 0) + oldDay[k]);
+                  });
+                  merged.items = mergeItemLists(merged.items, oldDay.items);
+                  merged.closing = mergeClosing(
+                    merged.closing || closingFromRow(merged), oldDay.closing);
+                  return merged;
+                });
+              }
+              if (Array.isArray(dayRows) && dayRows.length) draw(dayRows, 'Shop computer');
+            } else {
+              var sec = r[kind];
+              /* Exact searched dates only: build archive rows from
+                 compact DAILY arrays inside From-To, grouped by
+                 month/year — partial periods never overcount. */
+              var archRows = [];
+              if (arch && arch.days && arch.start) {
+                var f2 = val('admReportFrom') || today();
+                var t2 = val('admReportTo') || today();
+                var len2 = kind === 'monthly' ? 7 : 4;
+                var groups2 = {};
+                arch.days.forEach(function (d, idx) {
+                  if (!d || !d[4]) return;
+                  var date = new Date(Date.parse(arch.start + 'T12:00:00') +
+                    idx * 86400000).toISOString().slice(0, 10);
+                  if (date < f2 || date > t2) return;
+                  var k = date.slice(0, len2);
+                  var g = groups2[k] || (groups2[k] = { label: k,
+                    orders: 0, cash: 0, card: 0, delivery: 0, vat: 0,
+                    total: 0, items: [], closing: null });
+                  g.orders += d[0]; g.cash += d[1]; g.card += d[2];
+                  g.total += d[4];
+                  g.items = mergeItemLists(g.items, archItems(arch, date, date));
+                  g.closing = mergeClosing(g.closing,
+                    archClosing(arch, date, date));
+                });
+                archRows = Object.keys(groups2).map(function (k) {
+                  var g = groups2[k];
+                  ['cash', 'card', 'total'].forEach(function (f3) {
+                    g[f3] = Q.round2(g[f3]);
+                  });
+                  return g;
+                });
+              } else if (arch) {
+                archRows = arch[kind] || [];
+              }
+              var crows = normalizePeriodRows(
+                (sec && sec.rows || []).concat(archRows), kind,
+                val('admReportFrom') || today(), val('admReportTo') || today());
+              if (crows.length) draw(crows, 'Shop computer');
+            }
+          }).catch(function () {});
+        }
+      }
+      ['admReportWhen', 'admReportFrom', 'admReportTo'].forEach(function (id) {
+        var e = document.getElementById(id);
+        if (e) e.onchange = compute;
+      });
+      var refresh = document.getElementById('admReportRefresh');
+      if (refresh) refresh.onclick = compute;
+      document.getElementById('admReportSearch').onclick = function () {
+        var body = document.getElementById('admReportBody');
+        var note = document.getElementById('admReportNote');
+        if (note) note.textContent = t('searching');
+        if (body) body.innerHTML =
+          '<div style="text-align:center;padding:34px 0">' +
+          '<div style="width:42px;height:42px;margin:0 auto 12px;border-radius:50%;' +
+          'border:5px solid #f0dde2;border-top-color:#501825;' +
+          'animation:admSpin .8s linear infinite"></div>' +
+          '<style>@keyframes admSpin{to{transform:rotate(360deg)}}</style>' +
+          '<b style="color:#501825">' + t('searching') + '</b></div>';
+        setTimeout(compute, 450);
+      };
+      document.getElementById('admReportSaveRange').onclick = function () {
+        /* Each month/year separate row, Total (grand) last — saved
+           as a PDF on this phone, works offline. */
+        if (lastRows.length) saveReport(title, lastRows);
+      };
+      var goClose = document.getElementById('admGoClose');
+      if (goClose) goClose.onclick = function () { open('close-day'); };
+      compute();
+    };
+  }
+
+  /* ---------- sector renderers ---------- */
+  var RENDER = {
+    'print-status': function (el) {
+      /* Queued / not-yet-printed orders + Retry (Admin + employee).
+         Drawer opens the status page directly; this renderer is the
+         same list inside the sector page. */
+      function draw() {
+        var list = live.queuedOrders ? live.queuedOrders() : [];
+        el.innerHTML = list.length ? list.map(function (o) {
+          return '<div class="admRow"><div class="admGrow"><b>' + money(o.total) +
+            ' · ' + esc(o.payment) + '</b><small>' + esc(statusLabel(o)) +
+            '</small></div>' +
+            '<button class="admBtn small" data-retry="' + esc(o.idempotencyKey) + '">Retry</button></div>';
+        }).join('') : '<p class="muted">' + t('noData') + '</p>';
+        el.querySelectorAll('[data-retry]').forEach(function (b) {
+          b.onclick = function () {
+            live.retryByKey(b.dataset.retry).then(draw);
+          };
+        });
+      }
+      draw();
+      if (live.refreshStatuses) live.refreshStatuses().then(draw);
+    },
+    'receipts': function (el) {
+      el.insertAdjacentHTML('beforeend',
+        field(t('search'), 'admReceiptSearch', '', 'search', 'placeholder="Invoice / item / cashier"') +
+        (isAdmin() ? '<div class="admBtns one"><button class="admBtn" id="admOldSearch">' +
+          'Search History — بحث في السجل</button></div>' : '') +
+        '<div id="admReceiptList"></div>');
+      function draw(list) {
+        document.getElementById('admReceiptList').innerHTML = list.length ? list.map(function (o, i) {
+          return '<div class="admRow"><div class="admGrow"><b>#' + esc(o.invoice || '—') + ' · ' + money(o.total) +
+            (o.paid === false ? ' · NOT PAID' : '') +
+            (o.type === 'credit-note' ? ' · CREDIT NOTE إشعار دائن' : '') +
+            '' + '</b><small>' +
+            esc(new Date(o.ts).toLocaleString()) + ' · ' + esc(o.payment) + ' · ' + esc(o.cashier) +
+            (o.status ? ' · ' + esc(statusLabel(o)) : '') + '</small></div>' +
+            '<button class="admBtn small" data-view="' + i + '">' + t('view') + '</button></div>';
+        }).join('') : '<p class="muted">' + t('noData') + '</p>';
+        document.getElementById('admReceiptList').onclick = function (e) {
+          var b = e.target.closest('[data-view]');
+          if (!b) return;
+          var order = list[Number(b.dataset.view)];
+          openSub('Receipt #' + (order.invoice || '—'), order.payment, function (el2) {
+            var sale = order.invoice ? Object.assign({}, order, { invoice: order.invoice }) : null;
+            /* Credit note / refund: Admin only, never for employees,
+               never on an unpaid slip or another credit note. */
+            var isOld = order.source === 'old-import';
+            var canCredit = isAdmin() && order.invoice && order.paid !== false &&
+              order.type !== 'credit-note' && !isOld;
+            /* Live top banner: Waiting (amber) -> Printed inside
+               successfully (green) / Print failed (red), updated while
+               this page stays open — order status for a not-yet-printed
+               order, reprint-command status after Reprint inside. */
+            var bannerState = null; /* {kind:'wait'|'ok'|'err', text} */
+            function setBanner(kind, text) {
+              bannerState = { kind: kind, text: text };
+              var b = document.getElementById('admReceiptStatus');
+              if (!b) return;
+              b.className = 'admMsg on ' + (kind === 'ok' ? 'ok' : kind === 'err' ? 'err' : '');
+              b.textContent = text;
+            }
+            function bannerFromOrder() {
+              if (order.status === 'printed_inside' || (!order.status && order.invoice))
+                setBanner('ok', t('printedOk'));
+              else if (order.noPrintFinal ||
+                  (order.status === 'received_by_shop' &&
+                   live.autoPrintOff && live.autoPrintOff()))
+                setBanner('ok', t('savedNoPrint'));
+              else if (order.status === 'received_print_failed' || order.status === 'rejected')
+                setBanner('err', statusLabel(order));
+              else setBanner('wait', statusLabel(order));
+            }
+            var reprintKey = null, bannerTimer = null, bannerTries = 0;
+            function bannerDone() {
+              return bannerState && bannerState.kind !== 'wait';
+            }
+            function pollBanner() {
+              var b = document.getElementById('admReceiptStatus');
+              if (!b || !b.isConnected || bannerDone() || ++bannerTries > 60) {
+                if (bannerTimer) { clearInterval(bannerTimer); bannerTimer = null; }
+                return;
+              }
+              if (reprintKey && live.refreshCommands) {
+                live.refreshCommands().then(function () {
+                  var r = live.commandResult(reprintKey);
+                  if (!r) return;
+                  var printed = r.result && (r.result.printed === true ||
+                    String(r.result).indexOf('"printed":true') > -1);
+                  if (r.status === 'applied' && printed) setBanner('ok', t('printedOk'));
+                  else if (r.status === 'rejected' ||
+                           (r.status === 'applied' && r.result && !printed &&
+                            String(r.result).indexOf('printed') > -1))
+                    setBanner('err', t('printFailed'));
+                  else if (r.status === 'applied') setBanner('ok', t('printedOk'));
+                  if (bannerDone() && bannerTimer) {
+                    clearInterval(bannerTimer); bannerTimer = null;
+                  }
+                });
+              } else if (live.refreshStatuses) {
+                live.refreshStatuses().then(function () {
+                  var fresh = live.history().find(function (o) {
+                    return (order.idempotencyKey && o.idempotencyKey === order.idempotencyKey) ||
+                      (order.invoice && o.invoice === order.invoice);
+                  });
+                  if (fresh) {
+                    order.status = fresh.status; order.error = fresh.error;
+                    if (fresh.invoice) order.invoice = fresh.invoice;
+                    if (fresh.noPrintFinal) order.noPrintFinal = true;
+                  }
+                  bannerFromOrder();
+                  if (bannerDone() && bannerTimer) {
+                    clearInterval(bannerTimer); bannerTimer = null;
+                  }
+                });
+              }
+            }
+            function startBannerPoll() {
+              bannerTries = 0;
+              if (bannerTimer) clearInterval(bannerTimer);
+              bannerTimer = setInterval(pollBanner, 3000);
+              pollBanner();
+            }
+            var receiptHtml = Q.receiptHTML(order, sale, live.receiptSettings());
+            if (isOld) {
+              /* Old invoice: no ZATCA QR with today's legal details,
+                 no reprint/credit from phone (computer archive only). */
+              receiptHtml = receiptHtml.replace(/<div class="qr">[\s\S]*?<\/div>/, '');
+            }
+            el2.insertAdjacentHTML('beforeend',
+              '<div class="admMsg on" id="admReceiptStatus"></div>' +
+              (isOld ? '<p class="muted">Old / imported history — view only on phone. Reprint on the shop computer.</p>' : '') +
+              '<div class="receiptWrap">' + receiptHtml + '</div>' +
+              (isOld ? '' :
+              '<div class="admBtns one"><button class="admBtn primary" id="admReprint">' + t('reprint') + '</button></div>') +
+              (canCredit
+                ? '<div class="admBtns one"><button class="admBtn danger" id="admCreditNote">' +
+                  'Credit Note / Refund إشعار دائن</button></div>'
+                : ''));
+            if (isOld) setBanner('ok', 'Printed inside — تمت الطباعة بالداخل');
+            else bannerFromOrder();
+            if (!isOld && !bannerDone()) startBannerPoll();
+            var reprintBtn = document.getElementById('admReprint');
+            if (reprintBtn) reprintBtn.onclick = function () {
+              setBanner('wait', t('waiting'));
+              live.reprint(order).then(function (r) {
+                if (!r || !r.ok) { setBanner('err', t('printFailed')); return; }
+                if (r.commandKey) reprintKey = r.commandKey;
+                startBannerPoll();
+              }).catch(function () { setBanner('err', t('printFailed')); });
+            };
+            var creditBtn = document.getElementById('admCreditNote');
+            if (creditBtn) creditBtn.onclick = function () {
+              openSub('Credit Note / Refund إشعار دائن',
+                'Original invoice #' + order.invoice, function (el3) {
+                el3.insertAdjacentHTML('beforeend',
+                  field(t('amount') + ' (SAR)', 'admCreditAmount',
+                    Q.round2(Math.abs(order.total || 0)).toFixed(2), 'number',
+                    'inputmode="decimal" step="0.01" min="0"') +
+                  field('Reason السبب', 'admCreditReason', '') +
+                  '<p class="muted">A credit note is a new negative document linked to ' +
+                  'invoice #' + esc(order.invoice) + '. The original invoice and reports ' +
+                  'are never deleted. Admin PIN again + shop computer confirmation required.</p>' +
+                  '<div class="admBtns one"><button class="admBtn danger" id="admCreditSend">' +
+                  'Request credit note</button></div>');
+                document.getElementById('admCreditSend').onclick = function () {
+                  var amount = Q.round2(num('admCreditAmount'));
+                  var reason = val('admCreditReason');
+                  if (!(amount > 0) || amount > Math.abs(order.total || 0)) {
+                    msg(t('amount') + ': 0 – ' + money(Math.abs(order.total || 0)), 'err');
+                    return;
+                  }
+                  if (!reason) { msg('Reason السبب', 'err'); return; }
+                  destructive('Credit Note / Refund', function () {
+                    send('credit-note.create', { kind: 'credit-note',
+                      originalInvoice: order.invoice, amount: amount,
+                      reason: reason, date: today(), ts: Date.now() },
+                      { pinConfirmed: true });
+                    addAudit('credit-note.request', { originalInvoice: order.invoice,
+                      amount: amount, reason: reason });
+                  });
+                };
+              });
+            };
+          });
+        };
+      }
+      var all = live.history();
+      draw(all);
+      var oldBtn = document.getElementById('admOldSearch');
+      if (oldBtn) oldBtn.onclick = function () {
+        var q = val('admReceiptSearch').trim();
+        if (!/^\d+$/.test(q)) { msg('Invoice number — رقم الفاتورة', 'err'); return; }
+        var cmd = send('archive.lookup', { kind: 'archive-lookup', invoice: Number(q) });
+        if (!cmd) return;
+        msg('Searching history…', 'ok');
+        var tries = 0;
+        var iv = setInterval(function () {
+          tries++;
+          var done = function (found) {
+            clearInterval(iv);
+            if (found) {
+              all = [found].concat(all.filter(function (o) {
+                return o.invoice !== found.invoice;
+              }));
+              draw(all);
+              msg('Receipt #' + found.invoice + ' found', 'ok');
+            } else if (tries > 20) {
+              msg('Receipt not found — shop computer must be online', 'err');
+            }
+          };
+          var fetchIt = function () {
+            if (live.transport.getReceipt)
+              live.transport.getReceipt(Number(q)).then(function (row) {
+                if (row) done(row); else if (tries > 20) done(null);
+              }).catch(function () { if (tries > 20) done(null); });
+            else if (tries > 20) done(null);
+          };
+          if (live.refreshCommands) {
+            live.refreshCommands().then(function () {
+              var r = live.commandResult(cmd.commandKey);
+              if (r && r.status === 'applied') fetchIt();
+              else if (r && r.status === 'rejected') { clearInterval(iv); msg('Receipt not found', 'err'); }
+              else if (tries > 20) fetchIt();
+            });
+          } else fetchIt();
+        }, 3000);
+      };
+      document.getElementById('admReceiptSearch').oninput = function () {
+        var q = val('admReceiptSearch').toLowerCase();
+        draw(all.filter(function (o) {
+          return JSON.stringify(o).toLowerCase().indexOf(q) > -1;
+        }));
+      };
+      var receiptSource = (live.adapter && live.adapter.getReceipts)
+        ? live.adapter.getReceipts({})
+        : (live.transport.listReceipts ? live.transport.listReceipts(100) : null);
+      if (receiptSource && receiptSource.then) {
+        receiptSource.then(function (rows) {
+          if (Array.isArray(rows) && rows.length) {
+            /* Published receipt rows carry no print status; keep the
+               phone history row's status / no-print final stamp /
+               idempotency key so the banner never claims Printed
+               for a saved-no-print (or print-failed) receipt. */
+            var histByInvoice = {};
+            all.forEach(function (o) {
+              if (o.invoice) histByInvoice[o.invoice] = o;
+            });
+            rows.forEach(function (o) {
+              var h = o.invoice && histByInvoice[o.invoice];
+              if (h) {
+                if (h.status) o.status = h.status;
+                if (h.noPrintFinal) o.noPrintFinal = true;
+                if (h.idempotencyKey) o.idempotencyKey = h.idempotencyKey;
+              }
+            });
+            var seen = {};
+            all = rows.concat(all).filter(function (o) {
+              var k = o.invoice || o.idempotencyKey;
+              if (seen[k]) return false;
+              seen[k] = true;
+              return true;
+            });
+            draw(all);
+          }
+        }).catch(function () {});
+      }
+    },
+    'hold': function (el) {
+      var items = ui.cartItems();
+      el.insertAdjacentHTML('beforeend',
+        '<p class="muted">' + t('orders') + ': ' + items.reduce(function (a, i) { return a + i.qty; }, 0) +
+        ' · ' + money(ui.cartTotal()) + '</p>' +
+        '<div class="admBtns one"><button class="admBtn primary" id="admHoldNow" ' +
+        (items.length ? '' : 'disabled') + '>' + t('holdNow') + '</button></div><div id="admHoldList"></div>');
+      function draw() {
+        var holds = local().holds;
+        document.getElementById('admHoldList').innerHTML = holds.length ? holds.map(function (h, i) {
+          return '<div class="admRow"><div class="admGrow"><b>' + esc(h.name) + ' · ' + money(h.total) +
+            '</b><small>' + esc(new Date(h.ts).toLocaleString()) + ' · ' + h.items.length + ' items</small></div>' +
+            '<button class="admBtn small" data-restore="' + i + '">' + t('restore') + '</button>' +
+            '<button class="admBtn small danger" data-delhold="' + i + '">' + t('del') + '</button></div>';
+        }).join('') : '<p class="muted">' + t('noData') + '</p>';
+      }
+      draw();
+      if (live.transport.listHoldBills) {
+        live.transport.listHoldBills().then(function (rows) {
+          if (!Array.isArray(rows) || !rows.length) return;
+          var state2 = local();
+          rows.forEach(function (h) {
+            if (h && h.id && !state2.holds.some(function (x) { return x.id === h.id; })) {
+              state2.holds.push(h);
+            }
+          });
+          saveLocal(state2);
+          draw();
+        }).catch(function () {});
+      }
+      document.getElementById('admHoldNow').onclick = function () {
+        var state = local();
+        var hold = { name: 'Hold ' + new Date().toLocaleTimeString(), ts: Date.now(),
+          cart: Object.assign({}, ui.getCart()), items: ui.cartItems(), total: ui.cartTotal() };
+        hold.id = 'hold-' + Date.now();
+        hold.status = 'held';
+        state.holds.unshift(hold);
+        saveLocal(state);
+        if (live.transport.upsertHoldBill) {
+          live.transport.upsertHoldBill(hold).catch(function () {});
+        } else if (isAdmin()) send('hold.upsert', hold);
+        ui.setCart({});
+        draw();
+        msg(t('localOnly'), 'ok');
+      };
+      document.getElementById('admHoldList').onclick = function (e) {
+        var state = local();
+        var r = e.target.closest('[data-restore]');
+        var d = e.target.closest('[data-delhold]');
+        if (r) {
+          var hold = state.holds[Number(r.dataset.restore)];
+          state.holds.splice(Number(r.dataset.restore), 1);
+          saveLocal(state);
+          ui.setCart(hold.cart);
+          if (live.transport.deleteHoldBill && hold.id) {
+            live.transport.deleteHoldBill(hold.id).catch(function () {});
+          } else if (isAdmin()) send('hold.delete', { name: hold.name });
+          ui.goSale();
+        }
+        if (d) {
+          var gone = state.holds.splice(Number(d.dataset.delhold), 1)[0];
+          saveLocal(state);
+          if (live.transport.deleteHoldBill && gone && gone.id) {
+            live.transport.deleteHoldBill(gone.id).catch(function () {});
+          } else if (isAdmin()) send('hold.delete', { name: gone && gone.name });
+          draw();
+        }
+      };
+    },
+    'today-count': function (el) {
+      var orders = live.history().filter(function (o) {
+        return o.type !== 'credit-note' &&
+          (o.date || new Date(o.ts).toISOString().slice(0, 10)) === today();
+      });
+      el.insertAdjacentHTML('beforeend',
+        '<div class="admBig" id="admTodayCount">' + orders.length + '</div>' +
+        '<p class="admCenter">' + t('orders') + ' · ' + today() + '</p>' +
+        '<p class="admCenter" id="admTodayNote">' + t('phoneOnly') + '</p>');
+      if (live.transport.getTodayCount) {
+        live.transport.getTodayCount().then(function (r) {
+          var count = r && (r.count != null ? r.count : r.orders);
+          if (count != null && (!r.date || r.date === today())) {
+            document.getElementById('admTodayCount').textContent = count;
+            document.getElementById('admTodayNote').textContent = 'Shop computer';
+          }
+        }).catch(function () {});
+      }
+    },
+    'daily-report': reportPage('daily'),
+    'monthly-report': reportPage('monthly'),
+    'yearly-report': reportPage('yearly'),
+    'more-reports': function (el) {
+      var orders = paidOrders();
+      function itemRows() {
+        var g = {};
+        orders.forEach(function (o) { (o.items || []).forEach(function (i) {
+          var r = g[i.name] || (g[i.name] = { label: i.name, itemRow: true, price: i.price || 0, orders: 0, cash: 0, card: 0, delivery: 0, vat: 0, total: 0 });
+          var sign = o.type === 'credit-note' ? -1 : 1;
+          r.orders += sign * Math.abs(i.qty || 0);
+          r.total = Q.round2(r.total + sign * Math.abs((i.price || 0) * (i.qty || 0)));
+          if (i.price) r.price = i.price;
+        }); });
+        return Object.keys(g).sort().map(function (k) { return g[k]; });
+      }
+      function groupBy(fn) {
+        var groups = {};
+        orders.forEach(function (o) { var k = fn(o); (groups[k] = groups[k] || []).push(o); });
+        return Object.keys(groups).sort().map(function (k) {
+          return Object.assign({ label: k }, summarize(groups[k]));
+        });
+      }
+      el.insertAdjacentHTML('beforeend',
+        field(t('search'), 'admMoreSearch', '', 'search',
+          'placeholder="Item / cashier / payment"') +
+        '<p class="muted" id="admMoreNote">' + t('phoneOnly') + '</p><div id="admMoreBody">' +
+        '<h2>Item</h2>' + reportList(itemRows(), 'Item') +
+        '<h2 style="margin-top:16px">Cashier</h2>' + reportList(groupBy(function (o) { return o.cashier || '-'; }), 'Cashier') +
+        '<h2 style="margin-top:16px">Payment</h2>' + reportList(groupBy(function (o) { return o.payment || '-'; }), 'Payment') +
+        '<h2 style="margin-top:16px">Tax / Profit</h2>' + reportList([Object.assign({ label: 'VAT' }, summarize(orders))], 'Tax / Profit') +
+        '</div>' +
+        '<h2 style="margin-top:16px">VAT Period (ZATCA)</h2><div id="admVatBody">' +
+        vatPeriodHtml(phoneVatPeriod(), t('phoneOnly')) + '</div>' +
+        '<h2 style="margin-top:16px">Audit Log</h2><div id="admAuditBody">' +
+        auditHtml(null) + '</div>' +
+        '<div id="admBackupReminder">' + backupReminderHtml(null) + '</div>' +
+        '<div class="admBtns one"><button class="admBtn primary" id="admMoreSave">' + t('saveDownload') + '</button></div>' +
+        '<p class="muted">Locked: reports and order history are never deleted. ' +
+        'Corrections are made with a credit note, not by resetting reports.</p>');
+      document.getElementById('admMoreSearch').oninput = function () {
+        var q = this.value.trim().toLowerCase();
+        document.querySelectorAll('#admMoreBody .admRow').forEach(function (r) {
+          r.style.display = !q ||
+            r.textContent.toLowerCase().indexOf(q) > -1 ? '' : 'none';
+        });
+      };
+      var moreClosing = closingOfOrders(orders);
+      document.getElementById('admMoreSave').onclick = function () {
+        saveReportPdf('More Reports',
+          [{ title: 'More Reports', closing: moreClosing }]);
+      };
+      if (live.transport.getReports) {
+        live.transport.getReports().then(function (r) {
+          if (!r) return;
+          var vatBox = document.getElementById('admVatBody');
+          if (vatBox && r.vatPeriod) {
+            vatBox.innerHTML = vatPeriodHtml(r.vatPeriod, 'Shop computer');
+          }
+          var auditBox = document.getElementById('admAuditBody');
+          if (auditBox && (r.audit || r.auditRecent)) {
+            auditBox.innerHTML = auditHtml(r.audit || r.auditRecent);
+          }
+          var backupBox = document.getElementById('admBackupReminder');
+          if (backupBox && r.backup) {
+            backupBox.innerHTML = backupReminderHtml(
+              r.backup.lastBackupAt || r.backup.posAutoBackupAt || null);
+          }
+          var m = r.more;
+          if (!m || !m.cashier) return;
+          var archItemRows = archItems(r.archive, '', '').map(function (i) {
+            return { label: i.name, itemRow: true, price: i.price,
+                     orders: i.qty, cash: 0, card: 0, delivery: 0, vat: 0,
+                     total: i.total };
+          });
+          function mergeItemRows(rows) {
+            var g = {};
+            (rows || []).concat(archItemRows).forEach(function (x) {
+              var o = g[x.label] || (g[x.label] = { label: x.label,
+                itemRow: true, price: x.price || 0, orders: 0, cash: 0,
+                card: 0, delivery: 0, vat: 0, total: 0 });
+              o.orders += x.orders || 0;
+              o.total = Q.round2(o.total + (x.total || 0));
+              if (x.price) o.price = x.price;
+            });
+            return Object.keys(g).map(function (k) { return g[k]; })
+              .sort(function (a, b) { return b.total - a.total; });
+          }
+          document.getElementById('admMoreNote').textContent = 'Shop computer';
+          moreClosing = mergeClosing(closingOfOrders(orders),
+            archClosing(r.archive, '', ''));
+          document.getElementById('admMoreBody').innerHTML =
+            '<h2>Item</h2>' + reportList(mergeItemRows((m.item && m.item.rows) || itemRows()), 'Item') +
+            '<h2 style="margin-top:16px">Cashier</h2>' + reportList(m.cashier.rows || [], 'Cashier') +
+            '<h2 style="margin-top:16px">Payment</h2>' + reportList((m.payment && m.payment.rows) || [], 'Payment') +
+            '<h2 style="margin-top:16px">Tax / Profit</h2>' + reportList((m.vat && m.vat.rows) || [], 'Tax / Profit');
+        }).catch(function () {});
+      }
+    },
+    'stock-report': function (el) {
+      /* Stock Receive — same-to-same as existing admin stock system
+         (cup-and-go-menu-clone/admin): daily entries by date over
+         stockItemHeaders, Monthly Stock Sheet, big A4-landscape PDF
+         in admin design. ALL cashiers view + add/save stock; it
+         syncs through stock.add to the shop computer (master) and
+         back in the catalog to the Admin stock report. +New item,
+         Save PDF, Share, WhatsApp: Admin only. */
+      var SR = window.CNGStockReceive;
+      var admin = isAdmin();
+      function stockState() {
+        var cat = live.client.cachedCatalog();
+        var fromCat = SR.unpack(cat && cat.stock && cat.stock.receive);
+        var st = local();
+        var pend = st.stockReceive || null;
+        if (pend && pend.pendingDates &&
+            Object.keys(pend.pendingDates).length) {
+          /* No catalog yet (first sync pending): local state is the
+             only copy. With a catalog, master wins except pending
+             dates edited on this phone. */
+          var records = Object.assign({},
+            (cat && cat.stock && cat.stock.receive)
+              ? fromCat.records : (pend.records || {}));
+          Object.keys(pend.pendingDates).forEach(function (d) {
+            if (pend.records && pend.records[d]) records[d] = pend.records[d];
+            else delete records[d];
+          });
+          return { headers: pend.headers || fromCat.headers,
+            records: records, threshold: fromCat.threshold };
+        }
+        return fromCat;
+      }
+      function saveLocalStock(state, pendingDate) {
+        var st = local();
+        var pend = st.stockReceive || { pendingDates: {} };
+        pend.headers = state.headers; pend.records = state.records;
+        pend.threshold = state.threshold;
+        pend.pendingDates = pend.pendingDates || {};
+        if (pendingDate) pend.pendingDates[pendingDate] = 1;
+        st.stockReceive = pend; saveLocal(st);
+      }
+      function shopName() {
+        var cat = live.client.cachedCatalog();
+        var s = (cat && cat.settings) || local().settings || {};
+        return s.name || s.receiptName || 'CUP AND GO';
+      }
+      function todayLocal() {
+        var n = new Date();
+        return n.getFullYear() + '-' + String(n.getMonth() + 1).padStart(2, '0') +
+          '-' + String(n.getDate()).padStart(2, '0');
+      }
+      var ar = ui.getLang() === 'ar';
+      el.insertAdjacentHTML('beforeend',
+        '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;">' +
+        '<input type="date" id="admStockDate" value="' + todayLocal() +
+        '" style="flex:1;min-width:130px;">' +
+        '<input type="text" id="admStockSearch" placeholder="' +
+        (ar ? 'بحث' : 'Search') + '" style="flex:1;min-width:100px;">' +
+        (admin ? '<button class="admBtn" id="admStockNew" ' +
+          'style="min-height:46px;padding:0 16px;">+ ' +
+          (ar ? 'جديد' : 'New') + '</button>' : '') +
+        '<button class="admBtn primary" id="admStockSheet" ' +
+        'style="min-height:46px;padding:0 16px;">' +
+        (ar ? 'الجدول الشهري' : 'Sheet') + '</button></div>' +
+        '<div id="admStockRows"></div>' +
+        '<div id="admStockSummary" style="margin-top:10px;padding:10px;' +
+        'background:#fdf3f5;border:1px solid #f0dde2;border-radius:12px;' +
+        'font-size:13px;"></div>' +
+        '<div class="admBtns one"><button class="admBtn primary" ' +
+        'id="admStockSave">' + (ar ? 'حفظ' : 'Save') + '</button></div>' +
+        (admin ? '' : '<p class="muted">' +
+          (ar ? 'إضافة المخزون تتزامن مع تقرير مخزون المدير. تنزيل PDF للمدير فقط.'
+              : 'Added stock syncs to the Admin stock report. PDF download is Admin only.') +
+          '</p>'));
+      function draw() {
+        var state = stockState();
+        var date = val('admStockDate') || todayLocal();
+        var dayData = state.records[date] || {};
+        var q = (val('admStockSearch') || '').toLowerCase();
+        var threshold = state.threshold || 5;
+        var totalItems = 0, lowCount = 0;
+        document.getElementById('admStockRows').innerHTML =
+          state.headers.filter(function (item) {
+            return item.toLowerCase().indexOf(q) > -1;
+          }).map(function (item) {
+            var idx = state.headers.indexOf(item);
+            var v = dayData[item] !== undefined ? dayData[item] : '';
+            if (v !== '' && parseInt(v, 10) > 0) totalItems++;
+            var low = v !== '' && parseInt(v, 10) <= threshold &&
+              parseInt(v, 10) > 0;
+            if (low) lowCount++;
+            return '<div style="display:flex;justify-content:space-between;' +
+              'align-items:center;margin-bottom:8px;padding:8px 12px;' +
+              'border-radius:12px;background:#fff;' +
+              (low ? 'border:2px solid #c0392b;background:#fdecea;'
+                   : 'border:1px solid #f0dde2;') + '">' +
+              '<span style="font-size:14px;font-weight:700;flex:1;">' +
+              esc(item) + (low ? ' ⚠' : '') + '</span>' +
+              '<input type="number" data-stock-input="1" data-stock-index="' +
+              idx + '" value="' + (v !== '' ? esc(v) : '') +
+              '" placeholder="0" min="0" step="1" inputmode="numeric" ' +
+              'style="width:82px;padding:8px;text-align:center;font-weight:900;' +
+              'color:#7a1226;"></div>';
+          }).join('');
+        document.getElementById('admStockSummary').innerHTML =
+          'Items: <b>' + totalItems + '</b>' +
+          '<span style="margin-left:15px;">Low: <b style="color:#c0392b;">' +
+          lowCount + '</b></span>';
+      }
+      draw();
+      document.getElementById('admStockDate').onchange = draw;
+      document.getElementById('admStockSearch').oninput = draw;
+      document.getElementById('admStockSave').onclick = function () {
+        var date = val('admStockDate');
+        if (!date) { msg(ar ? 'اختر التاريخ أولاً' : 'Select Date first!', 'err'); return; }
+        var state = stockState();
+        var nextDay = Object.assign({}, state.records[date] || {});
+        var errors = [];
+        el.querySelectorAll('[data-stock-input="1"]').forEach(function (inp) {
+          var item = state.headers[Number(inp.dataset.stockIndex)];
+          if (!item) return;
+          var raw = inp.value.trim();
+          if (raw !== '' && !/^\d+$/.test(raw)) { errors.push(item); return; }
+          if (raw !== '' && Number(raw) > 0) nextDay[item] = Number(raw);
+          else delete nextDay[item];
+        });
+        if (errors.length) {
+          msg('Invalid: ' + errors.join(', '), 'err'); return;
+        }
+        var hasAny = Object.values(nextDay).some(function (v) {
+          return Number(v) > 0;
+        });
+        if (hasAny) state.records[date] = nextDay;
+        else delete state.records[date];
+        saveLocalStock(state, date);
+        addAudit('stock.receive', { date: date });
+        send('stock.add', { kind: 'stock-receive', date: date,
+          entries: hasAny ? nextDay : {} });
+        msg((ar ? 'حُفظ لتاريخ ' : 'Saved for ') + date +
+          (ar ? '. يمكنك تعديل هذا التاريخ في أي وقت.'
+              : '. You can edit this date anytime.'), 'ok');
+        draw();
+      };
+      if (admin) document.getElementById('admStockNew').onclick = function () {
+        openSub(ar ? 'إضافة صنف مخزون' : 'Add Stock Item', '', function (el2) {
+          var state = stockState();
+          el2.insertAdjacentHTML('beforeend',
+            field(ar ? 'اسم الصنف' : 'Item Name', 'admStockNewName', '',
+              'text', 'placeholder="Item Name"') +
+            '<div class="admBtns one"><button class="admBtn primary" ' +
+            'id="admStockNewAdd">' + (ar ? 'إضافة صنف' : 'Add Item') +
+            '</button></div><div id="admStockHeaderList" ' +
+            'style="margin-top:14px;"></div>');
+          function drawHeaders() {
+            var st2 = stockState();
+            document.getElementById('admStockHeaderList').innerHTML =
+              st2.headers.map(function (h, i) {
+                return '<div class="admRow"><div class="admGrow"><b>' +
+                  esc(h) + '</b></div>' +
+                  '<button class="admBtn small danger" data-stock-del="' + i +
+                  '">' + t('del') + '</button></div>';
+              }).join('');
+            el2.querySelectorAll('[data-stock-del]').forEach(function (b) {
+              b.onclick = function () {
+                var st3 = stockState();
+                var removed = st3.headers.splice(Number(b.dataset.stockDel), 1)[0];
+                saveLocalStock(st3, null);
+                send('stock.add', { kind: 'stock-header-delete',
+                  name: removed });
+                drawHeaders();
+              };
+            });
+          }
+          drawHeaders();
+          document.getElementById('admStockNewAdd').onclick = function () {
+            var name = val('admStockNewName').trim();
+            var st4 = stockState();
+            if (name && st4.headers.indexOf(name) < 0) {
+              st4.headers.push(name);
+              saveLocalStock(st4, null);
+              send('stock.add', { kind: 'stock-header-add', name: name });
+              msg(ar ? 'أُضيف الصنف' : 'Item Added!', 'ok');
+              drawHeaders();
+            }
+          };
+        });
+      };
+      document.getElementById('admStockSheet').onclick = function () {
+        openSub(ar ? 'جدول المخزون الشهري' : 'Monthly Stock Sheet', '',
+          function (el2) {
+            var now = new Date();
+            var month = now.getFullYear() + '-' +
+              String(now.getMonth() + 1).padStart(2, '0');
+            el2.insertAdjacentHTML('beforeend',
+              '<input type="month" id="admStockMonth" value="' + month +
+              '" style="width:100%;margin-bottom:10px;">' +
+              '<div style="margin:-2px 0 10px;padding:8px 10px;border:1px ' +
+              'solid rgba(229,193,88,.5);border-radius:10px;color:#7a5a00;' +
+              'background:rgba(229,193,88,.12);font-size:12px;">' +
+              'Lifetime archive: choose any month to view all saved ' +
+              'stock entries for that month.</div>' +
+              '<div style="overflow-x:auto;background:#fff;border-radius:10px;' +
+              'padding:10px;" id="admStockSheetBody"></div>' +
+              (admin
+                ? '<div class="admBtns three">' +
+                  '<button class="admBtn primary" id="admStockPdf">PDF</button>' +
+                  '<button class="admBtn" id="admStockShare">' +
+                  t('share') + '</button>' +
+                  '<button class="admBtn" id="admStockWhatsApp">WhatsApp</button>' +
+                  '</div><p class="muted">' +
+                  (ar ? 'نهاية الشهر: اضغط مشاركة وأرسل PDF إلى المالك.'
+                      : 'Month-end: tap Share and send the PDF to the owner.') +
+                  '</p>'
+                : '<p class="muted">' +
+                  (ar ? 'تنزيل PDF للمدير فقط.'
+                      : 'PDF download is Admin only.') + '</p>'));
+            function drawSheet() {
+              var state = stockState();
+              document.getElementById('admStockSheetBody').innerHTML =
+                SR.sheetHTML(state.headers, state.records,
+                  val('admStockMonth') || month, shopName());
+            }
+            drawSheet();
+            document.getElementById('admStockMonth').onchange = drawSheet;
+            if (!admin) return;
+            function savePdf(share) {
+              try {
+                var state = stockState();
+                var mVal = val('admStockMonth') || month;
+                var bytes = SR.monthlyPdfBytes(state.headers, state.records,
+                  mVal, shopName());
+                var name = 'Monthly_Stock_' + mVal + '.pdf';
+                live.savePdfFile(name, bytes, !!share);
+                addAudit('stock.pdf', { month: mVal, share: !!share });
+                msg(t('savedPdf') + ': ' + name, 'ok');
+              } catch (e) { msg(t('sendFailed'), 'err'); }
+            }
+            document.getElementById('admStockPdf').onclick = function () {
+              savePdf(false);
+            };
+            document.getElementById('admStockShare').onclick = function () {
+              savePdf(true);
+            };
+            document.getElementById('admStockWhatsApp').onclick = function () {
+              var state = stockState();
+              var text = SR.whatsappText(state.headers, state.records,
+                val('admStockMonth') || month, shopName());
+              window.open('https://wa.me/?text=' +
+                encodeURIComponent(text), '_blank');
+            };
+          });
+      };
+    },
+    'close-day': function (el) {
+      var orders = paidOrders().filter(function (o) {
+        return (o.date || new Date(o.ts).toISOString().slice(0, 10)) === today();
+      });
+      var shop = orders.filter(function (o) { return o.payment !== 'Delivery'; });
+      var del = orders.filter(function (o) { return o.payment === 'Delivery'; });
+      el.insertAdjacentHTML('beforeend',
+        '<p class="muted">' + t('phoneOnly') + '</p>' +
+        reportList([Object.assign({ label: 'Shop', closing: closingOfOrders(shop) }, summarize(shop)),
+                     Object.assign({ label: 'Delivery', closing: closingOfOrders(del) }, summarize(del)),
+                     Object.assign({ label: 'Grand', closing: closingOfOrders(orders) }, summarize(orders))], 'Close Day') +
+        '<div class="admBtns one"><button class="admBtn primary" id="admCloseDay">Close Day</button></div>' +
+        '<p class="muted">' + t('confirmPin') + ' · ' + t('awaitingPc') + '</p>');
+      document.getElementById('admCloseDay').onclick = function () {
+        destructive('Close Day', function () {
+          send('close-day', { date: today() }, { pinConfirmed: true });
+        });
+      };
+    },
+    'products': function (el) {
+      el.insertAdjacentHTML('beforeend',
+        field(t('search'), 'admProdSearch', '', 'search') +
+        '<div class="admBtns"><button class="admBtn primary" id="admProdAdd">+ ' + t('add') + '</button>' +
+        '<button class="admBtn" id="admCatAdd">+ ' + t('category') + '</button></div>' +
+        '<div id="admProdList"></div>');
+      function draw(list) {
+        document.getElementById('admProdList').innerHTML = list.map(function (p) {
+          return '<div class="admRow"><img src="' + p.img + '" alt=""><div class="admGrow"><b>' + esc(p.name) +
+            '</b><small>' + esc(p.cat) + ' · ' + money(p.price) + '</small></div>' +
+            '<button class="admBtn small" data-editprod="' + p.id + '">' + t('edit') + '</button></div>';
+        }).join('') || '<p class="muted">' + t('noData') + '</p>';
+      }
+      draw(ui.products);
+      document.getElementById('admProdSearch').oninput = function () {
+        var q = val('admProdSearch').toLowerCase();
+        draw(ui.products.filter(function (p) {
+          return (p.name + ' ' + p.cat).toLowerCase().indexOf(q) > -1;
+        }));
+      };
+      function productForm(p) {
+        var isNew = !p;
+        p = p || { id: Math.max.apply(null, ui.products.map(function (x) { return Number(x.id) || 0; }).concat([0])) + 1,
+          name: '', price: '', cat: 'Coffee', img: '' };
+        var cats = Array.from(new Set(ui.products.map(function (x) { return x.cat; })));
+        openSub(isNew ? t('add') : t('edit'), p.name, function (el2) {
+          el2.insertAdjacentHTML('beforeend',
+            field(t('name'), 'admPName', p.name) +
+            field(t('price'), 'admPPrice', p.price, 'number', 'inputmode="decimal" step="0.25"') +
+            '<label>' + t('category') + '</label><select id="admPCat">' +
+            cats.map(function (c) {
+              return '<option ' + (c === p.cat ? 'selected' : '') + '>' + esc(c) + '</option>';
+            }).join('') + '</select>' +
+            photoField(p.img) +
+            '<div class="admBtns"><button class="admBtn primary" id="admPSave">' + t('save') + '</button>' +
+            (isNew ? '<button class="admBtn" id="admPBack">' + t('back') + '</button>'
+                   : '<button class="admBtn danger" id="admPDelete">' + t('del') + '</button>') + '</div>');
+          bindPhoto();
+          document.getElementById('admPSave').onclick = function () {
+            var payload = { id: p.id, name: val('admPName'), price: num('admPPrice'),
+              cat: val('admPCat') };
+            if (!payload.name || !(payload.price > 0)) { msg(t('name') + ' / ' + t('price'), 'err'); return; }
+            if (pendingPhoto) payload.img = pendingPhoto;
+            var existing = ui.products.find(function (x) { return String(x.id) === String(p.id); });
+            if (existing) Object.assign(existing, payload);
+            else ui.products.push(Object.assign({ img: pendingPhoto || '' }, payload));
+            ui.refreshSale();
+            send('product.upsert', payload);
+            back();
+          };
+          var backBtn = document.getElementById('admPBack');
+          if (backBtn) backBtn.onclick = function () { back(); };
+          var delBtn = document.getElementById('admPDelete');
+          if (delBtn) delBtn.onclick = function () {
+            destructive(t('del') + ': ' + p.name, function () {
+              send('product.delete', { id: p.id }, { pinConfirmed: true });
+            });
+          };
+        });
+      }
+      document.getElementById('admProdAdd').onclick = function () { productForm(null); };
+      document.getElementById('admProdList').onclick = function (e) {
+        var b = e.target.closest('[data-editprod]');
+        if (!b) return;
+        productForm(ui.products.find(function (p) { return String(p.id) === b.dataset.editprod; }));
+      };
+      document.getElementById('admCatAdd').onclick = function () {
+        openSub(t('category'), '', function (el2) {
+          el2.insertAdjacentHTML('beforeend',
+            field(t('name'), 'admCatName', '') + photoField('') +
+            '<div class="admBtns one"><button class="admBtn primary" id="admCatSave">' + t('save') + '</button></div>' +
+            '<p class="muted">Category editor applies on the shop computer after sync.</p>');
+          bindPhoto();
+          document.getElementById('admCatSave').onclick = function () {
+            var name = val('admCatName');
+            if (!name) { msg(t('name'), 'err'); return; }
+            if (pendingPhoto) ui.catImgs[name] = pendingPhoto;
+            ui.refreshSale();
+            send('category.upsert', { name: name, img: pendingPhoto || undefined });
+            back();
+          };
+        });
+      };
+    },
+    'customers': function (el) {
+      el.insertAdjacentHTML('beforeend',
+        '<div class="admBtns one"><button class="admBtn primary" id="admCustAdd">+ ' + t('add') + '</button></div>' +
+        '<div id="admCustList"></div>');
+      function draw() {
+        var list = local().customers;
+        document.getElementById('admCustList').innerHTML = list.length ? list.map(function (c, i) {
+          return '<div class="admRow"><div class="admGrow"><b>' + esc(c.name) + '</b><small>' +
+            esc(c.phone || '') + ' · ' + t('points') + ': ' + (c.points || 0) + '</small></div>' +
+            '<button class="admBtn small" data-editcust="' + i + '">' + t('edit') + '</button></div>';
+        }).join('') : '<p class="muted">' + t('noData') + '</p>';
+      }
+      draw();
+      function form(c, idx) {
+        c = c || { id: 'cust-' + Date.now(), name: '', phone: '', points: 0 };
+        openSub(t('edit'), c.name, function (el2) {
+          el2.insertAdjacentHTML('beforeend',
+            field(t('name'), 'admCName', c.name) + field(t('phone'), 'admCPhone', c.phone, 'tel') +
+            field(t('points'), 'admCPoints', c.points, 'number', 'inputmode="numeric"') +
+            '<div class="admBtns"><button class="admBtn primary" id="admCSave">' + t('save') + '</button>' +
+            '<button class="admBtn danger" id="admCDelete">' + t('del') + '</button></div>');
+          document.getElementById('admCSave').onclick = function () {
+            var payload = { id: c.id, name: val('admCName'), phone: val('admCPhone'), points: num('admCPoints') };
+            if (!payload.name) { msg(t('name'), 'err'); return; }
+            var state = local();
+            if (idx == null) state.customers.unshift(payload);
+            else state.customers[idx] = payload;
+            saveLocal(state);
+            send('customer.upsert', payload);
+            back();
+          };
+          document.getElementById('admCDelete').onclick = function () {
+            var state = local();
+            if (idx != null) state.customers.splice(idx, 1);
+            saveLocal(state);
+            if (c && c.id) send('customer.delete', { id: c.id, name: c.name });
+            back();
+          };
+        });
+      }
+      document.getElementById('admCustAdd').onclick = function () { form(null, null); };
+      document.getElementById('admCustList').onclick = function (e) {
+        var b = e.target.closest('[data-editcust]');
+        if (b) form(local().customers[Number(b.dataset.editcust)], Number(b.dataset.editcust));
+      };
+    },
+    'expenses': function (el) {
+      el.insertAdjacentHTML('beforeend',
+        field(t('vendor'), 'admExpName', '') +
+        field(t('amount'), 'admExpAmount', '', 'number', 'inputmode="decimal"') +
+        field(t('date'), 'admExpDate', today(), 'date') +
+        '<div class="admBtns one"><button class="admBtn primary" id="admExpAdd">+ ' + t('add') + '</button></div>' +
+        '<div id="admExpList"></div>');
+      function draw() {
+        var list = local().expenses;
+        var total = list.reduce(function (a, x) { return a + (x.amount || 0); }, 0);
+        document.getElementById('admExpList').innerHTML =
+          '<p class="muted">' + t('total') + ': <b>' + money(total) + '</b></p>' +
+          (list.length ? list.map(function (x) {
+            return '<div class="admRow"><div class="admGrow"><b>' + esc(x.name) + '</b><small>' +
+              esc(x.date) + '</small></div><b>' + money(x.amount) + '</b></div>';
+          }).join('') : '<p class="muted">' + t('noData') + '</p>');
+      }
+      draw();
+      document.getElementById('admExpAdd').onclick = function () {
+        var payload = { name: val('admExpName'), amount: num('admExpAmount'),
+          date: val('admExpDate') || today(), ts: Date.now() };
+        if (!payload.name || !(payload.amount > 0)) { msg(t('vendor') + ' / ' + t('amount'), 'err'); return; }
+        var state = local();
+        state.expenses.unshift(payload);
+        saveLocal(state);
+        send('expense.add', payload);
+        draw();
+      };
+    },
+    'users': function (el) {
+      var cat = live.client.cachedCatalog();
+      var synced = (live.verifiers ? live.verifiers() : ((cat && cat.pinVerifiers) || [])).map(function (v) {
+        return { name: v.name, role: v.role, active: v.active !== false, synced: true };
+      });
+      var merged = synced.concat(local().users.filter(function (u) {
+        return !synced.some(function (s) { return s.name === u.name; });
+      }));
+      el.insertAdjacentHTML('beforeend',
+        '<div class="admBtns"><button class="admBtn primary" id="admUserAdd">+ ' + t('add') + '</button>' +
+        '<button class="admBtn" id="admAdminPin">Admin PIN</button></div><div id="admUserList"></div>' +
+        '<p class="muted">PINs never travel as plain text — only a salted hash is sent to the shop computer.</p>');
+      document.getElementById('admUserList').innerHTML = merged.length ? merged.map(function (u, i) {
+        return '<div class="admRow"><div class="admGrow"><b>' + esc(u.name) + '</b><small>' +
+          esc(u.role) + (u.active === false ? ' · off' : '') + (u.synced ? ' · computer' : '') +
+          '</small></div><button class="admBtn small" data-edituser="' + i + '">' + t('edit') + '</button></div>';
+      }).join('') : '<p class="muted">' + t('noData') + '</p>';
+      function pinVerifier(pin, name, role) {
+        /* Shared PBKDF2 verifier format (shared/auth.js); plain PIN
+           never leaves the phone. Computer applier accepts pinVerifier only. */
+        return window.CNGPosAuth.createPinVerifier({
+          pin: pin, name: name, role: role || 'employee',
+          staffId: name.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+          version: Date.now()
+        });
+      }
+      function form(u) {
+        u = u || { name: '', role: 'employee', active: true };
+        openSub(t('edit'), u.name, function (el2) {
+          el2.insertAdjacentHTML('beforeend',
+            field(t('name'), 'admUName', u.name) +
+            '<label>' + t('role') + '</label><select id="admURole">' +
+            '<option value="employee" ' + (u.role === 'employee' ? 'selected' : '') + '>Employee</option>' +
+            '<option value="admin" ' + (u.role === 'admin' ? 'selected' : '') + '>Admin</option></select>' +
+            '<div class="admCheck"><span>' + t('active') + '</span><input type="checkbox" id="admUActive" ' +
+            (u.active === false ? '' : 'checked') + '></div>' +
+            field(t('newPin'), 'admUPin', '', 'password', 'inputmode="numeric" maxlength="4"') +
+            '<div class="admBtns"><button class="admBtn primary" id="admUSave">' + t('save') + '</button>' +
+            '<button class="admBtn danger" id="admUDelete">' + t('del') + '</button></div>');
+          document.getElementById('admUSave').onclick = function () {
+            var payload = { name: val('admUName'), role: val('admURole'),
+              active: document.getElementById('admUActive').checked };
+            if (!payload.name) { msg(t('name'), 'err'); return; }
+            var pin = val('admUPin');
+            function finish() {
+              var state = local();
+              var i = state.users.findIndex(function (x) { return x.name === payload.name; });
+              if (i > -1) state.users[i] = payload; else state.users.unshift(payload);
+              saveLocal(state);
+              send('user.upsert', payload);
+              back();
+            }
+            if (pin) {
+              if (!/^\d{4}$/.test(pin)) { msg(t('newPin'), 'err'); return; }
+              pinVerifier(pin, payload.name, payload.role).then(function (v) {
+                payload.pinVerifier = v;
+                finish();
+              });
+            } else finish();
+          };
+          document.getElementById('admUDelete').onclick = function () {
+            destructive(t('del') + ': ' + u.name, function () {
+              send('user.delete', { name: u.name }, { pinConfirmed: true });
+              var state = local();
+              state.users = state.users.filter(function (x) { return x.name !== u.name; });
+              saveLocal(state);
+            });
+          };
+        });
+      }
+      document.getElementById('admUserAdd').onclick = function () { form(null); };
+      document.getElementById('admUserList').onclick = function (e) {
+        var b = e.target.closest('[data-edituser]');
+        if (b) form(merged[Number(b.dataset.edituser)]);
+      };
+      document.getElementById('admAdminPin').onclick = function () {
+        openSub('Admin PIN', '', function (el2) {
+          el2.insertAdjacentHTML('beforeend',
+            field(t('newPin'), 'admNewAdminPin', '', 'password', 'inputmode="numeric" maxlength="4"') +
+            '<div class="admBtns one"><button class="admBtn primary" id="admAdminPinSave">' + t('save') + '</button></div>');
+          document.getElementById('admAdminPinSave').onclick = function () {
+            var pin = val('admNewAdminPin');
+            if (!/^\d{4}$/.test(pin)) { msg(t('newPin'), 'err'); return; }
+            destructive('Admin PIN', function () {
+              pinVerifier(pin, 'Admin', 'admin').then(function (v) {
+                send('change-admin-pin', { pinVerifier: v }, { pinConfirmed: true });
+              });
+            });
+          };
+        });
+      };
+    },
+    'settings': function (el) {
+      var cat = live.client.cachedCatalog();
+      var s = Object.assign({}, (cat && cat.settings) || {}, local().settings);
+      /* Printer/drawer ticks are ONE setting with the shop computer:
+         the synced computer value wins over any stale phone-local
+         copy, so both places always agree after sync. */
+      var cs = (cat && cat.settings) || {};
+      if (cs.autoPrint !== undefined) s.autoPrint = cs.autoPrint;
+      if (cs.drawerOnCash !== undefined) s.drawerOnCash = cs.drawerOnCash;
+      var pairing = live.client.pairing();
+      el.insertAdjacentHTML('beforeend',
+        '<div style="border:2px solid #8c1730;border-radius:16px;padding:12px 14px;margin-bottom:14px;background:#fff8f0">' +
+        '<h2 style="margin:2px 0 4px">ZATCA / VAT — فاتورة ضريبية</h2>' +
+        '<p class="muted">Printed on every tax invoice and inside the QR code. ' +
+        'VAT number must be 15 digits.</p>' +
+        field('Arabic legal name الاسم القانوني بالعربية', 'admSetLegalNameAr', s.legalNameAr || '') +
+        field('VAT number الرقم الضريبي (15 digits)', 'admSetVatNo', s.vatNo || '', 'text',
+          'inputmode="numeric" maxlength="15" autocomplete="off"') +
+        field('CR number السجل التجاري', 'admSetCrNo', s.crNo || '', 'text',
+          'inputmode="numeric" autocomplete="off"') +
+        '</div>' +
+        field('Shop name', 'admSetName', s.name || s.receiptName || 'CUP AND GO') +
+        field('Address', 'admSetAddress', s.address || s.receiptAddress || '') +
+        field(t('phone'), 'admSetPhone', s.phone || s.receiptPhone || '', 'tel') +
+        field('VAT %', 'admSetVat', s.vatRate == null ? 15 : s.vatRate, 'number', 'inputmode="decimal"') +
+        field('Receipt footer', 'admSetFooter', s.footer || s.receiptFooter || '') +
+        '<div class="admCheck"><span>Auto-print inside</span><input type="checkbox" id="admSetAutoPrint" ' +
+        (s.autoPrint === false ? '' : 'checked') + '></div>' +
+        '<div class="admCheck"><span>Cash drawer (counter only)</span><input type="checkbox" id="admSetDrawer" ' +
+        ((s.drawerOnCash !== undefined ? s.drawerOnCash : s.drawer) === false ? '' : 'checked') + '></div>' +
+        '<div class="admBtns"><button class="admBtn primary" id="admSetSave">' + t('save') + '</button>' +
+        '<button class="admBtn" id="admPrinterTest">Printer test</button></div>' +
+        '<div class="admBtns"><button class="admBtn" id="admDrawerOpen">Open drawer</button>' +
+        '<button class="admBtn" id="admSyncNow">Sync now</button></div>' +
+        '<h2 style="margin-top:18px">Pairing</h2>' +
+        '<p class="muted">Device: ' + esc(live.client.deviceId) + '<br>' +
+        (pairing ? 'Paired with shop computer (' + esc(pairing.shopId) + ')'
+                 : 'Not paired yet — pairing opens with the Firebase deployment (Admin setup, one time).') +
+        '<br>Catalog: ' + (cat ? 'v' + cat.version + ' from shop computer' : 'bundled sample until first sync') +
+        '<br>Pending orders: ' + live.client.outbox().length +
+        ' · Pending Admin changes: ' + live.client.commandOutbox().length +
+        '<br>App version: ' + esc(live.config.appVersion || '') +
+        ' · Transport: ' + esc(live.config.transport || 'mock') + '</p>' +
+        field('Pairing code', 'admPairCode', '') +
+        '<div class="admBtns one"><button class="admBtn" id="admPairBtn">Pair with shop computer</button></div>');
+      document.getElementById('admSetSave').onclick = function () {
+        var vatNo = val('admSetVatNo').replace(/\s+/g, '');
+        if (vatNo && !/^\d{15}$/.test(vatNo)) {
+          msg('VAT number الرقم الضريبي must be exactly 15 digits — check it before saving.', 'err');
+          return;
+        }
+        var payload = { name: val('admSetName'), address: val('admSetAddress'),
+          phone: val('admSetPhone'), vatRate: num('admSetVat'), footer: val('admSetFooter'),
+          legalNameAr: val('admSetLegalNameAr'), vatNo: vatNo, crNo: val('admSetCrNo'),
+          receiptName: val('admSetName'), receiptAddress: val('admSetAddress'),
+          receiptPhone: val('admSetPhone'), receiptFooter: val('admSetFooter'),
+          autoPrint: document.getElementById('admSetAutoPrint').checked,
+          drawerOnCash: document.getElementById('admSetDrawer').checked };
+        var state = local();
+        state.settings = payload;
+        saveLocal(state);
+        addAudit('settings.update', { legalNameAr: !!payload.legalNameAr,
+          vatNoSet: !!payload.vatNo, crNoSet: !!payload.crNo,
+          vatRate: payload.vatRate });
+        send('settings.update', payload);
+        if (!vatNo) {
+          msg('Saved — warning: VAT number is empty, ZATCA invoices need the 15-digit VAT number.', 'err');
+        }
+      };
+      document.getElementById('admPrinterTest').onclick = function () { send('printer.test', {}); };
+      document.getElementById('admDrawerOpen').onclick = function () { send('drawer.open', {}); };
+      document.getElementById('admSyncNow').onclick = function () {
+        live.syncCatalog().then(function () { return live.flushAll(); }).then(function () {
+          msg('Sync done', 'ok');
+          renderPage(RENDER.settings);
+        });
+      };
+      document.getElementById('admPairBtn').onclick = function () {
+        live.pair(val('admPairCode')).then(function (r) {
+          if (r.ok) { msg('Paired', 'ok'); renderPage(RENDER.settings); }
+          else msg('Pairing is not wired yet — it opens with the Firebase deployment.', 'err');
+        });
+      };
+    },
+    'backup-restore': function (el) {
+      el.insertAdjacentHTML('beforeend',
+        '<div id="admBackupStatus">' + backupReminderHtml(null) + '</div>' +
+        '<p class="muted">Download a backup every day and keep the file safe. ' +
+        'The backup includes orders, settings and the audit log.</p>' +
+        '<div class="admBtns one"><button class="admBtn primary" id="admBackup">Download backup</button></div>' +
+        '<label>Restore file</label><input id="admRestoreFile" type="file" accept="application/json,.json">' +
+        '<div class="admBtns"><button class="admBtn danger" id="admRestorePhone">Restore phone data</button>' +
+        '<button class="admBtn danger" id="admRestoreShop">Restore shop</button></div>' +
+        '<p class="muted">Shop restore runs only on the shop computer screen after Admin confirmation there. ' +
+        'Reports and order history are never deleted by a restore.</p>');
+      document.getElementById('admBackup').onclick = function () {
+        addAudit('backup.download', { date: today() });
+        var backup = { app: 'cup-and-go-mobile-pos', version: live.config.appVersion,
+          exportedAt: new Date().toISOString(), deviceId: live.client.deviceId,
+          pairing: live.client.pairing(), catalog: live.client.cachedCatalog(),
+          local: local(), history: live.history(), audit: auditLog(),
+          outbox: live.client.outbox(), commandOutbox: live.client.commandOutbox() };
+        live.saveTextFile('cup-and-go-mobile-backup-' + today() + '.json',
+          JSON.stringify(backup, null, 2));
+        var state = local();
+        state.lastBackupAt = backup.exportedAt;
+        saveLocal(state);
+        live.storage.save('cng_mobile_last_backup_at', backup.exportedAt);
+        var status = document.getElementById('admBackupStatus');
+        if (status) status.innerHTML = backupReminderHtml(null);
+        msg('Backup saved to Downloads', 'ok');
+      };
+      function readFile(cb) {
+        var input = document.getElementById('admRestoreFile');
+        var file = input.files && input.files[0];
+        if (!file) { msg('Choose a backup file first', 'err'); return; }
+        file.text().then(function (text) {
+          try { cb(JSON.parse(text), file.name); }
+          catch (e) { msg('Backup file is not valid', 'err'); }
+        });
+      }
+      document.getElementById('admRestorePhone').onclick = function () {
+        readFile(function (data) {
+          destructive('Restore phone data', function () {
+            if (data.local) saveLocal(data.local);
+            if (Array.isArray(data.history)) {
+              var merged = live.history();
+              data.history.forEach(function (o) {
+                if (!merged.some(function (x) { return x.idempotencyKey === o.idempotencyKey; })) merged.push(o);
+              });
+              live.storage.save('cng_mobile_history', merged.slice(0, 300));
+            }
+            msg('Phone data restored (merged, nothing deleted)', 'ok');
+          });
+        });
+      };
+      document.getElementById('admRestoreShop').onclick = function () {
+        readFile(function (data, name) {
+          destructive('Restore shop', function () {
+            send('restore-backup', { fileName: name, exportedAt: data.exportedAt || null },
+              { pinConfirmed: true });
+          });
+        });
+      };
+    },
+    'update': function (el) {
+      var current = (window.CupGoApp && CupGoApp.version && CupGoApp.version()) || live.config.appVersion;
+      var ar = ui.getLang() === 'ar';
+      /* PWA / web build: updates arrive by reloading the deployed
+         shell — never offer an APK download here. */
+      var pwa = !window.CupGoApp;
+      el.insertAdjacentHTML('beforeend',
+        '<div class="admBig">v' + esc(current) + '</div>' +
+        '<p class="admCenter">Cup and Go Mobile POS</p>' +
+        (pwa ? '<p class="muted admCenter">' +
+          (ar ? 'تطبيق ويب — يصل التحديث تلقائيًا عند إعادة التحميل.'
+              : 'Web app — updates arrive automatically on reload.') +
+          '</p>' : '') +
+        '<div class="admBtns one"><button class="admBtn primary" id="admUpdateCheck">' +
+        (ar ? 'التحقق من التحديث' : 'Check update') + '</button></div>' +
+        '<div id="admUpdateResult"></div>');
+      document.getElementById('admUpdateCheck').onclick = function () {
+        var box = document.getElementById('admUpdateResult');
+        box.innerHTML = '<p class="muted">' + (ar ? 'جارٍ التحقق…' : 'Checking…') + '</p>';
+        live.checkUpdate().then(function (r) {
+          if (!r.ok) {
+            box.innerHTML = '<p class="muted">' +
+              (ar ? 'تعذر التحقق: ' : 'Could not check: ') + esc(r.reason || '') +
+              '<br>' + (ar ? 'الإصدار الحالي ' : 'Current version ') + esc(r.current) + '.</p>';
+            return;
+          }
+          if (r.pwa || pwa) {
+            box.innerHTML = '<p class="muted">' +
+              (ar ? 'أنت على أحدث إصدار ' : 'You are up to date — version ') +
+              esc(r.current) + '.</p>' +
+              '<div class="admBtns one">' +
+              '<button class="admBtn primary" id="admUpdateReload">' +
+              (ar ? 'إعادة تحميل أحدث إصدار' : 'Reload latest') +
+              '</button></div>';
+            document.getElementById('admUpdateReload').onclick = function () {
+              location.reload();
+            };
+            return;
+          }
+          if (!r.newer) {
+            box.innerHTML = '<p class="muted">' +
+              (ar ? 'أنت على أحدث إصدار ' : 'Already latest version ') + esc(r.current) + '.</p>';
+            return;
+          }
+          box.innerHTML = '<p class="muted">' +
+            (ar ? 'إصدار جديد ' : 'New version ') + esc(r.version) +
+            (ar ? ' متاح. ' : ' available. ') + esc(r.notes) + '</p>' +
+            '<div class="admBtns one">' +
+            '<button class="admBtn primary" id="admUpdateInstall">' +
+            (ar ? 'تنزيل وتثبيت' : 'Download &amp; install') + '</button></div>' +
+            '<div id="admUpdateProgress"></div>';
+          document.getElementById('admUpdateInstall').onclick = function () {
+            var btn = document.getElementById('admUpdateInstall');
+            var prog = document.getElementById('admUpdateProgress');
+            btn.disabled = true;
+            prog.innerHTML = '<div class="updPct" id="updPct">0%</div>' +
+              '<div class="updBar"><div class="updFill" id="updFill"></div></div>' +
+              '<p class="muted admCenter" id="updMsg">' +
+              (ar ? 'جارٍ التنزيل…' : 'Downloading…') + '</p>';
+            live.installUpdate(r.apkUrl, function (d) {
+              var pct = document.getElementById('updPct');
+              var fill = document.getElementById('updFill');
+              var msg = document.getElementById('updMsg');
+              if (!pct) return;
+              if (d.state === 'downloading') {
+                var p = d.percent >= 0 ? d.percent : 0;
+                pct.textContent = p + '%';
+                fill.style.width = p + '%';
+                msg.textContent = (ar ? 'جارٍ التنزيل… ' : 'Downloading… ') +
+                  (d.total > 0
+                    ? (d.downloaded / 1048576).toFixed(1) + ' / ' +
+                      (d.total / 1048576).toFixed(1) + ' MB'
+                    : (d.downloaded / 1048576).toFixed(1) + ' MB');
+              } else if (d.state === 'installing') {
+                pct.textContent = '100%';
+                fill.style.width = '100%';
+                msg.textContent = ar ? 'جارٍ فتح المثبّت…' : 'Opening installer…';
+              } else if (d.state === 'error') {
+                btn.disabled = false;
+                msg.textContent = (ar ? 'فشل التنزيل: ' : 'Download failed: ') +
+                  (d.message || '');
+              }
+            });
+          };
+        });
+      };
+    },
+    'language': function (el) {
+      el.insertAdjacentHTML('beforeend',
+        '<div class="admBtns"><button class="admBtn ' + (ui.getLang() === 'en' ? 'primary' : '') +
+        '" id="admLangEn">English</button><button class="admBtn ' +
+        (ui.getLang() === 'ar' ? 'primary' : '') + '" id="admLangAr">العربية</button></div>');
+      document.getElementById('admLangEn').onclick = function () { ui.setLang('en'); renderPage(RENDER.language); };
+      document.getElementById('admLangAr').onclick = function () { ui.setLang('ar'); renderPage(RENDER.language); };
+    }
+  };
+
+  function open(sec) {
+    if (sec === 'sale') { ui.goSale(); return; }
+    if (sec === 'logout') { ui.logout(); return; }
+    if (sec === 'close') { ui.closeApp(); return; }
+    var user = ui.getUser();
+    if (!Q.canAccess(user, sec) || !RENDER[sec]) {
+      currentSector = sec;
+      stack = [];
+      currentRender = function (el) {
+        el.insertAdjacentHTML('beforeend', '<p class="muted">Admin PIN required for this sector.</p>');
+      };
+      renderPage(currentRender);
+      return;
+    }
+    currentSector = sec;
+    stack = [];
+    currentRender = RENDER[sec];
+    renderPage(currentRender);
+  }
+
+  window.CNG_ADMIN = { open: open, back: back, refreshLang: refreshLang, toast: toast };
+
+  /* Screenshot/demo state: ?screen=sector&sector=products (not in APK use) */
+  var params = new URLSearchParams(location.search);
+  if (params.get('screen') === 'sector') {
+    var sec = params.get('sector') || 'products';
+    ui.setUser({ name: 'Admin', role: 'admin', sectors: Q.ADMIN_SECTORS.slice() });
+    document.body.classList.remove('authMode');
+    var demoItem = null;
+    try { SECTORS.forEach(function (g) { g.items.forEach(function (i) { if (i[0] === sec) demoItem = i; }); }); } catch (e) {}
+    ui.sectorTitle(demoItem ? demoItem[1] : sec, demoItem ? demoItem[2] : '');
+    ui.show('sectorScreen');
+    document.getElementById('cartBar').style.display = 'none';
+    open(sec);
+  }
+})();

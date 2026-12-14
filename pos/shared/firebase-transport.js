@@ -1,0 +1,601 @@
+/* Cup and Go Mobile POS — Firebase transport (Spark-compatible, no SDK).
+   Plain HTTPS REST: Identity Toolkit for Auth, RTDB REST for data, ETag
+   conditional writes for create-only submit + claim-once. Works in the APK
+   WebView, Electron shop computer and Node tests (inject fetchFn).
+   No Cloud Functions, no Blaze. Authorization is RTDB rules + registry;
+   this client only stamps identity fields the rules verify.
+   Config (public identifiers only, no secrets):
+     { apiKey, databaseURL, shopId, computerUid?, fetchFn?,
+       secureStore?: {load(k),save(k,v)}  // Keystore/safeStorage wrapper;
+                                          // refresh token lives here only
+       identity?: {uid, staffId, deviceId, role, verifierVersion} }
+   Daily PIN is never sent here. Staff/device/computer sign in with long
+   random passwords generated at setup (shared/auth.js generateSecret). */
+(function (root, factory) {
+  const deps = (typeof module === 'object' && module.exports)
+    ? [require('./schema.js'), require('./auth.js')]
+    : [root.CNGPosSchema, root.CNGPosAuth];
+  const api = factory(deps[0], deps[1]);
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  root.CNGPosFirebase = api;
+})(typeof self !== 'undefined' ? self : this, function (Schema, Auth) {
+  'use strict';
+  const P = Schema.PATHS;
+  const clone = o => JSON.parse(JSON.stringify(o));
+  const SERVER_TS = { '.sv': 'timestamp' };
+
+  class OfflineError extends Error {
+    /* Keep the real cause in the message (e.g. native bridge
+       UnknownHostException / timeout) so the pair screen shows why,
+       not just "phone offline". code stays 'offline': queue retry
+       behaviour is unchanged. */
+    constructor(side, cause) {
+      super((side || 'firebase') + ' offline' +
+        (cause && cause.message ? ': ' + cause.message : ''));
+      this.code = 'offline'; this.side = side; this.cause = cause || null;
+    }
+  }
+  class PermissionError extends Error {
+    constructor(path) { super('Permission denied: ' + path); this.code = 'permission-denied'; this.path = path; }
+  }
+
+  function stripNulls(o) {
+    if (Array.isArray(o)) return o.map(stripNulls);
+    if (o && typeof o === 'object') {
+      const out = {};
+      Object.keys(o).forEach(k => { if (o[k] !== null && o[k] !== undefined) out[k] = stripNulls(o[k]); });
+      return out;
+    }
+    return o;
+  }
+  function canonical(o) {
+    if (Array.isArray(o)) return '[' + o.map(canonical).join(',') + ']';
+    if (o && typeof o === 'object')
+      return '{' + Object.keys(o).sort().map(k => JSON.stringify(k) + ':' + canonical(o[k])).join(',') + '}';
+    return JSON.stringify(o);
+  }
+  const payloadHash = obj => Auth.sha256Hex(canonical(stripNulls(obj)));
+
+  class FirebaseTransport {
+    constructor(config) {
+      config = config || {};
+      if (!config.apiKey || !config.databaseURL)
+        throw new Error('FirebaseTransport config required: {apiKey, databaseURL} (public identifiers, set at deployment)');
+      this.apiKey = config.apiKey;
+      this.databaseURL = String(config.databaseURL).replace(/\/$/, '');
+      this.shopId = config.shopId || 'cup-and-go';
+      this.computerUid = config.computerUid || null;
+      this.fetchFn = config.fetchFn || ((...a) => fetch(...a));
+      this.secureStore = config.secureStore || null;
+      this.identity = config.identity || null;   // {uid,staffId,deviceId,role,verifierVersion}
+      this.session = null;                        // {uid,email,idToken,refreshToken,expiresAt}
+      this.side = config.side || 'phone';
+      this.timeoutMs = config.timeoutMs || 10000;
+    }
+    setIdentity(identity) { this.identity = identity; return this; }
+    /* Live RTDB rules validate verifierVersion <= 100000, but computer
+       verifiers historically carried Date.now() as version — every
+       order/command write was permission-denied and stuck queued.
+       Clamp deterministically into 1..100000 on the wire. */
+    _wireVerifierVersion(v) {
+      v = Math.floor(Number(v) || 1);
+      if (v < 1) v = 1;
+      return ((v - 1) % 100000) + 1;
+    }
+    _requireIdentity() {
+      if (!this.identity || !this.identity.uid) throw new Error('identity-required: sign in + setIdentity first');
+      return this.identity;
+    }
+
+    /* Every request is time-boxed: a hung fetch (dead Wi-Fi, captive
+       portal, stalled socket) must surface as offline within seconds,
+       never freeze the computer tick / heartbeat forever. */
+    async _fetch(url, opts, timeoutMs) {
+      opts = opts || {};
+      const limit = timeoutMs || this.timeoutMs;
+      let timer = null;
+      if (typeof AbortController !== 'undefined' && !opts.signal) {
+        const ctl = new AbortController();
+        opts = Object.assign({}, opts, { signal: ctl.signal });
+        timer = setTimeout(() => ctl.abort(), limit);
+      }
+      try {
+        return await Promise.race([
+          this.fetchFn(url, opts),
+          new Promise((_, rej) => setTimeout(() => {
+            const e = new Error('request-timeout-' + limit + 'ms');
+            e.code = 'timeout'; rej(e);
+          }, limit + 2000))
+        ]);
+      } finally { if (timer) clearTimeout(timer); }
+    }
+
+    /* ---------- Auth (Identity Toolkit REST) ---------- */
+    async _authPost(url, body) {
+      let res;
+      try {
+        res = await this._fetch(url + '?key=' + encodeURIComponent(this.apiKey), {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        });
+      } catch (e) { throw new OfflineError(this.side, e); }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const msg = (data.error && data.error.message) || ('auth-' + res.status);
+        const err = new Error(msg); err.code = 'auth'; throw err;
+      }
+      return data;
+    }
+    _saveSession(data, email) {
+      this.session = {
+        uid: data.localId || data.user_id, email: email || data.email || null,
+        idToken: data.idToken || data.id_token,
+        refreshToken: data.refreshToken || data.refresh_token,
+        expiresAt: Date.now() + (Number(data.expiresIn || data.expires_in || 3600) - 60) * 1000
+      };
+      if (this.secureStore) this.secureStore.save('cng_firebase_session', {
+        uid: this.session.uid, email: this.session.email, refreshToken: this.session.refreshToken });
+      return { uid: this.session.uid, email: this.session.email };
+    }
+    async signIn(email, password) {
+      const d = await this._authPost(
+        'https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword',
+        { email, password, returnSecureToken: true });
+      return this._saveSession(d, email);
+    }
+    /* Create an account (device account on phone; staff account from computer
+       setup). Does NOT replace this transport's own session unless adopt. */
+    async createAccount(email, password, adopt) {
+      const d = await this._authPost(
+        'https://identitytoolkit.googleapis.com/v1/accounts:signUp',
+        { email, password, returnSecureToken: true });
+      if (adopt) return this._saveSession(d, email);
+      return { uid: d.localId, email };
+    }
+    async restoreSession() {
+      if (!this.secureStore) return null;
+      const saved = this.secureStore.load('cng_firebase_session');
+      if (!saved || !saved.refreshToken) return null;
+      this.session = { uid: saved.uid, email: saved.email, refreshToken: saved.refreshToken, expiresAt: 0 };
+      await this._refresh();
+      return { uid: this.session.uid, email: this.session.email };
+    }
+    async _refresh() {
+      const d = await this._authPost('https://securetoken.googleapis.com/v1/token',
+        { grant_type: 'refresh_token', refresh_token: this.session.refreshToken });
+      return this._saveSession(d, this.session.email);
+    }
+    async _token() {
+      if (!this.session) throw new Error('not-signed-in');
+      if (Date.now() >= this.session.expiresAt) await this._refresh();
+      return this.session.idToken;
+    }
+    signOut() {
+      this.session = null;
+      if (this.secureStore) this.secureStore.save('cng_firebase_session', null);
+    }
+    /* Computer-side staff password rotation (revoke/leaver): sign in as the
+       staff account with the computer-held password, set a new one. The new
+       password is then re-bundled to remaining paired phones only. */
+    async rotateAccountPassword(email, oldPassword, newPassword) {
+      const d = await this._authPost(
+        'https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword',
+        { email, password: oldPassword, returnSecureToken: true });
+      await this._authPost('https://identitytoolkit.googleapis.com/v1/accounts:update',
+        { idToken: d.idToken, password: newPassword, returnSecureToken: true });
+      return { uid: d.localId, email };
+    }
+
+    /* ---------- RTDB REST ---------- */
+    async _db(method, path, body, opts) {
+      opts = opts || {};
+      const token = await this._token();
+      let url = this.databaseURL + '/' + path + '.json?auth=' + encodeURIComponent(token);
+      if (opts.query) Object.keys(opts.query).forEach(k => {
+        url += '&' + k + '=' + encodeURIComponent(JSON.stringify(opts.query[k]));
+      });
+      const headers = { 'Content-Type': 'application/json' };
+      if (opts.etag) headers['X-Firebase-ETag'] = 'true';
+      if (opts.ifMatch) headers['if-match'] = opts.ifMatch;
+      let res;
+      try {
+        res = await this._fetch(url, { method, headers,
+          body: body === undefined ? undefined : JSON.stringify(body) },
+          opts.timeoutMs);
+      } catch (e) { throw new OfflineError(this.side, e); }
+      const text = await res.text();
+      let data = null;
+      try { data = text ? JSON.parse(text) : null; } catch (e) { data = null; }
+      if (res.status === 401 || res.status === 403) throw new PermissionError(path);
+      return { status: res.status, ok: res.ok, data,
+        etag: res.headers && res.headers.get ? res.headers.get('ETag') : null };
+    }
+    async _get(path, query) {
+      const r = await this._db('GET', path, undefined, { query });
+      if (!r.ok) throw new Error('GET ' + path + ' failed ' + r.status);
+      return r.data;
+    }
+    /* Create-only write: duplicate key returns existing, never overwrites.
+       Rules for own-record nodes (pairing requests, orders, commands,
+       admin queue, security events) grant read only when data already
+       exists and belongs to the caller, so the pre-read of a not-yet-
+       created record is permission-denied. A conditional PUT
+       (if-match: null_etag) ALSO needs read permission at the path to
+       evaluate the ETag, so Firebase answers it 401 Permission denied
+       even though the write itself is allowed (verified live
+       2026-12-12: same wire PUT 200 without if-match, 401 with it).
+       So when the pre-read is denied, PUT unconditionally: every
+       create rule still requires !data.exists(), so the write remains
+       create-only and can never overwrite. If that PUT is denied
+       because the record already exists (retry after a lost response),
+       it is readable now, so return it as the duplicate. */
+    async _createOnly(path, record) {
+      let cur = null;
+      let unreadable = false;
+      try {
+        cur = await this._db('GET', path, undefined, { etag: true });
+      } catch (e) {
+        if (!(e instanceof PermissionError)) throw e;
+        unreadable = true;  // nonexistent own record: unreadable until created
+      }
+      if (cur && cur.data !== null && cur.data !== undefined)
+        return { duplicate: true, record: cur.data };
+      let r;
+      try {
+        r = await this._db('PUT', path, record,
+          unreadable ? undefined : { ifMatch: (cur && cur.etag) || 'null_etag' });
+      } catch (e) {
+        if (unreadable && e instanceof PermissionError) {
+          const existing = await this._get(path).catch(() => null);
+          if (existing !== null && existing !== undefined)
+            return { duplicate: true, record: existing };
+        }
+        throw e;
+      }
+      if (r.status === 412) {  // someone created it between GET and PUT
+        return { duplicate: true, record: await this._get(path) };
+      }
+      if (!r.ok) throw new Error('PUT ' + path + ' failed ' + r.status);
+      return { duplicate: false, record };
+    }
+    /* Claim-once CAS: queued -> claimed via ETag conditional PUT. */
+    async _claim(path, computerId) {
+      const cur = await this._db('GET', path, undefined, { etag: true });
+      const rec = cur.data;
+      if (!rec) return { claimed: false, reason: 'missing', record: null };
+      if (rec.status === 'claimed' && rec.claimedBy === computerId)
+        return { claimed: true, resumed: true, record: rec };  // crash recovery
+      if (rec.status !== 'queued') return { claimed: false, reason: rec.status, record: rec };
+      const next = Object.assign({}, rec, { status: 'claimed', claimedBy: computerId,
+        claimedAt: Date.now(), updatedAt: Date.now() });
+      const r = await this._db('PUT', path, next, { ifMatch: cur.etag });
+      if (r.status === 412) {
+        const now = await this._get(path);
+        return { claimed: false, reason: now ? now.status : 'race', record: now };
+      }
+      if (!r.ok) throw new Error('claim ' + path + ' failed ' + r.status);
+      return { claimed: true, record: next };
+    }
+    async _patch(path, patch) {
+      const r = await this._db('PATCH', path, stripNulls(patch));
+      if (!r.ok) throw new Error('PATCH ' + path + ' failed ' + r.status);
+      return this._get(path);
+    }
+    async _listByStatus(node, status) {
+      const data = await this._get(node, { orderBy: 'status', equalTo: status });
+      if (!data) return [];
+      return Object.keys(data).map(k => data[k]).sort((a, b) => (a.ts || 0) - (b.ts || 0));
+    }
+
+    /* ---------- wire conversion ---------- */
+    async _orderWire(order) {
+      const id = this._requireIdentity();
+      const wire = stripNulls({
+        schema: 1, idempotencyKey: order.idempotencyKey,
+        createdBy: id.uid, staffId: id.staffId, deviceId: order.deviceId || id.deviceId,
+        cashier: order.cashier, source: order.source, mode: order.mode,
+        payment: order.payment, paid: order.paid, items: order.items,
+        gross: order.gross, discount: order.discount, total: order.total,
+        vat: order.vat, vatRate: order.vatRate, cashPart: order.cashPart,
+        cardPart: order.cardPart, received: order.received, change: order.change,
+        cashNote: !!order.cashNote, showBalance: !!order.showBalance, note: order.note || '',
+        createdOffline: !!order.createdOffline,
+        verifierVersion: this._wireVerifierVersion(id.verifierVersion),
+        ts: order.ts, date: order.date, status: 'queued',
+        attempts: Math.min(order.attempts || 0, 20), serverReceivedAt: SERVER_TS
+      });
+      wire.payloadHash = await payloadHash(wire);
+      return wire;
+    }
+    _orderLocal(wire) {
+      if (!wire) return null;
+      const o = clone(wire);
+      o.invoice = wire.invoice == null ? null : wire.invoice;
+      o.items = Array.isArray(wire.items) ? wire.items
+        : Object.keys(wire.items || {}).sort((a, b) => a - b).map(k => wire.items[k]);
+      return o;
+    }
+    async _commandWire(cmd) {
+      const id = this._requireIdentity();
+      const hardware = Schema.HARDWARE.indexOf(cmd.type) > -1;
+      const wire = stripNulls({
+        schema: 1, idempotencyKey: cmd.commandKey,
+        type: Schema.WIRE_COMMAND_TYPE[cmd.type], destructive: !!cmd.destructive,
+        payload: (cmd.payload && Object.keys(cmd.payload).length) ? cmd.payload : { none: true },
+        createdBy: id.uid, staffId: id.staffId, deviceId: cmd.deviceId || id.deviceId,
+        actorName: cmd.actorName, actorRole: cmd.actorRole || 'admin',
+        pinConfirmed: !!cmd.pinConfirmed,
+        status: cmd.destructive ? 'awaiting_computer_confirmation' : 'queued',
+        ts: cmd.ts, verifierVersion: this._wireVerifierVersion(id.verifierVersion),
+        pinVerifiedAt: cmd.pinVerifiedAt || Date.now(),
+        attempts: Math.min(cmd.attempts || 0, 20), serverReceivedAt: SERVER_TS
+      });
+      wire.payloadHash = await payloadHash(wire);
+      return { wire, node: hardware ? P.hardwareCommands : P.adminCommands };
+    }
+    _commandLocal(wire) {
+      if (!wire) return null;
+      const c = clone(wire);
+      c.commandKey = wire.idempotencyKey;
+      c.type = Schema.INTERNAL_COMMAND_TYPE[wire.type] || wire.type;
+      c.hardware = Schema.HARDWARE.indexOf(c.type) > -1;
+      if (wire.status === 'awaiting_computer_confirmation') c.status = 'awaiting_computer_confirm';
+      if (wire.status === 'done') c.status = 'applied';
+      if (wire.status === 'failed') c.status = 'rejected';
+      c.result = wire.resultCode == null ? null : wire.resultCode;
+      return c;
+    }
+    _commandNodeForType(type) {
+      return Schema.HARDWARE.indexOf(type) > -1 ? P.hardwareCommands : P.adminCommands;
+    }
+
+    /* ---------- orders ---------- */
+    async submitOrder(order) {
+      const wire = await this._orderWire(order);
+      const r = await this._createOnly(P.orders + '/' + wire.idempotencyKey, wire);
+      return { duplicate: r.duplicate, order: this._orderLocal(r.record) };
+    }
+    async getOrder(key) { return this._orderLocal(await this._get(P.orders + '/' + key)); }
+    async listQueuedOrders() {
+      return (await this._listByStatus(P.orders, 'queued')).map(o => this._orderLocal(o));
+    }
+    async listClaimedOrders() {
+      return (await this._listByStatus(P.orders, 'claimed')).map(o => this._orderLocal(o));
+    }
+    async claimOrder(key, computerId) {
+      const r = await this._claim(P.orders + '/' + key, computerId);
+      return { claimed: r.claimed, resumed: !!r.resumed, reason: r.reason,
+        order: this._orderLocal(r.record) };
+    }
+    async writeOrderStatus(key, patch) {
+      const wire = {};
+      ['status', 'invoice', 'claimedBy', 'completedAt', 'businessDate',
+        'heldReleasedAt', 'acceptPaidTotal'].forEach(k => {
+        if (patch[k] !== undefined && patch[k] !== null) wire[k] = patch[k];
+      });
+      if (patch.errors) wire.errorCode = patch.errors.join(',').slice(0, 60);
+      if (patch.errorCode) wire.errorCode = String(patch.errorCode).slice(0, 60);
+      wire.updatedAt = Date.now();
+      return this._orderLocal(await this._patch(P.orders + '/' + key, wire));
+    }
+
+    /* ---------- admin + hardware commands ---------- */
+    async submitCommand(cmd) {
+      const { wire, node } = await this._commandWire(cmd);
+      const r = await this._createOnly(node + '/' + wire.idempotencyKey, wire);
+      return { duplicate: r.duplicate, command: this._commandLocal(r.record) };
+    }
+    async _listCommands(status) {
+      const [a, b] = await Promise.all([
+        this._listByStatus(P.adminCommands, status),
+        this._listByStatus(P.hardwareCommands, status)]);
+      return a.concat(b).map(c => this._commandLocal(c)).sort((x, y) => x.ts - y.ts);
+    }
+    listQueuedCommands() { return this._listCommands('queued'); }
+    listAwaitingCommands() { return this._listCommands('awaiting_computer_confirmation'); }
+    listClaimedCommands() { return this._listCommands('claimed'); }
+    async _findCommand(key) {
+      for (const node of [P.adminCommands, P.hardwareCommands]) {
+        const rec = await this._get(node + '/' + key);
+        if (rec) return { node, rec };
+      }
+      return { node: null, rec: null };
+    }
+    async getCommand(key) {
+      const { rec } = await this._findCommand(key);
+      return this._commandLocal(rec);
+    }
+    async claimCommand(key, computerId) {
+      const { node, rec } = await this._findCommand(key);
+      if (!rec) return { claimed: false, reason: 'missing', command: null };
+      if (rec.status === 'awaiting_computer_confirmation') {
+        /* Destructive: computer confirmation is the claim gate. Master calls
+           claimCommand, then confirmDestructive(); transport first moves it
+           to 'confirmed' only via writeCommandStatus after human tap. Here we
+           report it claimable without changing state. */
+        return { claimed: true, awaitingConfirm: true, command: this._commandLocal(rec) };
+      }
+      const r = await this._claim(node + '/' + key, computerId);
+      return { claimed: r.claimed, resumed: !!r.resumed, reason: r.reason,
+        command: this._commandLocal(r.record) };
+    }
+    async writeCommandStatus(key, patch) {
+      const { node, rec } = await this._findCommand(key);
+      if (!rec) throw new Error('Unknown command ' + key);
+      const hardware = node === P.hardwareCommands;
+      let status = patch.status;
+      if (status === 'awaiting_computer_confirm') status = 'awaiting_computer_confirmation';
+      if (hardware && status === 'applied') status = 'done';
+      if (hardware && status === 'rejected') status = 'failed';
+      const wire = { status, updatedAt: Date.now() };
+      if (status === 'applied' || status === 'done') wire.appliedAt = Date.now();
+      if (status === 'confirmed') wire.confirmedBy = this._requireIdentity().uid;
+      if (patch.result !== undefined)
+        wire.resultCode = String(typeof patch.result === 'string' ? patch.result
+          : JSON.stringify(patch.result)).slice(0, 60);
+      return this._commandLocal(await this._patch(node + '/' + key, wire));
+    }
+
+    /* ---------- catalog / computer status / reports / receipts ---------- */
+    async publishCatalog(cat) {
+      const cur = await this._get(P.catalog).catch(() => null);
+      if (cur && cat.version <= cur.version)
+        return { published: false, reason: 'stale-version', catalog: this._catalogLocal(cur) };
+      const wire = stripNulls({ version: cat.version, updatedAt: Date.now(),
+        categories: cat.categories, items: cat.products || cat.items,
+        stock: cat.stock || {},
+        settings: cat.settings || { vatRate: 15 } });
+      // pinVerifiers deliberately never published (encrypted bundle only).
+      const r = await this._db('PUT', P.catalog, wire);
+      if (!r.ok) throw new Error('publishCatalog failed ' + r.status);
+      return { published: true, catalog: this._catalogLocal(wire) };
+    }
+    _catalogLocal(wire) {
+      if (!wire) return null;
+      const arr = v => Array.isArray(v) ? v
+        : Object.keys(v || {}).sort((a, b) => a - b).map(k => v[k]);
+      return { schema: 1, version: wire.version, publishedAt: wire.updatedAt,
+        categories: arr(wire.categories), products: arr(wire.items),
+        stock: wire.stock || {},
+        settings: wire.settings || {} };
+    }
+    async getCatalog() { return this._catalogLocal(await this._get(P.catalog)); }
+    async setComputerStatus(s) {
+      const uid = this._requireIdentity().uid;
+      const wire = stripNulls({ online: s.online !== false, printerOk: s.printerOk !== false,
+        waiting: s.waiting || 0, businessDay: s.businessDay || null,
+        lastInvoice: s.lastInvoice == null ? null : s.lastInvoice, updatedAt: Date.now() });
+      const r = await this._db('PUT', P.computerStatus + '/' + uid, wire);
+      if (!r.ok) throw new Error('setComputerStatus failed ' + r.status);
+      return wire;
+    }
+    async getComputerStatus() {
+      if (!this.computerUid) throw new Error('computerUid config required (from pairing bundle)');
+      return this._get(P.computerStatus + '/' + this.computerUid);
+    }
+    async publishReports(reports, todayCount) {
+      if (reports) await this._db('PUT', P.reports + '/current',
+        { updatedAt: Date.now(), data: reports });
+      if (todayCount) await this._db('PUT', P.reports + '/todayCount',
+        { date: todayCount.date, count: todayCount.count, updatedAt: Date.now() });
+      return { ok: true };
+    }
+    async getReports() {
+      const r = await this._get(P.reports + '/current');
+      return r ? r.data : null;
+    }
+    async getTodayCount() { return this._get(P.reports + '/todayCount'); }
+    async publishReceipt(sale) {
+      /* customerNo is NOT in the posReceipts rules allowlist ($other:false);
+         sending it silently rejected every publish. Never send it. */
+      const wire = stripNulls({ invoice: sale.invoice, ts: sale.ts, total: sale.total,
+        vat: sale.vat, vatRate: sale.vatRate, discount: sale.discount || 0,
+        payment: sale.payment, cashier: sale.cashier, items: sale.items,
+        received: sale.received, change: sale.change,
+        cashPart: sale.cashPart, cardPart: sale.cardPart,
+        cashNote: !!sale.cashNote, showBalance: !!sale.showBalance,
+        date: sale.date, mode: sale.mode,
+        source: sale.source || '' });
+      const r = await this._db('PUT', P.receipts + '/' + sale.invoice, wire);
+      if (!r.ok) throw new Error('publishReceipt failed ' + r.status);
+      return wire;
+    }
+    async getReceipt(invoice) {
+      return this._get(P.receipts + '/' + encodeURIComponent(String(invoice)));
+    }
+    async listReceipts(limit) {
+      const data = await this._get(P.receipts,
+        { orderBy: 'ts', limitToLast: limit || 100 });
+      if (!data) return [];
+      return Object.keys(data).map(k => data[k]).sort((a, b) => b.ts - a.ts);
+    }
+
+    /* ---------- hold bills ---------- */
+    async upsertHoldBill(bill) {
+      const id = this._requireIdentity();
+      const wire = stripNulls({ createdBy: id.uid, staffId: id.staffId,
+        deviceId: bill.deviceId || id.deviceId, items: bill.items,
+        total: bill.total, status: bill.status || 'held', ts: bill.ts || Date.now(),
+        note: bill.note || '' });
+      const r = await this._db('PUT', P.holdBills + '/' + bill.id, wire);
+      if (!r.ok) throw new Error('upsertHoldBill failed ' + r.status);
+      return Object.assign({ id: bill.id }, wire);
+    }
+    async listHoldBills() {
+      const data = await this._get(P.holdBills, { orderBy: 'status', equalTo: 'held' });
+      if (!data) return [];
+      return Object.keys(data).map(k => Object.assign({ id: k }, data[k]));
+    }
+    async deleteHoldBill(id) {
+      const r = await this._db('DELETE', P.holdBills + '/' + id);
+      if (!r.ok) throw new Error('deleteHoldBill failed ' + r.status);
+      return { ok: true };
+    }
+
+    /* ---------- pairing / registry / bundle / revoke (computer + phone) ---------- */
+    async submitPairingRequest(req) {
+      const id = req.id || ('pair-' + Date.now() + '-' + Auth.generateSecret(12).toLowerCase());
+      const wire = stripNulls({ codeHash: req.codeHash, label: req.label,
+        deviceUid: req.deviceUid, deviceId: req.deviceId, fingerprint: req.fingerprint,
+        publicKey: req.publicKey, status: 'pending',
+        createdAt: SERVER_TS, expiresAt: req.expiresAt });
+      const r = await this._createOnly(P.pairingRequests + '/' + id, wire);
+      return { id, duplicate: r.duplicate, request: r.record };
+    }
+    async getPairingRequest(id) { return this._get(P.pairingRequests + '/' + id); }
+    async listPairingRequests() {
+      const data = await this._get(P.pairingRequests, { orderBy: 'status', equalTo: 'pending' });
+      if (!data) return [];
+      return Object.keys(data).map(k => Object.assign({ id: k }, data[k]));
+    }
+    async setPairingRequestStatus(id, status) {
+      return this._patch(P.pairingRequests + '/' + id, { status });
+    }
+    /* Computer only (rules): registry writes. */
+    async upsertStaffRegistry(uid, entry, timeoutMs) {
+      const wire = stripNulls({ name: entry.name, role: entry.role,
+        active: entry.active !== false, staffId: entry.staffId, updatedAt: Date.now() });
+      const r = await this._db('PUT', P.security + '/staff/' + uid, wire, { timeoutMs });
+      if (!r.ok) throw new Error('upsertStaffRegistry failed ' + r.status);
+      return wire;
+    }
+    async approveDevice(device) {
+      const staff = {};
+      (device.staffUids || []).forEach(u => { staff[u] = true; });
+      const wire = stripNulls({ label: device.label, active: true,
+        pairedAt: Date.now(), pairedBy: this._requireIdentity().uid,
+        deviceUid: device.deviceUid, staff });
+      const r = await this._db('PUT', P.security + '/devices/' + device.deviceId, wire);
+      if (!r.ok) throw new Error('approveDevice failed ' + r.status);
+      return wire;
+    }
+    async revokeDevice(deviceId) {
+      const cur = await this._get(P.security + '/devices/' + deviceId);
+      if (!cur) throw new Error('Unknown device ' + deviceId);
+      const wire = Object.assign({}, cur, { active: false, revokedAt: Date.now() });
+      const r = await this._db('PUT', P.security + '/devices/' + deviceId, wire);
+      if (!r.ok) throw new Error('revokeDevice failed ' + r.status);
+      await this._db('DELETE', P.deviceBundles + '/' + deviceId).catch(() => null);
+      return wire;
+    }
+    async publishBundle(deviceId, deviceUid, encrypted, verifierVersion, timeoutMs) {
+      const wire = { deviceUid, ciphertext: encrypted.ciphertext, iv: encrypted.iv,
+        epk: encrypted.epk, verifierVersion, updatedAt: Date.now() };
+      const r = await this._db('PUT', P.deviceBundles + '/' + deviceId, wire, { timeoutMs: timeoutMs || 30000 });
+      if (!r.ok) throw new Error('publishBundle failed ' + r.status);
+      return wire;
+    }
+    async getBundle(deviceId) { return this._get(P.deviceBundles + '/' + deviceId); }
+    async logSecurityEvent(type, extra) {
+      const id = this._requireIdentity();
+      const key = 'ev-' + Date.now() + '-' + Auth.generateSecret(10).toLowerCase();
+      const wire = stripNulls(Object.assign({ type, actorUid: id.uid,
+        deviceId: id.deviceId || '', staffId: id.staffId || '',
+        ts: Date.now(), serverTs: SERVER_TS }, extra || {}));
+      const r = await this._createOnly(P.securityEvents + '/' + key, wire);
+      return { id: key, duplicate: r.duplicate };
+    }
+  }
+
+  return { FirebaseTransport, OfflineError, PermissionError, stripNulls, canonical, payloadHash };
+});

@@ -1,0 +1,805 @@
+/* Shop-computer master (ONE logic for shared/, mobile bundle and the
+   computer POS copy — do not edit copies separately): the ONLY place
+   invoice numbers, sales, stock,
+   day-close and reports are decided. Counter selling stays fully offline;
+   this module only adds the mobile queue listener on top of the same
+   master data (sales / seq / stock / closings / businessDay).
+   Storage adapter: {load(key, fallback), save(key, value)} — in the real
+   POS this wraps the existing localStorage keys; in tests, a Map.
+   Printer adapter: async print(html) -> true/false — in the real POS this
+   is the existing Electron posBridge.printReceipt (exact same receipt). */
+(function (root, factory) {
+  const api = factory(
+    (typeof module === 'object' && module.exports) ? require('./schema.js') : root.CNGPosSchema,
+    (typeof module === 'object' && module.exports) ? require('./queue-core.js') : root.CNGMobileQueue);
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  root.CNGPosMaster = api;
+})(typeof self !== 'undefined' ? self : this, function (Schema, Q) {
+  'use strict';
+
+  class ComputerMaster {
+    constructor(opts) {
+      opts = opts || {};
+      if (!opts.storage || !opts.transport) throw new Error('storage + transport required');
+      this.storage = opts.storage;
+      this.transport = opts.transport;
+      this.computerId = opts.computerId || 'shop-computer';
+      this.printer = opts.printer || { print: async () => false, openDrawer: async () => false };
+      this.receiptHTML = opts.receiptHTML || ((order, sale, settings) => Q.receiptHTML(order, sale, settings));
+      this.getSettings = opts.getSettings || (() => ({}));
+      this.getCatalogData = opts.getCatalogData || (() => ({ categories: [], products: [] }));
+      this.applyAdmin = opts.applyAdmin || {};   // type -> fn(payload, master, cmd) (real POS editors)
+      this.confirmDestructive = opts.confirmDestructive || (async () => false); // human tap on PC
+      /* Authorization hooks (listener wires the device/staff registries).
+         Return {ok:false, errors:[...]} to reject before any master write.
+         Absent hooks = allow (mock/unit use only; the real listener
+         always provides them). Employee receipt.reprint is authorized
+         here too (approved device + known staff), never Admin-only. */
+      this.authorizeOrder = opts.authorizeOrder || null;
+      this.authorizeCommand = opts.authorizeCommand || null;
+      this.audit = opts.audit || null;  // fn(event) local audit sink (reprint etc.)
+      this.getReportsData = opts.getReportsData || null; // optional override
+      this.keys = Object.assign({
+        sales: 'cng_pos_sales_v1', seq: 'cng_pos_seq_v1', ticketSeq: 'cng_pos_ticket_seq_v1', stock: 'cng_pos_stock_v1',
+        closings: 'cng_pos_closings_v1', businessDay: 'cng_pos_business_day_v1',
+        processed: 'cng_pos_mobile_processed_v1', appliedCommands: 'cng_pos_mobile_commands_v1',
+        expenses: 'cng_pos_expenses_v1', audit: 'cng_pos_audit_log_v1',
+        backup: 'posAutoBackupAt', archiveCompact: 'cng_pos_archive_compact_v1'
+      }, opts.keys || {});
+      this.online = true;
+      this._ackResyncDone = false; // one legacy printed-ack sweep per start
+    }
+    _load(k, d) { const v = this.storage.load(k, d); return v == null ? d : v; }
+    sales() { return this._load(this.keys.sales, []); }
+    seq() { return this._load(this.keys.seq, 0); }
+    ticketSeq() { return this._load(this.keys.ticketSeq, 0); }
+    stock() { return this._load(this.keys.stock, {}); }
+    closings() { return this._load(this.keys.closings, []); }
+    businessDay() { return this._load(this.keys.businessDay, null); }
+    processed() { return this._load(this.keys.processed, {}); }
+    reportTotal(date) {
+      return Schema.round2(this.sales().filter(s => !date || s.date === date)
+        .reduce((a, s) => a + s.total, 0));
+    }
+    dayClosed(date) { return this.closings().some(c => c.date === date); }
+
+    /* Process every queued mobile order + admin command once. Safe to call
+       repeatedly / on reconnect: claim CAS + local processed index make
+       duplicates no-ops even if status write-back failed last time. */
+    async pollOnce() {
+      const results = { orders: [], commands: [] };
+      let queued;
+      try { queued = await this.transport.listQueuedOrders(); }
+      catch (e) { if (e.code === 'offline') { this.online = false; return results; } throw e; }
+      this.online = true;
+      /* Legacy held orders auto-release on the next poll (no Admin
+         permission hold): they book today at master prices/VAT and
+         print once, even though their remote status is held_for_admin
+         and they appear in neither the queued nor claimed list. */
+      /* Resume EVERY unfinished local order first (held legacy,
+         received-but-never-printed after a crash/hang between the
+         received write and the print, print-failed): remote status
+         received_by_shop is in neither queued nor claimed list, so
+         without this those orders sat unprinted forever. One bad
+         order must never kill the poll for the rest. */
+      const seen = new Set();
+      const run = async key => {
+        if (!key || seen.has(key)) return;
+        seen.add(key);
+        try { results.orders.push(await this.processOrder(key)); }
+        catch (e) { results.orders.push({ idempotencyKey: key, status: 'error',
+          errors: [String(e && e.message || e)] }); }
+      };
+      for (const u of this.unfinishedOrders()) await run(u.idempotencyKey);
+      for (const o of queued) await run(o.idempotencyKey);
+      // Crash recovery: orders/commands claimed by this computer but not
+      // finished (printer/power cut) resume; processed index prevents doubles.
+      if (this.transport.listClaimedOrders) {
+        const claimed = await this.transport.listClaimedOrders().catch(() => []);
+        for (const o of claimed)
+          if (o.claimedBy === this.computerId) await run(o.idempotencyKey);
+      }
+      /* Ack re-sync: an order can print inside while the printed_inside
+         status write-back fails (internet drop at that second). Remote
+         then stays received_by_shop — in neither queued nor claimed
+         list — so the phone showed Sending/queued forever and Retry
+         (create-only duplicate) never healed it. Re-write the ack for
+         pending records every poll, plus one legacy sweep of recent
+         printed records after each computer start/update. No reprint,
+         no second sale: status write only. */
+      await this._resyncAcks().catch(() => {});
+      let cmds = [];
+      try {
+        cmds = await this.transport.listQueuedCommands();
+        if (this.transport.listAwaitingCommands)
+          cmds = cmds.concat(await this.transport.listAwaitingCommands());
+        if (this.transport.listClaimedCommands)
+          cmds = cmds.concat((await this.transport.listClaimedCommands())
+            .filter(c => c.claimedBy === this.computerId));
+      } catch (e) { if (e.code !== 'offline') throw e; }
+      for (const c of cmds) {
+        try { results.commands.push(await this.processCommand(c.commandKey)); }
+        catch (e) { results.commands.push({ commandKey: c.commandKey, status: 'error',
+          errors: [String(e && e.message || e)] }); }
+      }
+      return results;
+    }
+
+    async processOrder(key) {
+      const processed = this.processed();
+      if (processed[key]) {  // already saved locally: never save/print twice
+        const rec = processed[key];
+        if (rec.status === 'held_for_admin') {
+          /* Legacy hold (pre-v1.4.4 VAT/price/day-close): Mohammed's rule
+             is NO Admin permission hold — release automatically, book
+             today at master prices/VAT and print. Cashier and Admin
+             orders alike print straight inside. */
+          return this.releaseHeldOrder(key, { acceptPaidTotal: true });
+        }
+        if (rec.noPrint) {
+          /* Auto-print tick OFF when this order booked: sale is saved,
+             no inside print was wanted. A duplicate/resubmit (phone
+             auto-refresh, Retry) must NEVER print it later — only an
+             explicit Reprint-inside command prints. Heal the ack only. */
+          await this._writeStatusChain(key,
+            { status: 'received_by_shop', invoice: rec.invoice }).catch(() => {});
+          return Object.assign({ duplicate: true }, rec);
+        }
+        if (rec.status === 'received_by_shop' && !(rec.printCount > 0)) {
+          /* Sale saved + received written, print never finished
+             (crash, hang, update restart): resume the print now,
+             same invoice, no second sale. */
+          const retried = await this.retryPrint(key);
+          return Object.assign({ duplicate: true, resumed: true }, retried);
+        }
+        if (rec.status === 'received_print_failed') {
+          const retried = await this.retryPrint(key);
+          return Object.assign({ duplicate: true }, retried);
+        }
+        await this._writeStatusChain(key, { status: rec.status, invoice: rec.invoice }).catch(() => {});
+        return Object.assign({ duplicate: true }, rec);
+      }
+      const claim = await this.transport.claimOrder(key, this.computerId);
+      if (!claim.claimed) return { duplicate: true, status: claim.reason, invoice: claim.order && claim.order.invoice };
+      const order = claim.order;
+      const v = Schema.validateOrder(order);
+      if (!v.ok) {
+        await this._writeStatus(key, { status: 'rejected', errors: v.errors });
+        return { status: 'rejected', errors: v.errors, invoice: null };
+      }
+      /* Recompute against the MASTER catalog: the phone's prices/names
+         are never trusted, but there is NO Admin permission hold
+         (Mohammed's rule): a VAT/price drift is corrected to the
+         computer master prices + VAT rate and the order books + prints
+         straight inside, cashier PIN and Admin PIN alike. Unknown
+         items keep the phone name/price so the slip still prints. */
+      const catErr = this._catalogErrors(order);
+      if (catErr.length) this._recomputeFromMaster(order);
+      if (this.authorizeOrder) {
+        const auth = this.authorizeOrder(order) || {};
+        if (!auth.ok) {
+          const errors = auth.errors || ['not-authorized'];
+          await this._writeStatus(key, { status: 'rejected', errors });
+          return { status: 'rejected', errors, invoice: null };
+        }
+      }
+      /* Day-close: a paid order for a closed / other business day books
+         into the CURRENT business day automatically — never back-dated
+         into a closed report, never held for Admin permission. */
+      const bDay = this.businessDay();
+      if (order.paid && bDay) order.businessDate = bDay;
+      let sale = null;
+      if (order.paid) {
+        const invoice = this.seq() + 1;
+        const ticketNo = this.ticketSeq() + 1;
+        sale = {
+          invoice, ticketNo, ts: order.ts, date: order.businessDate || order.date, mode: order.mode,
+          payment: order.payment, cashier: order.cashier, items: order.items,
+          total: order.total, vat: order.vat, vatRate: order.vatRate,
+          discount: order.discount, received: order.received, change: order.change,
+          cashNote: !!order.cashNote, showBalance: Q.computeShowBalance(order),
+          cashPart: order.cashPart, cardPart: order.cardPart,
+          source: Q.sourceLabel(order), sourceCode: order.source,
+          idempotencyKey: key, deviceId: order.deviceId
+        };
+        const sales = this.sales(); sales.push(sale);
+        const stock = this.stock();
+        order.items.forEach(i => { if (stock[i.id] != null) stock[i.id] = Math.max(0, stock[i.id] - i.qty); });
+        /* Persist master + processed index BEFORE printing/status, so a
+           crash or write-back failure can never double-save or re-invoice. */
+        this.storage.save(this.keys.sales, sales);
+        this.storage.save(this.keys.seq, invoice);
+        this.storage.save(this.keys.ticketSeq, ticketNo);
+        this.storage.save(this.keys.stock, stock);
+      }
+      const rec = { status: 'received_by_shop', invoice: sale ? sale.invoice : null, printCount: 0, sale };
+      processed[key] = { status: rec.status, invoice: rec.invoice, printCount: 0 };
+      this.storage.save(this.keys.processed, processed);
+      await this._writeStatus(key, { status: 'received_by_shop', invoice: rec.invoice });
+      return this._printOnce(key, order, sale);
+    }
+
+    /* One setting, two places: computer Settings tick = mobile Admin
+       'Auto-print inside'. Default ON when never touched; only an
+       explicit stored false turns it off. */
+    _autoPrintOn() {
+      let gs = {};
+      try { gs = this.getSettings() || {}; } catch (e) { gs = {}; }
+      if (gs.autoPrint !== undefined) return gs.autoPrint !== false;
+      let data = null;
+      try { data = this.getCatalogData(); } catch (e) { data = null; }
+      const cs = (data && data.settings) || {};
+      return cs.autoPrint !== false;
+    }
+    async _printOnce(key, order, sale, opts) {
+      const processed = this.processed();
+      const rec = processed[key] || { status: 'received_by_shop', invoice: sale ? sale.invoice : null, printCount: 0 };
+      if (rec.printCount > 0) { rec.status = 'printed_inside'; return rec; }
+      if (!(opts && opts.manual) && !this._autoPrintOn()) {
+        /* Selling never stops, print or no print: the sale above is
+           already saved once (invoice/customer count/reports). With
+           the tick OFF we book it WITHOUT printing inside and finish
+           cleanly — wire status stays received_by_shop (the only
+           final no-print state live Firebase rules allow), the local
+           noPrint flag stops every auto-retry/poll/duplicate from
+           printing it later, and the phone shows Saved-in-shop
+           (auto-print off) from the synced tick. Manual Reprint
+           inside still prints this exact receipt. */
+        rec.noPrint = true;
+        rec.status = 'received_by_shop';
+        rec.ackPending = true;
+        processed[key] = rec; this.storage.save(this.keys.processed, processed);
+        try {
+          await this._writeStatusChain(key, { status: rec.status, invoice: rec.invoice });
+          delete rec.ackPending;
+          const fresh = this.processed(); fresh[key] = rec;
+          this.storage.save(this.keys.processed, fresh);
+        } catch (e) { /* ackPending stays; _resyncAcks retries next poll */ }
+        if (sale && this.transport.publishReceipt)
+          await this.transport.publishReceipt(sale).catch(() => {});
+        return Object.assign({ sale: sale || null }, rec);
+      }
+      const html = this.receiptHTML(order, sale, this.getSettings());
+      let ok = false;
+      try { ok = !!(await this.printer.print(html)); } catch (e) { ok = false; }
+      if (ok) { rec.printCount += 1; rec.status = 'printed_inside'; delete rec.noPrint; }
+      else rec.status = 'received_print_failed';   // sale stays saved; retry same invoice
+      rec.ackPending = true;
+      processed[key] = rec; this.storage.save(this.keys.processed, processed);
+      try {
+        await this._writeStatusChain(key, { status: rec.status, invoice: rec.invoice });
+        delete rec.ackPending;
+        const fresh = this.processed(); fresh[key] = rec;
+        this.storage.save(this.keys.processed, fresh);
+      } catch (e) { /* ackPending stays; _resyncAcks retries next poll */ }
+      if (sale && this.transport.publishReceipt)
+        await this.transport.publishReceipt(sale).catch(() => {});
+      return Object.assign({ sale: sale || null, receiptHTML: html }, rec);
+    }
+    /* Retry print after printer failure: same invoice, no second sale. */
+    async retryPrint(key, opts) {
+      const order = await this.transport.getOrder(key, 'computer');
+      if (!order) throw new Error('Unknown order ' + key);
+      const sale = this.sales().find(s => s.idempotencyKey === key) || null;
+      /* Automatic resume respects the auto-print tick; a human tap
+         (computer panel Retry / Reprint) passes {manual:true}. */
+      return this._printOnce(key, order, sale, opts);
+    }
+    /* A manual reprint of a no-print / print-failed order finishes it:
+       processed record + wire status move to printed_inside (allowed
+       received_by_shop -> printed_inside transition), no second sale. */
+    async _markPrinted(key, sale) {
+      const processed = this.processed();
+      const rec = processed[key];
+      if (!rec) return;
+      rec.printCount = (rec.printCount || 0) + 1;
+      rec.status = 'printed_inside';
+      delete rec.noPrint;
+      rec.ackPending = true;
+      processed[key] = rec; this.storage.save(this.keys.processed, processed);
+      try {
+        await this._writeStatusChain(key,
+          { status: 'printed_inside', invoice: rec.invoice });
+        delete rec.ackPending;
+        const fresh = this.processed(); fresh[key] = rec;
+        this.storage.save(this.keys.processed, fresh);
+      } catch (e) { /* ackPending stays; _resyncAcks retries next poll */ }
+    }
+    async _writeStatus(key, patch) {
+      try { await this.transport.writeOrderStatus(key, patch); }
+      catch (e) { if (e.code !== 'offline') throw e; /* local index protects us */ }
+    }
+
+    /* Rules only allow step-by-step status transitions
+       (queued->claimed->received_by_shop->printed_inside). If the
+       received write-back was lost, a direct printed_inside write is
+       permission-denied forever — walk the chain instead. */
+    async _writeStatusChain(key, patch) {
+      let remote = null;
+      try { remote = this.transport.getOrder
+        ? await this.transport.getOrder(key, 'computer') : null; } catch (e) {}
+      const chain = ['queued', 'claimed', 'received_by_shop'];
+      const cur = remote && remote.status;
+      if (cur && cur !== patch.status && chain.indexOf(cur) > -1 &&
+          ['printed_inside', 'received_print_failed', 'received_by_shop'].indexOf(patch.status) > -1) {
+        for (const step of chain.slice(chain.indexOf(cur) + 1)) {
+          if (step === patch.status) break;
+          await this.transport.writeOrderStatus(key,
+            { status: step, invoice: patch.invoice });
+        }
+      }
+      return this.transport.writeOrderStatus(key, patch);
+    }
+    async _resyncAcks() {
+      const processed = this.processed();
+      const keys = Object.keys(processed);
+      const pending = keys.filter(k => processed[k].ackPending);
+      const legacy = this._ackResyncDone ? []
+        : keys.filter(k => processed[k].status === 'printed_inside').slice(-100);
+      const targets = [...new Set(pending.concat(legacy))];
+      let allOk = true;
+      for (const key of targets) {
+        const rec = this.processed()[key];
+        if (!rec) continue;
+        try {
+          if (!rec.ackPending) {
+            const remote = this.transport.getOrder
+              ? await this.transport.getOrder(key, 'computer') : null;
+            if (!remote || remote.status === rec.status) continue;
+          }
+          await this._writeStatusChain(key,
+            { status: rec.status, invoice: rec.invoice });
+          if (rec.ackPending) {
+            delete rec.ackPending;
+            const fresh = this.processed(); fresh[key] = rec;
+            this.storage.save(this.keys.processed, fresh);
+          }
+        } catch (e) { allOk = false; /* retry next poll */ }
+      }
+      if (allOk) this._ackResyncDone = true;
+    }
+
+    async processCommand(key) {
+      const applied = this._load(this.keys.appliedCommands, {});
+      if (applied[key]) return Object.assign({ duplicate: true }, applied[key]);
+      const claim = await this.transport.claimCommand(key, this.computerId);
+      if (!claim.claimed) return { duplicate: true, status: claim.reason };
+      const cmd = claim.command;
+      const v = Schema.validateCommand(cmd);
+      if (!v.ok) {
+        await this._writeCommand(key, { status: 'rejected', result: v.errors.join(',') });
+        return { status: 'rejected', errors: v.errors };
+      }
+      /* Raw PINs never travel from the phone: user.upsert /
+         change-admin-pin carry a PBKDF2 pinVerifier only. */
+      if (this._payloadHasRawPin(cmd.payload)) {
+        await this._writeCommand(key, { status: 'rejected', result: 'raw-pin-not-accepted' });
+        return { status: 'rejected', errors: ['raw-pin-not-accepted'] };
+      }
+      if (this.authorizeCommand) {
+        const auth = this.authorizeCommand(cmd) || {};
+        if (!auth.ok) {
+          const errors = auth.errors || ['not-authorized'];
+          await this._writeCommand(key, { status: 'rejected', result: errors.join(',') });
+          return { status: 'rejected', errors };
+        }
+      }
+      if (cmd.destructive) {
+        const confirmed = await this.confirmDestructive(cmd);  // human tap on shop PC
+        if (!confirmed) {
+          await this._writeCommand(key, { status: 'awaiting_computer_confirm' });
+          return { status: 'awaiting_computer_confirm' };
+        }
+        cmd.computerConfirmed = true;
+        // Rules require awaiting -> confirmed -> applied; record human tap.
+        await this._writeCommand(key, { status: 'confirmed' });
+      }
+      let result;
+      try {
+        if (cmd.type === 'printer.test') result = { printed: !!(await this.printer.print(this.receiptHTML(
+          { paid: false, payment: 'Cash', items: [{ name: 'PRINTER TEST', price: 0, qty: 1 }], total: 0, vat: 0, cashier: cmd.actorName, ts: Date.now(), mode: 'shop' }, null, this.getSettings()))) };
+        else if (cmd.type === 'drawer.open') result = { opened: !!(await this.printer.openDrawer()) };
+        else if (cmd.type === 'receipt.reprint') {
+          /* Manual Reprint inside ALWAYS prints, auto-print tick on
+             or off. Paid sale by invoice; an unpaid / no-print slip
+             has no invoice, so it reprints by idempotencyKey. */
+          let sale = cmd.payload.invoice
+            ? this.sales().find(s => s.invoice === Number(cmd.payload.invoice)) : null;
+          const rkey = cmd.payload.idempotencyKey ||
+            (sale && sale.idempotencyKey) || null;
+          if (!sale && rkey)
+            sale = this.sales().find(s => s.idempotencyKey === rkey) || null;
+          let order = sale;
+          if (!order && rkey && this.transport.getOrder)
+            order = await this.transport.getOrder(rkey, 'computer').catch(() => null);
+          if (!order) throw new Error('invoice-not-found');
+          const printed = !!(await this.printer.print(
+            this.receiptHTML(order, sale, this.getSettings())));
+          if (printed && rkey) await this._markPrinted(rkey, sale);
+          result = { printed, invoice: sale ? sale.invoice : null,
+            actorName: cmd.actorName,
+            actorRole: cmd.actorRole || 'admin', deviceId: cmd.deviceId };
+          if (this.audit) { try { this.audit(Object.assign(
+            { type: 'receipt.reprint', ts: Date.now() }, result)); } catch (e) {} }
+        } else if (this.applyAdmin[cmd.type]) result = await this.applyAdmin[cmd.type](cmd.payload, this, cmd);
+        else throw new Error('no-applier-for-' + cmd.type);
+      } catch (e) {
+        await this._writeCommand(key, { status: 'rejected', result: String(e.message || e) });
+        return { status: 'rejected', errors: [String(e.message || e)] };
+      }
+      const rec = { status: 'applied', result: result == null ? 'ok' : result };
+      applied[key] = rec; this.storage.save(this.keys.appliedCommands, applied);
+      await this._writeCommand(key, rec);
+      await this.publishCatalog().catch(() => {});  // phone sees the change
+      return rec;
+    }
+    async _writeCommand(key, patch) {
+      try { await this.transport.writeCommandStatus(key, patch); }
+      catch (e) { if (e.code !== 'offline') throw e; }
+    }
+
+    _masterVatRate() {
+      let data = null;
+      try { data = this.getCatalogData(); } catch (e) { data = null; }
+      const settings = (data && data.settings) || {};
+      if (settings.vatRate != null && isFinite(Number(settings.vatRate)))
+        return Number(settings.vatRate);
+      const gs = this.getSettings() || {};
+      if (gs.vatRate != null && isFinite(Number(gs.vatRate))) return Number(gs.vatRate);
+      return 15; // computer unset -> same default the phone uses
+    }
+    _catalogErrors(order) {
+      const errors = [];
+      let data = null;
+      try { data = this.getCatalogData(); } catch (e) { data = null; }
+      const products = (data && data.products) || [];
+      if (products.length) {
+        const byId = {};
+        products.forEach(p => { byId[p.id] = p; });
+        (order.items || []).forEach(i => {
+          const master = byId[i.id];
+          if (!master) errors.push('unknown-item-' + i.id);
+          else if (Schema.round2(master.price) !== Schema.round2(i.price))
+            errors.push('catalog-price-mismatch-' + i.id);
+        });
+      }
+      if (Number(order.vatRate == null ? 15 : order.vatRate) !== this._masterVatRate())
+        errors.push('vat-rate-mismatch');
+      return errors;
+    }
+    /* Correct an order to computer master prices/VAT in place. Receipt,
+       sale and report all read these fields, so they agree exactly.
+       Discount amount is kept (clamped); split keeps the cash part
+       (clamped to the new total), card takes the rest; tendered cash
+       and change are recomputed. */
+    _recomputeFromMaster(order) {
+      let data = null;
+      try { data = this.getCatalogData(); } catch (e) { data = null; }
+      const byId = {};
+      ((data && data.products) || []).forEach(p => { byId[p.id] = p; });
+      order.items = (order.items || []).map(i => {
+        const m = byId[i.id];
+        if (!m) return i;
+        /* Keep the customer's flavor/box selection: it travels encoded in
+           the item name ("Mojito — Strawberry"); master name replaces
+           only the base part, never the selection suffix. */
+        const sel = Q.splitOptionName(i).options;
+        const name = sel.length ? m.name + ' — ' + sel.join(' + ') : m.name;
+        return Object.assign({}, i, { name, cat: m.cat || i.cat,
+          price: Schema.round2(m.price) });
+      });
+      order.gross = Schema.round2(order.items.reduce((a, i) => a + i.price * i.qty, 0));
+      order.discount = Math.min(order.gross, Math.max(0, Schema.round2(order.discount || 0)));
+      order.total = Schema.round2(order.gross - order.discount);
+      order.vatRate = this._masterVatRate();
+      order.vat = Schema.round2(order.total - order.total / (1 + order.vatRate / 100));
+      if (!order.paid) { order.cashPart = 0; order.cardPart = 0; return order; }
+      if (order.payment === 'Cash') {
+        order.cashPart = order.total; order.cardPart = 0;
+        order.received = Math.max(order.total, Schema.round2(order.received || 0));
+        order.change = Schema.round2(order.received - order.total);
+      } else if (order.payment === 'Split') {
+        order.cashPart = Math.min(order.total, Math.max(0, Schema.round2(order.cashPart || 0)));
+        order.cardPart = Schema.round2(order.total - order.cashPart);
+        order.received = Math.max(order.cashPart, Schema.round2(order.received || 0));
+        order.change = Schema.round2(order.received - order.cashPart);
+      } else { // Card / Delivery mirror the computer sale
+        order.cashPart = 0; order.cardPart = order.total;
+        order.received = order.total; order.change = 0;
+      }
+      order.showBalance = Q.computeShowBalance(order);
+      return order;
+    }
+    _payloadHasRawPin(payload) {
+      const PIN_KEYS = ['pin', 'newPin', 'oldPin', 'password', 'adminPin', 'employeePin'];
+      if (!payload || typeof payload !== 'object') return false;
+      return Object.keys(payload).some(k =>
+        PIN_KEYS.indexOf(k) > -1 ||
+        (payload[k] && typeof payload[k] === 'object' && this._payloadHasRawPin(payload[k])));
+    }
+    /* Legacy held orders (pre-v1.4.4) only: release books into the
+       CURRENT business day at master prices/VAT via the normal claim
+       path. Key lookup is tolerant — the panel, the toast and the
+       processed index have shown the same key with and without the
+       device prefix, so match exact, then suffix. If the processed
+       index lost the row but the transport order is still held, the
+       release still proceeds. No permission prompt anywhere. */
+    _heldKey(key) {
+      const processed = this.processed();
+      if (processed[key] && processed[key].status === 'held_for_admin') return key;
+      const hit = Object.keys(processed).find(k =>
+        processed[k].status === 'held_for_admin' &&
+        (k.endsWith('-' + key) || key.endsWith('-' + k)));
+      return hit || null;
+    }
+    async releaseHeldOrder(key, opts) {
+      const heldKey = this._heldKey(key) || key;
+      const processed = this.processed();
+      if (!processed[heldKey] || processed[heldKey].status !== 'held_for_admin') {
+        const remote = this.transport.getOrder
+          ? await this.transport.getOrder(heldKey, 'computer').catch(() => null) : null;
+        if (!remote || remote.status !== 'held_for_admin')
+          throw new Error('Order is not held: ' + key);
+      }
+      const bDay = this.businessDay();
+      if (!bDay) throw new Error('No current business day');
+      const patch = { status: 'queued', businessDate: bDay, heldReleasedAt: Date.now() };
+      if (opts && opts.acceptPaidTotal) patch.acceptPaidTotal = true;
+      await this.transport.writeOrderStatus(heldKey, patch);
+      const fresh = this.processed();
+      delete fresh[heldKey];
+      this.storage.save(this.keys.processed, fresh);
+      return this.processOrder(heldKey);
+    }
+    async rejectHeldOrder(key) {
+      const heldKey = this._heldKey(key);
+      if (!heldKey) throw new Error('Order is not held: ' + key);
+      const processed = this.processed();
+      processed[heldKey] = { status: 'rejected', invoice: null, printCount: 0 };
+      this.storage.save(this.keys.processed, processed);
+      await this._writeStatus(heldKey, { status: 'rejected', errors: ['held-order-rejected-by-admin'] });
+      return processed[heldKey];
+    }
+    heldOrders() {
+      const processed = this.processed();
+      return Object.keys(processed)
+        .filter(k => processed[k].status === 'held_for_admin')
+        .map(k => ({ idempotencyKey: k, status: 'held_for_admin', invoice: null,
+          errors: processed[k].errors || [] }));
+    }
+    unfinishedOrders() {
+      const processed = this.processed();
+      return Object.keys(processed)
+        .filter(k => !processed[k].noPrint &&
+          (['held_for_admin', 'received_print_failed'].includes(processed[k].status) ||
+          (processed[k].status === 'received_by_shop' && !(processed[k].printCount > 0))))
+        .map(k => ({ idempotencyKey: k, status: processed[k].status, invoice: processed[k].invoice }));
+    }
+    printFailedOrders() {
+      const processed = this.processed();
+      return Object.keys(processed)
+        .filter(k => processed[k].status === 'received_print_failed')
+        .map(k => ({ idempotencyKey: k, status: 'received_print_failed', invoice: processed[k].invoice }));
+    }
+
+    /* Reports shape mobile Admin expects (admin-ui reportPage/more/stock):
+       {daily:{when,rows}, monthly:{when,rows}, yearly:{when,rows},
+        more:{when,rows,cashier:{rows},payment:{rows},vat:{rows}},
+        stock:[{id,name,qty}]} with rows {label,orders,cash,card,
+       delivery,vat,total}. Parity with computer reports: Daily = one
+       date Shop/Delivery/Grand (days map for any date); Monthly =
+       grouped by MONTH; Yearly = grouped by YEAR. */
+    reportsData() {
+      if (this.getReportsData) return this.getReportsData(this);
+      const sales = this.sales();
+      const bDay = this.businessDay() || new Date().toISOString().slice(0, 10);
+      const sum = list => {
+        /* Credit notes net into every money total but are not orders. */
+        const r = { orders: list.filter(s2 => s2.type !== 'credit-note').length,
+          cash: 0, card: 0, delivery: 0, vat: 0, total: 0 };
+        list.forEach(s2 => {
+          const isCredit = s2.type === 'credit-note';
+          const total = isCredit ? -Math.abs(s2.total || 0) : (s2.total || 0);
+          const vat = isCredit ? -Math.abs(s2.vat || 0) : (s2.vat || 0);
+          r.total += total; r.vat += vat;
+          if (s2.payment === 'Delivery' || s2.mode === 'delivery') r.delivery += total;
+          let c = s2.cashPart || 0, k = s2.cardPart || 0;
+          if (isCredit && !c && !k) {
+            if (s2.payment === 'Card') k = total;
+            else if (s2.payment !== 'Delivery' && s2.mode !== 'delivery') c = total;
+          }
+          r.cash += c; r.card += k;
+        });
+        ['cash', 'card', 'delivery', 'vat', 'total'].forEach(k => { r[k] = Schema.round2(r[k]); });
+        return r;
+      };
+      const itemsOf = list => {
+        const g = {};
+        list.forEach(s2 => (s2.items || []).forEach(i => {
+          const r = g[i.name] || (g[i.name] =
+            { name: i.name, price: i.price || 0, qty: 0, total: 0 });
+          const sign = s2.type === 'credit-note' ? -1 : 1;
+          r.qty += sign * Math.abs(i.qty || 0);
+          r.total = Schema.round2(r.total +
+            sign * Math.abs((i.price || 0) * (i.qty || 0)));
+          if (i.price) r.price = i.price;
+        }));
+        return Object.values(g).sort((a, b) => b.total - a.total);
+      };
+      /* Exact original closing-receipt data per row: SHOP/DELIVERY
+         sections with cashier Cash/Card/Other + item-wise, so the
+         phone View/PDF renders the Day Close format unchanged. */
+      const closingOf = list => {
+        const sec = () => ({ total: 0, qty: 0, cashiers: {}, items: {},
+          discount: 0, extra: 0 });
+        const out = { shop: sec(), delivery: sec(), discount: 0,
+          vat: 0, extra: 0, total: 0 };
+        list.forEach(s2 => {
+          const isDel = s2.payment === 'Delivery' || s2.mode === 'delivery';
+          const isCredit = s2.type === 'credit-note';
+          const total = isCredit ? -Math.abs(s2.total || 0) : (s2.total || 0);
+          let c = s2.cashPart || 0, k = s2.cardPart || 0;
+          if (isCredit && !c && !k) {
+            if (s2.payment === 'Card') k = total;
+            else if (!isDel) c = total;
+          }
+          const other = (!c && !k) ? total : 0;
+          const target = isDel ? out.delivery : out.shop;
+          target.total = Schema.round2(target.total + total);
+          out.total = Schema.round2(out.total + total);
+          if (!isCredit) {
+            out.discount = Schema.round2(out.discount + (s2.discount || 0));
+            out.extra = Schema.round2(out.extra +
+              (s2.extra || s2.extraCharge || 0));
+            target.discount = Schema.round2((target.discount || 0) +
+              (s2.discount || 0));
+            target.extra = Schema.round2((target.extra || 0) +
+              (s2.extra || s2.extraCharge || 0));
+          }
+          out.vat = Schema.round2(out.vat +
+            (isCredit ? -Math.abs(s2.vat || 0) : (s2.vat || 0)));
+          const name = s2.cashier || 'Cashier';
+          const co = target.cashiers[name] || (target.cashiers[name] =
+            { name, cash: 0, card: 0, other: 0, total: 0 });
+          co.cash = Schema.round2(co.cash + c);
+          co.card = Schema.round2(co.card + k);
+          co.other = Schema.round2(co.other + other);
+          co.total = Schema.round2(co.total + total);
+          (s2.items || []).forEach(i => {
+            const sign = isCredit ? -1 : 1;
+            const qty = sign * Math.abs(i.qty || 0);
+            target.qty += qty;
+            const io = target.items[i.name] || (target.items[i.name] =
+              { name: i.name, price: i.price || 0, qty: 0, total: 0 });
+            io.qty += qty;
+            io.total = Schema.round2(io.total +
+              sign * Math.abs((i.price || 0) * (i.qty || 0)));
+            if (i.price) io.price = i.price;
+          });
+        });
+        ['shop', 'delivery'].forEach(m => {
+          out[m].cashiers = Object.values(out[m].cashiers)
+            .sort((a, b) => b.total - a.total);
+          out[m].items = Object.values(out[m].items)
+            .sort((a, b) => a.name < b.name ? -1 : 1);
+        });
+        return out;
+      };
+      const row = (label, list) =>
+        Object.assign({ label, items: itemsOf(list),
+          closing: closingOf(list) }, sum(list));
+      const byDate = d => sales.filter(s2 => s2.date === d);
+      const groupRows = (list, keyFn) => {
+        const groups = {};
+        list.forEach(s2 => { const k = keyFn(s2); (groups[k] = groups[k] || []).push(s2); });
+        return Object.keys(groups).sort().map(k => row(k, groups[k]));
+      };
+      const day = byDate(bDay);
+      const month = bDay.slice(0, 7), year = bDay.slice(0, 4);
+      const days = {};
+      [...new Set(sales.map(s2 => s2.date).filter(Boolean))].sort().forEach(d => {
+        const list = byDate(d);
+        days[d] = [row('Shop', list.filter(s2 => s2.payment !== 'Delivery' && s2.mode !== 'delivery')),
+          row('Delivery', list.filter(s2 => s2.payment === 'Delivery' || s2.mode === 'delivery')),
+          row('Grand', list)];
+      });
+      const itemGroups = {};
+      sales.forEach(s2 => (s2.items || []).forEach(i => {
+        const r = itemGroups[i.name] || (itemGroups[i.name] =
+          { label: i.name, itemRow: true, price: i.price || 0,
+            orders: 0, cash: 0, card: 0, delivery: 0, vat: 0, total: 0 });
+        const sign = s2.type === 'credit-note' ? -1 : 1;
+        r.orders += sign * Math.abs(i.qty || 0);
+        r.total = Schema.round2(r.total + sign * Math.abs((i.price || 0) * (i.qty || 0)));
+        if (i.price) r.price = i.price;
+      }));
+      /* ZATCA VAT period: calendar quarter containing the business day,
+         output VAT from sales net of credit notes, input VAT from
+         expense rows that carry it. Audit = last 50 computer events;
+         backup = last auto-backup stamp (posAutoBackupAt). */
+      const qStartMonth = Math.floor((Number(bDay.slice(5, 7)) - 1) / 3) * 3 + 1;
+      const qFrom = bDay.slice(0, 4) + '-' + String(qStartMonth).padStart(2, '0') + '-01';
+      const qEnd = new Date(Date.UTC(Number(bDay.slice(0, 4)), qStartMonth + 2, 0));
+      const qTo = qEnd.toISOString().slice(0, 10);
+      const expensesRaw = this._load(this.keys.expenses, []);
+      const vatPeriod = Q.vatPeriodReport(sales,
+        Array.isArray(expensesRaw) ? expensesRaw : [], qFrom, qTo);
+      const creditList = sales.filter(s2 => s2.type === 'credit-note');
+      const creditNotes = {
+        count: creditList.length,
+        total: Schema.round2(creditList.reduce((a, s2) => a - Math.abs(s2.total || 0), 0)),
+        vat: Schema.round2(creditList.reduce((a, s2) => a - Math.abs(s2.vat || 0), 0)),
+        recent: creditList.slice(-20).reverse().map(s2 => ({
+          invoice: s2.invoice, originalInvoice: s2.originalInvoice,
+          total: -Math.abs(s2.total || 0), vat: -Math.abs(s2.vat || 0),
+          reason: s2.reason || '', cashier: s2.cashier || '',
+          date: s2.date || null, ts: s2.ts || null }))
+      };
+      const auditRaw = this._load(this.keys.audit, []);
+      const audit = (Array.isArray(auditRaw) ? auditRaw : []).slice(-50).reverse();
+      const backupRaw = this._load(this.keys.backup, null);
+      const lastBackupAt = backupRaw && typeof backupRaw === 'object'
+        ? (backupRaw.at || backupRaw.ts || backupRaw.lastBackupAt || null)
+        : (backupRaw || null);
+      const backup = { lastBackupAt, posAutoBackupAt: lastBackupAt };
+      const stockMap = this.stock();
+      const products = (this.getCatalogData().products || []);
+      const stock = products.map(p => ({ id: p.id, name: p.name,
+        qty: stockMap[p.id] == null ? null : stockMap[p.id] }));
+      return {
+        generatedAt: Date.now(), businessDay: bDay,
+        daily: { when: bDay, rows: [
+          row('Shop', day.filter(s2 => s2.payment !== 'Delivery' && s2.mode !== 'delivery')),
+          row('Delivery', day.filter(s2 => s2.payment === 'Delivery' || s2.mode === 'delivery')),
+          row('Grand', day)] },
+        days,
+        monthly: { when: month, rows: groupRows(sales, s2 => String(s2.date).slice(0, 7)).concat([row('Total', sales)]) },
+        yearly: { when: year, rows: groupRows(sales, s2 => String(s2.date).slice(0, 4)).concat([row('Total', sales)]) },
+        more: { when: bDay, rows: [row('Grand', day)],
+          item: { rows: Object.keys(itemGroups).sort().map(k => itemGroups[k]) },
+          cashier: { rows: groupRows(day, s2 => s2.cashier || '-') },
+          payment: { rows: groupRows(day, s2 => s2.payment || '-') },
+          vat: { rows: [row('VAT', day)] } },
+        vatPeriod, creditNotes, audit, auditRecent: audit, backup,
+        stock,
+        /* Old imported history aggregates (compact, ~30 KB) ride the
+           Admin-only reports blob; the full archive stays on the
+           computer and old invoices are fetched on demand. */
+        archive: this._load(this.keys.archiveCompact, null)
+      };
+    }
+    async publishReports() {
+      if (!this.transport.publishReports) return null;
+      const reports = this.reportsData();
+      const todayCount = { date: reports.businessDay,
+        count: this.sales().filter(s2 => s2.date === reports.businessDay
+          && s2.type !== 'credit-note').length };
+      await this.transport.publishReports(reports, todayCount);
+      return { reports, todayCount };
+    }
+
+    async publishCatalog() {
+      const data = Object.assign({}, this.getCatalogData());
+      /* PIN verifiers travel ONLY in the encrypted device bundle, never
+         in the staff-readable catalog. Stock rides the catalog so the
+         phone stock report shows computer quantities. */
+      delete data.pinVerifiers;
+      if (!data.stock) data.stock = this.stock();
+      const prev = await this.transport.getCatalog('computer').catch(() => null);
+      const cat = Object.assign({ schema: Schema.SCHEMA, version: (prev ? prev.version : 0) + 1,
+        publishedAt: Date.now(), computerId: this.computerId }, data);
+      const v = Schema.validateCatalog(cat);
+      if (!v.ok) throw new Error('Invalid catalog: ' + v.errors.join(','));
+      return this.transport.publishCatalog(cat);
+    }
+    async heartbeat(printerOk) {
+      try {
+        return await this.transport.setComputerStatus({
+          computerId: this.computerId, online: true, printerOk: printerOk !== false,
+          businessDay: this.businessDay(), lastInvoice: this.seq(),
+          waiting: this.unfinishedOrders().length });
+      } catch (e) { if (e.code === 'offline') { this.online = false; return null; } throw e; }
+    }
+  }
+  return { ComputerMaster };
+});

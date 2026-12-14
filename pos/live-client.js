@@ -1,0 +1,893 @@
+/* Cup and Go Mobile POS — live layer over the approved final UI.
+ *
+ * Responsibilities (mobile/www only; shared interfaces used as-is):
+ *  - Persistent storage: pairing, session (name/role only, never a PIN),
+ *    PIN verifier, catalog cache, order outbox, command outbox, local
+ *    order history (localStorage in the APK WebView survives app close
+ *    and in-place updates with the same signing key).
+ *  - PIN login: same computer PINs/roles. Verified against the synced
+ *    catalog pinVerifiers (salted SHA-256 hashes, salt+':'+pin — the
+ *    format computer-pos mobile-listener publishes). Admin PIN = full
+ *    Admin sectors, employee PIN = employee sectors, Welcome Back shows
+ *    that person's own name (inline UI). Before first catalog sync there
+ *    are no verifiers: in mock transport the build is a test build and
+ *    any 4 digits enter as the sample employee (Admin sectors are then
+ *    reachable only after a real catalog sync / pairing — never by a
+ *    hard-coded PIN). With transport='firebase' and no verifiers, login
+ *    is refused until pairing + first sync.
+ *  - Orders: created via MobileClient.createAndQueue (persistent outbox,
+ *    idempotency key), flushed through the transport, status polled from
+ *    the shop computer. The phone never invents printed/invoice state.
+ *  - Catalog sync: computer categories/products/prices/settings replace
+ *    the bundled sample when a newer catalog arrives.
+ *  - Admin commands: queued via MobileClient.queueAdminCommand (Admin
+ *    role enforced there; destructive PIN+online guard in admin-ui.js),
+ *    flushed + status refreshed. Employee reprint is a staff command
+ *    (receipt.reprint only); all other commands stay Admin-only.
+ *  - In-app update: drawer > Update (admin-ui page) checks the manifest;
+ *    Android bridge downloads + opens the installer (same package + same
+ *    signing key = update in place, data kept).
+ *
+ * Firebase wiring: see adapter.js for the exact integration points.
+ */
+(function () {
+  'use strict';
+  var storage = {
+    load: function (k, d) { try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+    save: function (k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
+    remove: function (k) { try { localStorage.removeItem(k); } catch (e) {} }
+  };
+  var cfg = window.CNG_CONFIG || {};
+  var adapter = window.CNG_ADAPTER || null;
+  /* Secure store: Android Keystore-backed bridge in the APK
+     (CupGoApp.secureSave/secureLoad); localStorage fallback in a browser.
+     Bundle staff credentials + Firebase refresh token live only here. */
+  var secureStore = {
+    load: function (k) {
+      try {
+        if (window.CupGoApp && CupGoApp.secureLoad) {
+          var v = CupGoApp.secureLoad(k);
+          return v ? JSON.parse(v) : null;
+        }
+      } catch (e) {}
+      return storage.load(k, null);
+    },
+    save: function (k, v) {
+      try {
+        if (window.CupGoApp && CupGoApp.secureSave) {
+          CupGoApp.secureSave(k, JSON.stringify(v));
+          return;
+        }
+      } catch (e) {}
+      storage.save(k, v);
+    }
+  };
+  var transport;
+  if (adapter && adapter.createTransport) transport = adapter.createTransport(cfg);
+  else if (cfg.transport === 'firebase') {
+    /* APK: route Firebase HTTPS through the native bridge — WebView
+       fetch() from file:// throws on some phones even with WiFi on
+       ("phone offline" pairing failure). Browser keeps normal fetch. */
+    var nativeFetch = (window.CNGNativeHttp && CNGNativeHttp.isAvailable())
+      ? CNGNativeHttp.createFetch(window.CupGoApp) : null;
+    transport = new window.CNGPosTransport.FirebaseTransport(Object.assign(
+      { shopId: cfg.shopId || 'cup-and-go', side: 'phone', secureStore: secureStore },
+      cfg.firebase || {},
+      nativeFetch ? { fetchFn: nativeFetch } : {}));
+  } else transport = new window.CNGPosTransport.MockTransport();
+  var client = new window.CNGMobileClient.MobileClient({ storage: storage, transport: transport });
+  var Q = window.CNGMobileQueue;
+
+  function sha256Hex(text) {
+    if (window.crypto && crypto.subtle && crypto.subtle.digest) {
+      return crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)).then(function (buf) {
+        return Array.prototype.map.call(new Uint8Array(buf), function (b) {
+          return b.toString(16).padStart(2, '0');
+        }).join('');
+      });
+    }
+    return Promise.reject(new Error('crypto.subtle unavailable'));
+  }
+
+  /* ---------- session / PIN login ---------- */
+  function sectorsFor(name, role) {
+    /* All cashiers: employee sectors incl. Stock (add/view list;
+       PDF/share Admin-only in admin-ui). */
+    if (role === undefined) { role = name; name = ''; }
+    return Q.sectorsForUser(name, role);
+  }
+  /* PIN verifiers live in the encrypted pairing bundle (never in the
+     published catalog); legacy/mock catalogs may still carry them. */
+  function bundle() { return secureStore.load('cng_mobile_bundle'); }
+  function verifiers() {
+    var b = bundle();
+    if (b && b.pinVerifiers) return b.pinVerifiers;
+    var cat = client.cachedCatalog();
+    return (cat && cat.pinVerifiers) || [];
+  }
+  /* Re-fetch the encrypted bundle (computer republishes it when PINs/
+     names change or on restart). Without this the phone kept the
+     pairing-day verifiers forever, so a changed/omitted Admin PIN
+     never synced. Failure is NEVER silent: exact reason kept in
+     lastBundleError and shown on the PIN pad / status page. */
+  var lastBundleError = '';
+  var lastLoginError = '';
+  var bundleRefreshWork = null;
+  function refreshBundle() {
+    if (cfg.transport !== 'firebase' || !transport.getBundle ||
+        !transport.signIn || !client.isPaired()) {
+      lastBundleError = 'bundle sync not ready (paired=' + client.isPaired() + ')';
+      return Promise.resolve(false);
+    }
+    var acct = secureStore.load('cng_mobile_device_account') || {};
+    if (!acct.email || !acct.password || !acct.privateKeyJwk) {
+      lastBundleError = 'device account incomplete on phone — pair again';
+      return Promise.resolve(false);
+    }
+    if (bundleRefreshWork) return bundleRefreshWork;
+    var work = transport.signIn(acct.email, acct.password)
+      .then(function () { return transport.getBundle(client.deviceId); })
+      .then(function (enc) {
+        if (!enc) throw new Error('no bundle on server for this phone yet');
+        return window.CNGPosAuth.decryptBundle(enc, acct.privateKeyJwk);
+      })
+      .then(function (data) {
+        if (!data || !data.pinVerifiers || !data.pinVerifiers.length)
+          throw new Error('bundle has no PIN verifiers');
+        secureStore.save('cng_mobile_bundle', data);
+        lastBundleError = '';
+        return true;
+      })
+      .catch(function (e) {
+        lastBundleError = 'bundle sync: ' + String((e && e.message) || e);
+        return false;
+      })
+      .then(function (r) { bundleRefreshWork = null; return r; });
+    bundleRefreshWork = work;
+    return work;
+  }
+  /* Fast path: fresh bundle if it lands within 6s; saved bundle
+     otherwise (offline login still works). If the PIN then fails, the
+     caller waits for the in-flight refresh to settle and retries once
+     before counting a lockout failure — a slow sync must not reject
+     the correct Admin PIN. */
+  function refreshBundleFast() {
+    return Promise.race([refreshBundle(), new Promise(function (resolve) {
+      setTimeout(function () { resolve(false); }, 6000);
+    })]);
+  }
+  var lastStaffError = '';
+  /* Rules require auth.uid === createdBy === staff registry uid and
+     device staff[uid]. Session restore (name/role only) and a failed
+     staff sign-in both break that silently, so re-establish identity +
+     staff session from the bundle before submitting. Throws exact. */
+  function ensureStaffSession() {
+    if (cfg.transport !== 'firebase') return Promise.resolve(true);
+    var sess = client.session;
+    if (!sess) {
+      var saved = savedSession();
+      if (saved) sess = client.session =
+        { role: saved.role, name: saved.name, sectors: sectorsFor(saved.name, saved.role) };
+    }
+    if (!sess) return Promise.reject(new Error('Login required'));
+    var b = bundle();
+    var staff = b && (b.staff || []).find(function (x) {
+      return (sess.uid && x.uid === sess.uid) ||
+        (sess.staffId && x.staffId === sess.staffId) ||
+        (x.name === sess.name && x.role === sess.role);
+    });
+    if (!staff || !staff.uid)
+      return Promise.reject(new Error(
+        'Staff account missing in bundle for ' + sess.name +
+        ' — open computer POS online, then Retry'));
+    var verifier = (b.pinVerifiers || []).find(function (v) {
+      return v.uid === staff.uid || v.staffId === staff.staffId;
+    });
+    sess.uid = staff.uid; sess.staffId = staff.staffId;
+    if (transport.setIdentity) transport.setIdentity({
+      uid: staff.uid, staffId: staff.staffId, deviceId: client.deviceId,
+      role: sess.role,
+      verifierVersion: (verifier && verifier.version) || sess.verifierVersion || 1 });
+    if (transport.session && transport.session.uid === staff.uid &&
+        transport.session.expiresAt > Date.now())
+      return Promise.resolve(true);
+    return transport.signIn(staff.email, staff.password).then(function (r) {
+      var uid = (r && (r.uid || r.localId)) ||
+        (transport.session && transport.session.uid);
+      if (uid !== staff.uid)
+        throw new Error('Staff sign-in uid mismatch for ' + sess.name);
+      lastStaffError = '';
+      return true;
+    });
+  }
+  /* Returns Promise<user|null>. user = {name, role, sectors, uid...}.
+     On failure lastLoginError carries the exact reason (lockout,
+     bundle sync error) for the PIN pad — never a bare "wrong PIN"
+     when sync is the real cause. */
+  function loginWithPin(pin) {
+    lastLoginError = '';
+    return refreshBundleFast().then(function () {
+      return pinMatches(pin).then(function (hit) {
+        if (hit) return loginWithPinNow(pin);
+        if (!bundleRefreshWork) return loginWithPinNow(pin);
+        /* PIN failed on saved bundle while a refresh is in flight:
+           wait for it (bounded), then retry once with fresh verifiers. */
+        return Promise.race([bundleRefreshWork, new Promise(function (r) {
+          setTimeout(function () { r(false); }, 25000);
+        })]).then(function () { return loginWithPinNow(pin); });
+      });
+    });
+  }
+  function pinMatches(pin) {
+    var list = verifiers().filter(function (v) { return v.active !== false; });
+    if (!list.length || !window.CNGPosAuth) return Promise.resolve(false);
+    return window.CNGPosAuth.verifyPin(pin, list)
+      .then(function (v) { return !!v; }).catch(function () { return false; });
+  }
+  function loginWithPinNow(pin) {
+    var list = verifiers().filter(function (v) { return v.active !== false; });
+    if (!list.length) {
+      if (cfg.transport === 'firebase') {
+        lastLoginError = lastBundleError || 'no PIN data synced yet — pair / open computer POS online';
+        return Promise.resolve(null);
+      }
+      return Promise.resolve({ name: 'Ashiq', role: 'employee', sectors: sectorsFor('Ashiq', 'employee'), mock: true });
+    }
+    return client.loginWithPinAsync(pin, list).then(function (r) {
+      if (!r.ok) {
+        lastLoginError = r.locked
+          ? 'locked — wait ' + Math.ceil((r.retryAfterMs || 0) / 1000) + 's'
+          : (lastBundleError || '');
+        return null;
+      }
+      var done = function () {
+        return { name: r.session.name, role: r.session.role, sectors: r.session.sectors,
+          uid: r.session.uid, staffId: r.session.staffId,
+          verifierVersion: r.session.verifierVersion, pinVerifiedAt: r.session.pinVerifiedAt };
+      };
+      return ensureStaffSession().then(done).catch(function (e) {
+        lastStaffError = String((e && e.message) || e);
+        return done();
+      });
+    }).catch(function (e) {
+      lastLoginError = String((e && e.message) || e);
+      return null;
+    });
+  }
+  /* Re-check the Admin PIN (destructive-action guard): shared
+     confirmAdminPin refreshes the 15-minute PIN freshness gate. In mock
+     mode with no verifiers, any 4 digits pass the UI guard — the command
+     still needs computer confirmation and is never finalized offline. */
+  function verifyPin(pin) {
+    var list = verifiers();
+    if (!list.length) {
+      return Promise.resolve(cfg.transport !== 'firebase' && /^\d{4}$/.test(String(pin)));
+    }
+    if (!client.session) {
+      var s = savedSession();
+      if (s) client.session = { role: s.role, name: s.name, sectors: sectorsFor(s.name, s.role) };
+    }
+    return client.confirmAdminPin(pin, list)
+      .then(function (r) { return !!r.ok; })
+      .catch(function () { return false; });
+  }
+  function onLogin(user) {
+    client.session = { role: user.role, name: user.name, sectors: user.sectors.slice(),
+      uid: user.uid, staffId: user.staffId, verifierVersion: user.verifierVersion,
+      pinVerifiedAt: user.pinVerifiedAt || Date.now() };
+    storage.save('cng_mobile_session', { name: user.name, role: user.role });
+    syncCatalog();
+    flushAll();
+    refreshHeaderStatus();
+  }
+  function onLogout() {
+    client.logout();
+    storage.remove('cng_mobile_session');
+  }
+  function savedSession() { return storage.load('cng_mobile_session', null); }
+
+  /* ---------- catalog sync -> sale grid ---------- */
+  function applyCatalog(cat) {
+    if (!cat || !window.CNG_UI) return;
+    var ui = window.CNG_UI;
+    if (Array.isArray(cat.products) && cat.products.length) {
+      ui.products.length = 0;
+      cat.products.forEach(function (p) { ui.products.push(p); });
+    }
+    if (Array.isArray(cat.categories)) {
+      cat.categories.forEach(function (c) {
+        if (c && c.name && c.img) ui.catImgs[c.name] = c.img;
+      });
+    }
+    ui.refreshSale();
+  }
+  function syncCatalog() {
+    return client.syncCatalog().then(function (r) {
+      if (r && r.catalog) applyCatalog(r.catalog);
+      return r;
+    }).catch(function () { return { ok: false, reason: 'transport-error' }; });
+  }
+  function receiptSettings() {
+    var cat = client.cachedCatalog();
+    var fromComputer = (cat && cat.settings) || {};
+    /* Phone-saved ZATCA/settings fields show on the receipt preview
+       immediately, before the computer republishes the catalog. */
+    var localAdmin = storage.load('cng_mobile_admin_local_v1', {}) || {};
+    var merged = Object.assign({}, fromComputer, localAdmin.settings || {});
+    return Object.keys(merged).length ? merged : undefined;
+  }
+
+  /* Auto-print tick: ONE setting synced from the shop computer
+     (catalog settings win; phone-local save is only a fallback before
+     first sync). Default ON. When OFF, received_by_shop is FINAL —
+     sale saved in the shop, no inside print wanted — never Waiting,
+     never Print failed. The noPrintFinal stamp on the history row
+     keeps it final even if the tick is turned back ON later. */
+  function autoPrintOff() {
+    var cat = client.cachedCatalog();
+    var cs = (cat && cat.settings) || {};
+    if (cs.autoPrint !== undefined) return cs.autoPrint === false;
+    var localAdmin = storage.load('cng_mobile_admin_local_v1', {}) || {};
+    return !!localAdmin.settings && localAdmin.settings.autoPrint === false;
+  }
+  function isFinalStatus(status, order) {
+    if (status === 'printed_inside' || status === 'rejected') return true;
+    if (order && order.noPrintFinal) return true;
+    return status === 'received_by_shop' && autoPrintOff();
+  }
+
+  /* ---------- orders ---------- */
+  function history() { return storage.load('cng_mobile_history', []); }
+  function saveHistory(order) {
+    var list = history().filter(function (o) { return o.idempotencyKey !== order.idempotencyKey; });
+    list.unshift(JSON.parse(JSON.stringify(order)));
+    storage.save('cng_mobile_history', list.slice(0, 300));
+  }
+  function submitOrder(input) {
+    if (!client.session) {
+      var s = savedSession();
+      if (s) client.session = { role: s.role, name: s.name, sectors: sectorsFor(s.name, s.role) };
+    }
+    /* Stamp the computer master VAT from the synced catalog (default
+       15, same as computer when unset) so the order never drifts. */
+    var catSettings = receiptSettings() || {};
+    if (input.vatRate == null)
+      input.vatRate = catSettings.vatRate != null ? Number(catSettings.vatRate) : 15;
+    var order = client.createAndQueue(input);
+    saveHistory(order);
+    return order;
+  }
+  function emitStatus(order, status, invoice, error) {
+    var list = history();
+    var rec = list.find(function (o) { return o.idempotencyKey === order.idempotencyKey; });
+    var noPrintFinal = status === 'received_by_shop' && autoPrintOff();
+    if (rec) {
+      rec.status = status;
+      if (invoice) rec.invoice = invoice;
+      rec.error = error || '';
+      if (noPrintFinal) rec.noPrintFinal = true;
+      if (status === 'printed_inside') delete rec.noPrintFinal;
+      storage.save('cng_mobile_history', list);
+    }
+    order.status = status;
+    if (invoice) order.invoice = invoice;
+    order.error = error || '';
+    if (noPrintFinal) order.noPrintFinal = true;
+    if (status === 'printed_inside') delete order.noPrintFinal;
+    if (isFinalStatus(status, order) && client._saveOutbox) {
+      client._saveOutbox(client.outbox().filter(function (o) {
+        return o.idempotencyKey !== order.idempotencyKey;
+      }));
+    }
+    if (window.CNG_UI && window.CNG_UI.getOrder()
+        && window.CNG_UI.getOrder().idempotencyKey === order.idempotencyKey) {
+      window.CNG_UI.liveStatus(status, invoice, error || '');
+    }
+  }
+  var pollTimer = null;
+  function pollOrder(order) {
+    return client.orderStatus(order.idempotencyKey).then(function (r) {
+      if (r && r.status && r.status !== 'unknown') emitStatus(order, r.status, r.invoice, r.error || r.errorCode || '');
+      return r;
+    }).catch(function (e) {
+      /* Never silent: a denied/failed status read shows its exact
+         reason on the Print Status list instead of fake 'queued'. */
+      if (!isFinalStatus(order.status, order))
+        emitStatus(order, order.status || 'queued', order.invoice,
+          String((e && e.message) || e));
+      return null;
+    });
+  }
+  /* Refresh EVERY not-yet-printed order, not just the current one:
+     resubmit duplicates (create-only, never a second sale), then read
+     each status back and update history/outbox. Opening Print Status,
+     login, reconnect and a 20s timer all run this, so an order that
+     printed inside can never sit as 'queued' on the phone. */
+  var refreshWork = null;
+  function refreshStatuses() {
+    if (refreshWork) return refreshWork;
+    var work = ensureStaffSession().catch(function (e) {
+      lastStaffError = String((e && e.message) || e); return false;
+    }).then(function () { return client.flushOrders(); })
+    .then(function (results) {
+      (results || []).forEach(function (r) {
+        var o = queuedOrders().find(function (x) { return x.idempotencyKey === r.key; })
+          || history().find(function (x) { return x.idempotencyKey === r.key; })
+          || { idempotencyKey: r.key };
+        emitStatus(o, r.status, r.invoice, r.error);
+      });
+      var rest = queuedOrders();
+      return Promise.all(rest.map(function (o) { return pollOrder(o); }));
+    }).then(function () { return queuedOrders(); })
+    .catch(function () { return queuedOrders(); })
+    .then(function (r) { refreshWork = null; return r; });
+    refreshWork = work;
+    return work;
+  }
+  function flushCurrent(order) {
+    return ensureStaffSession().then(function () {
+      return client.flushOrders();
+    }).then(function (results) {
+      var r = results.find(function (x) { return x.key === order.idempotencyKey; });
+      if (r) emitStatus(order, r.status, r.invoice, r.error);
+      /* Keep polling until the computer reports a final state. */
+      var finalStates = ['printed_inside', 'rejected',
+        'received_by_shop']; /* + auto-print off = final, see queuedOrders */
+      if (pollTimer) clearInterval(pollTimer);
+      var tries = 0;
+      pollTimer = setInterval(function () {
+        tries += 1;
+        var pending = queuedOrders();
+        if (!pending.length || tries > 90) {
+          clearInterval(pollTimer); pollTimer = null;
+          if (pending.length) refreshStatuses();
+          return;
+        }
+        pending.forEach(function (o) { pollOrder(o); });
+      }, 4000);
+      return results;
+    }).catch(function (e) {
+      emitStatus(order, 'queued_offline', null,
+        String((e && e.message) || e) || lastStaffError);
+      return [];
+    });
+  }
+  /* Queued / not-yet-printed orders for the drawer Print Status page
+     (Admin + employee): outbox merged with local history. */
+  function queuedOrders() {
+    var byKey = {};
+    history().forEach(function (o) { byKey[o.idempotencyKey] = o; });
+    client.outbox().forEach(function (o) {
+      var prev = byKey[o.idempotencyKey] || {};
+      var merged = Object.assign({}, prev, o);
+      /* A final status in EITHER store wins over a stale queued copy
+         in the other — printed orders leave the list for good. */
+      if (isFinalStatus(prev.status, prev) &&
+          !isFinalStatus(o.status, o)) {
+        merged.status = prev.status;
+        if (prev.invoice) merged.invoice = prev.invoice;
+        if (prev.noPrintFinal) merged.noPrintFinal = true;
+      }
+      byKey[o.idempotencyKey] = merged;
+    });
+    return Object.keys(byKey).map(function (k) { return byKey[k]; })
+      .filter(function (o) {
+        return !isFinalStatus(o.status, o);
+      })
+      .sort(function (a, b) { return (b.ts || 0) - (a.ts || 0); });
+  }
+  function retryByKey(key) {
+    var order = queuedOrders().find(function (o) { return o.idempotencyKey === key; })
+      || history().find(function (o) { return o.idempotencyKey === key; });
+    if (!order) return Promise.resolve([]);
+    if (window.CNG_UI && window.CNG_UI.setCurrentOrder) window.CNG_UI.setCurrentOrder(order);
+    return retry(order);
+  }
+  function retry(order) {
+    /* Same idempotency key: resubmit is a duplicate on the computer,
+       never a second sale/invoice. Print-failed orders retry print of
+       the same invoice computer-side. */
+    return flushCurrent(order);
+  }
+  function reprint(order) {
+    var user = window.CNG_UI && window.CNG_UI.getUser();
+    if (adapter && adapter.employeeReprint && (!user || user.role !== 'admin')) {
+      return adapter.employeeReprint(order.invoice || order.idempotencyKey)
+        .then(function () { emitStatus(order, order.status, order.invoice); });
+    }
+    if (!order.invoice && !order.noPrintFinal &&
+        order.status !== 'received_by_shop') {
+      /* Queued / not received yet: Reprint inside resubmits the SAME
+         idempotency key — computer books + prints once, Admin and
+         employee alike. Never a second sale. */
+      return retry(order).then(function () { return { ok: true, queued: true }; });
+    }
+    /* Employee + Admin alike: receipt.reprint is a staff command; the
+       shop computer authorizes device + staff and audits the reprint.
+       Banner polls refreshCommands()/commandResult() until the computer
+       reports applied+printed (green) or rejected/printed:false (red). */
+    try {
+      if (!client.session && user) {
+        client.session = { role: user.role, name: user.name,
+          sectors: sectorsFor(user.name, user.role), pinVerifiedAt: Date.now() };
+      }
+      /* Manual Reprint inside always prints — tick on or off. The
+         key rides along so an unpaid / no-print slip (no invoice)
+         prints too. */
+      var cmd = client.queueReprint(order.invoice, order.idempotencyKey);
+      return flushCommands().then(function () {
+        var r = lastCommandResults[cmd.commandKey] || {};
+        return { ok: true, commandKey: cmd.commandKey, status: r.status, result: r.result };
+      });
+    } catch (e) {
+      return Promise.resolve({ ok: false, reason: String(e.message || e) });
+    }
+  }
+
+  /* ---------- admin commands ---------- */
+  function queueCommand(type, payload, opts) {
+    /* stock.add: ALL cashiers + Admin (syncs to Admin stock report);
+       every other command stays Admin-only. */
+    if (type === 'stock.add') {
+      var user = window.CNG_UI && window.CNG_UI.getUser();
+      if (!client.session && user) {
+        client.session = { role: user.role, name: user.name,
+          sectors: sectorsFor(user.name, user.role), pinVerifiedAt: Date.now() };
+      }
+      var scmd = client.queueStockAdd(payload);
+      flushCommands().then(function () { syncCatalog(); });
+      return scmd;
+    }
+    var cmd = client.queueAdminCommand(type, payload, opts || {});
+    flushCommands();
+    return cmd;
+  }
+  var lastCommandResults = {};
+  function flushCommands() {
+    return client.flushCommands()
+      .then(function () { return client.refreshCommandStatuses(); })
+      .then(function (rows) {
+        (rows || []).forEach(function (r) { lastCommandResults[r.key] = r; });
+        return rows;
+      })
+      .catch(function () { return []; });
+  }
+  /* Live reprint banner: re-read command states; applied/rejected are
+     remembered even after they leave the outbox. */
+  function refreshCommands() {
+    return flushCommands().then(function () {
+      return Object.assign({}, lastCommandResults);
+    });
+  }
+  function commandResult(key) { return lastCommandResults[key] || null; }
+  function flushAll() {
+    var ready = (cfg.transport === 'firebase' && (client.session || savedSession()))
+      ? ensureStaffSession().catch(function (e) {
+          lastStaffError = String((e && e.message) || e); return false;
+        })
+      : Promise.resolve(true);
+    return ready.then(function () { return refreshStatuses(); })
+      .catch(function () { return []; })
+      .then(function () { return flushCommands(); });
+  }
+  function isOnline() {
+    if (navigator && navigator.onLine === false) return false;
+    if (transport && transport.phoneOnline === false) return false;
+    return true;
+  }
+
+  /* ---------- pairing (one-time Admin setup, shared/README sequence) ----------
+     Phone: device account + keypair -> pairing request with code hash ->
+     Admin approves on the shop computer -> encrypted bundle (PIN
+     verifiers + staff credentials) -> secure store. Daily login is PIN
+     only. Runs only with transport='firebase' + config; in mock builds
+     it reports honestly that pairing opens at deployment. */
+  function pair(codeText) {
+    if (adapter && adapter.pair) {
+      return adapter.pair(codeText, client.deviceId).then(function (r) {
+        if (r && r.shopId && r.uid) {
+          client.savePairing(r);
+          return syncCatalog().then(function () { return { ok: true, pairing: client.pairing() }; });
+        }
+        return { ok: false, reason: 'pairing-refused' };
+      });
+    }
+    if (cfg.transport !== 'firebase' || !transport.createAccount) {
+      return Promise.resolve({ ok: false, reason: 'pairing-not-wired' });
+    }
+    var Auth = window.CNGPosAuth;
+    var parsed = Auth.parsePairingQr ? Auth.parsePairingQr(codeText) : null;
+    var code = parsed && parsed.code ? parsed.code : String(codeText || '').trim();
+    var expiresAt = parsed && parsed.expiresAt ? parsed.expiresAt : Date.now() + 10 * 60 * 1000;
+    if (!code) return Promise.resolve({ ok: false, reason: 'code-required' });
+    /* Retry-safe: reuse the saved device account + keypair. A fresh
+       random password per attempt would hit EMAIL_EXISTS after any
+       timeout/reject and pairing could never be retried. Credentials
+       are saved BEFORE signUp so an interrupted attempt recovers. */
+    var savedAcct = secureStore.load('cng_mobile_device_account') || {};
+    var deviceEmail = savedAcct.email || (client.deviceId + '@device.cupandgo.local');
+    var devicePassword = savedAcct.password || Auth.generateSecret(40);
+    if (!savedAcct.password) {
+      secureStore.save('cng_mobile_device_account',
+        { email: deviceEmail, password: devicePassword });
+    }
+    var signInDevice = function () { return transport.signIn(deviceEmail, devicePassword); };
+    var createOrSignIn = savedAcct.uid ? signInDevice()
+      : transport.createAccount(deviceEmail, devicePassword, true)
+          .catch(function (e) {
+            if (String(e && e.message || e).indexOf('EMAIL_EXISTS') > -1) return signInDevice();
+            throw e;
+          });
+    return createOrSignIn
+      .then(function (session) {
+        var deviceUid = session.uid || session.localId;
+        var keysReady = (savedAcct.privateKeyJwk && savedAcct.publicKeyJwk)
+          ? Promise.resolve({ privateKeyJwk: savedAcct.privateKeyJwk,
+              publicKeyJwk: savedAcct.publicKeyJwk })
+          : Auth.generateDeviceKeyPair();
+        return keysReady.then(function (keys) {
+          secureStore.save('cng_mobile_device_account',
+            { email: deviceEmail, password: devicePassword, uid: deviceUid,
+              privateKeyJwk: keys.privateKeyJwk, publicKeyJwk: keys.publicKeyJwk });
+          return Auth.pairingCodeHash(code).then(function (codeHash) {
+            return Auth.fingerprint(keys.publicKeyJwk).then(function (fp) {
+              return transport.submitPairingRequest({
+                codeHash: codeHash, label: 'Mobile POS ' + client.deviceId,
+                deviceUid: deviceUid, deviceId: client.deviceId, fingerprint: fp,
+                publicKey: JSON.stringify(keys.publicKeyJwk), expiresAt: expiresAt
+              });
+            });
+          }).then(function (req) {
+            var requestId = req.id;
+            var deadline = Date.now() + 2 * 60 * 1000;
+            return new Promise(function (resolve) {
+              (function poll() {
+                transport.getPairingRequest(requestId).then(function (r) {
+                  var status = r && (r.status || (r.request && r.request.status));
+                  if (status === 'approved') {
+                    transport.getBundle(client.deviceId).then(function (enc) {
+                      return Auth.decryptBundle(enc, keys.privateKeyJwk);
+                    }).then(function (bundleData) {
+                      secureStore.save('cng_mobile_bundle', bundleData);
+                      client.savePairing({ shopId: bundleData.shopId || cfg.shopId,
+                        uid: deviceUid, approvedBy: 'Admin' });
+                      resolve(syncCatalog().then(function () {
+                        return { ok: true, pairing: client.pairing() };
+                      }));
+                    }).catch(function (e) {
+                      resolve({ ok: false, reason: String(e.message || e) });
+                    });
+                  } else if (status === 'rejected' || Date.now() > deadline) {
+                    resolve({ ok: false, reason: status || 'pairing-timeout' });
+                  } else setTimeout(poll, 3000);
+                }).catch(function () {
+                  if (Date.now() > deadline) resolve({ ok: false, reason: 'pairing-timeout' });
+                  else setTimeout(poll, 3000);
+                });
+              })();
+            });
+          });
+        });
+      })
+      .catch(function (e) { return { ok: false, reason: String(e.message || e) }; });
+  }
+
+  /* ---------- header shop-computer status: truly live, never fake.
+     Computer heartbeat writes every ~4s. Green ONLY on a fresh
+     heartbeat (updatedAt age <20s, or updatedAt seen changing within
+     20s local time — clock-skew safe). Stale/off heartbeat = red
+     offline. Phone cannot reach server = amber No internet. A failed
+     read never leaves a stale green behind. ---------- */
+  var lastHeartbeatAt = null, lastHeartbeatSeenLocal = 0;
+  function headerState(state) {
+    var pill = document.getElementById('shopStatusText');
+    var dot = document.querySelector('.statusline .dot');
+    if (!pill) return;
+    var ar = window.CNG_UI && window.CNG_UI.getLang() === 'ar';
+    var text = state === 'online' ? (ar ? 'كمبيوتر المحل متصل' : 'Shop computer online')
+      : state === 'no-internet' ? (ar ? 'لا يوجد إنترنت' : 'No internet')
+      : (ar ? 'كمبيوتر المحل غير متصل' : 'Shop computer offline');
+    /* Same colours + 1.6s pulse ring as the computer Mobile pill. */
+    var color = state === 'online' ? '#22b573'
+      : state === 'no-internet' ? '#e08a00' : '#d93a2b';
+    var ring = state === 'online' ? 'rgba(34,181,115,.45)'
+      : state === 'no-internet' ? 'rgba(224,138,0,.45)' : 'rgba(217,58,43,.45)';
+    pill.textContent = text;
+    if (dot) {
+      dot.style.background = color;
+      dot.style.setProperty('--dot-ring', ring);
+    }
+  }
+  function refreshHeaderStatus() {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      headerState('no-internet');
+      return Promise.resolve(null);
+    }
+    return client.computerStatus().then(function (s) {
+      var now = Date.now();
+      var upd = s && Number(s.updatedAt) || 0;
+      if (upd && upd !== lastHeartbeatAt) {
+        lastHeartbeatAt = upd; lastHeartbeatSeenLocal = now;
+      }
+      var fresh = !!(s && s.online && upd &&
+        ((now - upd) < 20000 && (now - upd) > -20000 ||
+         (now - lastHeartbeatSeenLocal) < 20000 && upd === lastHeartbeatAt &&
+          lastHeartbeatSeenLocal > 0 && (now - upd) >= 20000 &&
+          /* only trust change-tracking after a 2nd distinct heartbeat */
+          headerState._seenTwice));
+      if (upd && lastHeartbeatSeenLocal && headerState._prevUpd &&
+          upd !== headerState._prevUpd) headerState._seenTwice = true;
+      if (upd) headerState._prevUpd = upd;
+      headerState(fresh ? 'online' : 'offline');
+      return s;
+    }).catch(function (e) {
+      var msg = String((e && (e.code || e.message)) || e).toLowerCase();
+      /* No pairing/computerUid yet = computer not reachable as paired:
+         offline, not a fake online. Network failure = no internet. */
+      headerState(/computeruid|pairing|permission|unauthorized/.test(msg)
+        ? 'offline' : 'no-internet');
+      return null;
+    });
+  }
+
+  /* ---------- in-app update ---------- */
+  function cmpVer(a, b) {
+    var pa = String(a || '0').split('.').map(Number);
+    var pb = String(b || '0').split('.').map(Number);
+    for (var i = 0; i < 3; i++) {
+      if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) - (pb[i] || 0);
+    }
+    return 0;
+  }
+  function parseManifest(m, current) {
+    m = m || {};
+    var version = m.mobileVersion || (m.apkUrl ? m.version : null);
+    var apkUrl = m.mobileApkUrl || m.apkUrl || null;
+    var notes = m.mobileNotes || m.notes || '';
+    return { ok: true, current: current, version: version, apkUrl: apkUrl,
+      notes: notes, newer: !!version && cmpVer(version, current) > 0 && !!apkUrl };
+  }
+  function checkUpdate() {
+    var current = (window.CupGoApp && CupGoApp.version && CupGoApp.version()) || cfg.appVersion;
+    /* PWA / web build: no APK exists to download. The service worker
+       is network-first for HTML/JS, so the running shell is already
+       the latest deployed one; the Update page offers Reload only. */
+    if (!window.CupGoApp) {
+      return Promise.resolve({ ok: true, pwa: true, current: current,
+        version: current, apkUrl: null, notes: '', newer: false });
+    }
+    if (!cfg.updateManifestUrl) {
+      return Promise.resolve({ ok: false, reason: 'update-server-not-set-yet', current: current });
+    }
+    var url = cfg.updateManifestUrl + (cfg.updateManifestUrl.indexOf('?') > -1 ? '&' : '?') + 't=' + Date.now();
+    /* Native bridge in the APK (WebView fetch from file:// fails);
+       plain fetch in a browser. */
+    var doFetch = (window.CNGNativeHttp && CNGNativeHttp.isAvailable())
+      ? CNGNativeHttp.createFetch(window.CupGoApp) : fetch;
+    return doFetch(url)
+      .then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      })
+      .then(function (m) { return parseManifest(m, current); })
+      .catch(function (e) { return { ok: false, reason: String(e && e.message || e), current: current }; });
+  }
+  var updateProgressCb = null;
+  window.__cngUpdateProgress = function (json) {
+    var d; try { d = JSON.parse(json); } catch (e) { return; }
+    if (updateProgressCb) updateProgressCb(d);
+  };
+  function installUpdate(apkUrl, onProgress) {
+    updateProgressCb = onProgress || null;
+    if (window.CupGoApp && window.CupGoApp.downloadAndInstall) {
+      window.CupGoApp.downloadAndInstall(apkUrl);
+      return true;
+    }
+    /* PWA / web: never offer an APK download — reload picks up the
+       latest deployed shell (network-first service worker). */
+    location.reload();
+    return true;
+  }
+  function isIosWeb() {
+    var ua = navigator.userAgent || '';
+    return /iPhone|iPad|iPod/i.test(ua) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  }
+  /* Web file save/share: navigator.share with a File where supported
+     (iOS Safari: also for plain Save, since a.download on a blob is
+     unreliable there — the share sheet offers Save to Files);
+     otherwise a blob download link. Returns 'share' or
+     'browser-download', or null if sharing was cancelled/failed and
+     no download happened. */
+  function saveBlobWeb(name, blob, share) {
+    if ((share || isIosWeb()) && navigator.share && navigator.canShare &&
+        typeof File !== 'undefined') {
+      try {
+        var file = new File([blob], name, { type: blob.type });
+        if (navigator.canShare({ files: [file] })) {
+          navigator.share({ files: [file], title: name }).catch(function () {});
+          return 'share';
+        }
+      } catch (e) { /* fall through to blob download */ }
+    }
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+    return 'browser-download';
+  }
+  function savePdfFile(name, bytes, share) {
+    if (window.CupGoApp && window.CupGoApp.savePdfFile) {
+      var bin = '';
+      for (var i = 0; i < bytes.length; i += 32768)
+        bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 32768));
+      if (share && window.CupGoApp.sharePdfFile)
+        window.CupGoApp.sharePdfFile(name, btoa(bin));
+      else window.CupGoApp.savePdfFile(name, btoa(bin));
+      return 'downloads';
+    }
+    return saveBlobWeb(name,
+      new Blob([bytes], { type: 'application/pdf' }), !!share);
+  }
+  function saveTextFile(name, text) {
+    if (window.CupGoApp && window.CupGoApp.saveTextFile) {
+      window.CupGoApp.saveTextFile(name, text);
+      return 'downloads';
+    }
+    return saveBlobWeb(name,
+      new Blob([text], { type: 'text/plain;charset=utf-8' }), false);
+  }
+
+  /* Restore persistent session (pairing/login/outbox/catalog survive
+     close + in-place update). Demo/screenshot states skip restore. */
+  var params = new URLSearchParams(location.search);
+  if (!params.get('screen')) {
+    var saved = savedSession();
+    if (saved && window.CNG_UI && (cfg.transport !== 'firebase' || client.isPaired())) {
+      client.session = { role: saved.role, name: saved.name, sectors: sectorsFor(saved.name, saved.role) };
+      window.CNG_UI.setUser({ name: saved.name, role: saved.role, sectors: sectorsFor(saved.name, saved.role) });
+      document.body.classList.remove('authMode');
+      window.CNG_UI.goSale();
+      syncCatalog();
+      flushAll();
+    } else {
+      /* Unpaired first launch: Pair page, never the PIN pad. */
+      if (cfg.transport === 'firebase' && !client.isPaired() && window.CNG_UI) {
+        window.CNG_UI.showPair();
+      } else if (window.CNG_UI) {
+        window.CNG_UI.showLogin();
+      }
+      syncCatalog();
+    }
+    refreshHeaderStatus();
+    setInterval(refreshHeaderStatus, 10000);
+    setInterval(function () {
+      if ((client.session || savedSession()) && queuedOrders().length)
+        refreshStatuses();
+    }, 20000);
+    window.addEventListener('online', function () { flushAll(); syncCatalog(); refreshHeaderStatus(); });
+    window.addEventListener('offline', function () { headerState('no-internet'); });
+  }
+
+  window.CNG_LIVE = {
+    client: client, transport: transport, storage: storage, adapter: adapter,
+    config: cfg, loginWithPin: loginWithPin, verifyPin: verifyPin, refreshBundle: refreshBundle, ensureStaffSession: ensureStaffSession,
+    onLogin: onLogin, onLogout: onLogout, savedSession: savedSession,
+    submitOrder: submitOrder, flushCurrent: flushCurrent, retry: retry,
+    queuedOrders: queuedOrders, retryByKey: retryByKey, refreshStatuses: refreshStatuses,
+    reprint: reprint, history: history, saveHistory: saveHistory,
+    queueCommand: queueCommand, flushCommands: flushCommands, flushAll: flushAll,
+    refreshCommands: refreshCommands, commandResult: commandResult,
+    syncCatalog: syncCatalog, receiptSettings: receiptSettings,
+    autoPrintOff: autoPrintOff, isFinalStatus: isFinalStatus,
+    isOnline: isOnline, pair: pair, isPaired: function () { return client.isPaired(); }, checkUpdate: checkUpdate,
+    installUpdate: installUpdate, saveTextFile: saveTextFile, savePdfFile: savePdfFile,
+    refreshHeaderStatus: refreshHeaderStatus, sha256Hex: sha256Hex,
+    secureStore: secureStore, bundle: bundle, verifiers: verifiers,
+    get lastLoginError() { return lastLoginError; },
+    get lastBundleError() { return lastBundleError; },
+    get lastStaffError() { return lastStaffError; }
+  };
+})();

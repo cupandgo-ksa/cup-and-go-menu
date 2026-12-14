@@ -1,0 +1,927 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Cup and Go Mobile POS</title>
+<!-- PWA (web build): installable shell; pairing + PIN still required. -->
+<meta name="description" content="Cup and Go Mobile POS — paired staff phones only. Pairing and PIN required.">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#7a1226">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Cup and Go POS">
+<meta name="format-detection" content="telephone=no">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://cup-and-go-pos-e0ad1-default-rtdb.firebaseio.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="/logo-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-logo.png">
+<style>
+/* No visible scrollbar bars anywhere — finger/wheel scroll still works. */
+*{scrollbar-width:none!important;-ms-overflow-style:none!important}*::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}
+*{box-sizing:border-box}html,body{margin:0;min-height:100%;font-family:Arial,Helvetica,sans-serif;color:#2b1118;background:#e9e2e4}
+:root{--cngBg:repeating-linear-gradient(90deg,transparent 0 11px,rgba(92,69,66,.028) 12px 13px),radial-gradient(ellipse at 50% 42%,#faf6f3 0%,#fff 70%)}
+body{background-color:#fff;background-image:var(--cngBg)}
+button,input,select{font:inherit}button{cursor:pointer;white-space:nowrap;-webkit-tap-highlight-color:transparent;touch-action:manipulation}button:active{transform:scale(.98)}
+.phone{max-width:430px;min-height:100dvh;margin:0 auto;position:relative;background-color:#fff;background-image:var(--cngBg);box-shadow:0 0 45px rgba(58,13,21,.18);overflow-x:clip}
+.top{position:fixed;top:0;left:50%;transform:translateX(-50%);width:min(430px,100%);z-index:20;background:#fff;color:#4a0d1b;padding:10px 15px 10px;border-bottom:3px solid #c9a227;box-shadow:0 4px 16px rgba(58,13,21,.06)}
+.toprow{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px}.toprow .burger{justify-self:start}.toprow .lang{justify-self:end}.logo{display:grid;place-items:center;background:#fff}.logo img{height:46px;width:auto;max-width:150px;object-fit:contain;display:block}
+.brand{flex:1;min-width:0}.brand b{font-size:19px;letter-spacing:.2px}.brand b span{color:#e7c65a}.brand small{display:block;opacity:.82;margin-top:2px;font-size:11px;letter-spacing:1.4px;text-transform:uppercase}
+.lang{height:36px;border:1px solid #e2ccd2;background:#fff;color:#7a1226;border-radius:999px;padding:0 13px;font-weight:800;font-size:13px;flex:0 0 auto}
+.statusline{display:flex;justify-content:space-between;align-items:center;margin-top:10px;font-size:12px}.pill{display:inline-flex;align-items:center;gap:6px;background:#fdf3f5;border:1px solid #f0dde2;color:#6d2436;padding:5px 9px;border-radius:999px}.dot{width:9px;height:9px;min-width:9px;border-radius:50%;background:#e08a00;--dot-ring:rgba(224,138,0,.45);animation:dotPulse 1.6s ease-out infinite}@keyframes dotPulse{0%{box-shadow:0 0 0 0 var(--dot-ring)}70%{box-shadow:0 0 0 6px transparent}100%{box-shadow:0 0 0 0 transparent}}
+main{padding:119px 14px 112px}body.authMode main{padding:0}.saleSticky{position:sticky;top:105px;z-index:19;margin:-14px -14px 4px;padding:12px 14px 2px;background-color:#fff;background-image:var(--cngBg);box-shadow:0 8px 14px -10px rgba(58,13,21,.25)}.screen{display:none}.screen.on{display:block;animation:rise .35s ease}body.demo .screen{animation:none}@keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.card{background:rgba(255,255,255,.94);border:1px solid rgba(122,18,38,.13);border-radius:20px;box-shadow:0 10px 28px rgba(58,13,21,.09);padding:16px}
+.proto{display:inline-block;background:#fff4d6;color:#7a5a00;border:1px solid #e7c65a;border-radius:999px;padding:4px 9px;font-size:11px;font-weight:900;letter-spacing:.8px;text-transform:uppercase}
+h1{font-size:27px;margin:10px 0 5px;color:#4a0d1b}h2{font-size:19px;margin:0 0 10px;color:#4a0d1b}.muted{color:#7a6870;font-size:13px;line-height:1.45}
+label{display:block;font-size:12px;font-weight:800;color:#6d2436;margin:16px 0 7px;line-height:1.2;white-space:nowrap;text-transform:uppercase;letter-spacing:.7px}
+select,input{width:100%;border:1.5px solid #e2ccd2;background:#fff;border-radius:13px;padding:12px 13px;outline:none;color:#2b1118}select:focus,input:focus{border-color:#7a1226;box-shadow:0 0 0 3px rgba(122,18,38,.1)}
+.pinDots{display:flex;justify-content:center;gap:12px;margin:16px 0 4px}.pinDots i{width:14px;height:14px;border:2px solid #c9a227;border-radius:50%}.pinDots i.f{background:#7a1226;border-color:#7a1226}
+.keys{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin-top:14px}.keys button{border:1px solid #ead6dc;background:#fff;border-radius:15px;padding:13px;font-size:19px;font-weight:800;color:#4a0d1b;box-shadow:0 4px 12px rgba(58,13,21,.05)}.keys button:active{transform:scale(.97);background:#fff0f3}
+.primary{width:100%;min-height:50px;border:0;border-radius:16px;padding:0 16px;background:linear-gradient(135deg,#8c1730,#5c0d1d);color:#fff;font-weight:900;font-size:16px;box-shadow:0 10px 22px rgba(122,18,38,.25);display:flex;align-items:center;justify-content:center;gap:9px}.primary:disabled{opacity:.45;box-shadow:none}
+.secondary{height:50px;border:1.5px solid #d9b8c1;background:#fff;color:#7a1226;border-radius:14px;padding:0 10px;font-weight:900;font-size:14px}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:7px;background:#f3e4e8;border-radius:15px;padding:5px;margin-bottom:4px}.seg button{height:42px;border:0;background:transparent;border-radius:11px;padding:0 6px;font-weight:900;font-size:13.5px;color:#7a4a56;overflow:hidden;text-overflow:ellipsis}.seg button.on{background:#fff;color:#7a1226;box-shadow:0 4px 12px rgba(58,13,21,.12)}
+.cats{display:flex;gap:9px;overflow-x:auto;overflow-y:hidden;padding:3px 1px 10px;scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}.cats::-webkit-scrollbar{display:none}
+.catTile{position:relative;flex:0 0 78px;width:78px;background:none;border:0;padding:0;text-align:center}
+.catTile .frame{position:relative;display:block;width:72px;height:72px;margin:0 auto}
+.catTile .fold{position:absolute;inset:0;background:#e8d3da;clip-path:url(#cngFoldClip);-webkit-clip-path:url(#cngFoldClip)}
+.catTile.on .fold{background:#783344}
+.catTile .pic{position:absolute;inset:2.5px;background:#fff;overflow:hidden;clip-path:url(#cngFoldClip);-webkit-clip-path:url(#cngFoldClip)}
+.catTile .pic img{position:absolute;inset:0;width:100%;height:100%;display:block}
+.catTile .pic .bg{object-fit:cover;filter:blur(10px) brightness(.72);transform:scale(1.25)}
+.catTile .pic .fg{object-fit:contain}
+.catTile .pic img.cyc{opacity:0;transition:opacity .8s}.catTile .pic img.cyc.on{opacity:1}
+.catTile .cname{display:block;margin-top:5px;font-size:11px;line-height:1.15;font-weight:800;color:#4a2430;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.catTile.on .cname{color:#783344;font-weight:900}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:11px}@keyframes tapPop{0%{transform:scale(1)}35%{transform:scale(.90)}55%{transform:scale(.90)}78%{transform:scale(1.03)}100%{transform:scale(1)}}@keyframes tapRing{0%{box-shadow:0 0 0 0 rgba(201,162,75,.95),0 0 0 3px rgba(122,18,38,.85)}55%{box-shadow:0 0 0 10px rgba(201,162,75,.45),0 0 0 4px rgba(122,18,38,.9)}100%{box-shadow:0 0 0 18px rgba(201,162,75,0),0 7px 18px rgba(58,13,21,.07)}}.prod.tapped{animation:tapPop .5s cubic-bezier(.34,1.56,.64,1),tapRing .5s ease-out;z-index:2}.catTile{transition:transform .18s cubic-bezier(.34,1.56,.64,1)}.catTile:active{transform:scale(.90)}.prod{white-space:normal;position:relative;border:1px solid rgba(122,18,38,.12);background:#fff;border-radius:18px;overflow:hidden;text-align:left;padding:0;box-shadow:0 7px 18px rgba(58,13,21,.07)}.prod .photo{position:relative;display:block;width:100%;aspect-ratio:1/.94;overflow:hidden;background:#2b1118}.prod .photo img{position:absolute;inset:0;width:100%;height:100%;display:block;object-fit:cover;object-position:center 63%;transform:scale(1.09);transform-origin:center 60%}.prod .info{display:block;padding:9px 10px 11px}.prod b{display:block;font-size:12.5px;line-height:1.28;height:32px;overflow:hidden;color:#35121c}.prod .priceRow{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:5px}.prod .price{display:inline-block;color:#7a1226;font-weight:900;background:#fff0f3;border:1px solid #f0d3da;border-radius:999px;padding:3px 9px;font-size:13px;white-space:nowrap}.addBtn{width:34px;height:34px;flex:0 0 auto;border-radius:50%;border:1.5px solid #d9b8c1;background:#fff;color:#7a1226;font-size:21px;line-height:1;font-weight:900;display:grid;place-items:center;box-shadow:0 4px 10px rgba(58,13,21,.08)}
+.cartbar{min-height:58px;position:fixed;z-index:25;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom));width:min(402px,calc(100% - 24px));border:0;border-radius:19px;background:linear-gradient(135deg,#3a0d15,#7a1226);color:#fff;padding:14px 16px;display:flex;justify-content:space-between;align-items:center;box-shadow:0 14px 32px rgba(58,13,21,.35);font-weight:900}.cartbar small{display:block;opacity:.8;font-weight:700;margin-top:2px}.cartbar .total{font-size:20px}
+.pageHead{display:flex;align-items:center;gap:11px;margin:2px 0 14px}.pageHead h1{margin:0;font-size:24px}.backBtn{width:40px;height:40px;flex:0 0 auto;border-radius:13px;border:1px solid #e2ccd2;background:#fff;color:#7a1226;display:grid;place-items:center;box-shadow:0 4px 12px rgba(58,13,21,.07)}[dir=rtl] .backBtn svg{transform:scaleX(-1)}.pageCard{background:rgba(255,255,255,.94);border:1px solid rgba(122,18,38,.13);border-radius:20px;box-shadow:0 10px 28px rgba(58,13,21,.09);padding:16px}
+.line{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #f0dde2}.line img{width:52px;height:52px;border-radius:12px;object-fit:cover;object-position:center 63%;background:#f6ece7}.line .grow{flex:1}.line b{font-size:13px}.line small{color:#7a6870}.stepper{display:flex;align-items:center;gap:7px}.stepper b{min-width:18px;text-align:center}.stepper button{width:30px;height:30px;flex:0 0 auto;border-radius:50%;border:1px solid #d9b8c1;background:#fff;color:#7a1226;font-weight:900}
+.totals{margin:13px 0}.totals div{display:flex;justify-content:space-between;padding:4px 0}.totals .grand{font-size:20px;font-weight:900;color:#4a0d1b;border-top:1px solid #ead6dc;margin-top:6px;padding-top:9px}
+/* ---- One-tap payment like computer POS: Cash/Card finalize + print inside ---- */
+.amtRow{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.amtField label{margin:12px 0 6px}
+.amtField input{height:52px;font-size:19px;font-weight:900;text-align:center;padding:0 8px;border-radius:14px}
+.amtField input.auto{background:#faf3f5;color:#8a6a72;border-style:dashed}
+.chips{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-top:9px}.chips button{height:38px;border:1px solid #d9b8c1;background:#fff;border-radius:999px;padding:0 2px;font-weight:800;font-size:12.5px;color:#7a1226;overflow:hidden}
+.chips button.on{background:#7a1226;border-color:#7a1226;color:#fff;box-shadow:0 5px 12px rgba(122,18,38,.28)}
+.changeBar{min-height:50px;margin:12px 0;display:flex;align-items:center;justify-content:center;gap:8px;text-align:center;border-radius:14px;padding:7px 10px;background:#f3e4e8;color:#6d2436;font-weight:900;font-size:14.5px;line-height:1.25}
+.changeBar b{font-size:19px;white-space:nowrap}
+.changeBar.ready{background:#e7f6ee;border:1.5px solid #16834f;color:#0d5c37}
+.changeBar.err{background:#fdecea;border:1.5px solid #b42318;color:#8f1d14}
+.payBig{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.payBtn{height:66px;border-radius:17px;border:2px solid #c9a227;color:#fff;display:flex;align-items:center;justify-content:center;gap:10px;padding:0 8px;box-shadow:0 11px 22px rgba(58,13,21,.24)}
+.payBtn svg{width:29px;height:29px;flex:0 0 auto}
+.payBtn .pl{text-align:start;line-height:1.12;min-width:0}
+.payBtn .pl b{display:block;font-size:20px;letter-spacing:.4px;overflow:hidden;text-overflow:ellipsis}
+.payBtn .pl small{display:block;font-size:10.5px;font-weight:800;opacity:.88;letter-spacing:.6px;text-transform:uppercase;overflow:hidden;text-overflow:ellipsis}
+.payBtn.cash{background:linear-gradient(140deg,#1d9a5f,#0d5c37)}
+.payBtn.card{background:linear-gradient(140deg,#1c63d8,#0d3d8f)}
+.actionRow{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:9px;margin-top:10px}
+.actionBtn{height:54px;border-radius:15px;display:flex;align-items:center;justify-content:center;gap:6px;padding:0 3px;font-weight:900;font-size:13.5px;overflow:hidden}
+.actionBtn svg{width:19px;height:19px;flex:0 0 auto}
+.actionBtn span{overflow:hidden;text-overflow:ellipsis}
+.actionBtn.split{background:linear-gradient(140deg,#8c1730,#5c0d1d);border:1.5px solid #c9a227;color:#fff;box-shadow:0 8px 18px rgba(122,18,38,.24)}
+.actionBtn.delivery{background:#fff;border:1.5px solid #7a1226;color:#7a1226}
+.actionBtn.print{background:#fff;border:1.5px dashed #b8862e;color:#7a5a00}
+.payHint{margin:10px 2px 0;text-align:center;color:#7a6870;font-size:12px;line-height:1.4}
+.splitTotal{text-align:center;padding:6px 0 2px}.splitTotal small{display:block;color:#7a6870;font-weight:800;letter-spacing:1.6px;text-transform:uppercase;font-size:11px}
+.splitTotal b{font-size:34px;color:#4a0d1b}
+.splitBar{height:12px;border-radius:99px;overflow:hidden;display:flex;background:#f0dde2;margin:14px 0 4px}
+.splitBar i{display:block;height:100%;transition:width .25s}
+.splitBar .sc{background:linear-gradient(90deg,#1d9a5f,#0d5c37)}.splitBar .sk{background:linear-gradient(90deg,#1c63d8,#0d3d8f)}
+.readyLine{min-height:22px;text-align:center;font-weight:900;font-size:13.5px;color:#0d5c37;margin:8px 0 2px;white-space:nowrap;overflow:hidden}
+.readyLine.err{color:#8f1d14}
+.noteBox{background:#fff8e6;border:1px solid #ecd28a;color:#6b5200;border-radius:14px;padding:11px 12px;font-size:13px;line-height:1.45;margin:12px 0}
+.timeline{margin:18px 0}.step{display:flex;gap:12px;position:relative;padding-bottom:22px}.step:before{content:"";position:absolute;inset-inline-start:16px;top:36px;bottom:0;width:2px;background:#ead6dc}.step:last-child:before{display:none}.step .ic{width:34px;height:34px;border-radius:50%;background:#f3e4e8;color:#9a7b84;display:grid;place-items:center;z-index:1;flex:0 0 auto}.step.done .ic{background:#16834f;color:#fff}.step.active .ic{background:#c9a227;color:#fff;animation:pulse 1s infinite}.step.fail .ic{background:#b42318;color:#fff}@keyframes pulse{50%{transform:scale(1.08)}}.step b{display:block}.step small{color:#7a6870}
+.receiptWrap{background:#fff;border:1px solid #ead6dc;border-radius:18px;padding:14px;overflow:auto;box-shadow:0 8px 22px rgba(58,13,21,.08)}
+.demo{margin-top:14px;border:1px dashed #c9a227;background:#fffaf0;border-radius:16px;padding:12px}.demo label{margin:0 0 8px}.toggles{display:grid;grid-template-columns:1fr 1fr;gap:8px}.toggles button{height:42px;border:1px solid #e2ccd2;background:#fff;border-radius:12px;padding:0 6px;font-weight:800;font-size:13px;overflow:hidden;text-overflow:ellipsis}.toggles button.off{opacity:.5;text-decoration:line-through}
+svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+[dir=rtl] .brand small{letter-spacing:0}
+@media(max-width:360px){.grid{grid-template-columns:1fr 1fr}.payBtn .pl b{font-size:17px}.actionBtn{font-size:13px;gap:5px}}
+
+/* ---- Same login as computer POS, mobile UI ---- */
+body.authMode .top{display:none}body.authMode main{padding:0}
+#loginScreen,#pairScreen{min-height:100dvh;display:none;flex-direction:column;align-items:center;justify-content:center;padding:26px 18px 34px;position:relative;background-color:#fff;background-image:var(--cngBg)}
+#loginScreen.on,#pairScreen.on{display:flex;animation:none}
+#loginScreen.shake .loginBox{animation:shake .3s}@keyframes shake{25%{transform:translateX(-7px)}75%{transform:translateX(7px)}}
+.loginLang{position:absolute;top:16px;inset-inline-end:16px;height:36px;border:1px solid rgba(122,18,38,.25);background:#fff;color:#7a1226;border-radius:999px;padding:0 14px;font-weight:800;font-size:13px}
+.loginBox{width:320px;max-width:92vw;background:rgba(255,255,255,.88);backdrop-filter:blur(16px);border:1px solid rgba(122,18,38,.13);border-top:3px solid #b8862e;border-radius:24px;box-shadow:0 24px 60px rgba(58,13,21,.16);padding:16px 22px 18px;display:flex;flex-direction:column;align-items:center;gap:8px}
+.loginLogo img{height:126px;width:auto;max-width:230px;object-fit:contain;display:block}
+.loginName{font-size:17px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:#501825;margin-top:2px}
+.loginName span{color:#b8862e;text-transform:none;letter-spacing:0;font-style:italic}
+.loginTitle{color:#8a6a6e;font-size:11px;font-weight:800;letter-spacing:.32em;text-indent:.32em;margin-top:4px}
+#loginDots{display:flex;gap:10px;margin:5px 0 2px}#loginDots i{width:11px;height:11px;border-radius:50%;border:1.6px solid #b8862e;display:block}
+#loginDots i.f{background:#501825;border-color:#501825}
+.loginKeys{display:grid;grid-template-columns:repeat(3,68px);gap:7px}
+.loginKeys button{height:46px;border-radius:13px;background:#fff;border:1px solid rgba(122,18,38,.14);color:#501825;font-size:16px;font-weight:800;box-shadow:0 4px 12px rgba(58,13,21,.07)}
+.loginKeys button:active{background:#fff0f3;transform:scale(.96)}
+#loginErr,#pairErr{color:#b3261e;font-weight:800;font-size:13px;min-height:17px;text-align:center}
+.pairHelp{color:#7a6870;font-size:13px;line-height:1.55;text-align:center;margin:2px 0}
+.pairHelp b{color:#501825}
+.pairCode{width:100%;height:58px;text-align:center;font-size:28px;font-weight:900;letter-spacing:8px;text-indent:8px;color:#501825;border:1.5px solid #e2ccd2;border-radius:15px;background:#fff;outline:none}
+.pairCode:focus{border-color:#7a1226;box-shadow:0 0 0 3px rgba(122,18,38,.12)}
+.pairCode:disabled{opacity:.55}
+.pairBtn{width:100%;min-height:52px;border:0;border-radius:15px;background:linear-gradient(135deg,#8c1730,#5c0d1d);color:#fff;font-weight:900;font-size:16px;box-shadow:0 10px 22px rgba(122,18,38,.25)}
+.pairBtn:disabled{opacity:.45;box-shadow:none}
+.pairCancel{width:100%;height:46px;border:1.5px solid #d9b8c1;background:#fff;color:#7a1226;border-radius:14px;font-weight:900;font-size:14px;display:none}
+.pairWait{display:none;flex-direction:column;align-items:center;gap:8px;color:#6d2436;font-weight:800;font-size:14px;text-align:center;line-height:1.5}
+.pairWait.on{display:flex}
+.pairSpin{width:34px;height:34px;border-radius:50%;border:4px solid #f0d3da;border-top-color:#7a1226;animation:pairSpin .8s linear infinite}
+@keyframes pairSpin{to{transform:rotate(360deg)}}
+.loginPower{margin-top:16px;width:46px;height:46px;border-radius:50%;border:1px solid rgba(122,18,38,.25);background:#fff;color:#7a1226;display:grid;place-items:center;box-shadow:0 6px 16px rgba(58,13,21,.1)}
+/* ---- Welcome Back: same as computer ---- */
+#posWelcome{position:fixed;inset:0;z-index:300;background-color:#fff;background-image:var(--cngBg);display:none;align-items:center;justify-content:center;text-align:center;cursor:pointer;transition:opacity .45s ease}
+#posWelcome.on{display:flex}#posWelcome.hide{opacity:0;pointer-events:none}
+#posWelcome .wname{font-size:15px;letter-spacing:4px;white-space:nowrap;color:#9a7b4f;font-weight:700;text-transform:uppercase;animation:wRise .9s ease both}
+#posWelcome h1{margin:12px 0 0;font-family:Georgia,'Times New Roman',serif;font-size:clamp(30px,9vw,44px);white-space:nowrap;font-weight:700;color:#4a0e1c;letter-spacing:1px;line-height:1.1}
+#posWelcome h1 span{display:inline-block;opacity:0;transform:translateY(34px);animation:wLetter .8s cubic-bezier(.2,.8,.25,1) forwards}
+#posWelcome h1 .gold{color:#c9a227;font-style:italic}
+#posWelcome .wrule{margin:26px auto 0;width:min(340px,72vw);height:3px;background:#eadfce;overflow:hidden;border-radius:99px}
+#posWelcome .wrule i{display:block;height:100%;width:0;background:linear-gradient(90deg,#c9a227,#6d1226);animation:wSweep 1.75s ease .35s forwards}
+#posWelcome .wload{margin-top:22px;font-size:13px;letter-spacing:4px;color:#9a7b4f;font-weight:700;animation:wRise .9s ease .7s both}
+#posWelcome .wdots{margin-top:15px;display:flex;gap:10px;justify-content:center}
+#posWelcome .wdots i{width:10px;height:10px;border-radius:50%;background:#6d1226;animation:wBounce 1.1s ease-in-out infinite}
+#posWelcome .wdots i:nth-child(2){background:#c9a227;animation-delay:.15s}#posWelcome .wdots i:nth-child(3){animation-delay:.3s}
+@keyframes wLetter{to{opacity:1;transform:none}}@keyframes wRise{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+@keyframes wSweep{to{width:100%}}@keyframes wBounce{0%,100%{transform:translateY(0);opacity:.45}50%{transform:translateY(-8px);opacity:1}}
+body.demo .drawer{transition:none}body.demo #posWelcome h1 span,body.demo #posWelcome .wname,body.demo #posWelcome .wload{opacity:1;transform:none;animation:none}
+body.demo #posWelcome .wrule i{width:100%;animation:none}
+/* ---- Drawer: Admin full sectors / Employee limited ---- */
+.burger{border:1px solid #e2ccd2;background:#fff;color:#7a1226;width:40px;height:40px;border-radius:12px;display:grid;place-items:center;flex:0 0 auto}
+.drawerBack{position:fixed;inset:0;z-index:60;background:rgba(35,5,12,.5);display:none}.drawerBack.on{display:block}
+.drawer{position:fixed;top:0;bottom:0;inset-inline-start:0;width:min(342px,92vw);height:100dvh;z-index:61;background-color:#fff;background-image:var(--cngBg);transform:translateX(-105%);transition:transform .32s ease;display:flex;flex-direction:column;overflow:hidden;box-shadow:24px 0 60px rgba(58,13,21,.3)}
+[dir=rtl] .drawer{transform:translateX(105%)}.drawer.open{transform:none!important}
+.dhead{flex:0 0 auto;padding:16px;border-bottom:1px solid #f0dde2;background:#fff}.dhead .dlogo{font-size:20px;font-weight:900;color:#501825}.dhead .dlogo span{color:#b8862e;font-style:italic}.ditem>span:last-child{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.dhead .sub{color:#7a6870;font-size:12px;margin-top:3px}.rolePill{display:inline-block;margin-top:8px;background:#7a1226;color:#fff;border-radius:999px;padding:4px 11px;font-size:11px;font-weight:900;letter-spacing:.4px}
+.dlist{overflow-y:auto;overflow-x:hidden;padding:8px 10px 18px;flex:1 1 auto;min-height:0;overscroll-behavior:contain}.dgroup{font-size:11px;font-weight:900;letter-spacing:2px;color:#b8862e;margin:15px 6px 6px}
+.ditem{width:100%;max-width:100%;min-height:54px;display:flex;gap:10px;align-items:center;text-align:start;border:1px solid transparent;background:transparent;border-radius:14px;padding:8px 10px;color:#35121c;font-weight:800;font-size:14px;overflow:hidden;white-space:nowrap}
+.ditem small{display:block;color:#8a6a6e;font-weight:600;font-size:11px;line-height:1.3;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ditem:active,.ditem.on{background:#fff0f3;border-color:#f0d3da}
+.ditem .dic{width:32px;height:32px;border-radius:11px;background:#fff;border:1px solid #ead6dc;color:#7a1226;display:grid;place-items:center;flex:0 0 auto}
+.dfoot{flex:0 0 auto;padding:12px 14px calc(12px + env(safe-area-inset-bottom));border-top:1px solid #f0dde2;background:#fff;display:grid;gap:8px}
+.dfoot .logout{height:48px;border:0;border-radius:13px;padding:0 12px;background:#7a1226;color:#fff;font-weight:900;font-size:14px}
+.dfoot .closeApp{height:48px;border:1.5px solid #d9b8c1;border-radius:13px;padding:0 12px;background:#fff;color:#7a1226;font-weight:900;font-size:14px}
+/* ---- Exact computer receipt preview ---- */
+.rcpt{width:min(72mm,100%);margin:0 auto;font-family:Arial,Helvetica,sans-serif;color:#000;line-height:1.3}
+.rcpt *{font-family:Arial,Helvetica,sans-serif}.rcpt h3{text-align:center;margin:0;font-size:21px;font-weight:900;letter-spacing:3px}
+.rcpt .c{text-align:center;font-size:11px;line-height:1.35}.rcpt .orn{text-align:center;font-size:10px;letter-spacing:2px;margin:2px 0}
+.rcpt .inv{text-align:center;font-size:13px;font-weight:900;letter-spacing:1px}.rcpt .serve{text-align:center;font-size:10px;letter-spacing:4px;margin:1px 0 3px}
+.rcpt .mode{text-align:center;margin:3px 0 4px}.rcpt .mode span{display:inline-block;border:2px solid #000;border-radius:999px;padding:2px 22px;font-size:15px;font-weight:900;letter-spacing:3px}
+.rcpt hr{border:0;border-top:1px dashed #000;margin:4px 0}.rcpt hr.dbl{border-top:3px double #000;margin:4px 0}
+.rcpt .r{display:flex;justify-content:space-between;gap:8px;padding:1px 0;font-size:12px}.rcpt .r span:last-child{text-align:right;white-space:nowrap}
+.rcpt table.ritems{width:100%;border-collapse:collapse;font-size:12px}.rcpt table.ritems th,.rcpt table.ritems td{padding:2px;text-align:right;vertical-align:top}
+.rcpt table.ritems th{border-bottom:1px solid #000;font-size:11px}.rcpt table.ritems td{border-bottom:1px dotted #999}
+.rcpt table.ritems th:first-child,.rcpt table.ritems td:first-child{text-align:left;width:46%}
+.rcpt .big{font-size:16px;font-weight:900;border:2px solid #000;outline:1px solid #000;outline-offset:2px;padding:4px 6px;margin:6px 2px}
+.rcpt .bal{font-size:15px;font-weight:900;padding:2px 0}.rcpt .qr{text-align:center;margin:3px 0 0;line-height:0}
+.rcpt .qr svg{width:25mm;height:25mm}.rcpt .thanks{text-align:center;font-size:24px;font-weight:900;letter-spacing:1px;margin-top:3px}
+.rcpt .again{text-align:center;font-size:10px;letter-spacing:2px}
+/* ---- Flavor / box option popup (premium) ---- */
+.optBack{position:fixed;inset:0;z-index:120;background:rgba(35,5,12,.55);backdrop-filter:blur(5px);display:none;align-items:flex-end;justify-content:center}
+.optBack.on{display:flex}
+.optCard{width:min(430px,100%);max-height:92dvh;overflow-y:auto;background:linear-gradient(180deg,#fff,#fff8f6);border-radius:26px 26px 0 0;border-top:3px solid #c9a227;box-shadow:0 -18px 55px rgba(58,13,21,.4);padding:14px 16px calc(16px + env(safe-area-inset-bottom));animation:optUp .32s cubic-bezier(.2,.9,.3,1)}
+@keyframes optUp{from{transform:translateY(46px);opacity:0}to{transform:none;opacity:1}}
+.optHead{display:flex;gap:12px;align-items:center}
+.optHead img{width:58px;height:58px;border-radius:16px;object-fit:cover;object-position:center 62%;border:2px solid #e7c65a;box-shadow:0 6px 16px rgba(58,13,21,.18)}
+.optHead .grow{flex:1;min-width:0}.optHead b{display:block;font-size:19px;color:#4a0d1b;line-height:1.2}
+.optHead small{display:block;color:#8a6a6e;font-weight:800;font-size:12.5px;margin-top:3px}
+.optPrice{background:#fff0f3;border:1px solid #f0d3da;color:#7a1226;font-weight:900;border-radius:999px;padding:5px 12px;font-size:14px;white-space:nowrap}
+.optX{width:36px;height:36px;flex:0 0 auto;border-radius:50%;border:1px solid #ead6dc;background:#fff;color:#7a1226;font-size:17px;font-weight:900;display:grid;place-items:center}
+.optGrid{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:15px 0 4px}
+.optChoice{position:relative;display:flex;align-items:center;gap:10px;text-align:start;background:#fff;border:1.5px solid #ead6dc;border-radius:16px;padding:11px 12px;min-height:56px;box-shadow:0 4px 12px rgba(58,13,21,.05);transition:border-color .15s,background .15s,transform .1s}
+.optChoice:active{transform:scale(.98)}
+.optChoice .dot2{width:30px;height:30px;flex:0 0 auto;border-radius:50%;border:2px solid rgba(255,255,255,.9);box-shadow:0 3px 9px rgba(0,0,0,.25),inset 0 -5px 9px rgba(0,0,0,.22),inset 0 4px 6px rgba(255,255,255,.55)}
+.optChoice b{font-size:13.5px;line-height:1.25;color:#35121c;white-space:normal}
+.optChoice .tick{margin-inline-start:auto;width:23px;height:23px;flex:0 0 auto;border-radius:50%;border:1.5px solid #d9b8c1;color:transparent;display:grid;place-items:center;font-size:13px;font-weight:900}
+.optChoice.on{border-color:#7a1226;background:linear-gradient(135deg,#fff0f3,#fff8ec);box-shadow:0 7px 18px rgba(122,18,38,.16)}
+.optChoice.on .tick{background:#7a1226;border-color:#7a1226;color:#fff}
+.optCount{text-align:center;color:#8a6a6e;font-weight:800;font-size:12.5px;margin:9px 0 11px}
+.optCount b{color:#7a1226}
+.optAdd{position:relative;overflow:hidden;width:100%;min-height:58px;border:1px solid rgba(231,198,90,.75);border-radius:18px;background:linear-gradient(135deg,#a51d3a 0%,#7a1226 48%,#4d0a18 100%);color:#fff;font-weight:900;font-size:18px;letter-spacing:.2px;box-shadow:0 14px 30px rgba(122,18,38,.34),inset 0 1px 0 rgba(255,255,255,.38),inset 0 -2px 0 rgba(0,0,0,.22);display:flex;align-items:center;justify-content:center;gap:11px;transition:transform .12s,filter .15s,opacity .15s}
+.optAdd:before{content:'';position:absolute;inset:0;background:linear-gradient(115deg,transparent 18%,rgba(255,255,255,.22) 42%,transparent 62%);pointer-events:none}
+.optAdd:active:not(:disabled){transform:scale(.985);filter:brightness(1.06)}
+.optAdd:disabled{opacity:.38;box-shadow:none;filter:saturate(.55)}
+.optAddPlus{position:relative;width:29px;height:29px;flex:0 0 auto;border-radius:50%;display:grid;place-items:center;background:linear-gradient(145deg,#ffe9a8,#c9a227);color:#5c0d1d;font-size:22px;line-height:1;box-shadow:0 4px 11px rgba(0,0,0,.24),inset 0 1px 0 rgba(255,255,255,.75)}
+.optAddLabel{position:relative}
+.optAddPrice{position:relative;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.28);border-radius:999px;padding:4px 10px;font-size:13.5px;white-space:nowrap}
+.line .optSub{display:block;color:#7a1226;font-weight:800;font-size:12px;margin-top:2px}
+
+/* ---- Intro: same white building sketch as computer POS, then PIN ---- */
+#posIntro{position:fixed;inset:0;z-index:400;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;overflow:hidden;background-color:#fff;background-image:var(--cngBg);color:#501825;transition:opacity .65s ease,transform .65s ease;cursor:pointer}
+#posIntro.hide{opacity:0;transform:translateY(-6px);pointer-events:none}
+.pos-intro-copy{position:relative;z-index:2;width:min(90vw,460px);transform:translateY(-42px);text-align:center}
+.pos-intro-name{width:min(76vw,340px);height:min(42dvh,340px);object-fit:contain;margin:0 auto;display:block;opacity:0;animation:cngBuildingReveal 1.15s .06s cubic-bezier(.22,1,.36,1) forwards}
+@keyframes cngBuildingReveal{from{opacity:0;transform:translateY(18px) scale(.985)}to{opacity:1;transform:none}}
+.pos-system-name{margin-top:14px;font-size:13px;font-weight:800;letter-spacing:.2em;text-indent:.2em;text-transform:uppercase;color:#501825;white-space:nowrap;opacity:0;animation:introFade .55s .6s ease both}
+.pos-intro-story{position:absolute;bottom:max(66px,calc(env(safe-area-inset-bottom,0px) + 56px));left:4%;right:4%;text-align:center;color:#655455;opacity:0;animation:introFade .6s .72s ease both;line-height:1.65}
+.pos-intro-story p{margin:3px 0;font-size:min(11px,2.9vw);font-weight:500;white-space:nowrap}.pos-intro-story .pos-intro-head{font-size:min(12px,3.4vw);font-weight:700;color:#501825}
+.pos-intro-story .dim{color:#837476;font-size:min(9px,2.5vw);margin-top:8px}
+.pos-credit{position:absolute;left:0;right:0;bottom:max(22px,calc(env(safe-area-inset-bottom,0px) + 14px));color:#501825;font-size:10px;font-weight:600;letter-spacing:.02em;text-align:center;white-space:nowrap;opacity:0;animation:introFade .5s .85s ease both}
+@media(max-height:540px){.pos-intro-copy{transform:translateY(-36px)}.pos-intro-name{height:36dvh}.pos-system-name{margin-top:5px}.pos-intro-story{bottom:47px}.pos-intro-story .dim{margin-top:3px}.pos-credit{bottom:14px}}
+@keyframes introFade{to{opacity:1}}
+body.demo #posIntro .pos-intro-name,body.demo #posIntro .pos-system-name,body.demo #posIntro .pos-intro-story,body.demo #posIntro .pos-credit{opacity:1;animation:none}
+</style>
+</head>
+<body class="authMode">
+<div id="posIntro" aria-label="Cup And Go">
+ <div class="pos-intro-copy"><img class="pos-intro-name" src="/logo-512.png" alt="Cup And Go">
+ <div class="pos-system-name">Cup and Go POS System</div></div>
+ <div class="pos-intro-story"><p class="pos-intro-head">Coffee starts with a small seed.</p><p>Then it is made into a cup &middot; Accompanying you all the time.</p><p class="dim">From Cup And Go &middot; Since 2025 &middot; Saudi Arabia.</p></div>
+ <div class="pos-credit">Developer by Mohammad Ashik</div>
+</div>
+<div class="phone">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><clipPath id="cngFoldClip" clipPathUnits="objectBoundingBox"><path d="M0,0 L0.69,0 Q1,0.04 1,0.31 L1,1 L0.31,1 Q0.04,0.96 0,0.69 Z"/></clipPath></defs></svg>
+<header class="top">
+ <div class="toprow"><button class="burger" id="burgerBtn" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button><div class="logo"><img src="/logo-512.png" alt="Cup and Go"></div><button class="lang" id="langBtn">العربية</button></div>
+ <div class="statusline"><span class="pill"><span class="dot"></span><span id="shopStatusText">Waiting…</span></span><span><span id="userPill"></span> · <span id="clock"></span></span></div>
+</header>
+<main>
+<section class="screen on" id="pairScreen">
+ <button class="loginLang" id="pairLangBtn">العربية</button>
+ <div class="loginBox">
+  <div class="loginLogo"><img src="/logo-512.png" alt="Cup and Go"></div>
+  <div class="loginName">Cup <span>and</span> Go</div>
+  <div class="loginTitle" data-i18n="pairTitle">Pair This Phone</div>
+  <p class="pairHelp" data-i18n="pairHelp">First time only. On the shop computer open <b>Admin &gt; Mobile &gt; Generate pairing code</b>, then enter the 8-digit code here.</p>
+  <input class="pairCode" id="pairCode" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="••••••••" aria-label="Pairing code">
+  <button class="pairBtn" id="pairBtn" data-i18n="pairBtn">Pair Phone</button>
+  <div class="pairWait" id="pairWait"><span class="pairSpin"></span><span data-i18n="pairWaiting">Waiting for approval on the shop computer… Tap Approve there.</span></div>
+  <button class="pairCancel" id="pairCancel" data-i18n="pairCancel">Cancel</button>
+  <div id="pairErr"></div>
+  <p class="pairHelp" data-i18n="pairPinNote">After pairing, log in with the same Admin / employee PIN as the shop computer.</p>
+ </div>
+ <button class="loginPower" id="pairPower" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M12 3v8"/><path d="M6.3 6.5a8 8 0 1 0 11.4 0"/></svg></button>
+</section>
+
+<section class="screen" id="loginScreen">
+ <button class="loginLang" id="loginLangBtn">العربية</button>
+ <div class="loginBox">
+  <div class="loginLogo"><img src="/logo-512.png" alt="Cup and Go"></div>
+  <div class="loginName">Cup <span>and</span> Go</div>
+  <div class="loginTitle" data-i18n="enterPassword">Enter Password</div>
+  <div id="loginDots"><i></i><i></i><i></i><i></i></div>
+  <div class="loginKeys" id="keys"></div>
+  <div id="loginErr"></div>
+ </div>
+ <button class="loginPower" id="loginPower" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M12 3v8"/><path d="M6.3 6.5a8 8 0 1 0 11.4 0"/></svg></button>
+</section>
+
+<section class="screen" id="saleScreen">
+ <div class="saleSticky"><div class="seg" id="sourceSeg">
+  <button class="on" data-source="outside" data-i18n="outside">Outside</button>
+  <button data-source="window" data-i18n="window">Shop window</button>
+ </div>
+ <div class="cats" id="cats"></div></div>
+ <div class="grid" id="products"></div>
+</section>
+
+<section class="screen" id="statusScreen">
+ <div class="card">
+  <span class="proto" data-i18n="printStatus">Print status</span>
+  <h1 id="statusTitle">Sending…</h1>
+  <p class="muted" id="statusHelp"></p>
+  <div class="timeline" id="timeline"></div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:9px">
+   <button class="secondary" id="retryBtn" data-i18n="retry">Retry</button>
+   <button class="primary" id="newOrderBtn" data-i18n="newOrder">New order</button>
+  </div>
+  <button class="secondary" id="reprintBtn" style="width:100%;margin-top:9px" data-i18n="reprint">Reprint inside</button>
+  <div id="queuedList" style="margin-top:12px"></div>
+ </div>
+ <h2 style="margin:18px 2px 10px" data-i18n="receiptPreview">Receipt printed inside</h2>
+ <div class="receiptWrap" id="receiptPreview"></div>
+</section>
+
+<section class="screen" id="paymentScreen">
+ <div class="pageHead"><button class="backBtn" id="paymentBack" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h1 data-i18n="payment">Payment</h1></div>
+ <div class="pageCard">
+  <div id="cartLines"></div>
+  <div class="totals">
+   <div><span data-i18n="subtotal">Subtotal</span><span id="subTotal">SAR 0.00</span></div>
+   <div class="grand"><span data-i18n="total">Total</span><span id="grandTotal">SAR 0.00</span></div>
+  </div>
+  <div class="amtRow">
+   <div class="amtField"><label data-i18n="cashReceived">Cash received</label><input id="received" inputmode="decimal" placeholder="0.00"></div>
+   <div class="amtField"><label data-i18n="cardPart">Card part</label><input id="cardPartIn" inputmode="decimal" placeholder="0.00"></div>
+  </div>
+  <div class="chips" id="noteChips"></div>
+  <div class="changeBar" id="changeBar"></div>
+  <div class="payBig">
+   <button class="payBtn cash" id="cashBtn"><svg viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.8"/><path d="M6 9.5h.01M18 14.5h.01"/></svg><span class="pl"><b data-i18n="cash">Cash</b><small data-i18n="payPrint">Pay &amp; print</small></span></button>
+   <button class="payBtn card" id="cardBtn"><svg viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M2.5 9.5h19M6 15h4"/></svg><span class="pl"><b data-i18n="card">Card</b><small data-i18n="payPrint">Pay &amp; print</small></span></button>
+  </div>
+  <div class="actionRow">
+   <button class="actionBtn split" id="splitBtn"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17"/></svg><span data-i18n="split">Split</span></button>
+   <button class="actionBtn delivery" id="deliveryBtn"><svg viewBox="0 0 24 24"><path d="M3 7h11v9H3zM14 10h4l3 3v3h-7z"/><circle cx="7" cy="18" r="1.8"/><circle cx="17" cy="18" r="1.8"/></svg><span data-i18n="delivery">Delivery</span></button>
+   <button class="actionBtn clear" id="clearBtn"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></svg><span data-i18n="clear">Clear</span></button>
+   <button class="actionBtn print" id="printBtn"><svg viewBox="0 0 24 24"><path d="M6 9V3h12v6"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg><span data-i18n="print">Print</span></button>
+  </div>
+  <p class="payHint" data-i18n="payHint">Cash / Card prints inside in one tap. Print = unpaid slip only.</p>
+ </div>
+</section>
+
+<section class="screen" id="splitScreen">
+ <div class="pageHead"><button class="backBtn" id="splitBack" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h1 data-i18n="splitPay">Split Pay</h1></div>
+ <div class="pageCard">
+  <div id="splitLines"></div>
+  <div class="splitTotal"><small data-i18n="total">Total</small><b id="splitTotal">SAR 0.00</b></div>
+  <div class="amtRow">
+   <div class="amtField"><label data-i18n="cashPart">Cash part</label><input id="splitCash" inputmode="decimal" placeholder="0.00"></div>
+   <div class="amtField"><label data-i18n="cardPart">Card part</label><input id="splitCard" inputmode="decimal" placeholder="0.00"></div>
+  </div>
+  <div class="splitBar"><i class="sc" id="splitBarCash"></i><i class="sk" id="splitBarCard"></i></div>
+  <div class="amtField"><label data-i18n="cashTendered">Cash tendered</label><input id="splitTendered" inputmode="decimal" placeholder="0.00"></div>
+  <div class="chips" id="splitChips"></div>
+  <div class="readyLine" id="splitReady"></div>
+  <button class="primary" id="splitPayBtn" style="min-height:58px;font-size:17px">
+   <svg viewBox="0 0 24 24"><path d="M6 9V3h12v6"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+   <span data-i18n="payPrintInside">Pay &amp; print inside</span>
+  </button>
+  <p class="payHint" data-i18n="splitHint">Collect the cash part, take the card part on the machine, then print inside.</p>
+ </div>
+</section>
+
+<section class="screen" id="sectorScreen">
+ <div class="pageHead"><button class="backBtn" id="sectorBack" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h1 id="sectorTitle">Sector</h1></div>
+ <div class="pageCard"><p class="muted" id="sectorDesc"></p><div id="sectorBody"></div></div>
+</section>
+</main>
+<button class="cartbar" id="cartBar" style="display:none">
+ <span><span id="cartCount">0 items</span><small data-i18n="tapPayment">Tap for payment</small></span>
+ <span class="total" id="cartTotal">SAR 0.00</span>
+</button>
+</div>
+
+
+<div class="optBack" id="optBack">
+ <div class="optCard" role="dialog" aria-modal="true">
+  <div class="optHead"><img id="optImg" alt=""><div class="grow"><b id="optTitle"></b><small id="optSub"></small></div><span class="optPrice" id="optPrice"></span><button class="optX" id="optX" aria-label="Close">✕</button></div>
+  <div class="optGrid" id="optGrid"></div>
+  <div class="optCount" id="optCount"></div>
+  <button class="optAdd" id="optAdd"></button>
+ </div>
+</div>
+<div class="drawerBack" id="drawerBack"></div>
+<aside class="drawer" id="drawer">
+ <div class="dhead"><div class="dlogo">Cup <span>and</span> Go</div><div class="sub" id="drawerSub">Ashiq • Mobile POS</div><span class="rolePill" id="drawerRole">Employee • Sale, Stock &amp; Delivery</span></div>
+ <div class="dlist" id="drawerList"></div>
+ <div class="dfoot"><button class="logout" id="logoutBtn" data-i18n="logout">Logout</button><button class="closeApp" id="closeAppBtn" data-i18n="closeApp">Close</button></div>
+</aside>
+<div id="posWelcome"></div>
+
+
+<script src="assets/qrcode.js"></script>
+<script src="assets/categories.js"></script>
+<script src="products.js"></script>
+<script src="shared/schema.js"></script>
+<script src="shared/auth.js"></script>
+<script src="shared/firebase-transport.js"></script>
+<script src="shared/transport.js"></script>
+<script src="shared/queue-core.js"></script>
+<script src="payment-core.js"></script>
+<script src="adapter.js"></script>
+<script src="config.js"></script>
+<script src="shared/mobile-client.js"></script>
+<script src="shared/stock-receive.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const Q=window.CNGMobileQueue;
+const products=window.CNG_PRODUCTS||[];
+let lang='en', pin='', source='outside', category='All Items', cart={}, cashNote=false, entryMode='cash', splitEntry='cash';
+let currentUser={name:'Ashiq',role:'employee',sectors:Q.EMPLOYEE_SECTORS.slice()};
+let queue=new Q.MockOnlineQueue(), receiver=new Q.ComputerReceiver({seq:34341}), outbox=new Q.MobileOutbox(), currentOrder=null;
+const T={
+ en:{mobilePos:'Mobile POS',shopOnline:'Shop computer online',shopWaiting:'Waiting for shop computer',heldAdmin:'Received — printing inside',rejected:'Order rejected',heldHelp:'Received by the shop computer. It will book and print inside automatically — no Admin permission needed.',rejectedHelp:'The shop computer rejected this order. Please check with Admin.',prototype:'Prototype sample',enterPassword:'Enter Password',pairTitle:'Pair This Phone',pairHelp:'First time only. On the shop computer open Admin > Mobile > Generate pairing code, then enter the 8-digit code here.',pairBtn:'Pair Phone',pairWaiting:'Waiting for approval on the shop computer… Tap Approve there.',pairCancel:'Cancel',pairPinNote:'After pairing, log in with the same Admin / employee PIN as the shop computer.',pairBadCode:'Enter the 8-digit code from the shop computer.',pairRejected:'Pairing was rejected on the shop computer. Generate a new code and try again.',pairTimeout:'No approval yet. The code may be wrong or expired — generate a new code on the shop computer and try again.',pairFailed:'Pairing failed. Check internet on both devices, generate a new code, and try again.',pairDone:'Paired. Now enter your PIN.',wrongPin:'Wrong password — try again',logout:'Logout',closeApp:'Close',adminFull:'Admin • Full access',employeeOnly:'Employee • Sale, Stock & Delivery',sectorSample:'Sample sector — live version syncs with the shop computer.',outside:'Outside',window:'Shop window',printStatus:'Print status',retry:'Retry',newOrder:'New order',demoControls:'Prototype test controls',receiptPreview:'Receipt printed inside',tapPayment:'Tap for payment',payment:'Payment',subtotal:'Subtotal',total:'Total',paidState:'Payment state',paid:'Paid',unpaidSlip:'Unpaid order slip',method:'Payment method',cash:'Cash',card:'Card',split:'Split',delivery:'Delivery',clear:'Clear',cashReceived:'Cash received',cashPart:'Cash part',printInside:'Print inside shop',items:'items',all:'All Items',exact:'Exact',closeNote:'Close closes the app in the live version.',change:'Change',cardRest:'Card rest',cashNote:'Collect cash first. The same computer receipt prints inside. The cash drawer will not open.',cardNote:'Take payment on the card machine first. The same computer receipt prints inside.',splitNote:'Collect the cash part and take the card part on the card machine, then print inside.',deliveryNote:'Delivery order will print inside and enter the Delivery report.',unpaidNote:'This prints a work slip inside only. It will not enter the sales report until payment is completed.',sending:'Sending to shop…',received:'Received by shop',printed:'Printed inside',savedNoPrint:'✓ Saved in shop — auto-print off',savedNoPrintHelp:'The sale is saved in the shop computer. Auto-print is off, so nothing printed inside. Tap Reprint inside to print this receipt.',failed:'Print failed — retry',queued:'Waiting for internet',waiting:'Waiting…',noInternet:'No internet — will retry automatically',sendingHelp:'Keep this screen open. The shop computer saves the sale once and prints the receipt.',printedHelp:'Staff inside can start work from the printed receipt.',failedHelp:'The sale is saved once in the shop computer. Retry prints the same invoice; it does not create another sale.',queuedHelp:'The order stays safely in this phone and will send when internet returns.',cardPart:'Card part',print:'Print',payPrint:'Pay & print',payHint:'Cash / Card prints inside in one tap. Print = unpaid slip only.',splitPay:'Split Pay',cashTendered:'Cash tendered',payPrintInside:'Pay & print inside',splitHint:'Collect the cash part, take the card part on the machine, then print inside.',reprint:'Reprint inside',tapToPay:'Tap Cash or Card — prints inside',exactCash:'Exact cash — tap Cash',cardFull:'Full card — tap Card',cashPlusCard:'Cash {c} + Card {k} — tap Card',cardPlusCash:'Card {k} + Cash {c} — tap Cash',errCashLess:'Cash is less than total — tap Card for the rest',errCashCovers:'Cash covers the total — tap Cash',errCardLess:'Card part is less than total — tap Cash for the rest',errCardCovers:'Card covers the total — tap Card',errSplit:'Cash + Card must equal the total',errTendered:'Cash tendered is less than the cash part',splitReady:'Cash {c} + Card {k}',enterSplit:'Enter the cash part or the card part',chooseFlavor:'Choose 1 flavor',chooseTwo:'Choose any 2',selectedOf:'{n} of {m} selected',addToCart:'Add'},
+ ar:{mobilePos:'نقطة بيع متنقلة',shopOnline:'كمبيوتر المحل متصل',shopWaiting:'بانتظار كمبيوتر المحل',heldAdmin:'تم الاستلام — يطبع بالداخل',rejected:'رُفض الطلب',heldHelp:'استلمه كمبيوتر المحل. سيحجز ويطبع بالداخل تلقائياً — بدون إذن المدير.',rejectedHelp:'رفض كمبيوتر المحل هذا الطلب. يرجى مراجعة المدير.',prototype:'نموذج تجريبي',enterPassword:'أدخل كلمة المرور',pairTitle:'اربط هذا الهاتف',pairHelp:'مرة واحدة فقط. في كمبيوتر المحل افتح المدير > الجوال > إنشاء رمز الربط، ثم أدخل الرمز المكوّن من 8 أرقام هنا.',pairBtn:'اربط الهاتف',pairWaiting:'بانتظار الموافقة على كمبيوتر المحل… اضغط موافقة هناك.',pairCancel:'إلغاء',pairPinNote:'بعد الربط، سجّل الدخول بنفس الرقم السري للمدير / الموظف كما في كمبيوتر المحل.',pairBadCode:'أدخل الرمز المكوّن من 8 أرقام من كمبيوتر المحل.',pairRejected:'رُفض الربط على كمبيوتر المحل. أنشئ رمزاً جديداً وحاول مجدداً.',pairTimeout:'لا موافقة بعد. قد يكون الرمز خاطئاً أو منتهياً — أنشئ رمزاً جديداً على كمبيوتر المحل وحاول مجدداً.',pairFailed:'فشل الربط. تحقق من الإنترنت على الجهازين، أنشئ رمزاً جديداً، وحاول مجدداً.',pairDone:'تم الربط. الآن أدخل الرقم السري.',wrongPin:'كلمة مرور خاطئة',logout:'تسجيل الخروج',closeApp:'إغلاق',adminFull:'مدير • صلاحية كاملة',employeeOnly:'موظف • بيع ومخزون وتوصيل',sectorSample:'قسم نموذجي — النسخة الحقيقية تتزامن مع كمبيوتر المحل.',outside:'خارج المحل',window:'نافذة المحل',printStatus:'حالة الطباعة',retry:'إعادة المحاولة',newOrder:'طلب جديد',demoControls:'أدوات اختبار النموذج',receiptPreview:'الإيصال المطبوع بالداخل',tapPayment:'اضغط للدفع',payment:'الدفع',subtotal:'المجموع الفرعي',total:'المجموع',paidState:'حالة الدفع',paid:'مدفوع',unpaidSlip:'طلب غير مدفوع',method:'طريقة الدفع',cash:'نقداً',card:'بطاقة',split:'تقسيم',delivery:'توصيل',clear:'مسح',cashReceived:'النقد المستلم',cashPart:'الجزء النقدي',printInside:'اطبع داخل المحل',items:'أصناف',all:'كل الأصناف',exact:'بالضبط',closeNote:'زر الإغلاق يغلق التطبيق في النسخة الحقيقية.',change:'الباقي',cardRest:'باقي البطاقة',cashNote:'استلم النقد أولاً. سيطبع نفس إيصال الكمبيوتر بالداخل، ولن يفتح درج النقد.',cardNote:'استلم الدفع بجهاز البطاقة أولاً. سيطبع نفس إيصال الكمبيوتر بالداخل.',splitNote:'استلم الجزء النقدي وجزء البطاقة بجهاز البطاقة ثم اطبع بالداخل.',deliveryNote:'سيطبع طلب التوصيل بالداخل ويدخل تقرير التوصيل.',unpaidNote:'هذا يطبع ورقة عمل بالداخل فقط، ولن يدخل تقرير المبيعات حتى يكتمل الدفع.',sending:'جارٍ الإرسال إلى المحل…',received:'استلمه المحل',printed:'طُبع بالداخل',savedNoPrint:'✓ حُفظ في المحل — الطباعة التلقائية متوقفة',savedNoPrintHelp:'حُفظ البيع في كمبيوتر المحل. الطباعة التلقائية متوقفة، فلم يُطبع شيء بالداخل. اضغط إعادة طباعة بالداخل لطباعة هذا الإيصال.',failed:'فشلت الطباعة — حاول مجدداً',queued:'بانتظار الإنترنت',waiting:'جارٍ الانتظار…',noInternet:'لا يوجد إنترنت — ستتم إعادة المحاولة تلقائياً',sendingHelp:'اترك هذه الشاشة مفتوحة. كمبيوتر المحل يحفظ البيع مرة واحدة ويطبع الإيصال.',printedHelp:'يمكن للموظف بالداخل بدء العمل من الإيصال المطبوع.',failedHelp:'البيع محفوظ مرة واحدة في كمبيوتر المحل. إعادة المحاولة تطبع نفس الفاتورة ولا تنشئ بيعاً آخر.',queuedHelp:'يبقى الطلب محفوظاً في هذا الهاتف وسيرسل عند عودة الإنترنت.',cardPart:'جزء البطاقة',print:'طباعة',payPrint:'ادفع واطبع',payHint:'نقداً / بطاقة يطبع بالداخل بضغطة واحدة. طباعة = طلب غير مدفوع فقط.',splitPay:'دفع مقسم',cashTendered:'النقد المعطى',payPrintInside:'ادفع واطبع بالداخل',splitHint:'استلم الجزء النقدي وجزء البطاقة بجهاز البطاقة ثم اطبع بالداخل.',reprint:'إعادة طباعة بالداخل',tapToPay:'اضغط نقداً أو بطاقة — يطبع بالداخل',exactCash:'نقد بالضبط — اضغط نقداً',cardFull:'بطاقة كاملة — اضغط بطاقة',cashPlusCard:'نقداً {c} + بطاقة {k} — اضغط بطاقة',cardPlusCash:'بطاقة {k} + نقداً {c} — اضغط نقداً',errCashLess:'النقد أقل من المجموع — اضغط بطاقة للباقي',errCashCovers:'النقد يغطي المجموع — اضغط نقداً',errCardLess:'جزء البطاقة أقل من المجموع — اضغط نقداً للباقي',errCardCovers:'البطاقة تغطي المجموع — اضغط بطاقة',errSplit:'النقد + البطاقة يجب أن يساوي المجموع',errTendered:'النقد المعطى أقل من الجزء النقدي',splitReady:'نقداً {c} + بطاقة {k}',enterSplit:'أدخل الجزء النقدي أو جزء البطاقة',chooseFlavor:'اختر نكهة واحدة',chooseTwo:'اختر اثنين',selectedOf:'تم اختيار {n} من {m}',addToCart:'أضف'}
+};
+const catAr={'All Items':'كل الأصناف',Coffee:'قهوة',Sweet:'حلويات','Coffee Box':'بوكس قهوة','Cold Drinks':'مشروبات باردة','Sweet Box':'بوكس حلويات','Special Offer':'عرض خاص'};
+function t(k){return T[lang][k]||k}
+function applyLang(){
+ document.documentElement.lang=lang;document.documentElement.dir=lang==='ar'?'rtl':'ltr';
+ document.querySelectorAll('[data-i18n]').forEach(e=>e.textContent=t(e.dataset.i18n));
+ $('langBtn').textContent=lang==='en'?'العربية':'English';$('loginLangBtn').textContent=$('langBtn').textContent;$('pairLangBtn').textContent=$('langBtn').textContent;renderDrawer();
+ renderCats();renderProducts();renderCart();renderChips();renderSplitChips();syncAutoFields();updatePreview();syncSplit();updateSplit();renderStatus(currentOrder?currentOrder.status:'sending',false);
+}
+$('langBtn').onclick=()=>{lang=lang==='en'?'ar':'en';applyLang();if(window.CNG_LIVE&&CNG_LIVE.refreshHeaderStatus)CNG_LIVE.refreshHeaderStatus()};$('loginLangBtn').onclick=$('langBtn').onclick;$('pairLangBtn').onclick=$('langBtn').onclick;
+function tick(){$('clock').textContent=new Date().toLocaleTimeString(lang==='ar'?'ar-SA':'en-US',{hour:'numeric',minute:'2-digit',hour12:true})}setInterval(tick,1000);tick();
+// PIN — same system as computer POS: Admin PIN = full Admin, each employee
+// PIN = that employee only. Prototype mock: any 4 digits enter as the sample
+// employee; live version verifies against the computer-synced PIN verifier.
+// One-time device pairing is hidden Admin setup, never the daily login.
+const ICONS={sale:'<path d="M4 7h16l-1.5 11h-13z"/><path d="M8 7a4 4 0 0 1 8 0"/>',receipt:'<path d="M6 3h12v18l-2-1.5L14 21l-2-1.5L10 21l-2-1.5L6 21z"/><path d="M9 8h6M9 12h6"/>',hold:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',rep:'<path d="M5 20V10M12 20V4M19 20v-7"/>',box:'<path d="M3 8l9-5 9 5v8l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>',cup:'<path d="M6 3h12l-1.5 18h-9z"/><path d="M6.5 8h11"/>',user:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 5-5.5 8-5.5s6.5 1.5 8 5.5"/>',gear:'<circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/>',cash:'<rect x="3" y="7" width="18" height="11" rx="2"/><circle cx="12" cy="12.5" r="2.6"/>',close:'<path d="M12 3v8"/><path d="M6.3 6.5a8 8 0 1 0 11.4 0"/>',lang:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.7 2.6 4 5.7 4 9s-1.3 6.4-4 9c-2.7-2.6-4-5.7-4-9s1.3-6.4 4-9z"/>'};
+const SECTORS=[
+ {group:'SALE',items:[['sale','Sale','Cash / Card = Shop • Delivery below','sale'],['receipts','Receipts','View / reprint receipt','receipt'],['print-status','Print Status','Queued orders • Retry print','receipt'],['hold','Hold Bills','Held bills','hold'],['today-count','Today Sales','Count only','rep']]},
+ {group:'REPORTS',items:[['daily-report','Daily Report','Today / any date, Close Day','rep'],['monthly-report','Monthly Report','Month / date range, Shop + Delivery','rep'],['yearly-report','Yearly Report','Year wise total','rep'],['stock-report','Monthly Stock Sheet','Stock Receive — sweets, monthly sheet','box'],['more-reports','More Reports','Cashier, payment, tax, profit','rep']]},
+ {group:'SHOP',items:[['products','Products & Price','Add / edit item, category, photo, price','cup'],['customers','Customers','Points, history, gift card','user'],['expenses','Expenses & Purchase','Vendor, purchase, expense','cash'],['users','Users','Admin + employees, PINs','user']]},
+ {group:'SYSTEM',items:[['settings','Settings','Shop, VAT, receipt, printer test','gear'],['backup-restore','Backup / Restore','Download backup, restore','box'],['update','Update','Check for update','gear'],['language','Language','English / العربية','lang']]}
+];
+const SECTOR_AR={'SALE':'البيع','REPORTS':'التقارير','SHOP':'المحل','SYSTEM':'النظام',
+sale:['البيع','نقداً / بطاقة = محل • توصيل بالأسفل'],receipts:['الإيصالات','عرض / إعادة طباعة'],'print-status':['حالة الطباعة','طلبات بانتظار الطباعة • إعادة المحاولة'],'hold':['فواتير معلقة','فواتير محفوظة'],'today-count':['مبيعات اليوم','العدد فقط'],
+'daily-report':['تقرير يومي','اليوم / أي تاريخ، إغلاق اليوم'],'monthly-report':['تقرير شهري','شهر / فترة، محل + توصيل'],'yearly-report':['تقرير سنوي','مجموع السنة'],'stock-report':['جدول المخزون الشهري','استلام الحلويات، الجدول الشهري'],'more-reports':['تقارير أخرى','كاشير، دفع، ضريبة، ربح'],'close-day':['إغلاق اليوم','محل / توصيل / المجموع'],
+products:['المنتجات والأسعار','إضافة / تعديل، صورة، سعر'],customers:['العملاء','نقاط، سجل، بطاقة هدية'],expenses:['المصروفات والمشتريات','مورد، شراء، مصروف'],users:['المستخدمون','مدير + موظفون، أرقام سرية'],
+settings:['الإعدادات','المحل، الضريبة، الإيصال، الطابعة'],'backup-restore':['نسخ واستعادة','تنزيل نسخة، استعادة'],update:['التحديث','التحقق من تحديث'],language:['اللغة','English / العربية']};
+function renderDrawer(){
+ const list=$('drawerList');if(!list)return;
+ $('drawerSub').textContent=currentUser.name+' • Mobile POS';
+ $('drawerRole').textContent=currentUser.role==='admin'?t('adminFull'):t('employeeOnly');
+ $('userPill').textContent=currentUser.name;
+ list.innerHTML=SECTORS.map(g=>{
+  const items=g.items.filter(i=>Q.canAccess(currentUser,i[0]));
+  if(!items.length)return '';
+  return `<div class="dgroup">${lang==='ar'?(SECTOR_AR[g.group]||g.group):g.group}</div>`+items.map(i=>{const tx=lang==='ar'&&SECTOR_AR[i[0]]?SECTOR_AR[i[0]]:[i[1],i[2]];return `<button class="ditem ${i[0]==='sale'?'on':''}" data-sector="${i[0]}"><span class="dic"><svg viewBox="0 0 24 24">${ICONS[i[3]]||ICONS.gear}</svg></span><span>${tx[0]}<small>${tx[1]}</small></span></button>`}).join('');
+ }).join('');
+}
+function openDrawer(o){$('drawer').classList.toggle('open',o);$('drawerBack').classList.toggle('on',o)}
+$('burgerBtn').onclick=()=>openDrawer(true);
+$('drawerBack').onclick=()=>openDrawer(false);
+$('drawerList').onclick=e=>{
+ const b=e.target.closest('[data-sector]');if(!b)return;
+ const sec=b.dataset.sector;openDrawer(false);
+ if(sec==='sale'){show('saleScreen');$('cartBar').style.display='flex';return}
+ if(sec==='print-status'){openPrintStatus();return}
+ if(sec==='language'){lang=lang==='en'?'ar':'en';applyLang();if(window.CNG_ADMIN)CNG_ADMIN.refreshLang();return}
+ let item=null;SECTORS.forEach(g=>g.items.forEach(i=>{if(i[0]===sec)item=i}));
+ const tx=lang==='ar'&&SECTOR_AR[sec]?SECTOR_AR[sec]:[item?item[1]:sec,item?item[2]:''];
+ $('sectorTitle').textContent=tx[0];$('sectorDesc').textContent=tx[1];
+ $('cartBar').style.display='none';show('sectorScreen');
+ if(window.CNG_ADMIN)CNG_ADMIN.open(sec);
+};
+function logout(){pin='';drawPin();openDrawer(false);if(window.CNG_LIVE)CNG_LIVE.onLogout();document.body.classList.add('authMode');show(isPairedPhone()?'loginScreen':'pairScreen');$('cartBar').style.display='none'}
+$('logoutBtn').onclick=logout;
+function closeApp(){openDrawer(false);if(window.CupGoApp&&CupGoApp.closeApp)CupGoApp.closeApp();else window.close()}
+$('closeAppBtn').onclick=closeApp;
+$('loginPower').onclick=closeApp;
+function drawPin(){[...$('loginDots').children].forEach((d,i)=>d.classList.toggle('f',i<pin.length))}
+$('keys').innerHTML=[1,2,3,4,5,6,7,8,9,'C',0,'⌫'].map(k=>`<button data-key="${k}">${k}</button>`).join('');
+function showWelcome(name,after){
+ const el=$('posWelcome'),isAr=lang==='ar';
+ const head=isAr?'مرحباً بعودتك':'Welcome Back';
+ let headHtml;
+ if(isAr){headHtml=head.split(' ').map((w,i)=>`<span style="animation-delay:${0.1+i*0.25}s">${w}</span>`).join(' ')}
+ else{let idx=0;headHtml=head.split(' ').map((w,wi)=>w.split('').map(ch=>`<span${wi?' class="gold"':''} style="animation-delay:${(0.05+idx++*0.08).toFixed(2)}s">${ch}</span>`).join('')).join('<span style="animation-delay:.6s">&nbsp;</span>')}
+ el.setAttribute('dir',isAr?'rtl':'ltr');
+ el.innerHTML=`<div><div class="wname">${name}</div><h1>${headHtml}</h1><div class="wrule"><i></i></div><div class="wload">${isAr?'جارٍ فتح صفحة البيع':'OPENING SALE PAGE'}</div><div class="wdots"><i></i><i></i><i></i></div></div>`;
+ el.classList.remove('hide');el.classList.add('on');
+ let done=false;const finish=()=>{if(done)return;done=true;el.classList.add('hide');setTimeout(()=>{el.classList.remove('on','hide');if(after)after()},450)};
+ el.onclick=finish;if(!document.body.classList.contains('demo'))setTimeout(finish,2150);
+}
+function enterApp(user){
+ currentUser=user;pin='';drawPin();renderDrawer();
+ document.body.classList.remove('authMode');
+ show('saleScreen');$('cartBar').style.display='flex';
+ if(window.CNG_LIVE)CNG_LIVE.onLogin(user);
+ showWelcome(user.name);
+}
+$('keys').onclick=e=>{const k=e.target.dataset.key;if(!k)return;$('loginErr').textContent='';
+ if(k==='C')pin='';else if(k==='⌫')pin=pin.slice(0,-1);else if(pin.length<4)pin+=k;
+ drawPin();
+ if(pin.length===4){
+  const entered=pin;
+  setTimeout(()=>{
+   if(window.CNG_LIVE&&CNG_LIVE.loginWithPin){
+    CNG_LIVE.loginWithPin(entered).then(user=>{
+     if(user)enterApp(user);
+     else{pin='';drawPin();$('loginErr').textContent=t('wrongPin')+((window.CNG_LIVE&&CNG_LIVE.lastLoginError)?' ('+CNG_LIVE.lastLoginError+')':'');$('loginScreen').classList.add('shake');setTimeout(()=>$('loginScreen').classList.remove('shake'),350)}
+    });
+   }else enterApp({name:'Ashiq',role:'employee',sectors:Q.EMPLOYEE_SECTORS.slice()});
+  },180);
+ }};
+
+/* ---- First-launch pairing: unpaired phone never sees the PIN pad ---- */
+function isPairedPhone(){
+ try{
+  if(window.CNG_LIVE&&CNG_LIVE.isPaired)return CNG_LIVE.isPaired();
+  const rec=JSON.parse(localStorage.getItem('cng_mobile_pairing')||'null');
+  return !!(rec&&rec.shopId&&rec.uid);
+ }catch(e){return false}
+}
+let pairAttempt=0;
+function pairSetWaiting(on){
+ $('pairWait').classList.toggle('on',on);
+ $('pairCancel').style.display=on?'block':'none';
+ $('pairBtn').disabled=on;$('pairCode').disabled=on;
+}
+function pairShowLogin(msg){
+ pairSetWaiting(false);pin='';drawPin();
+ document.body.classList.add('authMode');show('loginScreen');$('cartBar').style.display='none';
+ $('loginErr').textContent=msg||'';
+}
+$('pairCode').addEventListener('input',e=>{e.target.value=e.target.value.replace(/\D/g,'').slice(0,8);$('pairErr').textContent=''});
+$('pairCode').addEventListener('keydown',e=>{if(e.key==='Enter')$('pairBtn').click()});
+$('pairCancel').onclick=()=>{pairAttempt++;pairSetWaiting(false);$('pairErr').textContent=''};
+$('pairPower').onclick=closeApp;
+$('pairBtn').onclick=()=>{
+ const code=$('pairCode').value.trim();
+ if(!/^\d{8}$/.test(code)){$('pairErr').textContent=t('pairBadCode');return}
+ if(!window.CNG_LIVE||!CNG_LIVE.pair){$('pairErr').textContent=t('pairFailed');return}
+ const attempt=++pairAttempt;
+ $('pairErr').textContent='';pairSetWaiting(true);
+ CNG_LIVE.pair(code).then(r=>{
+  if(attempt!==pairAttempt)return; /* cancelled: ignore late result */
+  if(r&&r.ok){pairShowLogin(t('pairDone'));return}
+  pairSetWaiting(false);
+  const reason=(r&&r.reason)||'';
+  $('pairErr').textContent=reason==='rejected'?t('pairRejected')
+   :(reason==='pairing-timeout'?t('pairTimeout')
+   :t('pairFailed')+(reason?' ('+reason+')':''));
+ }).catch(e=>{
+  if(attempt!==pairAttempt)return;
+  pairSetWaiting(false);
+  $('pairErr').textContent=t('pairFailed')+(e&&e.message?' ('+e.message+')':'');
+ });
+};
+function show(id){document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on',s.id===id));window.scrollTo(0,0)}
+// Source + categories + products
+$('sourceSeg').onclick=e=>{const b=e.target.closest('[data-source]');if(!b)return;source=b.dataset.source;[...$('sourceSeg').children].forEach(x=>x.classList.toggle('on',x===b))};
+const catImgs=window.CNG_CATEGORY_IMAGES||{};
+function renderCats(){
+ const cats=['All Items',...new Set(products.map(p=>p.cat))];
+ $('cats').innerHTML=cats.map(c=>{
+  const label=lang==='ar'?(catAr[c]||c):c;
+  const pic=c==='All Items'
+   ? Object.values(catImgs).map((u,i)=>`<img class="fg cyc${i===0?' on':''}" src="${u}" alt="">`).join('')
+   : (catImgs[c]?`<img class="bg" src="${catImgs[c]}" alt="" aria-hidden="true"><img class="fg" src="${catImgs[c]}" alt="">`:'');
+  return `<button class="catTile ${c===category?'on':''}" data-cat="${c}" aria-label="${label}"><span class="frame"><span class="fold"></span><span class="pic">${pic}</span></span><span class="cname">${label}</span></button>`;
+ }).join('');
+}
+setInterval(()=>{const a=document.querySelectorAll('.catTile[data-cat="All Items"] img.cyc');if(a.length<2)return;const i=[...a].findIndex(x=>x.classList.contains('on'));a[i<0?0:i].classList.remove('on');a[((i<0?0:i)+1)%a.length].classList.add('on')},2200);
+$('cats').onclick=e=>{const b=e.target.closest('[data-cat]');if(b){category=b.dataset.cat;renderCats();renderProducts()}};
+/* Item-photo focal points: full-frame cover like the computer POS, cropped
+   below the poster/headline text so only the item shows, centred and whole.
+   Catalog products may carry imgPos ("x% y%") to override per item. */
+const IMG_POS={0:'50% 64%',1:'50% 68%',2:'50% 64%',3:'50% 64%',4:'50% 64%',5:'68% 62%',6:'42% 62%',
+7:'50% 68%',8:'50% 68%',9:'50% 68%',10:'50% 68%',11:'50% 62%',12:'50% 62%',13:'50% 56%',14:'50% 56%',
+15:'50% 66%',16:'50% 62%',17:'50% 62%',18:'50% 62%',19:'50% 64%',20:'50% 62%',21:'50% 62%',22:'50% 52%',
+23:'50% 56%',24:'50% 64%',25:'50% 58%',26:'50% 58%',27:'50% 58%',28:'50% 58%',29:'50% 64%',30:'50% 58%',
+31:'50% 58%',32:'50% 60%',33:'50% 60%',34:'50% 62%',35:'50% 66%',36:'50% 56%'};
+function imgPos(p){return p.imgPos||IMG_POS[p.id]||'center 63%'}
+function renderProducts(){
+ const list=products.filter(p=>category==='All Items'||p.cat===category);
+ $('products').innerHTML=list.map(p=>`<article class="prod" data-id="${p.id}"><span class="photo"><img src="${p.img}" alt="" style="object-position:${imgPos(p)}"></span><span class="info"><b>${p.name}</b><span class="priceRow"><span class="price">SAR ${p.price.toFixed(2)}</span><button class="addBtn" data-add="${p.id}" aria-label="Add ${p.name}">+</button></span></span></article>`).join('');
+}
+/* Cart keys: plain id, or id|Option1+Option2 for flavor/box selections —
+   different selections stay separate cart lines, same selection merges. */
+function cartKey(id,options){return options&&options.length?id+'|'+options.map(encodeURIComponent).join('+'):String(id)}
+function parseCartKey(key){const parts=String(key).split('|');return{id:parts[0],options:parts[1]?parts[1].split('+').map(decodeURIComponent):[]}}
+function addToCart(id,options){const k=cartKey(id,options);cart[k]=(cart[k]||0)+1;renderProducts();renderCart()}
+let optProduct=null,optGroup=null,optSel=[];
+function openOptions(p){
+ optProduct=p;optGroup=Q.optionGroupFor(p);optSel=[];
+ $('optImg').src=p.img;$('optImg').style.objectPosition=imgPos(p);
+ $('optTitle').textContent=p.name;
+ $('optSub').textContent=t(optGroup.need===1?'chooseFlavor':'chooseTwo');
+ $('optPrice').textContent='SAR '+p.price.toFixed(2);
+ renderOptions();$('optBack').classList.add('on');
+}
+function closeOptions(){$('optBack').classList.remove('on');optProduct=null}
+function renderOptions(){
+ $('optGrid').innerHTML=optGroup.choices.map(c=>{
+  const on=optSel.includes(c.name);
+  return `<button class="optChoice${on?' on':''}" data-opt="${c.name}"><span class="dot2" style="background:radial-gradient(circle at 32% 28%,${c.c1},${c.c2})"></span><b>${lang==='ar'?c.ar:c.name}</b><span class="tick">✓</span></button>`;
+ }).join('');
+ $('optCount').innerHTML='<b>'+optSel.length+'</b> / '+optGroup.need+' · '+t(optGroup.need===1?'chooseFlavor':'chooseTwo');
+ const add=$('optAdd');add.disabled=optSel.length!==optGroup.need;
+ add.innerHTML='<span class="optAddPlus">+</span><span class="optAddLabel">'+t('addToCart')+'</span><span class="optAddPrice">SAR '+optProduct.price.toFixed(2)+'</span>';
+}
+$('optGrid').onclick=e=>{
+ const b=e.target.closest('[data-opt]');if(!b)return;const name=b.dataset.opt;
+ if(optGroup.need===1)optSel=[name];
+ else if(optSel.includes(name))optSel=optSel.filter(x=>x!==name);
+ else if(optSel.length<optGroup.need)optSel.push(name);
+ renderOptions();
+};
+$('optAdd').onclick=()=>{if(!optProduct||optSel.length!==optGroup.need)return;const p=optProduct,sel=optSel.slice();closeOptions();addToCart(p.id,sel)};
+$('optX').onclick=closeOptions;
+$('optBack').onclick=e=>{if(e.target===$('optBack'))closeOptions()};
+$('products').addEventListener('pointerdown',e=>{const b=e.target.closest('[data-id]');if(!b)return;b.classList.remove('tapped');void b.offsetWidth;b.classList.add('tapped');setTimeout(()=>b.classList.remove('tapped'),520)});
+$('products').onclick=e=>{const b=e.target.closest('[data-id]');if(!b)return;const p=products.find(x=>String(x.id)===String(b.dataset.id));if(!p)return;
+ if(Q.optionGroupFor(p))openOptions(p);else addToCart(p.id)};
+function cartItems(){return Object.keys(cart).map(key=>{const parsed=parseCartKey(key);const p=products.find(x=>String(x.id)===String(parsed.id));return p?{...p,key,options:parsed.options,qty:cart[key]}:null}).filter(Boolean)}
+function cartTotal(){return cartItems().reduce((a,i)=>a+i.price*i.qty,0)}
+function renderCart(){
+ const items=cartItems(),count=items.reduce((a,i)=>a+i.qty,0),total=cartTotal();
+ $('cartCount').textContent=count+' '+t('items');$('cartTotal').textContent='SAR '+total.toFixed(2);
+ $('subTotal').textContent='SAR '+total.toFixed(2);$('grandTotal').textContent='SAR '+total.toFixed(2);
+ const optSub=i=>i.options&&i.options.length?`<span class="optSub">↳ ${i.options.join(' + ')}</span>`:'';
+ $('cartLines').innerHTML=items.length?items.map(i=>`<div class="line"><img src="${i.img}"><div class="grow"><b>${i.name}</b>${optSub(i)}<small>SAR ${i.price.toFixed(2)} × ${i.qty}</small></div><div class="stepper"><button data-dec="${i.key}">−</button><b>${i.qty}</b><button data-inc="${i.key}">+</button></div></div>`).join(''):`<p class="muted">${t('items')}: 0</p>`;
+ $('splitLines').innerHTML=items.map(i=>`<div class="line"><img src="${i.img}"><div class="grow"><b>${i.name}</b>${optSub(i)}<small>SAR ${i.price.toFixed(2)} × ${i.qty}</small></div><b>SAR ${(i.price*i.qty).toFixed(2)}</b></div>`).join('');
+ syncAutoFields();updatePreview();syncSplit();updateSplit();
+}
+$('cartLines').onclick=e=>{
+ const inc=e.target.dataset.inc,dec=e.target.dataset.dec;
+ if(inc)cart[inc]++; if(dec){cart[dec]--;if(cart[dec]<=0)delete cart[dec]}
+ renderProducts();renderCart();
+};
+$('cartBar').onclick=()=>{if(cartItems().length){$('cartBar').style.display='none';show('paymentScreen')}};
+$('paymentBack').onclick=()=>{show('saleScreen');$('cartBar').style.display='flex'};
+$('sectorBack').onclick=()=>{if(window.CNG_ADMIN&&CNG_ADMIN.back())return;show('saleScreen');$('cartBar').style.display='flex'};
+// Payment — one tap like computer POS: Cash/Card/Delivery finalize + print
+// inside. Entered cash below total + tap Card = split; entered card part +
+// tap Cash = split. Print alone = unpaid order slip, never a sale.
+const amt=id=>{const v=parseFloat($(id).value);return isNaN(v)?0:Q.round2(v)};
+const fmt=n=>'SAR '+Q.round2(n).toFixed(2);
+const fill=(k,o)=>t(k).replace(/\{(\w)\}/g,(m,x)=>o[x]);
+function syncAutoFields(){
+ const total=cartTotal();
+ if(entryMode==='cash'){
+  const c=amt('received');
+  $('cardPartIn').value=(c>0&&c<total)?(total-c).toFixed(2):'';
+  $('cardPartIn').classList.toggle('auto',!!$('cardPartIn').value);
+  $('received').classList.remove('auto');
+ }else{
+  const k=amt('cardPartIn');
+  $('received').value=(k>0&&k<total)?(total-k).toFixed(2):'';
+  $('received').classList.toggle('auto',!!$('received').value);
+  $('cardPartIn').classList.remove('auto');
+ }
+ [...$('noteChips').children].forEach(b=>b.classList.toggle('on',cashNote&&b.dataset.note===String(amt('received'))));
+}
+function previewError(code){
+ return {'cash-less-than-total-tap-card':t('errCashLess'),'cash-covers-total-tap-cash':t('errCashCovers'),
+ 'card-less-than-total-tap-cash':t('errCardLess'),'card-covers-total-tap-card':t('errCardCovers'),
+ 'split-invalid':t('errSplit'),'cash-tendered-less-than-cash-part':t('errTendered')}[code]||t('errSplit');
+}
+function updatePreview(errCode){
+ const bar=$('changeBar'),total=cartTotal();
+ bar.className='changeBar';
+ if(errCode){bar.classList.add('err');bar.textContent=previewError(errCode);return}
+ if(entryMode==='card'){
+  const k=amt('cardPartIn');
+  if(k>0&&k<total){bar.classList.add('ready');bar.textContent=fill('cardPlusCash',{k:k.toFixed(2),c:(total-k).toFixed(2)});return}
+  if(k>=total&&total>0){bar.classList.add('ready');bar.textContent=t('cardFull');return}
+ }else{
+  const c=amt('received');
+  if(c>total){bar.classList.add('ready');bar.innerHTML=t('change')+' <b>'+fmt(c-total)+'</b>';return}
+  if(c>0&&c<total){bar.classList.add('ready');bar.textContent=fill('cashPlusCard',{c:c.toFixed(2),k:(total-c).toFixed(2)});return}
+  if(c===total&&total>0){bar.classList.add('ready');bar.textContent=t('exactCash');return}
+ }
+ bar.textContent=t('tapToPay');
+}
+function renderChips(){$('noteChips').innerHTML=[10,20,50,100,500].map(n=>`<button data-note="${n}">${n}</button>`).join('')+`<button data-note="exact">${t('exact')}</button>`}
+$('noteChips').onclick=e=>{const n=e.target.dataset.note;if(!n)return;entryMode='cash';cashNote=n!=='exact';$('received').value=n==='exact'?cartTotal().toFixed(2):n;syncAutoFields();updatePreview()};
+$('received').oninput=()=>{entryMode='cash';cashNote=false;syncAutoFields();updatePreview()};
+$('cardPartIn').oninput=()=>{entryMode='card';cashNote=false;syncAutoFields();updatePreview()};
+function receiptSettings(){return (window.CNG_LIVE&&CNG_LIVE.receiptSettings)?CNG_LIVE.receiptSettings():undefined}
+function showReceiptPreview(){
+ if(!currentOrder)return;
+ const sale=currentOrder.invoice?Object.assign({},currentOrder,{invoice:currentOrder.invoice}):null;
+ $('receiptPreview').innerHTML=Q.receiptHTML(currentOrder,sale,receiptSettings());
+}
+/* Live status callback (live-client.js): queued/claimed/received/printed/
+   failed/held/rejected from the shop computer, never invented on phone. */
+/* Clean friendly label only — raw status codes and technical error
+   text (UnknownHostException, firebase hostnames…) never reach the
+   screen. The raw values stay stored internally for auto-heal. */
+function friendlyStatus(o){
+ const status=(o&&o.status)||'queued';
+ const err=String((o&&o.error)||'').toLowerCase();
+ const offline=/unknownhost|offline|unable to resolve|no address|network|timed? ?out|failed to fetch|connection|dns/.test(err);
+ if(status==='printed_inside')return t('printed');
+ if(o&&(o.noPrintFinal||(status==='received_by_shop'&&window.CNG_LIVE&&CNG_LIVE.autoPrintOff&&CNG_LIVE.autoPrintOff())))return t('savedNoPrint');
+ if(status==='received_print_failed')return t('failed');
+ if(status==='rejected')return t('rejected');
+ if(status==='queued_offline'||offline)return t('noInternet');
+ if(status==='received_by_shop'||status==='claimed'||status==='held_for_admin')return t('received');
+ return t('waiting');
+}
+function renderQueued(){
+ const box=$('queuedList');if(!box)return;
+ const list=(window.CNG_LIVE&&CNG_LIVE.queuedOrders)?CNG_LIVE.queuedOrders():[];
+ box.innerHTML=list.length?('<h3 style="margin:4px 0 8px">'+t('printStatus')+' ('+list.length+')</h3>'+list.map(o=>
+  `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-top:1px solid #f0e2e6"><span><b>${fmt(o.total)}</b> · ${o.payment}<small style="display:block;color:#7a6870">${friendlyStatus(o)}</small></span><button class="secondary" data-retry-key="${o.idempotencyKey}">${t('retry')}</button></div>`).join('')):'';
+ box.querySelectorAll('[data-retry-key]').forEach(b=>b.onclick=()=>{
+  if(window.CNG_LIVE&&CNG_LIVE.retryByKey){renderStatus('sending');CNG_LIVE.retryByKey(b.dataset.retryKey).then(renderQueued)}
+ });
+}
+function openPrintStatus(){
+ $('cartBar').style.display='none';show('statusScreen');
+ const list=(window.CNG_LIVE&&CNG_LIVE.queuedOrders)?CNG_LIVE.queuedOrders():[];
+ if(list.length&&!currentOrder)currentOrder=list[0];
+ if(currentOrder){showReceiptPreview();renderStatus(currentOrder.status||'queued')}
+ else{$('statusTitle').textContent=t('printStatus');$('statusHelp').textContent=t('printedHelp');renderStatus('printed_inside',false)}
+ renderQueued();
+ /* Opening Print Status always re-reads every queued order's real
+    status from the shop computer — never stale local 'queued'. */
+ if(window.CNG_LIVE&&CNG_LIVE.refreshStatuses){
+  CNG_LIVE.refreshStatuses().then(function(){
+   renderQueued();
+   if(currentOrder)renderStatus(currentOrder.status||'queued');
+  });
+ }
+}
+function liveStatus(status,invoice,error){
+ if(!currentOrder)return;
+ if(invoice)currentOrder.invoice=invoice;
+ currentOrder.status=status;
+ currentOrder.error=error||'';
+ if(status==='received_by_shop'&&window.CNG_LIVE&&CNG_LIVE.autoPrintOff&&CNG_LIVE.autoPrintOff())currentOrder.noPrintFinal=true;
+ if(status==='printed_inside')delete currentOrder.noPrintFinal;
+ showReceiptPreview();
+ renderStatus(status);renderQueued();
+}
+function submitOrder(res){
+ const input={
+  cashier:currentUser.name,source,
+  payment:res.payment,paid:res.paid,cashNote:res.cashNote,
+  items:cartItems(),received:res.received,cashPart:res.cashPart,cardPart:res.cardPart
+ };
+ try{
+  if(window.CNG_LIVE&&CNG_LIVE.submitOrder)currentOrder=CNG_LIVE.submitOrder(input);
+  else{currentOrder=Q.createOrder(Object.assign({deviceId:'mobile-prototype'},input));outbox.enqueue(currentOrder)}
+ }catch(err){updatePreview('split-invalid');return}
+ $('cartBar').style.display='none';show('statusScreen');
+ showReceiptPreview();
+ if(window.CNG_LIVE&&CNG_LIVE.submitOrder){renderStatus('sending');CNG_LIVE.flushCurrent(currentOrder)}
+ else runOutbox();
+}
+function finalize(action){
+ const res=Q.resolvePaymentAction({action,total:cartTotal(),cashEntered:amt('received'),
+  cardEntered:amt('cardPartIn'),entry:entryMode,cashNote});
+ if(!res.ok){updatePreview(res.error);return}
+ submitOrder(res);
+}
+$('cashBtn').onclick=()=>finalize('Cash');
+$('cardBtn').onclick=()=>finalize('Card');
+$('deliveryBtn').onclick=()=>finalize('Delivery');
+$('printBtn').onclick=()=>finalize('Print');
+// Split full page: synced cash/card fields + optional cash tendered/change.
+function syncSplit(){
+ const total=cartTotal();
+ if(splitEntry==='cash'){
+  const c=amt('splitCash');
+  $('splitCard').value=(c>0&&c<total)?(total-c).toFixed(2):'';
+  $('splitCard').classList.toggle('auto',!!$('splitCard').value);
+  $('splitCash').classList.remove('auto');
+ }else{
+  const k=amt('splitCard');
+  $('splitCash').value=(k>0&&k<total)?(total-k).toFixed(2):'';
+  $('splitCash').classList.toggle('auto',!!$('splitCash').value);
+  $('splitCard').classList.remove('auto');
+ }
+ [...$('splitChips').children].forEach(b=>b.classList.toggle('on',b.dataset.note===String(amt('splitTendered'))&&amt('splitTendered')>0));
+}
+function updateSplit(errCode){
+ const total=cartTotal(),c=amt('splitCash'),k=amt('splitCard'),tendered=amt('splitTendered');
+ $('splitTotal').textContent=fmt(total);
+ $('splitBarCash').style.width=(total?Math.min(100,c/total*100):0)+'%';
+ $('splitBarCard').style.width=(total?Math.min(100,k/total*100):0)+'%';
+ const line=$('splitReady');line.className='readyLine';line.style.color='';
+ if(errCode){line.classList.add('err');line.textContent=previewError(errCode);return}
+ if(c>0&&k>0&&Q.round2(c+k)===total){
+  if(tendered>0&&tendered<c){line.classList.add('err');line.textContent=t('errTendered');return}
+  line.textContent=fill('splitReady',{c:c.toFixed(2),k:k.toFixed(2),t:fmt(total)})+(tendered>c?' · '+t('change')+' '+(tendered-c).toFixed(2):'');
+  return;
+ }
+ line.style.color='#7a6870';line.textContent=t('enterSplit');
+}
+function renderSplitChips(){$('splitChips').innerHTML=[10,20,50,100,500].map(n=>`<button data-note="${n}">${n}</button>`).join('')+`<button data-note="exact">${t('exact')}</button>`}
+$('splitChips').onclick=e=>{const n=e.target.dataset.note;if(!n)return;$('splitTendered').value=n==='exact'?(amt('splitCash')?amt('splitCash').toFixed(2):''):n;syncSplit();updateSplit()};
+$('splitCash').oninput=()=>{splitEntry='cash';syncSplit();updateSplit()};
+$('splitCard').oninput=()=>{splitEntry='card';syncSplit();updateSplit()};
+$('splitTendered').oninput=()=>{syncSplit();updateSplit()};
+$('splitBtn').onclick=()=>{
+ const total=cartTotal(),c=amt('received'),k=amt('cardPartIn');
+ if(entryMode==='cash'&&c>0&&c<total){splitEntry='cash';$('splitCash').value=c.toFixed(2)}
+ else if(entryMode==='card'&&k>0&&k<total){splitEntry='card';$('splitCard').value=k.toFixed(2)}
+ syncSplit();updateSplit();show('splitScreen');
+};
+$('splitBack').onclick=()=>show('paymentScreen');
+$('splitPayBtn').onclick=()=>{
+ const tendered=$('splitTendered').value.trim();
+ const res=Q.resolvePaymentAction({action:'Split',total:cartTotal(),
+  cashPart:amt('splitCash')||undefined,cardPart:amt('splitCard')||undefined,
+  cashTendered:tendered===''?undefined:amt('splitTendered')});
+ if(!res.ok){updateSplit(res.error);return}
+ submitOrder(res);
+};
+function statusModel(status){
+ const steps=[
+  {key:'sending',title:t('sending'),small:'Mobile → online queue'},
+  {key:'received',title:t('received'),small:'Saved once in master report'},
+  {key:'printed',title:t('printed'),small:'Staff can start work'}
+ ];
+ let active=0,failed=false;
+ if(status==='queued_offline'||status==='queued'){active=0;failed=status==='queued_offline'}
+ if(status==='claimed')active=1;
+ if(status==='held_for_admin'){active=1}
+ if(status==='rejected'){active=1;failed=true}
+ if(status==='sent'||status==='received_by_shop')active=1;
+ if(status==='received_by_shop'&&currentOrder&&(currentOrder.noPrintFinal||(window.CNG_LIVE&&CNG_LIVE.autoPrintOff&&CNG_LIVE.autoPrintOff()))){active=3;steps[2]={key:'saved',title:t('savedNoPrint'),small:'Auto-print off'}}
+ if(status==='received_print_failed'){active=2;failed=true}
+ if(status==='printed_inside')active=3;
+ return {steps,active,failed};
+}
+function renderStatus(status,updateTitle=true){
+ const m=statusModel(status||'sending');
+ $('timeline').innerHTML=m.steps.map((s,i)=>{
+  const cls=i<m.active?'done':i===m.active?(m.failed?'fail':'active'):'';
+  const icon=i<m.active?'✓':i===m.active&&m.failed?'!':i+1;
+  return `<div class="step ${cls}"><span class="ic">${icon}</span><span><b>${s.title}</b><small>${s.small}</small></span></div>`;
+ }).join('');
+ if(!updateTitle)return;
+ if(status==='printed_inside'){$('statusTitle').textContent=t('printed');$('statusHelp').textContent=t('printedHelp')}
+ else if(status==='received_print_failed'){$('statusTitle').textContent=t('failed');$('statusHelp').textContent=t('failedHelp')}
+ else if(status==='queued_offline'||status==='queued'){$('statusTitle').textContent=t(status==='queued_offline'?'noInternet':'waiting');$('statusHelp').textContent=t('queuedHelp')}
+ else if(status==='received_by_shop'&&currentOrder&&(currentOrder.noPrintFinal||(window.CNG_LIVE&&CNG_LIVE.autoPrintOff&&CNG_LIVE.autoPrintOff()))){$('statusTitle').textContent=t('savedNoPrint');$('statusHelp').textContent=t('savedNoPrintHelp')}
+ else if(status==='claimed'||status==='received_by_shop'){$('statusTitle').textContent=t('received');$('statusHelp').textContent=t('sendingHelp')}
+ else if(status==='held_for_admin'){$('statusTitle').textContent=t('heldAdmin');$('statusHelp').textContent=t('heldHelp')}
+ else if(status==='rejected'){$('statusTitle').textContent=t('rejected');$('statusHelp').textContent=t('rejectedHelp')}
+ else{$('statusTitle').textContent=t('sending');$('statusHelp').textContent=t('sendingHelp')}
+ /* Raw error text is never shown; an offline cause only swaps the
+    title to the clean 'No internet' label. Auto-heal keeps running. */
+ if(currentOrder&&friendlyStatus(currentOrder)===t('noInternet')&&status!=='printed_inside'){
+  $('statusTitle').textContent=t('noInternet');$('statusHelp').textContent=t('queuedHelp');
+ }
+ $('retryBtn').disabled=status==='printed_inside'||(status==='received_by_shop'&&!!currentOrder&&(currentOrder.noPrintFinal||(window.CNG_LIVE&&CNG_LIVE.autoPrintOff&&CNG_LIVE.autoPrintOff())));
+ $('reprintBtn').disabled=!currentOrder;
+}
+function runOutbox(){
+ renderStatus('sending');
+ setTimeout(()=>{
+  const results=outbox.flush(queue,receiver,(order,status)=>renderStatus(status));
+  const r=results[results.length-1];
+  if(r&&r.receiptHTML)$('receiptPreview').innerHTML=r.receiptHTML;
+  if(currentOrder)renderStatus(currentOrder.status);
+ },650);
+}
+$('retryBtn').onclick=()=>{
+ if(!currentOrder)return;
+ if(window.CNG_LIVE&&CNG_LIVE.retry){renderStatus('sending');CNG_LIVE.retry(currentOrder);return}
+ if(currentOrder.status==='received_print_failed'){
+  renderStatus('received_by_shop');
+  setTimeout(()=>{const r=receiver.retryPrint(currentOrder.idempotencyKey);$('receiptPreview').innerHTML=r.receiptHTML;renderStatus(currentOrder.status)},500);
+ }else{
+  if(!outbox.pending.some(o=>o.idempotencyKey===currentOrder.idempotencyKey))outbox.enqueue(currentOrder);
+  runOutbox();
+ }
+};
+$('reprintBtn').onclick=()=>{
+ if(!currentOrder)return;
+ if(window.CNG_LIVE&&CNG_LIVE.reprint){CNG_LIVE.reprint(currentOrder);return}
+ const r=receiver.reprint(currentOrder.idempotencyKey);
+ $('receiptPreview').innerHTML=r.receiptHTML;renderStatus(currentOrder.status);
+};
+$('clearBtn').onclick=()=>{cart={};cashNote=false;entryMode='cash';splitEntry='cash';['received','cardPartIn','splitCash','splitCard','splitTendered'].forEach(id=>$(id).value='');renderProducts();renderCart();show('saleScreen')};
+$('newOrderBtn').onclick=()=>{cart={};currentOrder=null;cashNote=false;entryMode='cash';splitEntry='cash';['received','cardPartIn','splitCash','splitCard','splitTendered'].forEach(id=>$(id).value='');renderProducts();renderCart();show('saleScreen');$('cartBar').style.display='flex'};
+if($('netToggle'))$('netToggle').onclick=e=>{queue.online=!queue.online;e.target.textContent='Internet: '+(queue.online?'ON':'OFF');e.target.classList.toggle('off',!queue.online)};
+if($('printerToggle'))$('printerToggle').onclick=e=>{receiver.printerOnline=!receiver.printerOnline;e.target.textContent='Printer: '+(receiver.printerOnline?'ON':'OFF');e.target.classList.toggle('off',!receiver.printerOnline)};
+// Screenshot/demo states: ?screen=login|welcome|sale|payment|split|status|admin (prototype only)
+const params=new URLSearchParams(location.search);if(params.get('screen'))document.body.classList.add('demo');if(params.get('lang')==='ar')lang='ar';
+const demoScreen=params.get('screen');
+/* Intro first (like computer), then Pair/PIN. Tap skips. */
+(function(){var el=$('posIntro');if(!el)return;var done=false;
+ function hideIntro(){if(done)return;done=true;el.classList.add('hide');setTimeout(()=>{el.style.display='none'},700)}
+ el.onclick=hideIntro;
+ if(demoScreen==='intro')return; /* screenshot hold */
+ if(demoScreen){el.style.display='none';done=true;return}
+ setTimeout(hideIntro,3200);
+})();
+if(demoScreen==='pair'){document.body.classList.add('authMode');show('pairScreen');$('cartBar').style.display='none'}if(params.get('cat'))category=params.get('cat');
+if(demoScreen&&demoScreen!=='login'&&demoScreen!=='pair'){
+ document.body.classList.remove('authMode');
+ cart={5:2,4:1};
+ if(demoScreen==='welcome'){show('saleScreen');$('cartBar').style.display='none';showWelcome('Ashiq');}
+ else if(demoScreen==='admin'){
+  currentUser={name:'Admin',role:'admin',sectors:Q.ADMIN_SECTORS.slice()};
+  show('saleScreen');$('cartBar').style.display='flex';renderDrawer();openDrawer(true);
+ }
+ else if(demoScreen==='sale'){show('saleScreen');$('cartBar').style.display='flex';if(params.get('scroll'))setTimeout(()=>scrollTo(0,+params.get('scroll')),400)}
+ else if(demoScreen==='flavor'||demoScreen==='sweet'){show('saleScreen');$('cartBar').style.display='flex';
+  const p=products.find(x=>x.id===(demoScreen==='flavor'?17:31));if(p){openOptions(p);
+   optSel=demoScreen==='flavor'?['Strawberry']:['Caramel Brownie','Marshmallow'];renderOptions()}}
+ else if(demoScreen==='payment'){entryMode='cash';cashNote=true;$('received').value='50';show('paymentScreen');$('cartBar').style.display='none'}
+ else if(demoScreen==='split'){splitEntry='cash';$('splitCash').value='10';$('splitTendered').value='20';show('splitScreen');$('cartBar').style.display='none'}
+ else if(demoScreen==='status'){
+  currentOrder=Q.createOrder({idempotencyKey:'demo-status-1',cashier:'Ashiq',source:'outside',payment:'Card',items:cartItems()});
+  outbox.enqueue(currentOrder);show('statusScreen');$('cartBar').style.display='none';
+  const results=outbox.flush(queue,receiver);$('receiptPreview').innerHTML=results[0].receiptHTML;renderStatus(currentOrder.status);
+ }
+}
+/* Bridge for live-client.js / admin-ui.js (same page, no popups). */
+window.CNG_UI={
+ getUser:()=>currentUser,setUser:u=>{currentUser=u;renderDrawer()},
+ getLang:()=>lang,setLang:l=>{lang=l;applyLang()},
+ getCart:()=>cart,setCart:c=>{cart=c||{};renderProducts();renderCart()},
+ cartItems,cartTotal,products,catImgs,show,enterApp,logout,closeApp,liveStatus,
+ getOrder:()=>currentOrder,setCurrentOrder:o=>{currentOrder=o;showReceiptPreview()},
+ goSale:()=>{show('saleScreen');$('cartBar').style.display='flex'},
+ showPair:()=>{document.body.classList.add('authMode');show('pairScreen');$('cartBar').style.display='none'},
+ showLogin:()=>pairShowLogin(''),isPairedPhone,
+ refreshSale:()=>{renderCats();renderProducts();renderCart()},
+ sectorTitle:(title,desc)=>{$('sectorTitle').textContent=title;$('sectorDesc').textContent=desc||''}
+};
+/* First launch: unpaired phone starts on Pair, never the PIN pad.
+   Paired phone (or mock/demo) starts on PIN login as before. */
+if(!demoScreen){
+ const liveCfg=window.CNG_CONFIG||{};
+ if(liveCfg.transport!=='firebase'||isPairedPhone())show('loginScreen');
+ else show('pairScreen');
+}
+applyLang();
+</script>
+<script src="native-http.js"></script>
+<script src="live-client.js"></script>
+<script src="admin-ui.js"></script>
+<script src="pwa.js"></script>
+</body>
+</html>

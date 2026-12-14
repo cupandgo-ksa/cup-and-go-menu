@@ -1,0 +1,38 @@
+{
+  "background_color": "#ffffff",
+  "categories": [
+    "business",
+    "productivity"
+  ],
+  "description": "Cup and Go Mobile POS — paired staff phones only. Pairing and PIN required.",
+  "dir": "ltr",
+  "display": "standalone",
+  "icons": [
+    {
+      "purpose": "any",
+      "sizes": "192x192",
+      "src": "/logo-192.png",
+      "type": "image/png"
+    },
+    {
+      "purpose": "any",
+      "sizes": "512x512",
+      "src": "/logo-512.png",
+      "type": "image/png"
+    },
+    {
+      "purpose": "maskable",
+      "sizes": "512x512",
+      "src": "/logo-512.png",
+      "type": "image/png"
+    }
+  ],
+  "id": "/pos/",
+  "lang": "en",
+  "name": "Cup and Go POS",
+  "orientation": "portrait",
+  "scope": "/pos/",
+  "short_name": "Cup and Go POS",
+  "start_url": "/pos/",
+  "theme_color": "#7a1226"
+}
