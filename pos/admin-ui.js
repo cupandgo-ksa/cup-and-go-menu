@@ -109,8 +109,7 @@
         return (live.transport && live.transport.getLegacyReports)
           ? live.transport.getLegacyReports() : null;
       }).then(function (legacy) {
-        if (!legacy || (!legacy.ownerReportsByDate &&
-            !legacy.stockRecords)) legacyPromise = null;
+        if (!legacy || !legacy.ownerReportsByDate) legacyPromise = null;
         return legacy;
       }).catch(function () { legacyPromise = null; return null; });
     }
@@ -1932,20 +1931,15 @@
         var fromCat = OR.unpack(cat && cat.stock && cat.stock.ownerReports);
         var cached = local().legacyOwner;
         if (cached) fromCat = OR.mergeImport(fromCat, cached).rows;
+        /* Union merge: catalog + Legacy Dec 1-13 + every local cashier
+           row. A local day (e.g. Dec 14) must never hide old reports;
+           local row wins only its own date. Nothing is deleted. */
+        var rows = fromCat.slice();
         var pend = local().ownerReport || null;
-        if (pend && pend.pendingDates &&
-            Object.keys(pend.pendingDates).length) {
-          var rows = (cat && cat.stock && cat.stock.ownerReports)
-            ? fromCat.slice() : OR.rowsOf(pend.rows || []);
-          Object.keys(pend.pendingDates).forEach(function (d) {
-            var localRow = (pend.rows || []).find(function (r) {
-              return r.date === d;
-            });
-            if (localRow) rows = OR.upsert(rows, localRow);
-          });
-          return rows;
-        }
-        return fromCat;
+        ((pend && pend.rows) || []).forEach(function (localRow) {
+          if (localRow && localRow.date) rows = OR.upsert(rows, localRow);
+        });
+        return rows;
       }
       function saveLocalOwner(rows, pendingDate) {
         var st = local();
@@ -1965,6 +1959,7 @@
         return document.getElementById('admOwner-' + key);
       }
       var adminRow = null;
+      var redrawMonth = null;
       function formValues() {
         if (admin) return adminRow || {};
         var v = {};
@@ -2017,6 +2012,7 @@
         if (!legacy || !legacy.ownerReportsByDate) return;
         var st = local(); st.legacyOwner = legacy.ownerReportsByDate;
         saveLocal(st); loadDate(dateEl.value);
+        if (redrawMonth && document.getElementById('admOwnerMonthBody')) redrawMonth();
       });
       dateEl.onchange = function () { loadDate(dateEl.value); };
       if (!admin) OR.FIELDS.forEach(function (k) { fieldEl(k).oninput = recalc; });
@@ -2100,7 +2096,11 @@
               };
             });
           }
+          redrawMonth = drawMonth;
           drawMonth();
+          legacyReports().then(function () {
+            if (document.getElementById('admOwnerMonthBody')) drawMonth();
+          });
           document.getElementById('admOwnerMonth').onchange = drawMonth;
           function saveMonthPdf(share) {
             try {
