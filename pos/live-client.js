@@ -99,6 +99,19 @@
   /* PIN verifiers live in the encrypted pairing bundle (never in the
      published catalog); legacy/mock catalogs may still carry them. */
   function bundle() { return secureStore.load('cng_mobile_bundle'); }
+  /* The computer heartbeat lives at posComputerStatus/{computerUid}
+     and the phone learns that uid ONLY from the pairing bundle.
+     It was never copied into the transport, so every status read
+     threw 'computerUid config required' and the header showed
+     'Shop computer offline' forever while the computer was online
+     and printing (live 2026-12-14). Apply it from the saved bundle
+     at startup and after every bundle refresh / pairing. */
+  function applyComputerUid() {
+    var b = bundle();
+    if (b && b.computerUid && transport) transport.computerUid = b.computerUid;
+    return !!(transport && transport.computerUid);
+  }
+  applyComputerUid();
   function verifiers() {
     var b = bundle();
     if (b && b.pinVerifiers) return b.pinVerifiers;
@@ -135,6 +148,7 @@
         if (!data || !data.pinVerifiers || !data.pinVerifiers.length)
           throw new Error('bundle has no PIN verifiers');
         secureStore.save('cng_mobile_bundle', data);
+        applyComputerUid();
         lastBundleError = '';
         return true;
       })
@@ -705,6 +719,7 @@
                       return Auth.decryptBundle(enc, keys.privateKeyJwk);
                     }).then(function (bundleData) {
                       secureStore.save('cng_mobile_bundle', bundleData);
+                      applyComputerUid();
                       client.savePairing({ shopId: bundleData.shopId || cfg.shopId,
                         uid: deviceUid, approvedBy: 'Admin' });
                       resolve(syncCatalog().then(function () {
@@ -755,10 +770,38 @@
       dot.style.setProperty('--dot-ring', ring);
     }
   }
+  var headerSessionWork = null, headerSessionTriedAt = 0;
   function refreshHeaderStatus() {
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       headerState('no-internet');
       return Promise.resolve(null);
+    }
+    applyComputerUid();
+    /* Rules let only active staff read the heartbeat, and the
+       transport session is memory-only: after an app restart it is
+       gone until some other flow signs in, so the status read died
+       with 'not-signed-in'. Re-establish the staff session from the
+       saved login first (throttled, shared in-flight), then read. */
+    if (cfg.transport === 'firebase' && !transport.session &&
+        (client.session || savedSession())) {
+      if (!headerSessionWork &&
+          Date.now() - headerSessionTriedAt > 20000) {
+        headerSessionTriedAt = Date.now();
+        headerSessionWork = ensureStaffSession()
+          .then(function () { return { ok: true }; })
+          .catch(function (e) {
+            return { ok: false,
+              offline: !!(e && (e.code === 'offline' ||
+                /offline|timeout|network/i.test(String(e.message || e)))) };
+          })
+          .then(function (r) { headerSessionWork = null; return r; });
+      }
+      if (headerSessionWork)
+        return headerSessionWork.then(function (r) {
+          if (r && r.ok) return refreshHeaderStatus();
+          headerState(r && r.offline ? 'no-internet' : 'offline');
+          return null;
+        });
     }
     var seq = ++headerSeq;
     var timed = Promise.race([client.computerStatus(),
@@ -792,7 +835,7 @@
       var msg = String((e && (e.code || e.message)) || e).toLowerCase();
       /* No pairing/computerUid yet = computer not reachable as paired:
          offline, not a fake online. Network failure = no internet. */
-      headerState(/computeruid|pairing|permission|unauthorized/.test(msg)
+      headerState(/computeruid|pairing|permission|unauthorized|not-signed-in|login required/.test(msg)
         ? 'offline' : 'no-internet');
       return null;
     });

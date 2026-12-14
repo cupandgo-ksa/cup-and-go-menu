@@ -1,6 +1,8 @@
 /* Cup and Go Live Sales Analysis — same panel on computer + mobile/PWA
  * (Mohammed 2026-12-14, approved sample: thin bars, editable target).
- * Daily = last 7 days, Monthly = last 7 months, Yearly = last 5 years;
+ * Daily = last 30 days, Monthly = last 12 months, Yearly = last 10 years,
+ * bars in a sideways-scroll strip opening at today (Mohammed
+ * 2026-12-14 evening: scrollable 1-30 days etc.);
  * tap switches instantly, today's bar (maroon) grows with every sale.
  * Data is a merged series {daily,monthly,yearly} of
  * {total,orders,cash,card,qty} built from live sales + imported
@@ -185,7 +187,7 @@
     if (tab === 'monthly') {
       let y = +today.slice(0, 4), m = +today.slice(5, 7);
       const keys = [];
-      for (let i = 0; i < 7; i++) {
+      for (let i = 0; i < 12; i++) {
         keys.unshift(y + '-' + String(m).padStart(2, '0'));
         m--; if (m < 1) { m = 12; y--; }
       }
@@ -197,13 +199,13 @@
       });
     } else if (tab === 'yearly') {
       const y = +today.slice(0, 4);
-      for (let i = 4; i >= 0; i--) {
+      for (let i = 9; i >= 0; i--) {
         const k = String(y - i);
         out.push({ key: k, label: k,
           total: (series.yearly[k] || blank()).total, current: i === 0 });
       }
     } else {
-      for (let i = 6; i >= 0; i--) {
+      for (let i = 29; i >= 0; i--) {
         const k = shiftDay(today, -i);
         out.push({ key: k, label: String(+k.slice(8, 10)),
           total: (series.daily[k] || blank()).total, current: i === 0 });
@@ -220,7 +222,7 @@
       target: 'TARGET', editTarget: 'Set Target',
       salesTarget: 'Sales target', txnTarget: 'Transactions target',
       saveTarget: 'Save Target',
-      note: 'Tap a bar to see its amount.' },
+      note: 'Scroll sideways for earlier days · tap a bar to see its amount.' },
     ar: { title: 'تحليل المبيعات المباشر', live: 'مباشر · يتحدث مع كل عملية بيع',
       todaySales: 'مبيعات اليوم', invoices: 'فواتير اليوم',
       items: 'الأصناف المباعة اليوم', cash: 'نقداً', card: 'بطاقة',
@@ -229,7 +231,7 @@
       target: 'الهدف', editTarget: 'تعيين الهدف',
       salesTarget: 'هدف المبيعات', txnTarget: 'هدف المعاملات',
       saveTarget: 'حفظ الهدف',
-      note: 'اضغط على عمود لرؤية مبلغه.' }
+      note: 'مرّر جانبياً للأيام السابقة · اضغط على عمود لرؤية مبلغه.' }
   };
   const CSS =
     '.cnga{font-family:Arial,Helvetica,sans-serif;color:#2b1218}' +
@@ -251,8 +253,11 @@
     '.cnga-tabs{display:flex;background:#fdf3f5;border:1px solid #f0dde2;border-radius:12px;padding:4px;margin:12px 0 6px}' +
     '.cnga-tabs button{flex:1;text-align:center;padding:9px 4px;font-weight:900;font-size:14px;border-radius:9px;color:#7a5a62;background:none;border:0;cursor:pointer;font-family:inherit}' +
     '.cnga-tabs button.on{background:#7a1226;color:#fff}' +
+    '.cnga-scroll{overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;scrollbar-width:thin;cursor:grab}' +
+    '.cnga-scroll:active{cursor:grabbing}' +
+    '.cnga-inner{min-width:100%;width:max-content}' +
     '.cnga-chart{display:flex;align-items:flex-end;gap:8px;height:220px;padding:26px 8px 0;border-bottom:2px solid #e8ccd3}' +
-    '.cnga-bar{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;min-width:0;cursor:pointer;-webkit-tap-highlight-color:transparent}' +
+    '.cnga-bar{flex:1 0 44px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;min-width:0;cursor:pointer;-webkit-tap-highlight-color:transparent}' +
     '.cnga-bar .amt{font-size:11px;font-weight:900;color:#1565c0;margin-bottom:5px;white-space:nowrap;visibility:hidden;position:relative;z-index:2}' +
     '.cnga-bar.sel .amt{visibility:visible;background:#fff;border:1px solid #bcd8f5;border-radius:99px;padding:2px 8px;box-shadow:0 4px 12px rgba(21,101,192,.18)}' +
     '.cnga-bar.sel .col{filter:brightness(1.18)}' +
@@ -260,7 +265,7 @@
     '.cnga-bar.cur .col{background:linear-gradient(180deg,#ad1457,#7a1226)}' +
     '.cnga-bar.cur .amt{color:#7a1226}' +
     '.cnga-labels{display:flex;gap:8px;padding:7px 8px 0}' +
-    '.cnga-labels div{flex:1;text-align:center;font-size:12px;font-weight:800;color:#7a5a62;min-width:0;white-space:nowrap;overflow:hidden}' +
+    '.cnga-labels div{flex:1 0 44px;text-align:center;font-size:12px;font-weight:800;color:#7a5a62;min-width:0;white-space:nowrap;overflow:hidden}' +
     '.cnga-labels .cur{color:#7a1226}' +
     '.cnga-targets{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:16px}' +
     '.cnga-tgt{background:#fdf9fa;border:1px solid #f0dde2;border-radius:14px;padding:12px 14px}' +
@@ -285,6 +290,8 @@
     '.cnga.compact .cnga-card:first-child{grid-column:1/-1}' +
     '.cnga.compact .cnga-card .val{font-size:19px}' +
     '.cnga.compact .cnga-chart{height:190px;padding:24px 2px 0}' +
+    '.cnga.compact .cnga-bar{flex-basis:36px}' +
+    '.cnga.compact .cnga-labels div{flex-basis:36px}' +
     '.cnga.compact .cnga-bar .col{width:14px;max-width:14px}' +
     '.cnga.compact .cnga-targets{grid-template-columns:1fr}' +
     '.cnga.compact .cnga-edit button{margin-left:0;width:100%}' +
@@ -334,6 +341,7 @@
         return '<button type="button" data-cnga-tab="' + k + '"' +
           (k === tab ? ' class="on"' : '') + '>' + esc(t[k]) + '</button>';
       }).join('') + '</div>' +
+      '<div class="cnga-scroll" data-cnga-scroll><div class="cnga-inner">' +
       '<div class="cnga-chart">' + bars.map(function (b) {
         const h = Math.max(1.5, Math.round(b.total / max * 1000) / 10);
         return '<div class="cnga-bar' + (b.current ? ' cur' : '') +
@@ -346,9 +354,8 @@
       }).join('') + '</div>' +
       '<div class="cnga-labels">' + bars.map(function (b) {
         return '<div' + (b.current ? ' class="cur"' : '') + '>' +
-          esc(b.label) + (b.current && tab === 'daily' && !opts.compact
-            ? ' · ' + esc(t.today) : '') + '</div>';
-      }).join('') + '</div>' +
+          esc(b.label) + '</div>';
+      }).join('') + '</div></div></div>' +
       '<div class="cnga-targets">' +
       '<div class="cnga-tgt"><div class="row"><span class="lab">' +
       esc(t.todaySales) + '</span><span class="pct">' + salesPct +
@@ -393,6 +400,7 @@
     opts = opts || {};
     let tab = 'daily', timer = null, stopped = false, fetching = false;
     let cache = null, selected = null, targetOpen = false, lastSig = '';
+    let scrollToEnd = true;
     function val(x) { return typeof x === 'function' ? x() : x; }
     function sig(data) {
       const today = val(opts.today), series = data.series || emptySeries();
@@ -410,13 +418,48 @@
       const s = sig(cache);
       if (s === lastSig && el.innerHTML) return;
       lastSig = s;
+      const prevScroll = el.querySelector('[data-cnga-scroll]');
+      const prevLeft = prevScroll ? prevScroll.scrollLeft : 0;
+      const wasAtEnd = !prevScroll ||
+        prevLeft + prevScroll.clientWidth >= prevScroll.scrollWidth - 24;
       el.innerHTML = html({ series: cache.series,
         targets: cache.targets, tab: tab, today: val(opts.today),
         lang: val(opts.lang), compact: opts.compact,
         selected: selected, targetOpen: targetOpen });
+      const scroller = el.querySelector('[data-cnga-scroll]');
+      if (scroller) {
+        /* Open at today (right end); live refresh keeps the
+           reader's place unless they were already at the end. */
+        scroller.scrollLeft = (scrollToEnd || wasAtEnd)
+          ? scroller.scrollWidth : prevLeft;
+        scrollToEnd = false;
+        /* Mouse drag to scroll on the computer; touch scrolls
+           natively. A drag must not count as a bar tap. */
+        let dragX = null, dragLeft = 0, dragged = false;
+        scroller.addEventListener('pointerdown', function (e) {
+          if (e.pointerType !== 'mouse') return;
+          dragX = e.clientX; dragLeft = scroller.scrollLeft;
+          dragged = false;
+        });
+        scroller.addEventListener('pointermove', function (e) {
+          if (dragX === null) return;
+          const dx = e.clientX - dragX;
+          if (Math.abs(dx) > 4) dragged = true;
+          if (dragged) scroller.scrollLeft = dragLeft - dx;
+        });
+        ['pointerup', 'pointercancel', 'pointerleave'].forEach(
+          function (ev) {
+            scroller.addEventListener(ev, function () { dragX = null; });
+          });
+        scroller.addEventListener('click', function (e) {
+          if (dragged) { e.stopPropagation(); e.preventDefault();
+            dragged = false; }
+        }, true);
+      }
       el.querySelectorAll('[data-cnga-tab]').forEach(function (b) {
         b.onclick = function () {
-          tab = b.dataset.cngaTab; selected = null; render();
+          tab = b.dataset.cngaTab; selected = null;
+          scrollToEnd = true; render();
         };
       });
       el.querySelectorAll('[data-cnga-bar]').forEach(function (b) {
@@ -471,7 +514,7 @@
       timer = null;
     }
     return { refresh: refresh, stop: stop,
-      setTab: function (k) { tab = k; selected = null; render();
+      setTab: function (k) { tab = k; selected = null; scrollToEnd = true; render();
         return Promise.resolve(); } };
   }
   return { DEFAULT_TARGETS, r2, esc, fmt, fmtShort, emptySeries,
