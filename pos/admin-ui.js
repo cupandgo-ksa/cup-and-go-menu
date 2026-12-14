@@ -1915,7 +1915,12 @@
           '-' + String(n.getDate()).padStart(2, '0');
       }
       var ar = ui.getLang() === 'ar';
-      el.insertAdjacentHTML('beforeend',
+      /* v1.0.60: Admin = Monthly Stock Sheet view/PDF only, NO
+         item entry rows. Cashier keeps Stock Receive entry. */
+      el.insertAdjacentHTML('beforeend', admin ?
+        '<div class="admBtns one"><button class="admBtn primary" ' +
+        'id="admStockSheet">' + (ar ? 'الجدول الشهري' : 'Monthly Stock Sheet') +
+        '</button></div>' :
         '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:7px;">' +
         '<input type="date" id="admStockDate" value="' + todayLocal() +
         '" style="flex:1;min-width:130px;">' +
@@ -1931,7 +1936,7 @@
         'font-size:13px;"></div>' +
         '<div class="admBtns one"><button class="admBtn primary" ' +
             'id="admStockSave">' + (ar ? 'حفظ' : 'Save') + '</button></div>' +
-        (admin ? '' : '<p class="muted">' +
+        ('<p class="muted">' +
           (ar ? 'إضافة المخزون تتزامن مع تقرير مخزون المدير. تنزيل PDF للمدير فقط.'
               : 'Added stock syncs to the Admin stock report. PDF download is Admin only.') +
           '</p>'));
@@ -1971,17 +1976,20 @@
           '<span style="margin-left:15px;">Low: <b style="color:#c0392b;">' +
           lowCount + '</b></span>';
       }
-      draw();
+      if (!admin) draw();
       legacyReports().then(function (legacy) {
         if (!legacy || !legacy.stockRecords) return;
         var st = local();
         st.legacyStock = { headers: SR.headersOf(legacy.stockItemHeaders),
           records: SR.recordsOf(legacy.stockRecords) };
-        saveLocal(st); draw();
+        saveLocal(st); if (!admin) draw();
       });
-      document.getElementById('admStockDate').onchange = draw;
-      document.getElementById('admStockSearch').oninput = draw;
-      document.getElementById('admStockSave').onclick = function () {
+      var _d = document.getElementById('admStockDate');
+      if (_d) _d.onchange = draw;
+      var _s = document.getElementById('admStockSearch');
+      if (_s) _s.oninput = draw;
+      var _save = document.getElementById('admStockSave');
+      if (_save) _save.onclick = function () {
         var date = val('admStockDate');
         if (!date) { msg(ar ? 'اختر التاريخ أولاً' : 'Select Date first!', 'err'); return; }
         var state = stockState();
