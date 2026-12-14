@@ -2110,7 +2110,33 @@ const db={ref:cngCustomerRef};
         // Safe to start now: adminNotificationListenerStarted has been initialized.
         listenForAdminNotifications();
 
-        db.ref('/products').on('value', snap => { let data = snap.val(); cngCatalog=data||{}; menuProducts = data ? Object.values(data).filter(p => p != null) : []; try{localStorage.setItem('cng_cached_products',JSON.stringify(menuProducts));}catch(e){} window.cngProductsLoaded=true; renderCategories(); renderMenu(); try{ if(typeof window.cngIntroContentReady==='function') window.cngIntroContentReady(); }catch(e){} });
+        /* Menu must never go blank: an empty/denied products snapshot keeps the
+           cached menu and retries over REST (products are public-read). */
+        window.cngApplyProducts=function(data){
+            const list=data?Object.values(data).filter(p=>p!=null):[];
+            if(!list.length){
+                if(!menuProducts.length){try{const c=JSON.parse(localStorage.getItem('cng_cached_products')||'null');if(Array.isArray(c)&&c.length)menuProducts=c;}catch(e){}}
+                if(menuProducts.length){window.cngProductsLoaded=true;try{renderCategories();renderMenu();}catch(e){}}
+                window.cngFetchProductsRest();
+                return;
+            }
+            cngCatalog=data||{}; menuProducts=list;
+            try{localStorage.setItem('cng_cached_products',JSON.stringify(menuProducts));}catch(e){}
+            window.cngProductsLoaded=true; renderCategories(); renderMenu();
+            try{ if(typeof window.cngIntroContentReady==='function') window.cngIntroContentReady(); }catch(e){}
+        };
+        window.cngFetchProductsRest=function(){
+            const now=Date.now();
+            if(window.__cngProductsRestAt&&now-window.__cngProductsRestAt<8000)return;
+            window.__cngProductsRestAt=now;
+            fetch('https://cup-and-go-pos-e0ad1-default-rtdb.firebaseio.com/products.json',{cache:'no-store'})
+              .then(r=>r.ok?r.json():null)
+              .then(d=>{ if(d&&Object.values(d).filter(p=>p!=null).length)window.cngApplyProducts(d); })
+              .catch(()=>{});
+        };
+        db.ref('/products').on('value', snap => { window.cngApplyProducts(snap.val()); }, () => { window.cngApplyProducts(null); });
+        setTimeout(()=>{ if(!menuProducts.length)window.cngFetchProductsRest(); },2500);
+        setInterval(()=>{ if(!menuProducts.length)window.cngFetchProductsRest(); },15000);
         /* BATCH 20 — OFFERS: subscribe to /offers; renderCngOffers shows only enabled offers. */
         /* FIX BATCH 20B — keep window.cngOffersMap (key -> offer) in sync so checkout can verify offer lines. */
         db.ref('/offers').on('value', snap => { try{ var d = snap.val(); cngOffersCache = d ? Object.keys(d).map(function(k){ var o = d[k] || {}; o.key = k; return o; }) : []; window.cngOffersMap = {}; (cngOffersCache||[]).forEach(function(o){ if(o && o.key) window.cngOffersMap[String(o.key)] = o; }); }catch(e){ cngOffersCache = []; window.cngOffersMap = {}; } try{ renderCngOffers(); }catch(e){} });
@@ -4533,7 +4559,7 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
   const baseToggle=window.toggleLanguage;
   window.toggleLanguage=function(){baseToggle();setTimeout(()=>{updateFeatureLanguage();enhancedRenderMenu();renderSuggestions();loadRepeatOrders();if(typeof window.cngRenderFlavourBox==='function')window.cngRenderFlavourBox();},0);};
   injectUI();window.cngLastPlacedOrder=null;try{window.cngLastPlacedOrder=JSON.parse(localStorage.getItem('cng_last_order')||'null')}catch(e){}window.cngUpdateWhatsAppConfirmButton();
-  window.renderMenu=enhancedRenderMenu;enhancedRenderMenu();try{if(document.documentElement.classList.contains('cng-returning')){var _lt2='';try{_lt2=sessionStorage.getItem('cng_last_tab')||'';}catch(e){}if(_lt2&&_lt2!=='home'&&_lt2!=='menu'){var _lb2=document.querySelector('.bottom-nav .nav-item[data-tab="'+_lt2+'"]');if(_lb2&&typeof switchTab==='function')switchTab(_lt2,_lb2);}}}catch(e){}setTimeout(function(){if(!window.cngProductsLoaded){window.cngProductsLoaded=true;try{enhancedRenderMenu();}catch(e){}}},15000);
+  window.renderMenu=enhancedRenderMenu;enhancedRenderMenu();try{if(document.documentElement.classList.contains('cng-returning')){var _lt2='';try{_lt2=sessionStorage.getItem('cng_last_tab')||'';}catch(e){}if(_lt2&&_lt2!=='home'&&_lt2!=='menu'){var _lb2=document.querySelector('.bottom-nav .nav-item[data-tab="'+_lt2+'"]');if(_lb2&&typeof switchTab==='function')switchTab(_lt2,_lb2);}}}catch(e){}setTimeout(function(){if(!window.cngProductsLoaded&&typeof window.cngFetchProductsRest==='function')window.cngFetchProductsRest();},15000);
 })();
 </script>
 
