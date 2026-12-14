@@ -1,8 +1,9 @@
 /* Cup and Go Live Sales Analysis — same panel on computer + mobile/PWA
  * (Mohammed 2026-12-14, approved sample: thin bars, editable target).
- * Daily = last 30 days, Monthly = last 12 months, Yearly = last 10 years,
- * bars in a sideways-scroll strip opening at today (Mohammed
- * 2026-12-14 evening: scrollable 1-30 days etc.);
+ * Daily = current month only, day 1 to month end (31/30/29/28),
+ * Monthly = last 12 months, Yearly = last 10 years, bars in a
+ * sideways-scroll strip; Daily opens at day 1, next month starts
+ * again at day 1 (Mohammed 2026-12-14 evening);
  * tap switches instantly, today's bar (maroon) grows with every sale.
  * Data is a merged series {daily,monthly,yearly} of
  * {total,orders,cash,card,qty} built from live sales + imported
@@ -205,10 +206,16 @@
           total: (series.yearly[k] || blank()).total, current: i === 0 });
       }
     } else {
-      for (let i = 29; i >= 0; i--) {
-        const k = shiftDay(today, -i);
-        out.push({ key: k, label: String(+k.slice(8, 10)),
-          total: (series.daily[k] || blank()).total, current: i === 0 });
+      /* Daily is the current month only: 1 -> month end, then the
+         next month starts again at 1. Future days stay zero. */
+      const y = +today.slice(0, 4), m = +today.slice(5, 7);
+      const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
+      const curDay = +today.slice(8, 10);
+      for (let d = 1; d <= daysInMonth; d++) {
+        const k = today.slice(0, 8) + String(d).padStart(2, '0');
+        out.push({ key: k, label: String(d),
+          total: (series.daily[k] || blank()).total,
+          current: d === curDay });
       }
     }
     return out;
@@ -222,7 +229,7 @@
       target: 'TARGET', editTarget: 'Set Target',
       salesTarget: 'Sales target', txnTarget: 'Transactions target',
       saveTarget: 'Save Target',
-      note: 'Scroll sideways for earlier days · tap a bar to see its amount.' },
+      note: 'Daily: this month, day 1 to month end · scroll sideways · tap a bar to see its amount.' },
     ar: { title: 'تحليل المبيعات المباشر', live: 'مباشر · يتحدث مع كل عملية بيع',
       todaySales: 'مبيعات اليوم', invoices: 'فواتير اليوم',
       items: 'الأصناف المباعة اليوم', cash: 'نقداً', card: 'بطاقة',
@@ -231,7 +238,7 @@
       target: 'الهدف', editTarget: 'تعيين الهدف',
       salesTarget: 'هدف المبيعات', txnTarget: 'هدف المعاملات',
       saveTarget: 'حفظ الهدف',
-      note: 'مرّر جانبياً للأيام السابقة · اضغط على عمود لرؤية مبلغه.' }
+      note: 'اليومي: هذا الشهر من 1 إلى نهاية الشهر · مرّر جانبياً · اضغط على عمود لرؤية مبلغه.' }
   };
   const CSS =
     '.cnga{font-family:Arial,Helvetica,sans-serif;color:#2b1218}' +
@@ -400,7 +407,7 @@
     opts = opts || {};
     let tab = 'daily', timer = null, stopped = false, fetching = false;
     let cache = null, selected = null, targetOpen = false, lastSig = '';
-    let scrollToEnd = true;
+    let scrollToTabStart = true;
     function val(x) { return typeof x === 'function' ? x() : x; }
     function sig(data) {
       const today = val(opts.today), series = data.series || emptySeries();
@@ -428,11 +435,16 @@
         selected: selected, targetOpen: targetOpen });
       const scroller = el.querySelector('[data-cnga-scroll]');
       if (scroller) {
-        /* Open at today (right end); live refresh keeps the
-           reader's place unless they were already at the end. */
-        scroller.scrollLeft = (scrollToEnd || wasAtEnd)
-          ? scroller.scrollWidth : prevLeft;
-        scrollToEnd = false;
+        /* Daily opens at day 1 (left end) so the current month
+           reads 1 -> month end by scrolling right; Monthly/Yearly
+           open at the current period (right end). Live refresh
+           keeps the reader's place unless they were at the end
+           of a Monthly/Yearly strip. */
+        scroller.scrollLeft = scrollToTabStart
+          ? (tab === 'daily' ? 0 : scroller.scrollWidth)
+          : ((tab !== 'daily' && wasAtEnd)
+            ? scroller.scrollWidth : prevLeft);
+        scrollToTabStart = false;
         /* Mouse drag to scroll on the computer; touch scrolls
            natively. A drag must not count as a bar tap. */
         let dragX = null, dragLeft = 0, dragged = false;
@@ -459,7 +471,7 @@
       el.querySelectorAll('[data-cnga-tab]').forEach(function (b) {
         b.onclick = function () {
           tab = b.dataset.cngaTab; selected = null;
-          scrollToEnd = true; render();
+          scrollToTabStart = true; render();
         };
       });
       el.querySelectorAll('[data-cnga-bar]').forEach(function (b) {
@@ -514,7 +526,7 @@
       timer = null;
     }
     return { refresh: refresh, stop: stop,
-      setTab: function (k) { tab = k; selected = null; scrollToEnd = true; render();
+      setTab: function (k) { tab = k; selected = null; scrollToTabStart = true; render();
         return Promise.resolve(); } };
   }
   return { DEFAULT_TARGETS, r2, esc, fmt, fmtShort, emptySeries,
