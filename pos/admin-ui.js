@@ -1688,6 +1688,69 @@
         }).catch(function () {});
       }
     },
+    'live-analysis': function (el) {
+      /* Live Sales Analysis (Mohammed 2026-12-14, approved thin-bar
+         sample): Admin-only, Daily/Monthly/Yearly live chart from
+         the shop computer reports blob + history, editable targets
+         synced to the computer (catalog settings win after sync). */
+      var A = window.CNGAnalysis;
+      var host = document.createElement('div');
+      el.appendChild(host);
+      if (!A) { host.innerHTML = '<p class="muted">' + t('noData') + '</p>'; return; }
+      var businessDay = null;
+      function riyadhToday() {
+        try {
+          return new Date().toLocaleDateString('en-CA',
+            { timeZone: 'Asia/Riyadh' });
+        } catch (e) { return today(); }
+      }
+      function targetsNow() {
+        var cat = live.client.cachedCatalog();
+        var cs = (cat && cat.settings) || {};
+        var ls = local().settings || {};
+        /* Computer-synced target wins; phone-local is the fallback
+           before the computer republishes the catalog. */
+        return A.targetsFromSettings({
+          analysisSalesTarget: cs.analysisSalesTarget != null
+            ? cs.analysisSalesTarget : ls.analysisSalesTarget,
+          analysisTxnTarget: cs.analysisTxnTarget != null
+            ? cs.analysisTxnTarget : ls.analysisTxnTarget });
+      }
+      A.mount(host, {
+        compact: true,
+        refreshMs: 6000,
+        today: function () { return businessDay || riyadhToday(); },
+        lang: function () { return ui.getLang(); },
+        getData: function () {
+          var src = (live.transport && live.transport.getReports)
+            ? live.transport.getReports() : Promise.resolve(null);
+          return Promise.resolve(src).then(function (r) {
+            if (r && r.businessDay) businessDay = r.businessDay;
+            return { series: A.fromReports(r, paidOrders()),
+                     targets: targetsNow() };
+          }).catch(function () {
+            return { series: A.fromSales(paidOrders()),
+                     targets: targetsNow() };
+          });
+        },
+        onSaveTargets: function (targets) {
+          var state = local();
+          state.settings = Object.assign({}, state.settings || {}, {
+            analysisSalesTarget: targets.sales,
+            analysisTxnTarget: targets.txns });
+          saveLocal(state);
+          addAudit('settings.update',
+            { analysisSalesTarget: targets.sales,
+              analysisTxnTarget: targets.txns });
+          send('settings.update',
+            { analysisSalesTarget: targets.sales,
+              analysisTxnTarget: targets.txns });
+        },
+        onSaved: function () {
+          msg(ui.getLang() === 'ar' ? 'تم حفظ الهدف' : 'Target saved', 'ok');
+        }
+      });
+    },
     'daily-report': reportPage('daily'),
     'monthly-report': reportPage('monthly'),
     'yearly-report': reportPage('yearly'),
@@ -2600,7 +2663,9 @@
           receiptName: val('admSetName'), receiptAddress: val('admSetAddress'),
           receiptPhone: val('admSetPhone'), receiptFooter: val('admSetFooter'),
           autoPrint: document.getElementById('admSetAutoPrint').checked,
-          drawerOnCash: document.getElementById('admSetDrawer').checked };
+          drawerOnCash: document.getElementById('admSetDrawer').checked,
+          analysisSalesTarget: s.analysisSalesTarget,
+          analysisTxnTarget: s.analysisTxnTarget };
         var state = local();
         state.settings = payload;
         saveLocal(state);

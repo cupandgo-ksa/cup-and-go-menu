@@ -1,0 +1,422 @@
+/* Cup and Go Live Sales Analysis — same panel on computer + mobile/PWA
+ * (Mohammed 2026-12-14, approved sample: thin bars, editable target).
+ * Daily = last 7 days, Monthly = last 7 months, Yearly = last 5 years;
+ * tap switches instantly, today's bar (maroon) grows with every sale.
+ * Data is a merged series {daily,monthly,yearly} of
+ * {total,orders,cash,card,qty} built from live sales + imported
+ * history aggregates (shown as the shop's own continuous history,
+ * no old/backup wording). Targets default 2,000 SAR / 200
+ * transactions, Admin-editable, synced via catalog settings
+ * (analysisSalesTarget / analysisTxnTarget).
+ * Browser + Node (UMD). No network, no secrets. */
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  root.CNGAnalysis = api;
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+  const DEFAULT_TARGETS = { sales: 2000, txns: 200 };
+  function r2(n) { return Math.round((+n || 0) * 100) / 100; }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+    });
+  }
+  function fmt(n) {
+    return r2(n).toLocaleString('en-US',
+      { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  function fmtShort(n) {
+    n = Math.round(+n || 0);
+    if (Math.abs(n) >= 100000) return Math.round(n / 1000) + 'k';
+    if (Math.abs(n) >= 10000)
+      return (Math.round(n / 100) / 10).toString().replace(/\.0$/, '') + 'k';
+    return n.toLocaleString('en-US');
+  }
+  function blank() { return { total: 0, orders: 0, cash: 0, card: 0, qty: 0 }; }
+  function addRow(map, key, row) {
+    if (!key || !row) return;
+    const a = map[key] || (map[key] = blank());
+    a.total = r2(a.total + (+row.total || 0));
+    a.orders += +row.orders || 0;
+    a.cash = r2(a.cash + (+row.cash || 0));
+    a.card = r2(a.card + (+row.card || 0));
+    a.qty += +row.qty || 0;
+  }
+  function emptySeries() { return { daily: {}, monthly: {}, yearly: {} }; }
+  function derive(series) {
+    Object.keys(series.daily).forEach(function (d) {
+      addRow(series.monthly, d.slice(0, 7), series.daily[d]);
+      addRow(series.yearly, d.slice(0, 4), series.daily[d]);
+    });
+    return series;
+  }
+  function mergeSeries(a, b) {
+    const out = emptySeries();
+    [a, b].forEach(function (s) {
+      if (!s) return;
+      Object.keys(s.daily || {}).forEach(function (d) {
+        addRow(out.daily, d, s.daily[d]);
+      });
+    });
+    return derive(out);
+  }
+  /* Live sales array (computer master / phone history shape). */
+  function fromSales(sales) {
+    const out = emptySeries();
+    (sales || []).forEach(function (s) {
+      if (!s || s.paid === false) return;
+      const d = s.date ||
+        (s.ts ? new Date(s.ts).toISOString().slice(0, 10) : '');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return;
+      const credit = s.type === 'credit-note';
+      const total = credit ? -Math.abs(s.total || 0) : (+s.total || 0);
+      let c = +s.cashPart || 0, k = +s.cardPart || 0;
+      if (credit && !c && !k) {
+        if (s.payment === 'Card') k = total; else c = total;
+      }
+      let qty = 0;
+      (s.items || []).forEach(function (i) {
+        qty += (credit ? -1 : 1) * Math.abs(i.qty || 0);
+      });
+      addRow(out.daily, d, { total: total, orders: credit ? 0 : 1,
+        cash: c, card: k, qty: qty });
+    });
+    return derive(out);
+  }
+  /* Computer imported-history aggregates {daily:{k:{invoices,...}}}. */
+  function fromArchiveAgg(agg) {
+    const out = emptySeries();
+    if (!agg || !agg.daily) return out;
+    Object.keys(agg.daily).forEach(function (d) {
+      const x = agg.daily[d] || {};
+      addRow(out.daily, d, { total: x.total, orders: x.invoices,
+        cash: x.cash, card: x.card, qty: x.qty });
+    });
+    return derive(out);
+  }
+  /* Compact archive (phone reports blob): days[i] =
+     [orders,cash,card,other,total,items] from arch.start. */
+  function fromCompactArchive(arch) {
+    const out = emptySeries();
+    if (!arch || !arch.days || !arch.start) return out;
+    arch.days.forEach(function (row, idx) {
+      if (!row || !row[4]) return;
+      const d = new Date(Date.parse(arch.start + 'T12:00:00') +
+        idx * 86400000).toISOString().slice(0, 10);
+      let qty = 0;
+      (row[5] || []).forEach(function (tr) { qty += +tr[1] || 0; });
+      addRow(out.daily, d, { total: row[4], orders: row[0],
+        cash: row[1], card: row[2], qty: qty });
+    });
+    return derive(out);
+  }
+  /* Phone: computer-published reports blob (days map Grand rows +
+     compact archive). Falls back to phone-local sales when the
+     computer has not published yet. */
+  function fromReports(reports, localSales) {
+    if (!reports || (!reports.days && !reports.archive &&
+        !(reports.daily && reports.daily.rows)))
+      return fromSales(localSales || []);
+    const out = emptySeries();
+    const days = reports.days || {};
+    Object.keys(days).forEach(function (d) {
+      const rows = days[d] || [];
+      const grand = rows.find(function (r) { return r.label === 'Grand'; }) ||
+        rows[rows.length - 1];
+      if (!grand) return;
+      let qty = 0;
+      (grand.items || []).forEach(function (i) { qty += +i.qty || 0; });
+      addRow(out.daily, d, { total: grand.total, orders: grand.orders,
+        cash: grand.cash, card: grand.card, qty: qty });
+    });
+    if (!Object.keys(out.daily).length && reports.daily &&
+        reports.daily.when && reports.daily.rows) {
+      const grand = reports.daily.rows.find(function (r) {
+        return r.label === 'Grand';
+      });
+      if (grand) {
+        let qty = 0;
+        (grand.items || []).forEach(function (i) { qty += +i.qty || 0; });
+        addRow(out.daily, reports.daily.when,
+          { total: grand.total, orders: grand.orders,
+            cash: grand.cash, card: grand.card, qty: qty });
+      }
+    }
+    return mergeSeries(derive(out), fromCompactArchive(reports.archive));
+  }
+  function normalizeTargets(t) {
+    t = t || {};
+    const sales = +t.sales, txns = +t.txns;
+    return {
+      sales: sales > 0 ? r2(sales) : DEFAULT_TARGETS.sales,
+      txns: txns > 0 ? Math.round(txns) : DEFAULT_TARGETS.txns
+    };
+  }
+  function targetsFromSettings(s) {
+    s = s || {};
+    return normalizeTargets({
+      sales: s.analysisSalesTarget, txns: s.analysisTxnTarget });
+  }
+  function pctOf(value, target) {
+    if (!(target > 0)) return 0;
+    return Math.max(0, Math.round((+value || 0) / target * 100));
+  }
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul',
+    'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  function shiftDay(dateStr, delta) {
+    const d = new Date(Date.parse(dateStr + 'T12:00:00') + delta * 86400000);
+    return d.toISOString().slice(0, 10);
+  }
+  /* Bars for a tab: [{key,label,total,current}] oldest -> newest,
+     zero-filled so the chart always shows the full window and a
+     new day/month/year rolls in by itself. */
+  function barsFor(tab, series, today) {
+    series = series || emptySeries();
+    const out = [];
+    if (tab === 'monthly') {
+      let y = +today.slice(0, 4), m = +today.slice(5, 7);
+      const keys = [];
+      for (let i = 0; i < 7; i++) {
+        keys.unshift(y + '-' + String(m).padStart(2, '0'));
+        m--; if (m < 1) { m = 12; y--; }
+      }
+      keys.forEach(function (k, i) {
+        out.push({ key: k,
+          label: MONTHS[+k.slice(5, 7) - 1],
+          total: (series.monthly[k] || blank()).total,
+          current: i === keys.length - 1 });
+      });
+    } else if (tab === 'yearly') {
+      const y = +today.slice(0, 4);
+      for (let i = 4; i >= 0; i--) {
+        const k = String(y - i);
+        out.push({ key: k, label: k,
+          total: (series.yearly[k] || blank()).total, current: i === 0 });
+      }
+    } else {
+      for (let i = 6; i >= 0; i--) {
+        const k = shiftDay(today, -i);
+        out.push({ key: k, label: String(+k.slice(8, 10)),
+          total: (series.daily[k] || blank()).total, current: i === 0 });
+      }
+    }
+    return out;
+  }
+  const L = {
+    en: { title: 'Live Sales Analysis', live: 'LIVE · updates with every sale',
+      todaySales: 'Today Sales', invoices: 'Invoices today',
+      items: 'Items sold today', cash: 'Cash', card: 'Card',
+      insights: 'Your Insights', daily: 'Daily', monthly: 'Monthly',
+      yearly: 'Yearly', today: 'Today', transactions: 'Transactions',
+      target: 'TARGET', editTarget: 'Edit Target',
+      salesTarget: 'Sales target', txnTarget: 'Transactions target',
+      saveTarget: 'Save Target',
+      note: 'Admin can edit / set the targets anytime — percent updates instantly. Tap Daily / Monthly / Yearly — chart changes instantly.' },
+    ar: { title: 'تحليل المبيعات المباشر', live: 'مباشر · يتحدث مع كل عملية بيع',
+      todaySales: 'مبيعات اليوم', invoices: 'فواتير اليوم',
+      items: 'الأصناف المباعة اليوم', cash: 'نقداً', card: 'بطاقة',
+      insights: 'رؤيتك', daily: 'يومي', monthly: 'شهري',
+      yearly: 'سنوي', today: 'اليوم', transactions: 'المعاملات',
+      target: 'الهدف', editTarget: 'تعديل الهدف',
+      salesTarget: 'هدف المبيعات', txnTarget: 'هدف المعاملات',
+      saveTarget: 'حفظ الهدف',
+      note: 'يمكن للمدير تعديل الهدف في أي وقت — تتحدث النسبة فوراً. اضغط يومي / شهري / سنوي — يتغير الرسم فوراً.' }
+  };
+  const CSS =
+    '.cnga{font-family:Arial,Helvetica,sans-serif;color:#2b1218}' +
+    '.cnga *{box-sizing:border-box}' +
+    '.cnga-top{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap}' +
+    '.cnga-top h1{color:#7a1226;font-size:22px;margin:0}' +
+    '.cnga-live{display:flex;align-items:center;gap:7px;font-weight:900;color:#0a7a3d;font-size:12px;background:#e9f9ef;border:1px solid #bfe8cd;padding:6px 12px;border-radius:999px}' +
+    '.cnga-dot{width:10px;height:10px;border-radius:50%;background:#00c853;animation:cngaPulse 1.6s infinite}' +
+    '@keyframes cngaPulse{0%{box-shadow:0 0 0 0 rgba(0,200,83,.45)}70%{box-shadow:0 0 0 7px rgba(0,200,83,0)}100%{box-shadow:0 0 0 0 rgba(0,200,83,0)}}' +
+    '.cnga-cards{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:14px}' +
+    '.cnga-card{background:#fff;border:1px solid #f0dde2;border-radius:16px;padding:12px 10px;box-shadow:0 6px 18px rgba(58,13,21,.05);text-align:center;min-width:0}' +
+    '.cnga-card .lab{font-size:12px;font-weight:800;color:#7a5a62}' +
+    '.cnga-card .val{font-size:24px;font-weight:900;margin-top:3px;white-space:nowrap}' +
+    '.cnga-card .val small{font-size:12px;color:#7a1226}' +
+    '.cnga-panel{background:#fff;border:1px solid #f0dde2;border-radius:18px;padding:16px 18px;box-shadow:0 8px 22px rgba(58,13,21,.06)}' +
+    '.cnga-phead{display:flex;justify-content:space-between;align-items:center;gap:10px}' +
+    '.cnga-phead h2{color:#7a1226;font-size:17px;margin:0}' +
+    '.cnga-date{font-size:13px;color:#7a5a62;font-weight:700;white-space:nowrap}' +
+    '.cnga-tabs{display:flex;background:#fdf3f5;border:1px solid #f0dde2;border-radius:12px;padding:4px;margin:12px 0 6px}' +
+    '.cnga-tabs button{flex:1;text-align:center;padding:9px 4px;font-weight:900;font-size:14px;border-radius:9px;color:#7a5a62;background:none;border:0;cursor:pointer;font-family:inherit}' +
+    '.cnga-tabs button.on{background:#7a1226;color:#fff}' +
+    '.cnga-chart{display:flex;align-items:flex-end;gap:8px;height:220px;padding:26px 8px 0;border-bottom:2px solid #e8ccd3}' +
+    '.cnga-bar{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;min-width:0}' +
+    '.cnga-bar .amt{font-size:11px;font-weight:900;color:#1565c0;margin-bottom:5px;white-space:nowrap}' +
+    '.cnga-bar .col{width:22px;max-width:22px;min-height:3px;background:linear-gradient(180deg,#42a5f5,#1e88e5);border-radius:5px 5px 0 0;transition:height .5s ease}' +
+    '.cnga-bar.cur .col{background:linear-gradient(180deg,#ad1457,#7a1226)}' +
+    '.cnga-bar.cur .amt{color:#7a1226}' +
+    '.cnga-labels{display:flex;gap:8px;padding:7px 8px 0}' +
+    '.cnga-labels div{flex:1;text-align:center;font-size:12px;font-weight:800;color:#7a5a62;min-width:0;white-space:nowrap;overflow:hidden}' +
+    '.cnga-labels .cur{color:#7a1226}' +
+    '.cnga-targets{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:16px}' +
+    '.cnga-tgt{background:#fdf9fa;border:1px solid #f0dde2;border-radius:14px;padding:12px 14px}' +
+    '.cnga-tgt .row{display:flex;justify-content:space-between;align-items:baseline;gap:8px}' +
+    '.cnga-tgt .lab{font-weight:900;color:#1565c0;font-size:14px}' +
+    '.cnga-tgt .lab.g{color:#0a7a3d}' +
+    '.cnga-tgt .pct{font-weight:900;color:#1565c0}' +
+    '.cnga-tgt .pct.g{color:#0a7a3d}' +
+    '.cnga-tgt .goal{font-weight:900;font-size:15px;text-align:right;white-space:nowrap}' +
+    '.cnga-tgt .goal small{display:block;font-size:10px;color:#7a5a62;letter-spacing:1px}' +
+    '.cnga-track{height:9px;background:#f0dde2;border-radius:99px;margin-top:9px;overflow:hidden}' +
+    '.cnga-fill{height:100%;background:linear-gradient(90deg,#42a5f5,#1e88e5);border-radius:99px;transition:width .5s ease}' +
+    '.cnga-fill.g{background:linear-gradient(90deg,#00e676,#00c853)}' +
+    '.cnga-edit{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px;background:#fff;border:1px dashed #d9a7b3;border-radius:14px;padding:11px 14px}' +
+    '.cnga-edit b{color:#7a1226;font-size:13px;white-space:nowrap}' +
+    '.cnga-edit label{font-size:11px;font-weight:800;color:#7a5a62;display:flex;align-items:center;gap:6px;white-space:nowrap}' +
+    '.cnga-edit input{width:92px;padding:8px 9px;border:1px solid #e3c3cc;border-radius:9px;font-weight:900;font-size:14px;color:#2b1218;text-align:right;font-family:inherit}' +
+    '.cnga-edit button{margin-left:auto;background:#7a1226;color:#fff;border:0;border-radius:10px;padding:10px 18px;font-weight:900;font-size:13px;cursor:pointer;font-family:inherit}' +
+    '.cnga-note{font-size:12px;color:#7a5a62;margin:12px 2px 0}' +
+    '.cnga.compact .cnga-cards{grid-template-columns:1fr 1fr}' +
+    '.cnga.compact .cnga-card:first-child{grid-column:1/-1}' +
+    '.cnga.compact .cnga-card .val{font-size:19px}' +
+    '.cnga.compact .cnga-chart{height:190px;padding:24px 2px 0}' +
+    '.cnga.compact .cnga-bar .col{width:14px;max-width:14px}' +
+    '.cnga.compact .cnga-targets{grid-template-columns:1fr}' +
+    '.cnga.compact .cnga-edit button{margin-left:0;width:100%}' +
+    '.cnga.compact .cnga-panel{padding:14px 12px}';
+  function html(opts) {
+    opts = opts || {};
+    const lang = opts.lang === 'ar' ? 'ar' : 'en';
+    const t = L[lang];
+    const today = opts.today;
+    const series = opts.series || emptySeries();
+    const tab = ['daily', 'monthly', 'yearly'].indexOf(opts.tab) > -1
+      ? opts.tab : 'daily';
+    const targets = normalizeTargets(opts.targets);
+    const day = series.daily[today] || blank();
+    const bars = barsFor(tab, series, today);
+    const max = Math.max.apply(null,
+      bars.map(function (b) { return b.total; }).concat([1]));
+    const salesPct = pctOf(day.total, targets.sales);
+    const txnPct = pctOf(day.orders, targets.txns);
+    const dateLabel = new Date(Date.parse(today + 'T12:00:00'))
+      .toLocaleDateString(lang === 'ar' ? 'ar-SA' : 'en-GB',
+        { day: 'numeric', month: 'short', year: 'numeric' });
+    function card(lab, val, sar) {
+      return '<div class="cnga-card"><div class="lab">' + esc(lab) +
+        '</div><div class="val">' + esc(val) +
+        (sar ? ' <small>SAR</small>' : '') + '</div></div>';
+    }
+    return '<style>' + CSS + '</style>' +
+      '<div class="cnga' + (opts.compact ? ' compact' : '') + '">' +
+      '<div class="cnga-top"><h1>' + esc(t.title) + '</h1>' +
+      '<div class="cnga-live"><span class="cnga-dot"></span>' +
+      esc(t.live) + '</div></div>' +
+      '<div class="cnga-cards">' +
+      card(t.todaySales, fmt(day.total), true) +
+      card(t.invoices, day.orders) +
+      card(t.items, day.qty) +
+      card(t.cash, fmt(day.cash), true) +
+      card(t.card, fmt(day.card), true) +
+      '</div>' +
+      '<div class="cnga-panel">' +
+      '<div class="cnga-phead"><h2>' + esc(t.insights) + '</h2>' +
+      '<span class="cnga-date">' + esc(dateLabel) + ' · <b style="color:#7a1226">' +
+      fmt(day.total) + ' SAR</b></span></div>' +
+      '<div class="cnga-tabs">' +
+      ['daily', 'monthly', 'yearly'].map(function (k) {
+        return '<button type="button" data-cnga-tab="' + k + '"' +
+          (k === tab ? ' class="on"' : '') + '>' + esc(t[k]) + '</button>';
+      }).join('') + '</div>' +
+      '<div class="cnga-chart">' + bars.map(function (b) {
+        const h = Math.max(1.5, Math.round(b.total / max * 1000) / 10);
+        return '<div class="cnga-bar' + (b.current ? ' cur' : '') +
+          '"><div class="amt">' + esc(fmtShort(b.total)) +
+          '</div><div class="col" style="height:' + h + '%"></div></div>';
+      }).join('') + '</div>' +
+      '<div class="cnga-labels">' + bars.map(function (b) {
+        return '<div' + (b.current ? ' class="cur"' : '') + '>' +
+          esc(b.label) + (b.current && tab === 'daily' && !opts.compact
+            ? ' · ' + esc(t.today) : '') + '</div>';
+      }).join('') + '</div>' +
+      '<div class="cnga-targets">' +
+      '<div class="cnga-tgt"><div class="row"><span class="lab">' +
+      esc(t.todaySales) + '</span><span class="pct">' + salesPct +
+      '%</span><span class="goal">' + fmt(targets.sales) +
+      ' SAR<small>' + esc(t.target) + '</small></span></div>' +
+      '<div class="cnga-track"><div class="cnga-fill" style="width:' +
+      Math.min(100, salesPct) + '%"></div></div></div>' +
+      '<div class="cnga-tgt"><div class="row"><span class="lab g">' +
+      esc(t.transactions) + '</span><span class="pct g">' + txnPct +
+      '%</span><span class="goal">' + targets.txns +
+      '<small>' + esc(t.target) + '</small></span></div>' +
+      '<div class="cnga-track"><div class="cnga-fill g" style="width:' +
+      Math.min(100, txnPct) + '%"></div></div></div>' +
+      '</div>' +
+      '<div class="cnga-edit"><b>✎ ' + esc(t.editTarget) + '</b>' +
+      '<label>' + esc(t.salesTarget) +
+      ' <input type="number" min="1" step="any" inputmode="decimal" ' +
+      'data-cnga-sales-target value="' + targets.sales + '"> SAR</label>' +
+      '<label>' + esc(t.txnTarget) +
+      ' <input type="number" min="1" step="1" inputmode="numeric" ' +
+      'style="width:64px" data-cnga-txn-target value="' + targets.txns +
+      '"></label>' +
+      '<button type="button" data-cnga-save>' + esc(t.saveTarget) +
+      '</button></div>' +
+      '<p class="cnga-note">' + esc(t.note) + '</p>' +
+      '</div></div>';
+  }
+  /* Mount with live refresh. opts: {today:fn|string, lang:fn|string,
+     compact, refreshMs, getData:()->Promise<{series,targets}>,
+     onSaveTargets:(targets)->Promise|void, onSaved:fn}
+     Refresh pauses while a target input is focused (never wipes
+     typing) and stops when the element leaves the page. */
+  function mount(el, opts) {
+    opts = opts || {};
+    let tab = 'daily', timer = null, stopped = false, drawing = false;
+    function val(x) { return typeof x === 'function' ? x() : x; }
+    function editing() {
+      const a = el.ownerDocument && el.ownerDocument.activeElement;
+      return !!(a && el.contains(a) &&
+        (a.hasAttribute('data-cnga-sales-target') ||
+         a.hasAttribute('data-cnga-txn-target')));
+    }
+    function draw() {
+      if (stopped || drawing || editing()) return Promise.resolve();
+      drawing = true;
+      return Promise.resolve()
+        .then(function () { return opts.getData(); })
+        .then(function (data) {
+          if (stopped || editing()) return;
+          el.innerHTML = html({ series: data.series,
+            targets: data.targets, tab: tab, today: val(opts.today),
+            lang: val(opts.lang), compact: opts.compact });
+          el.querySelectorAll('[data-cnga-tab]').forEach(function (b) {
+            b.onclick = function () { tab = b.dataset.cngaTab; draw(); };
+          });
+          const save = el.querySelector('[data-cnga-save]');
+          if (save) save.onclick = function () {
+            const targets = normalizeTargets({
+              sales: el.querySelector('[data-cnga-sales-target]').value,
+              txns: el.querySelector('[data-cnga-txn-target]').value });
+            Promise.resolve(opts.onSaveTargets &&
+              opts.onSaveTargets(targets)).then(function () {
+              if (opts.onSaved) opts.onSaved(targets);
+              draw();
+            });
+          };
+        }).catch(function () {})
+        .then(function () { drawing = false; });
+    }
+    draw();
+    timer = setInterval(function () {
+      if (!el.isConnected) { stop(); return; }
+      draw();
+    }, opts.refreshMs || 5000);
+    function stop() {
+      stopped = true;
+      if (timer) clearInterval(timer);
+      timer = null;
+    }
+    return { refresh: draw, stop: stop,
+      setTab: function (k) { tab = k; return draw(); } };
+  }
+  return { DEFAULT_TARGETS, r2, esc, fmt, fmtShort, emptySeries,
+    mergeSeries, fromSales, fromArchiveAgg, fromCompactArchive,
+    fromReports, normalizeTargets, targetsFromSettings, pctOf,
+    barsFor, html, mount };
+});

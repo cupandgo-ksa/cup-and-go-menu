@@ -372,7 +372,7 @@
      Live: PINs are verified against the computer-synced verifier (never plain
      text in the app, never sent as the online credential). Admin PIN = full
      Admin; each employee PIN = that employee only, selling access only. */
-  const ADMIN_SECTORS = ['sale','receipts','print-status','hold','daily-report','monthly-report','yearly-report','stock-report','owner-report','more-reports','close-day','products','customers','expenses','users','settings','backup-restore','update','language','logout','close'];
+  const ADMIN_SECTORS = ['sale','receipts','print-status','hold','live-analysis','daily-report','monthly-report','yearly-report','stock-report','owner-report','more-reports','close-day','products','customers','expenses','users','settings','backup-restore','update','language','logout','close'];
   /* All cashiers get the Stock option to view + ADD stock and the
      separate Owner Report sector to enter/save the daily figures
      (Mohammed 2026-12-14); both sync to the shop computer / Admin.
