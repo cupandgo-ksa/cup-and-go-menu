@@ -1708,10 +1708,8 @@
         '<div id="admStockSummary" style="margin-top:6px;padding:7px 9px;' +
         'background:#fdf3f5;border:1px solid #f0dde2;border-radius:12px;' +
         'font-size:13px;"></div>' +
-        (admin ? '<p class="muted">' +
-          (ar ? 'عرض فقط — الكاشير يدخل المخزون.' : 'View only — cashiers enter stock.') + '</p>'
-          : '<div class="admBtns one"><button class="admBtn primary" ' +
-            'id="admStockSave">' + (ar ? 'حفظ' : 'Save') + '</button></div>') +
+        '<div class="admBtns one"><button class="admBtn primary" ' +
+            'id="admStockSave">' + (ar ? 'حفظ' : 'Save') + '</button></div>' +
         (admin ? '' : '<p class="muted">' +
           (ar ? 'إضافة المخزون تتزامن مع تقرير مخزون المدير. تنزيل PDF للمدير فقط.'
               : 'Added stock syncs to the Admin stock report. PDF download is Admin only.') +
@@ -1743,7 +1741,7 @@
               '<input type="number" data-stock-input="1" data-stock-index="' +
               idx + '" value="' + (v !== '' ? esc(v) : '') +
               '" placeholder="0" min="0" step="1" inputmode="numeric" ' +
-              (admin ? 'readonly aria-readonly="true" ' : '') +
+              '' +
               'style="width:82px;padding:8px;text-align:center;font-weight:900;' +
               'color:#7a1226;"></div>';
           }).join('');
@@ -1762,7 +1760,7 @@
       });
       document.getElementById('admStockDate').onchange = draw;
       document.getElementById('admStockSearch').oninput = draw;
-      if (!admin) document.getElementById('admStockSave').onclick = function () {
+      document.getElementById('admStockSave').onclick = function () {
         var date = val('admStockDate');
         if (!date) { msg(ar ? 'اختر التاريخ أولاً' : 'Select Date first!', 'err'); return; }
         var state = stockState();
@@ -2034,16 +2032,16 @@
         return OR.normalize(Object.assign({}, formValues(),
           { date: dateEl.value || OR.todayRiyadh() }));
       }
-      document.getElementById('admOwnerCopy').onclick = function () {
+      if (document.getElementById('admOwnerCopy')) document.getElementById('admOwnerCopy').onclick = function () {
         copyText(OR.dailyText(dailyRow()), 'Report copied!');
       };
-      document.getElementById('admOwnerWhatsApp').onclick = function () {
+      if (document.getElementById('admOwnerWhatsApp')) document.getElementById('admOwnerWhatsApp').onclick = function () {
         var text = OR.dailyText(dailyRow())
           .replace(/[═─]/g, '').replace(/☕/g, '');
         window.open('https://wa.me/?text=' + encodeURIComponent(text),
           '_blank');
       };
-      document.getElementById('admOwnerPdf').onclick = function () {
+      if (document.getElementById('admOwnerPdf')) document.getElementById('admOwnerPdf').onclick = function () {
         try {
           var date = dateEl.value || OR.todayRiyadh();
           var row = OR.normalize(Object.assign({}, formValues(),
@@ -2065,7 +2063,8 @@
             'style="font-size:12px;margin-bottom:10px;"></div>' +
             '<div id="admOwnerMonthBody" style="background:#fff;' +
             'border-radius:12px;padding:8px;overflow-x:auto;"></div>' +
-            '<div class="admBtns">' +
+            (admin ? '<p class="muted">View only.</p>'
+            : '<div class="admBtns">' +
             '<button class="admBtn primary" id="admOwnerMonthPdf">PDF</button>' +
             '<button class="admBtn" id="admOwnerMonthShare">' +
             t('share') + '</button>' +
@@ -2074,7 +2073,7 @@
             '<button class="admBtn" id="admOwnerMonthPrint">Print</button>' +
             '</div><p class="muted">Month-end: tap Share and send the ' +
             'PDF to the owner. Print is on the shop computer ' +
-            '(Admin &gt; Owner Report).</p>');
+            '(Admin &gt; Owner Report).</p>'));
           function drawMonth() {
             var mVal = val('admOwnerMonth') || month;
             var rows = OR.monthRows(ownerRows(), mVal);
@@ -2107,20 +2106,20 @@
               msg(t('savedPdf') + ': ' + name, 'ok');
             } catch (e) { msg(t('sendFailed'), 'err'); }
           }
-          document.getElementById('admOwnerMonthPdf').onclick = function () {
+          if (document.getElementById('admOwnerMonthPdf')) document.getElementById('admOwnerMonthPdf').onclick = function () {
             saveMonthPdf(false);
           };
-          document.getElementById('admOwnerMonthPrint').onclick = function () {
+          if (document.getElementById('admOwnerMonthPrint')) document.getElementById('admOwnerMonthPrint').onclick = function () {
             saveMonthPdf(true);
           };
-          document.getElementById('admOwnerMonthShare').onclick = function () {
+          if (document.getElementById('admOwnerMonthShare')) document.getElementById('admOwnerMonthShare').onclick = function () {
             saveMonthPdf(true);
           };
-          document.getElementById('admOwnerMonthCopy').onclick = function () {
+          if (document.getElementById('admOwnerMonthCopy')) document.getElementById('admOwnerMonthCopy').onclick = function () {
             var mVal = val('admOwnerMonth') || month;
             copyText(OR.monthlyText(ownerRows(), mVal), 'Monthly report copied!');
           };
-          document.getElementById('admOwnerMonthWhatsApp').onclick = function () {
+          if (document.getElementById('admOwnerMonthWhatsApp')) document.getElementById('admOwnerMonthWhatsApp').onclick = function () {
             var mVal = val('admOwnerMonth') || month;
             window.open('https://wa.me/?text=' +
               encodeURIComponent(OR.monthlyText(ownerRows(), mVal)), '_blank');

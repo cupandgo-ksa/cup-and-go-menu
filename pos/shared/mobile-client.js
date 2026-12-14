@@ -222,7 +222,7 @@
         payload.report && typeof payload.report === 'object';
       if (!isReceive && !isHeader && !isRaw && !isOwner)
         throw new Error('stock-add-invalid');
-      if ((isReceive || isOwner || isRaw) && this.session.role === 'admin')
+      if ((isOwner || isRaw) && this.session.role === 'admin') /* Stock submit allowed for Admin on mobile/PWA */
         throw new Error('Cashier entry only — Admin view only');
       if (isHeader && (!this.session || this.session.role !== 'admin'))
         throw new Error('Admin PIN required');

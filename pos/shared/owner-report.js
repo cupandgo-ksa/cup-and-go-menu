@@ -338,20 +338,21 @@
       '<h4 style="color:#7a1226;font-size:12px;margin:10px 0 4px;">' +
       'Daily Reports</h4><div id="' + prefix + '-daily-list" ' +
       'style="max-height:220px;overflow:auto;"></div>' +
-      '<div style="display:flex;gap:7px;margin-top:9px;">' +
-      (admin ? '' : btn('Save', 'Save Daily', 'save',
-        'background:linear-gradient(135deg,#00E676,#00B0FF);color:#000;')) +
-      btn('Copy', 'Copy', 'copy',
-        'background:#fff;color:#7a1226;border:1px solid #e8d3d8;') +
-      btn('WhatsApp', 'WhatsApp', 'whatsapp',
-        'background:#25D366;color:#062b16;') +
-      '</div>' +
-      '<div style="display:flex;gap:7px;margin-top:7px;">' +
-      btn('Pdf', 'Download PDF', 'pdf',
-        'background:#7a1226;color:#fff;') +
-      btn('Monthly', 'Monthly', 'monthly',
-        'background:rgba(0,132,255,0.2);color:#0A84FF;') +
-      '</div>' +
+      (admin ? '<div style="display:flex;gap:7px;margin-top:9px;">' +
+        btn('Monthly', 'Monthly', 'monthly',
+          'background:rgba(0,132,255,0.2);color:#0A84FF;') + '</div>'
+      : '<div style="display:flex;gap:7px;margin-top:9px;">' +
+        btn('Save', 'Save Daily', 'save',
+          'background:linear-gradient(135deg,#00E676,#00B0FF);color:#000;') +
+        btn('Copy', 'Copy', 'copy',
+          'background:#fff;color:#7a1226;border:1px solid #e8d3d8;') +
+        btn('WhatsApp', 'WhatsApp', 'whatsapp',
+          'background:#25D366;color:#062b16;') + '</div>' +
+        '<div style="display:flex;gap:7px;margin-top:7px;">' +
+        btn('Pdf', 'Download PDF', 'pdf',
+          'background:#7a1226;color:#fff;') +
+        btn('Monthly', 'Monthly', 'monthly',
+          'background:rgba(0,132,255,0.2);color:#0A84FF;') + '</div>') +
       (admin ? '<p style="font-size:11px;color:#8a6a72;margin:10px 2px 0;">' +
         'View only — cashiers enter and save the daily report.</p>' :
         '<p style="font-size:11px;color:#8a6a72;margin:10px 2px 0;">' +
