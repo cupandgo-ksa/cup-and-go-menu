@@ -535,9 +535,45 @@
          key rides along so an unpaid / no-print slip (no invoice)
          prints too. */
       var cmd = client.queueReprint(order.invoice, order.idempotencyKey);
+      /* Printed-inside ack: keep polling the command + order status
+         until the computer answers (applied+printed / printed:false
+         / rejected), up to ~2 min. One flush + one status read was
+         not enough — the computer polls commands on its own tick, so
+         the phone sat on 'Checking print status' after it printed. */
       return flushCommands().then(function () {
-        var r = lastCommandResults[cmd.commandKey] || {};
-        return { ok: true, commandKey: cmd.commandKey, status: r.status, result: r.result };
+        return new Promise(function (resolve) {
+          var tries = 0;
+          function check() {
+            var r = lastCommandResults[cmd.commandKey] || {};
+            var res = r.result || {};
+            if (r.status === 'applied' && res.printed) {
+              emitStatus(order, 'printed_inside',
+                res.invoice || order.invoice, '');
+              resolve({ ok: true, commandKey: cmd.commandKey,
+                status: r.status, result: r.result });
+              return;
+            }
+            if ((r.status === 'applied' && res.printed === false) ||
+                r.status === 'rejected') {
+              emitStatus(order, 'received_print_failed', order.invoice, '');
+              resolve({ ok: true, commandKey: cmd.commandKey,
+                status: r.status, result: r.result });
+              return;
+            }
+            if (order.status === 'printed_inside' || tries >= 48) {
+              resolve({ ok: true, commandKey: cmd.commandKey,
+                status: r.status, result: r.result });
+              return;
+            }
+            tries += 1;
+            setTimeout(function () {
+              flushCommands().then(function () {
+                return pollOrder(order);
+              }).then(check, check);
+            }, 2500);
+          }
+          check();
+        });
       });
     } catch (e) {
       return Promise.resolve({ ok: false, reason: String(e.message || e) });
@@ -735,18 +771,20 @@
       if (seq !== headerSeq) return s; /* newer check already won */
       var now = Date.now();
       var upd = s && Number(s.updatedAt) || 0;
+      /* Count distinct heartbeats BEFORE judging freshness: the old
+         order set _seenTwice after the check, so a clock-skewed but
+         live computer showed offline on the first polls. A heartbeat
+         seen changing within 15s local time is proof of life even
+         when the computer clock differs; a single old heartbeat
+         (first sight, age >15s) is never trusted as online. */
       if (upd && upd !== lastHeartbeatAt) {
+        if (lastHeartbeatAt) headerState._seenTwice = true;
         lastHeartbeatAt = upd; lastHeartbeatSeenLocal = now;
       }
       var fresh = !!(s && s.online && upd &&
-        ((now - upd) < 12000 && (now - upd) > -12000 ||
-         (now - lastHeartbeatSeenLocal) < 12000 && upd === lastHeartbeatAt &&
-          lastHeartbeatSeenLocal > 0 && (now - upd) >= 12000 &&
-          /* only trust change-tracking after a 2nd distinct heartbeat */
-          headerState._seenTwice));
-      if (upd && lastHeartbeatSeenLocal && headerState._prevUpd &&
-          upd !== headerState._prevUpd) headerState._seenTwice = true;
-      if (upd) headerState._prevUpd = upd;
+        ((now - upd) < 15000 && (now - upd) > -15000 ||
+         (headerState._seenTwice &&
+          (now - lastHeartbeatSeenLocal) < 15000)));
       headerState(fresh ? 'online' : 'offline');
       return s;
     }).catch(function (e) {

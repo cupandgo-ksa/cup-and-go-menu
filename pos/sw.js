@@ -14,7 +14,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'cng-pos-pwa-v1.0.52';
+var CACHE_VERSION = 'cng-pos-pwa-v1.0.53';
 
 var APP_SHELL = [
   './',

@@ -8,6 +8,11 @@
  * no old/backup wording). Targets default 2,000 SAR / 200
  * transactions, Admin-editable, synced via catalog settings
  * (analysisSalesTarget / analysisTxnTarget).
+ * Mohammed 2026-12-14 evening: amounts above bars stay hidden
+ * until a bar is tapped; Set Target is collapsed to one line,
+ * opens on tap, hides again after Save; tab/bar taps render
+ * instantly from cached data (no refetch/recompute), refresh
+ * only redraws when the numbers actually changed.
  * Browser + Node (UMD). No network, no secrets. */
 (function (root, factory) {
   const api = factory();
@@ -62,7 +67,7 @@
     return derive(out);
   }
   /* Live sales array (computer master / phone history shape). */
-  function fromSales(sales) {
+  function fromSales(sales, today) {
     const out = emptySeries();
     (sales || []).forEach(function (s) {
       if (!s || s.paid === false) return;
@@ -76,7 +81,7 @@
         if (s.payment === 'Card') k = total; else c = total;
       }
       let qty = 0;
-      (s.items || []).forEach(function (i) {
+      if (!today || d === today) (s.items || []).forEach(function (i) {
         qty += (credit ? -1 : 1) * Math.abs(i.qty || 0);
       });
       addRow(out.daily, d, { total: total, orders: credit ? 0 : 1,
@@ -97,7 +102,7 @@
   }
   /* Compact archive (phone reports blob): days[i] =
      [orders,cash,card,other,total,items] from arch.start. */
-  function fromCompactArchive(arch) {
+  function fromCompactArchive(arch, today) {
     const out = emptySeries();
     if (!arch || !arch.days || !arch.start) return out;
     arch.days.forEach(function (row, idx) {
@@ -105,7 +110,8 @@
       const d = new Date(Date.parse(arch.start + 'T12:00:00') +
         idx * 86400000).toISOString().slice(0, 10);
       let qty = 0;
-      (row[5] || []).forEach(function (tr) { qty += +tr[1] || 0; });
+      if (!today || d === today)
+        (row[5] || []).forEach(function (tr) { qty += +tr[1] || 0; });
       addRow(out.daily, d, { total: row[4], orders: row[0],
         cash: row[1], card: row[2], qty: qty });
     });
@@ -114,10 +120,10 @@
   /* Phone: computer-published reports blob (days map Grand rows +
      compact archive). Falls back to phone-local sales when the
      computer has not published yet. */
-  function fromReports(reports, localSales) {
+  function fromReports(reports, localSales, today) {
     if (!reports || (!reports.days && !reports.archive &&
         !(reports.daily && reports.daily.rows)))
-      return fromSales(localSales || []);
+      return fromSales(localSales || [], today);
     const out = emptySeries();
     const days = reports.days || {};
     Object.keys(days).forEach(function (d) {
@@ -126,7 +132,8 @@
         rows[rows.length - 1];
       if (!grand) return;
       let qty = 0;
-      (grand.items || []).forEach(function (i) { qty += +i.qty || 0; });
+      if (!today || d === today)
+        (grand.items || []).forEach(function (i) { qty += +i.qty || 0; });
       addRow(out.daily, d, { total: grand.total, orders: grand.orders,
         cash: grand.cash, card: grand.card, qty: qty });
     });
@@ -143,7 +150,8 @@
             cash: grand.cash, card: grand.card, qty: qty });
       }
     }
-    return mergeSeries(derive(out), fromCompactArchive(reports.archive));
+    return mergeSeries(derive(out),
+      fromCompactArchive(reports.archive, today));
   }
   function normalizeTargets(t) {
     t = t || {};
@@ -209,19 +217,19 @@
       items: 'Items sold today', cash: 'Cash', card: 'Card',
       insights: 'Your Insights', daily: 'Daily', monthly: 'Monthly',
       yearly: 'Yearly', today: 'Today', transactions: 'Transactions',
-      target: 'TARGET', editTarget: 'Edit Target',
+      target: 'TARGET', editTarget: 'Set Target',
       salesTarget: 'Sales target', txnTarget: 'Transactions target',
       saveTarget: 'Save Target',
-      note: 'Admin can edit / set the targets anytime — percent updates instantly. Tap Daily / Monthly / Yearly — chart changes instantly.' },
+      note: 'Tap a bar to see its amount.' },
     ar: { title: 'تحليل المبيعات المباشر', live: 'مباشر · يتحدث مع كل عملية بيع',
       todaySales: 'مبيعات اليوم', invoices: 'فواتير اليوم',
       items: 'الأصناف المباعة اليوم', cash: 'نقداً', card: 'بطاقة',
       insights: 'رؤيتك', daily: 'يومي', monthly: 'شهري',
       yearly: 'سنوي', today: 'اليوم', transactions: 'المعاملات',
-      target: 'الهدف', editTarget: 'تعديل الهدف',
+      target: 'الهدف', editTarget: 'تعيين الهدف',
       salesTarget: 'هدف المبيعات', txnTarget: 'هدف المعاملات',
       saveTarget: 'حفظ الهدف',
-      note: 'يمكن للمدير تعديل الهدف في أي وقت — تتحدث النسبة فوراً. اضغط يومي / شهري / سنوي — يتغير الرسم فوراً.' }
+      note: 'اضغط على عمود لرؤية مبلغه.' }
   };
   const CSS =
     '.cnga{font-family:Arial,Helvetica,sans-serif;color:#2b1218}' +
@@ -244,8 +252,10 @@
     '.cnga-tabs button{flex:1;text-align:center;padding:9px 4px;font-weight:900;font-size:14px;border-radius:9px;color:#7a5a62;background:none;border:0;cursor:pointer;font-family:inherit}' +
     '.cnga-tabs button.on{background:#7a1226;color:#fff}' +
     '.cnga-chart{display:flex;align-items:flex-end;gap:8px;height:220px;padding:26px 8px 0;border-bottom:2px solid #e8ccd3}' +
-    '.cnga-bar{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;min-width:0}' +
-    '.cnga-bar .amt{font-size:11px;font-weight:900;color:#1565c0;margin-bottom:5px;white-space:nowrap}' +
+    '.cnga-bar{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;min-width:0;cursor:pointer;-webkit-tap-highlight-color:transparent}' +
+    '.cnga-bar .amt{font-size:11px;font-weight:900;color:#1565c0;margin-bottom:5px;white-space:nowrap;visibility:hidden;position:relative;z-index:2}' +
+    '.cnga-bar.sel .amt{visibility:visible;background:#fff;border:1px solid #bcd8f5;border-radius:99px;padding:2px 8px;box-shadow:0 4px 12px rgba(21,101,192,.18)}' +
+    '.cnga-bar.sel .col{filter:brightness(1.18)}' +
     '.cnga-bar .col{width:22px;max-width:22px;min-height:3px;background:linear-gradient(180deg,#42a5f5,#1e88e5);border-radius:5px 5px 0 0;transition:height .5s ease}' +
     '.cnga-bar.cur .col{background:linear-gradient(180deg,#ad1457,#7a1226)}' +
     '.cnga-bar.cur .amt{color:#7a1226}' +
@@ -265,6 +275,7 @@
     '.cnga-fill{height:100%;background:linear-gradient(90deg,#42a5f5,#1e88e5);border-radius:99px;transition:width .5s ease}' +
     '.cnga-fill.g{background:linear-gradient(90deg,#00e676,#00c853)}' +
     '.cnga-edit{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px;background:#fff;border:1px dashed #d9a7b3;border-radius:14px;padding:11px 14px}' +
+    '.cnga-setbtn{display:block;width:100%;margin-top:14px;background:#fff;border:1px dashed #d9a7b3;border-radius:14px;padding:11px 14px;color:#7a1226;font-weight:900;font-size:13px;cursor:pointer;font-family:inherit;text-align:center}' +
     '.cnga-edit b{color:#7a1226;font-size:13px;white-space:nowrap}' +
     '.cnga-edit label{font-size:11px;font-weight:800;color:#7a5a62;display:flex;align-items:center;gap:6px;white-space:nowrap}' +
     '.cnga-edit input{width:92px;padding:8px 9px;border:1px solid #e3c3cc;border-radius:9px;font-weight:900;font-size:14px;color:#2b1218;text-align:right;font-family:inherit}' +
@@ -289,6 +300,7 @@
     const targets = normalizeTargets(opts.targets);
     const day = series.daily[today] || blank();
     const bars = barsFor(tab, series, today);
+    const selected = opts.selected || null;
     const max = Math.max.apply(null,
       bars.map(function (b) { return b.total; }).concat([1]));
     const salesPct = pctOf(day.total, targets.sales);
@@ -325,7 +337,11 @@
       '<div class="cnga-chart">' + bars.map(function (b) {
         const h = Math.max(1.5, Math.round(b.total / max * 1000) / 10);
         return '<div class="cnga-bar' + (b.current ? ' cur' : '') +
-          '"><div class="amt">' + esc(fmtShort(b.total)) +
+          (b.key === selected ? ' sel' : '') +
+          '" data-cnga-bar="' + esc(b.key) +
+          '" role="button" aria-label="' + esc(b.label) + ' ' +
+          esc(fmt(b.total)) + ' SAR"><div class="amt">' +
+          esc(fmt(b.total)) +
           '</div><div class="col" style="height:' + h + '%"></div></div>';
       }).join('') + '</div>' +
       '<div class="cnga-labels">' + bars.map(function (b) {
@@ -347,7 +363,8 @@
       '<div class="cnga-track"><div class="cnga-fill g" style="width:' +
       Math.min(100, txnPct) + '%"></div></div></div>' +
       '</div>' +
-      '<div class="cnga-edit"><b>✎ ' + esc(t.editTarget) + '</b>' +
+      (opts.targetOpen
+        ? '<div class="cnga-edit"><b>✎ ' + esc(t.editTarget) + '</b>' +
       '<label>' + esc(t.salesTarget) +
       ' <input type="number" min="1" step="any" inputmode="decimal" ' +
       'data-cnga-sales-target value="' + targets.sales + '"> SAR</label>' +
@@ -356,64 +373,106 @@
       'style="width:64px" data-cnga-txn-target value="' + targets.txns +
       '"></label>' +
       '<button type="button" data-cnga-save>' + esc(t.saveTarget) +
-      '</button></div>' +
+      '</button></div>'
+        : '<button type="button" class="cnga-setbtn" ' +
+          'data-cnga-set-target>✎ ' + esc(t.editTarget) + '</button>') +
       '<p class="cnga-note">' + esc(t.note) + '</p>' +
       '</div></div>';
   }
   /* Mount with live refresh. opts: {today:fn|string, lang:fn|string,
      compact, refreshMs, getData:()->Promise<{series,targets}>,
      onSaveTargets:(targets)->Promise|void, onSaved:fn}
-     Refresh pauses while a target input is focused (never wipes
-     typing) and stops when the element leaves the page. */
+     Speed (Mohammed 2026-12-14: analysis was slow): data is fetched
+     only on the refresh timer; Daily/Monthly/Yearly taps, bar taps
+     (amount shows above the tapped bar only) and Set Target open/
+     close all render instantly from the cached data. A refresh that
+     finds the same numbers does not touch the DOM at all, and never
+     redraws while Set Target is open (typing is never wiped).
+     Save collapses Set Target back to the one-line button. */
   function mount(el, opts) {
     opts = opts || {};
-    let tab = 'daily', timer = null, stopped = false, drawing = false;
+    let tab = 'daily', timer = null, stopped = false, fetching = false;
+    let cache = null, selected = null, targetOpen = false, lastSig = '';
     function val(x) { return typeof x === 'function' ? x() : x; }
-    function editing() {
-      const a = el.ownerDocument && el.ownerDocument.activeElement;
-      return !!(a && el.contains(a) &&
-        (a.hasAttribute('data-cnga-sales-target') ||
-         a.hasAttribute('data-cnga-txn-target')));
+    function sig(data) {
+      const today = val(opts.today), series = data.series || emptySeries();
+      const day = series.daily[today] || blank();
+      const bars = barsFor(tab, series, today);
+      const tg = normalizeTargets(data.targets);
+      return [tab, today, val(opts.lang), opts.compact ? 1 : 0,
+        selected || '', targetOpen ? 1 : 0,
+        day.total, day.orders, day.qty, day.cash, day.card,
+        tg.sales, tg.txns,
+        bars.map(function (b) { return b.total; }).join(',')].join('|');
     }
-    function draw() {
-      if (stopped || drawing || editing()) return Promise.resolve();
-      drawing = true;
+    function render() {
+      if (stopped || !cache) return;
+      const s = sig(cache);
+      if (s === lastSig && el.innerHTML) return;
+      lastSig = s;
+      el.innerHTML = html({ series: cache.series,
+        targets: cache.targets, tab: tab, today: val(opts.today),
+        lang: val(opts.lang), compact: opts.compact,
+        selected: selected, targetOpen: targetOpen });
+      el.querySelectorAll('[data-cnga-tab]').forEach(function (b) {
+        b.onclick = function () {
+          tab = b.dataset.cngaTab; selected = null; render();
+        };
+      });
+      el.querySelectorAll('[data-cnga-bar]').forEach(function (b) {
+        b.onclick = function () {
+          const k = b.dataset.cngaBar;
+          selected = selected === k ? null : k;
+          render();
+        };
+      });
+      const setBtn = el.querySelector('[data-cnga-set-target]');
+      if (setBtn) setBtn.onclick = function () {
+        targetOpen = true; render();
+        const inp = el.querySelector('[data-cnga-sales-target]');
+        if (inp && inp.focus) inp.focus();
+      };
+      const save = el.querySelector('[data-cnga-save]');
+      if (save) save.onclick = function () {
+        const targets = normalizeTargets({
+          sales: el.querySelector('[data-cnga-sales-target]').value,
+          txns: el.querySelector('[data-cnga-txn-target]').value });
+        targetOpen = false;
+        if (cache) cache = { series: cache.series, targets: targets };
+        render();
+        Promise.resolve(opts.onSaveTargets &&
+          opts.onSaveTargets(targets)).then(function () {
+          if (opts.onSaved) opts.onSaved(targets);
+          refresh();
+        }).catch(function () { refresh(); });
+      };
+    }
+    function refresh() {
+      if (stopped || fetching || targetOpen) return Promise.resolve();
+      fetching = true;
       return Promise.resolve()
         .then(function () { return opts.getData(); })
         .then(function (data) {
-          if (stopped || editing()) return;
-          el.innerHTML = html({ series: data.series,
-            targets: data.targets, tab: tab, today: val(opts.today),
-            lang: val(opts.lang), compact: opts.compact });
-          el.querySelectorAll('[data-cnga-tab]').forEach(function (b) {
-            b.onclick = function () { tab = b.dataset.cngaTab; draw(); };
-          });
-          const save = el.querySelector('[data-cnga-save]');
-          if (save) save.onclick = function () {
-            const targets = normalizeTargets({
-              sales: el.querySelector('[data-cnga-sales-target]').value,
-              txns: el.querySelector('[data-cnga-txn-target]').value });
-            Promise.resolve(opts.onSaveTargets &&
-              opts.onSaveTargets(targets)).then(function () {
-              if (opts.onSaved) opts.onSaved(targets);
-              draw();
-            });
-          };
+          if (stopped || !data) return;
+          cache = data;
+          render();
         }).catch(function () {})
-        .then(function () { drawing = false; });
+        .then(function () { fetching = false; });
     }
-    draw();
+    refresh();
     timer = setInterval(function () {
       if (!el.isConnected) { stop(); return; }
-      draw();
+      if (el.ownerDocument && el.ownerDocument.hidden) return;
+      refresh();
     }, opts.refreshMs || 5000);
     function stop() {
       stopped = true;
       if (timer) clearInterval(timer);
       timer = null;
     }
-    return { refresh: draw, stop: stop,
-      setTab: function (k) { tab = k; return draw(); } };
+    return { refresh: refresh, stop: stop,
+      setTab: function (k) { tab = k; selected = null; render();
+        return Promise.resolve(); } };
   }
   return { DEFAULT_TARGETS, r2, esc, fmt, fmtShort, emptySeries,
     mergeSeries, fromSales, fromArchiveAgg, fromCompactArchive,

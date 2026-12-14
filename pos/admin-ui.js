@@ -1718,7 +1718,7 @@
       }
       A.mount(host, {
         compact: true,
-        refreshMs: 6000,
+        refreshMs: 15000,
         today: function () { return businessDay || riyadhToday(); },
         lang: function () { return ui.getLang(); },
         getData: function () {
@@ -1726,10 +1726,11 @@
             ? live.transport.getReports() : Promise.resolve(null);
           return Promise.resolve(src).then(function (r) {
             if (r && r.businessDay) businessDay = r.businessDay;
-            return { series: A.fromReports(r, paidOrders()),
+            return { series: A.fromReports(r, paidOrders(),
+                           (r && r.businessDay) || riyadhToday()),
                      targets: targetsNow() };
           }).catch(function () {
-            return { series: A.fromSales(paidOrders()),
+            return { series: A.fromSales(paidOrders(), riyadhToday()),
                      targets: targetsNow() };
           });
         },

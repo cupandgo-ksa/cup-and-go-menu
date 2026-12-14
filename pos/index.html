@@ -260,13 +260,12 @@ body.demo #posIntro .pos-intro-name,body.demo #posIntro .pos-system-name,body.de
 .rcSlot:after{content:"";position:absolute;left:10px;right:10px;top:6px;height:3px;border-radius:3px;background:#000}
 .rcPaperClip{width:min(272px,80%);overflow:hidden;margin-top:-3px;padding-bottom:26px}
 .rcPaper{background:#fff;color:#2b1218;padding:20px 20px 28px;text-align:center;position:relative;
- transform:translateY(-104%) rotate(.5deg);transform-origin:50% 0;will-change:transform;
- filter:drop-shadow(0 20px 28px rgba(0,0,0,.45));
+ transform:translate3d(0,-104%,0) rotate(.4deg);transform-origin:50% 0;will-change:transform;
+ box-shadow:0 22px 30px rgba(0,0,0,.35);backface-visibility:hidden;
  -webkit-mask:linear-gradient(#000 0 calc(100% - 9px),transparent calc(100% - 9px)),conic-gradient(from -45deg at 50% 100%,#000 90deg,transparent 0) 0 100%/16px 9px repeat-x;
  mask:linear-gradient(#000 0 calc(100% - 9px),transparent calc(100% - 9px)),conic-gradient(from -45deg at 50% 100%,#000 90deg,transparent 0) 0 100%/16px 9px repeat-x}
-.rcBody.on .rcPaper{animation:rcPrint 1.25s .12s cubic-bezier(.3,.72,.24,1) forwards}
-@keyframes rcPrint{0%{transform:translateY(-104%) rotate(.5deg)}55%{transform:translateY(-38%) rotate(-.25deg)}
- 82%{transform:translateY(-4%) rotate(.12deg)}100%{transform:translateY(0) rotate(0)}}
+.rcBody.on .rcPaper{animation:rcPrint 1.45s .08s cubic-bezier(.22,.61,.21,1) forwards}
+@keyframes rcPrint{0%{transform:translate3d(0,-104%,0) rotate(.4deg)}70%{transform:translate3d(0,-6%,0) rotate(-.15deg)}100%{transform:translate3d(0,0,0) rotate(0)}}
 .rcPaper .shop{font-size:20px;font-weight:900;letter-spacing:1.6px}
 .rcPaper .sub{font-size:11px;color:#7a5a62;font-weight:700;margin-top:4px;line-height:1.55}
 .rcPaper hr{border:0;border-top:1.5px dashed #d9b8c1;margin:12px 0}
@@ -294,9 +293,9 @@ body.demo #posIntro .pos-intro-name,body.demo #posIntro .pos-system-name,body.de
  opacity:0;transition:opacity .5s .08s}
 .rcBtns.on + .rcNote{opacity:1}
 .rcStatus{width:100%;max-width:340px;background:#fff;color:#2b1218;border-radius:18px;padding:16px 18px;
- box-shadow:0 18px 38px rgba(0,0,0,.42);display:none;opacity:0;transform:translateY(16px);
- transition:opacity .5s cubic-bezier(.25,.8,.25,1),transform .5s cubic-bezier(.25,.8,.25,1)}
-.rcStatus.on{display:block;opacity:1;transform:none}
+ box-shadow:0 18px 38px rgba(0,0,0,.42);visibility:hidden;opacity:0;transform:translate3d(0,16px,0);will-change:transform,opacity;
+ transition:opacity .45s cubic-bezier(.22,1,.36,1),transform .45s cubic-bezier(.22,1,.36,1),visibility 0s .45s}
+.rcStatus.on{visibility:visible;opacity:1;transform:none;transition:opacity .45s cubic-bezier(.22,1,.36,1),transform .45s cubic-bezier(.22,1,.36,1)}
 .rcStatus h3{color:#7a1226;font-size:15px;margin:0 0 10px;display:flex;align-items:center;gap:10px}
 .rcSpin{width:18px;height:18px;flex:none;border-radius:50%;border:3px solid #f0dde2;border-top-color:#7a1226;
  animation:rcSpin .85s linear infinite}
@@ -317,13 +316,14 @@ body.demo #posIntro .pos-intro-name,body.demo #posIntro .pos-system-name,body.de
 
 
 /* Print / No Thanks popup after Cash/Card tap (exact requested flow) */
-.rcPopBack{position:fixed;inset:0;z-index:130;background:rgba(35,5,12,.58);backdrop-filter:blur(6px);
- display:none;align-items:flex-end;justify-content:center;opacity:0;transition:opacity .32s cubic-bezier(.25,.8,.25,1)}
-.rcPopBack.on{display:flex;opacity:1}
+.rcPopBack{position:fixed;inset:0;z-index:130;background:rgba(35,5,12,.58);backdrop-filter:blur(3px);
+ display:flex;visibility:hidden;pointer-events:none;align-items:flex-end;justify-content:center;opacity:0;
+ transition:opacity .34s cubic-bezier(.22,1,.36,1),visibility 0s .34s}
+.rcPopBack.on{visibility:visible;pointer-events:auto;opacity:1;transition:opacity .34s cubic-bezier(.22,1,.36,1)}
 .rcPop{width:min(430px,100%);background:linear-gradient(180deg,#fff,#fff8f6);border-radius:28px 28px 0 0;
  border-top:3px solid #c9a227;box-shadow:0 -20px 60px rgba(58,13,21,.45);text-align:center;
  padding:26px 20px calc(20px + env(safe-area-inset-bottom));
- transform:translateY(56px);transition:transform .42s cubic-bezier(.22,1,.36,1)}
+ transform:translate3d(0,56px,0);will-change:transform;transition:transform .46s cubic-bezier(.22,1,.36,1)}
 .rcPopBack.on .rcPop{transform:none}
 .rcPop .rcTick{width:72px;height:72px;margin:0 auto;animation:rcTickPop .58s cubic-bezier(.22,1.35,.36,1) forwards}
 .rcPop .rcTick svg{width:37px;height:37px}
@@ -910,7 +910,7 @@ function buildReceiptPaper(){
   '<div class="rcStamp" id="rcStamp">'+(o.paid===false?'NOT PAID':'PAID')+'</div>';
 }
 function showReceiptAnimation(){
- rcClearTimers();printSentFor=null;
+ rcClearTimers();printSentFor=null;rcPaperSig='';
  buildReceiptPaper();
  $('rcPopTitle').textContent=currentOrder&&currentOrder.paid===false?t('slipReady'):t('paymentSuccessful');
  $('rcPopTotal').textContent=currentOrder?currentOrder.total.toFixed(2)+' SAR':'';
@@ -918,8 +918,8 @@ function showReceiptAnimation(){
  $('rcStatus').classList.remove('on');$('rcNewBtn').style.display='none';$('rcWaitNoBtn').style.display='none';
  const st=$('rcStamp');if(st)st.classList.remove('on');
  /* Cash/Card tap -> Print / No Thanks popup first (exact flow). */
- const pop=$('rcPopBack');pop.classList.remove('on');void pop.offsetWidth;
- requestAnimationFrame(()=>pop.classList.add('on'));
+ const pop=$('rcPopBack');pop.classList.remove('on');
+ requestAnimationFrame(()=>requestAnimationFrame(()=>pop.classList.add('on')));
 }
 function rcStep(id,state){const el=$(id);el.className='rcStep'+(state?' '+state:'');
  el.querySelector('.d').textContent=state==='fail'?'!':'✓'}
@@ -952,7 +952,19 @@ function updateReceiptAnimStatus(status){
  if(currentOrder.printChoice==='print'&&received&&status!=='printed_inside'&&
     status!=='received_print_failed')sendPrintInside();
 }
+let rcPaperSig='';
 function buildReceiptPaperKeepStamp(){
+ /* Rebuild only when the receipt content itself changes (invoice
+    arrives). Rebuilding on every status poll restarted the paper
+    animation — that was the not-smooth jump. */
+ const o=currentOrder;if(!o)return;
+ const sig=[o.idempotencyKey,o.invoice||'',o.total,o.paid].join('|');
+ if(sig===rcPaperSig&&$('rcPaper').innerHTML){
+  if(o.status==='printed_inside'){const st=$('rcStamp');
+   if(st)st.classList.add('on');}
+  return;
+ }
+ rcPaperSig=sig;
  const was=$('rcStamp')&&$('rcStamp').classList.contains('on');
  buildReceiptPaper();
  if(was||(currentOrder&&currentOrder.status==='printed_inside')){
@@ -991,8 +1003,8 @@ $('rcPrintBtn').onclick=()=>{
  if(window.CNG_LIVE&&CNG_LIVE.setPrintChoice)CNG_LIVE.setPrintChoice(currentOrder,'print');
  $('rcPopBack').classList.remove('on');
  show('receiptScreen');$('cartBar').style.display='none';
- buildReceiptPaper();
- requestAnimationFrame(()=>$('rcBody').classList.add('on'));
+ rcPaperSig='';buildReceiptPaperKeepStamp();
+ requestAnimationFrame(()=>requestAnimationFrame(()=>$('rcBody').classList.add('on')));
  $('rcStatus').classList.add('on');
  $('rcNewBtn').textContent=t('newOrder');
  const status=currentOrder.status||'queued';
