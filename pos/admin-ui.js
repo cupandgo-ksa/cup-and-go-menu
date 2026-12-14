@@ -1068,27 +1068,85 @@
     chunks.forEach(function (b) { out.set(b, at); at += b.length; });
     return out;
   }
+  function savePdfBytes(name, bytes, share) {
+    if (live.savePdfFile) live.savePdfFile(name, bytes, !!share);
+    else if (window.CupGoApp && window.CupGoApp.savePdfFile) {
+      var bin = '';
+      for (var i = 0; i < bytes.length; i += 32768)
+        bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 32768));
+      if (share && window.CupGoApp.sharePdfFile)
+        window.CupGoApp.sharePdfFile(name, btoa(bin));
+      else window.CupGoApp.savePdfFile(name, btoa(bin));
+    } else {
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+      a.download = name; document.body.appendChild(a); a.click();
+      setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+    }
+    msg(t('savedPdf') + ': ' + name, 'ok');
+    return name;
+  }
+  /* History View receipt Save/Download (Mohammed 2026-12-15):
+     same receipt as View, saved as PDF on the phone. */
+  function saveReceiptPdf(order, share) {
+    try {
+      var ch = OO ? OO.saleChannel(order) : 'shop';
+      var chTxt = ch === 'online' ? 'ONLINE' : ch === 'pickup' ? 'PICKUP'
+        : ch === 'delivery' ? 'DELIVERY' : 'SHOP';
+      var lines = [
+        { center: 'CUP AND GO', size: 42, bold: true, spacing: 6 },
+        { center: 'Al Muhammadiyah, Hafar Al-Batin, Saudi Arabia', size: 24 },
+        { center: '0554998306', size: 24 },
+        { center: '- \u2022 -', size: 22 },
+        { center: chTxt + ' RECEIPT', size: 30, bold: true },
+        { r: ['Invoice', '#' + (order.invoice || '—')], size: 26, bold: true }];
+      if (order.ticketNo)
+        lines.push({ r: ['Ticket', '#' + order.ticketNo], size: 26 });
+      lines.push({ r: ['Date', new Date(order.ts).toLocaleString()], size: 24 });
+      if (order.cashier)
+        lines.push({ r: ['Cashier', String(order.cashier)], size: 24 });
+      lines.push({ hr: true, size: 16 });
+      lines.push({ cols: ['Name الاسم', 'Price السعر', 'Qty الكمية', 'Amount المبلغ'],
+        widths: [0.46, 0.18, 0.14, 0.22], size: 25, bold: true });
+      var tq = 0;
+      (order.items || []).forEach(function (i) {
+        tq += i.qty || 0;
+        lines.push({ cols: [String(i.name) +
+          ((i.options && i.options.length) ? ' (' + i.options.join(' + ') + ')' : ''),
+          num2(i.price), num2(i.qty), num2((i.price || 0) * (i.qty || 0))],
+          widths: [0.46, 0.18, 0.14, 0.22], size: 24 });
+      });
+      lines.push({ cols: ['Total Quantity الكمية الكلية', '', num2(tq),
+        num2(order.total)], widths: [0.46, 0.18, 0.14, 0.22],
+        size: 25, bold: true, tot: true });
+      lines.push({ hr: true, size: 16 });
+      if (order.discount > 0)
+        lines.push({ r: ['Discount الخصم', '-' + num2(order.discount)], size: 26, bold: true });
+      if ((order.extra || order.extraCharge) > 0)
+        lines.push({ r: ['Extra Charge رسوم إضافية',
+          num2(order.extra || order.extraCharge)], size: 26, bold: true });
+      if (order.deliveryCharge > 0)
+        lines.push({ r: ['Delivery Charge رسوم التوصيل',
+          num2(order.deliveryCharge)], size: 26, bold: true });
+      lines.push({ r: ['Payment', String(order.payment || '')], size: 26, bold: true });
+      if (order.received > 0)
+        lines.push({ r: ['Received', num2(order.received)], size: 26 });
+      if (order.change > 0)
+        lines.push({ r: ['Change الباقي', num2(order.change)], size: 26, bold: true });
+      lines.push({ r: ['Total الإجمالي', num2(order.total)],
+        size: 34, bold: true, big: true });
+      lines.push({ center: 'Thank you', size: 26, bold: true });
+      var name = 'cup-and-go-receipt-' + (order.invoice || 'order') + '.pdf';
+      return savePdfBytes(name, pdfFromLines(lines), share);
+    } catch (e) { msg(t('sendFailed'), 'err'); return null; }
+  }
   function saveReportPdf(title, sections, share) {
     try {
       var bytes = pdfFromLines(reportLines(title, sections));
       var stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
       var name = 'cup-and-go-' + title.toLowerCase().replace(/[^a-z0-9]+/g, '-') +
         '-' + stamp + '.pdf';
-      if (live.savePdfFile) live.savePdfFile(name, bytes, !!share);
-      else if (window.CupGoApp && window.CupGoApp.savePdfFile) {
-        var bin = '';
-        for (var i = 0; i < bytes.length; i += 32768)
-          bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 32768));
-        if (share && window.CupGoApp.sharePdfFile) window.CupGoApp.sharePdfFile(name, btoa(bin));
-        else window.CupGoApp.savePdfFile(name, btoa(bin));
-      } else {
-        var a = document.createElement('a');
-        a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
-        a.download = name; document.body.appendChild(a); a.click();
-        setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
-      }
-      msg(t('savedPdf') + ': ' + name, 'ok');
-      return name;
+      return savePdfBytes(name, bytes, share);
     } catch (e) {
       msg(t('sendFailed'), 'err');
       return null;
@@ -2012,6 +2070,10 @@
               '<div class="admMsg on" id="admReceiptStatus"></div>' +
               (isOld ? '<p class="muted">Old / imported history — view only on phone. Reprint on the shop computer.</p>' : '') +
               '<div class="receiptWrap">' + receiptHtml + '</div>' +
+              '<div class="admBtns"><button class="admBtn primary" id="admReceiptSave">' +
+              t('saveDownload') + '</button>' +
+              '<button class="admBtn" id="admReceiptShare">' + t('share') +
+              '</button></div>' +
               (isOld ? '' :
               '<div class="admBtns one"><button class="admBtn primary" id="admReprint">' + t('reprint') + '</button></div>') +
               (canCredit
@@ -2021,6 +2083,10 @@
             if (isOld) setBanner('ok', 'Printed inside — تمت الطباعة بالداخل');
             else bannerFromOrder();
             if (!isOld && !bannerDone()) startBannerPoll();
+            var saveBtn = document.getElementById('admReceiptSave');
+            if (saveBtn) saveBtn.onclick = function () { saveReceiptPdf(order); };
+            var shareBtn = document.getElementById('admReceiptShare');
+            if (shareBtn) shareBtn.onclick = function () { saveReceiptPdf(order, true); };
             var reprintBtn = document.getElementById('admReprint');
             if (reprintBtn) reprintBtn.onclick = function () {
               setBanner('wait', t('waiting'));
