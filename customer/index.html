@@ -1065,7 +1065,7 @@ html.lang-ar .bottom-nav .nav-item span:last-child{direction:rtl!important;unico
             <h2 style="color:#00E676; margin:0 0 10px; font-weight:900; font-size:22px;" id="succTitle">Order Received!</h2>
             <p style="color:var(--text); font-size:12px;" id="succMsg">Your delicious order is being prepared.</p>
             
-            <div class="timer-box">
+            <div class="timer-box" id="cngTimerBox">
                 <div style="font-size:10px; color:var(--orange); text-transform:uppercase; margin-bottom:5px; font-weight:bold; letter-spacing:1px;" id="lblEta">Estimated Wait Time</div>
                 <div style="font-size:40px; font-weight:900; color:#fff; font-family:'VT323', monospace; text-shadow: 0 0 10px rgba(255,255,255,0.4);" id="etaTimer">15:00</div>
                 <div style="font-size:10px; color:var(--muted); margin-top:3px; text-transform:uppercase;" id="lblMin">Minutes</div>
@@ -1156,11 +1156,10 @@ html.lang-ar .bottom-nav .nav-item span:last-child{direction:rtl!important;unico
           <div class="cng-trk-step cng-trk-muted" id="cngTrackStep3"><div class="cng-trk-dot">3</div><div class="cng-trk-s-label" id="cngTrackStep3Lbl">تم التوصيل</div></div>
         </div>
       </div>
-      <!-- RECEIPT + WHATSAPP actions: below the live frame, on-the-way only -->
+      <!-- WHATSAPP action only below the live frame, on-the-way only. No customer Received button: driver taps Delivered. -->
       <div class="cng-trk-actions" id="cngTrackActions" style="display:none">
         <p class="cng-trk-prompt" id="cngTrackPrompt"></p>
         <div class="cng-trk-btnrow">
-          <button type="button" class="cng-trk-btn cng-trk-receipt" id="cngTrackReceiptBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="width:15px;height:15px;flex:0 0 auto"><path d="M4 12.5l5 5L20 6.5"/></svg><span id="cngTrackReceiptLbl">تم الاستلام</span></button>
           <button type="button" class="cng-trk-btn cng-trk-wa" id="cngTrackWaBtn"><svg viewBox="0 0 448 512" fill="currentColor" style="width:15px;height:15px;flex:0 0 auto"><path d="M380.9 97.1C339 55.1 283.2 32 223.9 32c-122.4 0-222 99.6-222 222 0 39.1 10.2 77.3 29.6 111L0 480l117.7-30.9c32.4 17.7 68.9 27 106.1 27h.1c122.3 0 224.1-99.6 224.1-222 0-59.3-25.2-115-67.1-157zm-157 341.6c-33.2 0-65.7-8.9-94-25.7l-6.7-4-69.8 18.3L72 359.2l-4.4-7c-18.5-29.4-28.2-63.3-28.2-98.2 0-101.7 82.8-184.5 184.6-184.5 49.3 0 95.6 19.2 130.4 54.1 34.8 34.9 56.2 81.2 56.1 130.5 0 101.8-84.9 184.6-186.6 184.6zm101.2-138.2c-5.5-2.8-32.8-16.2-37.9-18-5.1-1.9-8.8-2.8-12.5 2.8-3.7 5.6-14.3 18-17.6 21.8-3.2 3.7-6.5 4.2-12 1.4-32.6-16.3-54-29.1-75.5-66-5.7-9.8 5.7-9.1 16.3-30.3 1.8-3.7.9-6.9-.5-9.7-1.4-2.8-12.5-30.1-17.1-41.2-4.5-10.8-9.1-9.3-12.5-9.5-3.2-.2-6.9-.2-10.6-.2-3.7 0-9.7 1.4-14.8 6.9-5.1 5.6-19.4 19-19.4 46.3 0 27.3 19.9 53.7 22.6 57.4 2.8 3.7 39.1 59.7 94.8 83.8 35.2 15.2 49 16.5 66.6 13.9 10.7-1.6 32.8-13.4 37.4-26.4 4.6-13 4.6-24.1 3.2-26.4-1.3-2.5-5-3.9-10.5-6z"/></svg><span id="cngTrackWaLbl">WhatsApp</span></button>
         </div>
       </div>
@@ -1175,7 +1174,6 @@ html.lang-ar .bottom-nav .nav-item span:last-child{direction:rtl!important;unico
             <div style="margin:0 0 6px;"><svg viewBox="0 0 24 24" fill="none" stroke="#783344" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:30px;height:30px"><path d="M4 9h16v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V9z"/><path d="M20 10h1.5a2.5 2.5 0 0 1 0 5H20"/><path d="M8 5.5c0-1 .8-1 .8-2M12 5.5c0-1 .8-1 .8-2"/></svg></div><h2 id="cngReceivedTitle" style="margin:0 0 8px; padding:0 40px; font-weight:900; font-size:19px; color:#783344;">هل استلمت طلبك؟</h2>
             <p id="cngReceivedBody" style="margin:0; font-size:12px; line-height:1.7; color:#676f7c;"></p>
             <div style="display:flex; gap:10px; margin-top:18px;">
-                <button type="button" id="cngReceivedYes" style="flex:1; border:0; border-radius:12px; padding:13px 8px; background:linear-gradient(135deg,#ff8a22,#ffad48); color:#fff; font-weight:800; font-family:inherit; font-size:13px; cursor:pointer; min-height:46px;">تم الاستلام</button>
                 <button type="button" id="cngReceivedMsg" style="flex:1; border:0; border-radius:12px; padding:13px 8px; background:#25D366; color:#fff; font-weight:800; font-family:inherit; font-size:13px; cursor:pointer; min-height:46px;">مراسلة</button>
             </div>
         </div>
@@ -1296,7 +1294,7 @@ html.lang-ar .bottom-nav .nav-item span:last-child{direction:rtl!important;unico
     #cngTrackModal .modal-box{width:min(400px,calc(100vw - 24px))!important;max-width:400px!important;height:auto!important;max-height:calc(100dvh - 24px)!important;padding:20px 14px 16px!important;overflow-y:auto!important;display:block!important;}
     #cngTrackModal .modal-box{position:relative!important}
     #cngTrackModal .cng-modal-close{position:absolute!important;top:12px!important;inset-inline-end:12px!important;width:32px!important;height:32px!important;border-radius:50%!important;border:1px solid #e5e7eb!important;background:#fff!important;color:#6b7280!important;font-size:15px!important;line-height:1!important;cursor:pointer!important;z-index:2!important;display:flex!important;align-items:center!important;justify-content:center!important}
-    /* Received + WhatsApp actions below the live frame (on-the-way only). */
+    /* WhatsApp action below the live frame (on-the-way only). */
     .cng-trk-actions{margin-top:12px;}
     .cng-trk-prompt{font-size:12px;line-height:1.7;color:#5e2836;margin:0 0 10px;text-align:center;font-weight:600;}
     .cng-trk-btnrow{display:flex;gap:8px;}
@@ -2666,15 +2664,17 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
             if(remainingMs>0)return (isArabic?'طلبك سيصلك قريباً جداً.':'Your order will reach you very soon.')+driver;
             return (isArabic?'طلبك جاهز تقريباً — سيتصل بك المتجر.':'Your order should be ready — the shop will call you.')+driver;
         }
+        window.cngStopEtaTimer=function(){clearInterval(etaInterval);var _tb=document.getElementById('cngTimerBox');if(_tb)_tb.style.display='none';var _st=document.getElementById('succTitle');if(_st)_st.innerText=isArabic?'✓ تم الاستلام':'✓ Received';var _sm=document.getElementById('succMsg');if(_sm)_sm.innerText=isArabic?'تم توصيل طلبك. شكراً لك!':'Your order was delivered. Thank you!';};
         function startEtaTimer(minutes,fulfillment,startTs) {
-            clearInterval(etaInterval);
+            clearInterval(etaInterval);var _tb0=document.getElementById('cngTimerBox');if(_tb0)_tb0.style.display='';
             var waitMin=Math.max(1,parseInt(minutes)||15); var total=waitMin*60000;
             var targetTime = (Number(startTs)||Date.now()) + total;
             var ful=fulfillment||'delivery';
 var tick=function(){
 var _lo=window.cngLastPlacedOrder;
+try{var _ls=JSON.parse(localStorage.getItem('cng_last_order')||'null');if(_ls&&_lo&&String(_ls.id)===String(_lo.id)&&(String(_ls.status||'').toLowerCase()==='completed'||_ls.receivedByCustomer)){_lo.status='completed';_lo.receivedByCustomer=true;}}catch(e){}
 var _done=_lo&&(String(_lo.status||'').toLowerCase()==='completed'||_lo.receivedByCustomer);
-if(_done){clearInterval(etaInterval);var _el=document.getElementById('etaTimer');if(_el)_el.innerText='00:00';var _m=document.getElementById('cngEtaMsg');if(_m)_m.innerText=isArabic?'✓ تم الاستلام — شكراً لك!':'✓ Received — thank you!';var _b=document.getElementById('cngEtaBar');if(_b)_b.style.width='100%';return;}
+if(_done){clearInterval(etaInterval);var _tb=document.getElementById('cngTimerBox');if(_tb)_tb.style.display='none';var _st=document.getElementById('succTitle');if(_st)_st.innerText=isArabic?'✓ تم الاستلام':'✓ Received';var _sm=document.getElementById('succMsg');if(_sm)_sm.innerText=isArabic?'تم توصيل طلبك. شكراً لك!':'Your order was delivered. Thank you!';return;}
 var diff = targetTime - Date.now();
                 var el=document.getElementById('etaTimer');
                 if(el)el.innerText = diff<=0?"00:00":(Math.floor(diff/60000).toString().padStart(2,'0')+':'+Math.floor((diff%60000)/1000).toString().padStart(2,'0'));
@@ -6278,21 +6278,10 @@ return {msg:tr('✓ Received — thank you!','✓ تم الاستلام — شك
         var short=num.length>6?num.slice(-6):num;
         var CNG_WA_SVG='<svg viewBox="0 0 448 512" fill="currentColor" style="width:18px;height:18px;flex:0 0 auto"><path d="M380.9 97.1C339 55.1 283.2 32 223.9 32c-122.4 0-222 99.6-222 222 0 39.1 10.2 77.3 29.6 111L0 480l117.7-30.9c32.4 17.7 68.9 27 106.1 27h.1c122.3 0 224.1-99.6 224.1-222 0-59.3-25.2-115-67.1-157zm-157 341.6c-33.2 0-65.7-8.9-94-25.7l-6.7-4-69.8 18.3L72 359.2l-4.4-7c-18.5-29.4-28.2-63.3-28.2-98.2 0-101.7 82.8-184.5 184.6-184.5 49.3 0 95.6 19.2 130.4 54.1 34.8 34.9 56.2 81.2 56.1 130.5 0 101.8-84.9 184.6-186.6 184.6zm101.2-138.2c-5.5-2.8-32.8-16.2-37.9-18-5.1-1.9-8.8-2.8-12.5 2.8-3.7 5.6-14.3 18-17.6 21.8-3.2 3.7-6.5 4.2-12 1.4-32.6-16.3-54-29.1-75.5-66-5.7-9.8 5.7-9.1 16.3-30.3 1.8-3.7.9-6.9-.5-9.7-1.4-2.8-12.5-30.1-17.1-41.2-4.5-10.8-9.1-9.3-12.5-9.5-3.2-.2-6.9-.2-10.6-.2-3.7 0-9.7 1.4-14.8 6.9-5.1 5.6-19.4 19-19.4 46.3 0 27.3 19.9 53.7 22.6 57.4 2.8 3.7 39.1 59.7 94.8 83.8 35.2 15.2 49 16.5 66.6 13.9 10.7-1.6 32.8-13.4 37.4-26.4 4.6-13 4.6-24.1 3.2-26.4-1.3-2.5-5-3.9-10.5-6z"/></svg>';
 var CNG_CHECK_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="width:17px;height:17px;flex:0 0 auto"><path d="M4 12.5l5 5L20 6.5"/></svg>';
-        var t=document.getElementById('cngReceivedTitle');if(t)t.innerText=tr('Did you receive your order?','هل استلمت طلبك؟');
+        var t=document.getElementById('cngReceivedTitle');if(t)t.innerText=tr('Order not received yet?','لم يصلك طلبك بعد؟');
         var b=document.getElementById('cngReceivedBody');
-        if(b)b.innerHTML=esc(tr('Order #','رقم الطلب #'))+esc(short)+'<br>'+esc(tr('If you have not received it yet, message the shop.','إذا لم يصلك طلبك بعد، راسل المتجر.'));
-        var y=document.getElementById('cngReceivedYes');if(y)y.innerHTML=CNG_CHECK_SVG+' '+tr('Received','تم الاستلام');
-        var m=document.getElementById('cngReceivedMsg');if(m)m.innerHTML=CNG_WA_SVG+' '+tr('Message','مراسلة');
-        var yes=document.getElementById('cngReceivedYes');
-        if(yes)yes.onclick=function(){
-          cngMarkOrderReceived(o);
-          try{if(typeof showToast==='function')showToast(tr('Thank you!','شكراً لك!'));}catch(e){}
-          try{if(typeof window.closeModal==='function')window.closeModal('cngReceivedModal');}catch(e){}
-          try{
-            var area=document.getElementById('orderHistoryArea');
-            if(area&&window.cngOrderHistoryOrders&&window.cngOrderHistoryOrders.length)renderOrderHistoryList(window.cngOrderHistoryOrders,area);
-          }catch(e){}
-        };
+        if(b)b.innerHTML=esc(tr('Order #','رقم الطلب #'))+esc(short)+'<br>'+esc(tr('Message the shop on WhatsApp — your order number is included.','راسل المتجر على واتساب — رقم طلبك مرفق في الرسالة.'));
+        var m=document.getElementById('cngReceivedMsg');if(m)m.innerHTML=CNG_WA_SVG+' '+tr('WhatsApp','واتساب');
         var msgBtn=document.getElementById('cngReceivedMsg');
         if(msgBtn)msgBtn.onclick=function(){
           try{
@@ -6315,6 +6304,7 @@ var CNG_CHECK_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
              retries on its next tick, after the receipt is closed). */
           try{var _rm=document.getElementById('cngReceiptModal');if(_rm&&getComputedStyle(_rm).display!=='none'&&!_rm.classList.contains('modal-suspended'))return;}catch(e){}
           var stt=String(o.status||'new').toLowerCase();
+if(o.receivedByCustomer||stt==='completed'||stt==='cancelled')return;
 if(stt!=='new'&&stt!=='preparing'&&stt!=='ready')return;
 if(cngReceivedAsked(o))return;
           /* FIX BATCH 7.3 — one popup at a time: if a received-popup is already
@@ -6331,13 +6321,13 @@ if(cngReceivedAsked(o))return;
           var boxes=area.querySelectorAll('.cng-live-timer');if(!boxes.length){if(window.__cngHistoryTimer){clearInterval(window.__cngHistoryTimer);window.__cngHistoryTimer=null;}return;}
           boxes.forEach(function(box){
             var ts=Number(box.getAttribute('data-cng-order-ts')||0);if(!ts)return;
-            var st=cngHistTimerState({timestamp:ts,fulfillment:box.getAttribute('data-cng-fulfillment')||'delivery'});if(!st)return;
+            var _k0=box.getAttribute('data-cng-order-key')||'';var _ord0=_k0?(window.cngOrderHistoryList||{})[_k0]:null;var st=cngHistTimerState({timestamp:ts,fulfillment:box.getAttribute('data-cng-fulfillment')||'delivery',status:_ord0?_ord0.status:'',receivedByCustomer:_ord0?_ord0.receivedByCustomer:false});if(!st)return;
             var m=box.querySelector('.cng-live-msg');if(m)m.textContent=st.msg;
             var c=box.querySelector('.cng-live-clock');if(c)c.textContent=st.clock;
             var b=box.querySelector('.cng-live-bar i');if(b)b.style.width=st.pct+'%';
             /* FIX BATCH 7.3 — timer reached 0: ask once whether the order was received. */
             try{
-              if(st.clock==='00:00'){
+              if(st.clock==='00:00'&&!st.done){
                 var k=box.getAttribute('data-cng-order-key')||'';
                 var ord=k?(window.cngOrderHistoryList||{})[k]:null;
                 if(ord&&window.cngMaybeShowReceivedPopup)window.cngMaybeShowReceivedPopup(ord);
@@ -6690,14 +6680,14 @@ if(cngReceivedAsked(o))return;
       driverLbl:'اسم السائق:', reassure:'سيتصل بك السائق عند وصوله',
       step1:'تم الاستلام', step2:'في الطريق', step3:'تم التوصيل',
       pinShop:'Cup and Go', pinHome:'منزلك',
-      prepTitle:'جاري تحضير طلبك', prepSub:'سيتم إرسال السائق قريباً', trackBtn:'تتبع', prompt:"إذا استلمت الطلب اضغط 'تم الاستلام'، وإذا لم تستلمه تواصل معنا على واتساب.", receiptBtn:'تم الاستلام', waBtn:'WhatsApp' },
+      prepTitle:'جاري تحضير طلبك', prepSub:'سيتم إرسال السائق قريباً', trackBtn:'تتبع', prompt:'إذا لم يصلك طلبك بعد، تواصل معنا على واتساب وسنعرف رقم طلبك مباشرة.', waBtn:'WhatsApp' },
     en: { live:'LIVE', timerLbl:'Since sent',
       titlePreparing:'Preparing your order', subPreparing:'Driver will be sent soon',
       titleOnWay:'Your order is coming', titleDelivered:'Delivered', subDelivered:'Thank you — enjoy!',
       driverLbl:'Driver Name:', reassure:'Driver will call when he arrives',
       step1:'Received', step2:'On the way', step3:'Delivered',
       pinShop:'Cup and Go', pinHome:'Your home',
-      prepTitle:'Preparing your order', prepSub:'The driver will be sent soon', trackBtn:'Tracking', prompt:'If you received the items, tap Received. If you did not receive them, contact us on WhatsApp.', receiptBtn:'Received', waBtn:'WhatsApp' }
+      prepTitle:'Preparing your order', prepSub:'The driver will be sent soon', trackBtn:'Tracking', prompt:'If your order has not arrived yet, contact us on WhatsApp — your order number is included.', waBtn:'WhatsApp' }
   };
   var ROTATE_SUBS = {
     ar: ['قادم إليك مباشرة من Cup and Go','سيتصل بك السائق عند وصوله','شكراً لانتظارك'],
@@ -6816,7 +6806,6 @@ if(cngReceivedAsked(o))return;
     set('cngTrackPinShop',t.pinShop);
     set('cngTrackPinHome',t.pinHome);
     set('cngTrackPrompt',t.prompt);
-    set('cngTrackReceiptLbl',t.receiptBtn);
     set('cngTrackWaLbl',t.waBtn);
     set('cngTrackOpenBtn',t.trackBtn);
   }
@@ -6947,7 +6936,6 @@ if(cngReceivedAsked(o))return;
       return;
     }
     if(actionsEl) actionsEl.style.display=(state==='ontheway')?'':'none';
-    var _rb=$('cngTrackReceiptBtn'); if(_rb) _rb.disabled=false;
     if(state==='ontheway'){
       if(titleEl) titleEl.textContent=t.titleOnWay;
       startRotation();
@@ -6969,6 +6957,27 @@ if(cngReceivedAsked(o))return;
       var arr=v?(Array.isArray(v)?v:Object.values(v)):[];
       fbOrders=arr.filter(function(o){ return !!o; });
     }catch(e){ fbOrders=[]; }
+    /* Driver tapped Delivered -> status completed in Firebase. Sync it
+       into this phone's local copies at once so EVERY timer stops
+       (success popup, history, tracking) even before 15 minutes. */
+    try{
+      fbOrders.forEach(function(o){
+        var st=String((o&&o.status)||'').toLowerCase();
+        if(!o||o.id==null||(st!=='completed'&&st!=='cancelled'))return;
+        var done=(st==='completed');
+        if(window.cngLastPlacedOrder&&String(window.cngLastPlacedOrder.id)===String(o.id)){
+          window.cngLastPlacedOrder.status=st;
+          if(done){window.cngLastPlacedOrder.receivedByCustomer=true;
+            if(typeof window.cngStopEtaTimer==='function')window.cngStopEtaTimer();}
+        }
+        try{var last=JSON.parse(localStorage.getItem('cng_last_order')||'null');
+          if(last&&String(last.id)===String(o.id)){last.status=st;if(done)last.receivedByCustomer=true;
+            localStorage.setItem('cng_last_order',JSON.stringify(last));}}catch(e){}
+        try{var my=JSON.parse(localStorage.getItem('cng_my_orders')||'[]')||[];var ch=false;
+          my.forEach(function(x){if(x&&String(x.id)===String(o.id)&&String(x.status||'').toLowerCase()!==st){x.status=st;if(done)x.receivedByCustomer=true;ch=true;}});
+          if(ch)localStorage.setItem('cng_my_orders',JSON.stringify(my));}catch(e){}
+      });
+    }catch(e){}
     render();
   }
   try{
@@ -6994,17 +7003,6 @@ if(cngReceivedAsked(o))return;
     setTimeout(function(){ try{ updateTimerAndBike(); }catch(e){} },80);
   };
   window.cngTrackRefresh=render;
-  function trackMarkReceived(){
-    if(!curOrder) return;
-    var btn=$('cngTrackReceiptBtn'); if(btn) btn.disabled=true;
-    var key=(curOrder.ownerUid||'')+'_'+String(curOrder.id||curOrder.timestamp||'');
-    try{
-      if(!window.cngOrderHistoryList) window.cngOrderHistoryList={};
-      if(!window.cngOrderHistoryList[key]) window.cngOrderHistoryList[key]=curOrder;
-    }catch(e){}
-    try{ if(typeof window.cngConfirmReceived==='function'){ window.cngConfirmReceived(key); return; } }catch(e){}
-    try{ if(btn) btn.disabled=false; }catch(e){}
-  }
   function trackMessageShop(){
     if(!curOrder) return;
     var st={}; try{ st=window.__latestCustomerSettings||{}; }catch(e){}
@@ -7016,7 +7014,6 @@ if(cngReceivedAsked(o))return;
     var short=num.length>6?num.slice(-6):num;
     window.open('https://wa.me/'+pp+'?text='+encodeURIComponent('I have not received my order yet — Order #'+short),'_blank','noopener');
   }
-  try{ var _rb2=$('cngTrackReceiptBtn'); if(_rb2) _rb2.onclick=function(){ trackMarkReceived(); }; }catch(e){}
   try{ var _wb2=$('cngTrackWaBtn'); if(_wb2) _wb2.onclick=function(){ trackMessageShop(); }; }catch(e){}
   /* read-only handle for probes / debugging */
   window.cngTrackState=function(){ return {state:curState, orderId:curOrder?curOrder.id:null, sentAt:curOrder?curOrder.sentAt||null:null}; };

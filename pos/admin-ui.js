@@ -1645,7 +1645,7 @@
       else if (OO.isOnTheWay(o))
         btns = '<div class="admBtns one"><button class="admBtn" data-oo="delivered" data-k="' +
           esc(o.key) + '" style="background:linear-gradient(135deg,#0a7a55,#065f43);color:#fff;border:0">' +
-          ooT('Received / Delivered', 'تم الاستلام / التوصيل') + '</button></div>';
+          ooT('Delivered', 'تم التوصيل') + '</button></div>';
     }
     return '<div style="' + ooCardStyle + '">' +
       '<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap">' +
