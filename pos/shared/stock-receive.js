@@ -104,7 +104,7 @@
     m.rows.forEach(row => {
       const tds = row.values.map(val =>
         '<td style="border:1px solid #ddd;padding:3px 3px;' +
-        (val !== '-' ? 'font-weight:bold;color:#1a73e8;' : 'color:#bbb;') +
+        (val !== '-' ? 'font-weight:bold;color:#1a73e8;' : 'color:#9a8a90;') +
         '">' + val + '</td>').join('');
       html += '<tr style="background:' + (row.hasData ? '#ffffff' : '#f9f9f9') +
         ';"><td style="font-weight:bold;border:1px solid #ddd;padding:3px 3px;' +
@@ -120,7 +120,7 @@
       '<td style="font-weight:900;border:1px solid #000;padding:6px 4px;' +
       'color:#fff;background:#7a1226;font-size:14px;">GRAND TOTAL</td>' +
       '<td colspan="' + m.headers.length + '" style="font-weight:900;' +
-      'border:1px solid #000;padding:6px 4px;color:#7a1226;background:#7a1226;' +
+      'border:1px solid #000;padding:6px 4px;color:#fff;background:#7a1226;' +
       'font-size:17px;text-align:center;">' + m.grandTotal + ' units</td></tr>';
     html += '</tbody></table></div>';
     const breakdown = m.headers.map(h =>
