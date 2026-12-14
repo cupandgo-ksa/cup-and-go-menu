@@ -237,13 +237,14 @@
     rows = monthRows(rows, month);
     const c = monthClosing(rows);
     const line = (label, v, bold) =>
-      '<div style="display:flex;justify-content:space-between;gap:8px;' +
-      'padding:2px 0;font-size:13px;' + (bold ? 'font-weight:900;' : '') +
-      '"><span>' + esc(label) + '</span><b>' + money(v) + ' SAR</b></div>';
-    return '<div style="width:72mm;margin:0 auto;font-family:Arial,Helvetica,' +
+      '<div style="display:flex;justify-content:space-between;gap:6px;' +
+      'padding:2px 0;font-size:11.5px;' + (bold ? 'font-weight:900;' : '') +
+      '"><span style="min-width:0;">' + esc(label) + '</span>' +
+      '<b style="white-space:nowrap;flex:none;">' + money(v) + ' SAR</b></div>';
+    return '<div style="width:68mm;max-width:68mm;box-sizing:border-box;padding:0 2mm;margin:0 auto;font-family:Arial,Helvetica,' +
       'sans-serif;color:#000;line-height:1.35;">' +
-      '<h3 style="text-align:center;margin:0;font-size:19px;font-weight:900;' +
-      'letter-spacing:2px;">' + esc(String(shopName || 'CUP AND GO').toUpperCase()) +
+      '<h3 style="text-align:center;margin:0;font-size:17px;font-weight:900;' +
+      'letter-spacing:1px;">' + esc(String(shopName || 'CUP AND GO').toUpperCase()) +
       '</h3><div style="text-align:center;font-size:13px;font-weight:900;">' +
       'Monthly Owner Report</div><div style="text-align:center;font-size:12px;">' +
       esc(month) + ' · ' + rows.length + ' saved days<br>' +
@@ -253,10 +254,11 @@
       '<hr style="border:0;border-top:1px dashed #000;margin:4px 0;">' +
       c.totals.map(t => line(t[0], t[1], t[0] === 'CASH IN HAND')).join('') +
       line('Total shop sales', c.totalSales, true) +
-      '<div style="display:flex;justify-content:space-between;font-size:15px;' +
+      '<div style="display:flex;justify-content:space-between;gap:6px;font-size:13px;' +
       'font-weight:900;border:2px solid #000;outline:1px solid #000;' +
-      'outline-offset:2px;padding:5px 7px;margin:8px 2px;">' +
-      '<span>TOTAL AFTER EXPENSES</span><span>' + money(c.netTotal) +
+      'outline-offset:1px;padding:5px 6px;margin:8px 1px;">' +
+      '<span style="min-width:0;">TOTAL AFTER EXPENSES</span>' +
+      '<span style="white-space:nowrap;flex:none;">' + money(c.netTotal) +
       ' SAR</span></div></div>';
   }
 
