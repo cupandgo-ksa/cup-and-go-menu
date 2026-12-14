@@ -674,11 +674,12 @@
 
   /* ---------- header shop-computer status: truly live, never fake.
      Computer heartbeat writes every ~4s. Green ONLY on a fresh
-     heartbeat (updatedAt age <20s, or updatedAt seen changing within
-     20s local time — clock-skew safe). Stale/off heartbeat = red
+     heartbeat (updatedAt age <12s, or updatedAt seen changing within
+     12s local time — clock-skew safe). Polled every 3s. Stale/off heartbeat = red
      offline. Phone cannot reach server = amber No internet. A failed
      read never leaves a stale green behind. ---------- */
   var lastHeartbeatAt = null, lastHeartbeatSeenLocal = 0;
+  var headerSeq = 0;
   function headerState(state) {
     var pill = document.getElementById('shopStatusText');
     var dot = document.querySelector('.statusline .dot');
@@ -703,16 +704,24 @@
       headerState('no-internet');
       return Promise.resolve(null);
     }
-    return client.computerStatus().then(function (s) {
+    var seq = ++headerSeq;
+    var timed = Promise.race([client.computerStatus(),
+      new Promise(function (_, rej) {
+        setTimeout(function () {
+          var e = new Error('status-timeout'); e.code = 'offline'; rej(e);
+        }, 6000);
+      })]);
+    return timed.then(function (s) {
+      if (seq !== headerSeq) return s; /* newer check already won */
       var now = Date.now();
       var upd = s && Number(s.updatedAt) || 0;
       if (upd && upd !== lastHeartbeatAt) {
         lastHeartbeatAt = upd; lastHeartbeatSeenLocal = now;
       }
       var fresh = !!(s && s.online && upd &&
-        ((now - upd) < 20000 && (now - upd) > -20000 ||
-         (now - lastHeartbeatSeenLocal) < 20000 && upd === lastHeartbeatAt &&
-          lastHeartbeatSeenLocal > 0 && (now - upd) >= 20000 &&
+        ((now - upd) < 12000 && (now - upd) > -12000 ||
+         (now - lastHeartbeatSeenLocal) < 12000 && upd === lastHeartbeatAt &&
+          lastHeartbeatSeenLocal > 0 && (now - upd) >= 12000 &&
           /* only trust change-tracking after a 2nd distinct heartbeat */
           headerState._seenTwice));
       if (upd && lastHeartbeatSeenLocal && headerState._prevUpd &&
@@ -721,6 +730,7 @@
       headerState(fresh ? 'online' : 'offline');
       return s;
     }).catch(function (e) {
+      if (seq !== headerSeq) return null;
       var msg = String((e && (e.code || e.message)) || e).toLowerCase();
       /* No pairing/computerUid yet = computer not reachable as paired:
          offline, not a fake online. Network failure = no internet. */
@@ -862,7 +872,11 @@
       syncCatalog();
     }
     refreshHeaderStatus();
-    setInterval(refreshHeaderStatus, 10000);
+    setInterval(refreshHeaderStatus, 3000);
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden) refreshHeaderStatus();
+    });
+    window.addEventListener('focus', refreshHeaderStatus);
     setInterval(function () {
       if ((client.session || savedSession()) && queuedOrders().length)
         refreshStatuses();

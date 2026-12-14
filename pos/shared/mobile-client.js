@@ -291,8 +291,10 @@
       return out;
     }
     async computerStatus() {
-      try { return await this.transport.getComputerStatus(); }
-      catch (e) { if (e.code === 'offline') return null; throw e; }
+      /* Offline/network failure must surface (header shows amber
+         No internet), never null — null means no heartbeat record
+         (computer offline, red). */
+      return this.transport.getComputerStatus();
     }
   }
   return { MobileClient };
