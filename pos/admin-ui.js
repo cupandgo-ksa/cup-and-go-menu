@@ -1700,9 +1700,7 @@
         '" style="flex:1;min-width:130px;">' +
         '<input type="text" id="admStockSearch" placeholder="' +
         (ar ? 'بحث' : 'Search') + '" style="flex:1;min-width:100px;">' +
-        (admin ? '<button class="admBtn" id="admStockNew" ' +
-          'style="min-height:40px;padding:0 13px;">+ ' +
-          (ar ? 'جديد' : 'New') + '</button>' : '') +
+        '' +
         '<button class="admBtn primary" id="admStockSheet" ' +
         'style="min-height:40px;padding:0 13px;">' +
         (ar ? 'الجدول الشهري' : 'Sheet') + '</button></div>' +
@@ -1710,8 +1708,10 @@
         '<div id="admStockSummary" style="margin-top:6px;padding:7px 9px;' +
         'background:#fdf3f5;border:1px solid #f0dde2;border-radius:12px;' +
         'font-size:13px;"></div>' +
-        '<div class="admBtns one"><button class="admBtn primary" ' +
-        'id="admStockSave">' + (ar ? 'حفظ' : 'Save') + '</button></div>' +
+        (admin ? '<p class="muted">' +
+          (ar ? 'عرض فقط — الكاشير يدخل المخزون.' : 'View only — cashiers enter stock.') + '</p>'
+          : '<div class="admBtns one"><button class="admBtn primary" ' +
+            'id="admStockSave">' + (ar ? 'حفظ' : 'Save') + '</button></div>') +
         (admin ? '' : '<p class="muted">' +
           (ar ? 'إضافة المخزون تتزامن مع تقرير مخزون المدير. تنزيل PDF للمدير فقط.'
               : 'Added stock syncs to the Admin stock report. PDF download is Admin only.') +
@@ -1743,6 +1743,7 @@
               '<input type="number" data-stock-input="1" data-stock-index="' +
               idx + '" value="' + (v !== '' ? esc(v) : '') +
               '" placeholder="0" min="0" step="1" inputmode="numeric" ' +
+              (admin ? 'readonly aria-readonly="true" ' : '') +
               'style="width:82px;padding:8px;text-align:center;font-weight:900;' +
               'color:#7a1226;"></div>';
           }).join('');
@@ -1761,7 +1762,7 @@
       });
       document.getElementById('admStockDate').onchange = draw;
       document.getElementById('admStockSearch').oninput = draw;
-      document.getElementById('admStockSave').onclick = function () {
+      if (!admin) document.getElementById('admStockSave').onclick = function () {
         var date = val('admStockDate');
         if (!date) { msg(ar ? 'اختر التاريخ أولاً' : 'Select Date first!', 'err'); return; }
         var state = stockState();
@@ -1792,7 +1793,7 @@
               : '. You can edit this date anytime.'), 'ok');
         draw();
       };
-      if (admin) document.getElementById('admStockNew').onclick = function () {
+      if (false) document.getElementById('admStockNew').onclick = function () {
         openSub(ar ? 'إضافة صنف مخزون' : 'Add Stock Item', '', function (el2) {
           var state = stockState();
           el2.insertAdjacentHTML('beforeend',
@@ -1979,8 +1980,9 @@
         });
         document.getElementById('admOwner-note').textContent = row
           ? 'Saved report loaded: ' + date
-          : 'No saved report for ' + date +
-            '. Enter figures and tap Save Daily.';
+          : 'No saved report for ' + date + (admin
+            ? '. Cashiers enter the daily report.'
+            : '. Enter figures and tap Save Daily.');
         recalc();
       }
       var dateEl = document.getElementById('admOwner-date');
@@ -1993,7 +1995,7 @@
       });
       dateEl.onchange = function () { loadDate(dateEl.value); };
       OR.FIELDS.forEach(function (k) { fieldEl(k).oninput = recalc; });
-      document.getElementById('admOwnerSave').onclick = function () {
+      if (!admin) document.getElementById('admOwnerSave').onclick = function () {
         var date = dateEl.value || OR.todayRiyadh();
         if (!OR.validDate(date)) { msg('Select Date first!', 'err'); return; }
         var old = ownerRows().find(function (r) { return r.date === date; });
@@ -2049,6 +2051,8 @@
             '<button class="admBtn primary" id="admOwnerMonthPdf">PDF</button>' +
             '<button class="admBtn" id="admOwnerMonthShare">' +
             t('share') + '</button>' +
+            '<button class="admBtn" id="admOwnerMonthWhatsApp">WhatsApp</button>' +
+            '<button class="admBtn" id="admOwnerMonthCopy">Copy</button>' +
             '</div><p class="muted">Month-end: tap Share and send the ' +
             'PDF to the owner. Print is on the shop computer ' +
             '(Admin &gt; Owner Report).</p>');
@@ -2089,6 +2093,15 @@
           };
           document.getElementById('admOwnerMonthShare').onclick = function () {
             saveMonthPdf(true);
+          };
+          document.getElementById('admOwnerMonthCopy').onclick = function () {
+            var mVal = val('admOwnerMonth') || month;
+            copyText(OR.monthlyText(ownerRows(), mVal), 'Monthly report copied!');
+          };
+          document.getElementById('admOwnerMonthWhatsApp').onclick = function () {
+            var mVal = val('admOwnerMonth') || month;
+            window.open('https://wa.me/?text=' +
+              encodeURIComponent(OR.monthlyText(ownerRows(), mVal)), '_blank');
           };
         });
       };

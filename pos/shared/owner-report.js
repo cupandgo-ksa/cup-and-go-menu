@@ -260,6 +260,20 @@
       ' SAR</span></div></div>';
   }
 
+  function monthlyText(rows, month) {
+    const list = monthRows(rows, month);
+    const c = monthClosing(list);
+    const gross = list.reduce((a, r) => a + (Number(r.sale) || 0), 0);
+    const extra = list.reduce((a, r) => a + (Number(r.more) || 0), 0);
+    const f = n => (Math.round((n || 0) * 100) / 100).toFixed(2);
+    return '*☕ Cup And Go*\n📊 *Monthly Owner Report*\n📅 Month: ' + month +
+      '\n━━━━━━━━━━━━━━━━━━\n💰 Gross Sale: ' + f(gross) + ' SR' +
+      '\n🏧 Total ATM: ' + f(c.atm) + ' SR\n━━━━━━━━━━━━━━━━━━' +
+      '\n📉 Total Expenses: ' + f(c.expenses) + ' SR' +
+      '\n⭐ Extra Sales: ' + f(extra) + ' SR\n━━━━━━━━━━━━━━━━━━' +
+      '\n💵 *Final Cash: ' + f(c.cashAfterExpenses) + ' SR* ✅' +
+      '\n_(Based on ' + list.length + ' daily reports)_';
+  }
   /* ---- exact website-admin form (modal-owner) ---- */
   function formHTML(prefix, admin) {
     const field = (key, iconName) =>
@@ -268,7 +282,8 @@
       'margin-bottom:3px;display:block;text-transform:none;letter-spacing:normal;">' +
       (iconName ? icon(iconName) + ' ' : '') + LABELS[key] + '</label>' +
       '<input type="number" inputmode="decimal" step="0.01" id="' + prefix +
-      '-' + key + '" data-owner-field="' + key + '" style="width:100%;' +
+      '-' + key + '" data-owner-field="' + key + '"' +
+      (admin ? ' readonly aria-readonly="true"' : '') + ' style="width:100%;' +
       'box-sizing:border-box;border:1px solid #e8d3d8;' +
       'background:#fff;color:#2b1218;border-radius:11px;' +
       'padding:8px 10px;font-weight:600;font-size:14px;color-scheme:light;"></div>';
@@ -311,8 +326,8 @@
       'color:#7a1226;margin-top:6px;font-weight:900;"><span>Total Cash:</span>' +
       '<b id="' + prefix + '-total-cash">0.00</b></div></div>' +
       '<div style="display:flex;gap:7px;margin-top:9px;">' +
-      btn('Save', 'Save Daily', 'save',
-        'background:linear-gradient(135deg,#00E676,#00B0FF);color:#000;') +
+      (admin ? '' : btn('Save', 'Save Daily', 'save',
+        'background:linear-gradient(135deg,#00E676,#00B0FF);color:#000;')) +
       btn('Copy', 'Copy', 'copy',
         'background:#fff;color:#7a1226;border:1px solid #e8d3d8;') +
       btn('WhatsApp', 'WhatsApp', 'whatsapp',
@@ -326,7 +341,9 @@
             'background:rgba(0,132,255,0.2);color:#0A84FF;') +
           '</div>'
         : '') +
-      (admin ? '' : '<p style="font-size:11px;color:#8a6a72;margin:10px 2px 0;">' +
+      (admin ? '<p style="font-size:11px;color:#8a6a72;margin:10px 2px 0;">' +
+        'View only — cashiers enter and save the daily report.</p>' :
+        '<p style="font-size:11px;color:#8a6a72;margin:10px 2px 0;">' +
         'Save Daily syncs to the shop computer. PDF / Monthly is Admin only.</p>') +
       '</div>';
   }
@@ -558,6 +575,6 @@
 
   return { FIELDS, LABELS, esc, money, validDate, todayRiyadh, calc,
     normalize, rowsOf, mergeImport, upsert, pack, unpack, monthRows,
-    stepData, monthClosing, reportRange, dailyText, thermalHTML,
+    stepData, monthClosing, reportRange, dailyText, monthlyText, thermalHTML,
     thermalMonthlyHTML, formHTML, monthlyHTML, pdfBytes, pdfLabel };
 });

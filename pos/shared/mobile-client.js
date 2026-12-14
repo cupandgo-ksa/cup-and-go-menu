@@ -203,12 +203,9 @@
       this.storage.save('cng_mobile_command_outbox', list);
       return cmd;
     }
-    /* Staff commands: any logged-in staff (Admin or cashier) may queue
-       receipt.reprint and stock.add (all cashiers add stock and save
-       the daily Owner Report via kind:'owner-report', both sync to
-       the shop computer / Admin); every other command stays
-       Admin-only. The shop computer checks approved device + known
-       staff and audits. */
+    /* Staff commands: cashiers (non-Admin) enter stock + daily
+       Owner Report; Admin is view/PDF/print/WhatsApp only for both.
+       Receipt reprint: any staff. Other commands Admin-only. */
     queueStockAdd(payload) {
       if (!this.session) throw new Error('Login required');
       const isReceive = payload && payload.kind === 'stock-receive' &&
@@ -225,6 +222,8 @@
         payload.report && typeof payload.report === 'object';
       if (!isReceive && !isHeader && !isRaw && !isOwner)
         throw new Error('stock-add-invalid');
+      if ((isReceive || isOwner || isRaw) && this.session.role === 'admin')
+        throw new Error('Cashier entry only — Admin view only');
       if (isHeader && (!this.session || this.session.role !== 'admin'))
         throw new Error('Admin PIN required');
       const cmd = Schema.makeCommand({ type: 'stock.add',
