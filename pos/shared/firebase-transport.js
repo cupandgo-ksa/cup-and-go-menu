@@ -460,6 +460,17 @@
         settings: wire.settings || {} };
     }
     async getCatalog() { return this._catalogLocal(await this._get(P.catalog)); }
+    /* Previous website-admin reports, read-only direct from same
+       Firebase (rules: active staff stock, active Admin owner).
+       Lets phone/PWA show old reports without waiting for computer. */
+    async getLegacyReports() {
+      const one = async path => { try { return await this._get(path); }
+        catch (e) { return null; } };
+      const [stockRecords, stockItemHeaders, ownerReportsByDate] =
+        await Promise.all([one('stockRecords'), one('stockItemHeaders'),
+          one('ownerReportsByDate')]);
+      return { stockRecords, stockItemHeaders, ownerReportsByDate };
+    }
     async setComputerStatus(s) {
       const uid = this._requireIdentity().uid;
       const wire = stripNulls({ online: s.online !== false, printerOk: s.printerOk !== false,

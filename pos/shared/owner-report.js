@@ -1,6 +1,6 @@
 /* Cup and Go Owner Report — exact copy of the website-admin design
  * (cup-and-go-menu-clone/admin modal-owner + modal-owner-monthly,
- * screenshot 2026-12-14): dark maroon #1A050A, gold #E5C158 labels,
+ * screenshot 2026-12-14): white/pinstripe premium (maroon frame removed 2026-12-14),
  * Sale Today / ATM, Expenses Water/Lemon/Nana, Extra & Cup Sales
  * More Today/Cup Plastic/Cup Small/Cup Big, Total Expenses (red),
  * Total Cash (gold), Save Daily (green->blue) / PDF (gold) /
@@ -33,6 +33,8 @@
     cup: '<path d="M17 8h1a4 4 0 1 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V8z"/><line x1="6" y1="2" x2="6" y2="4"/><line x1="10" y1="2" x2="10" y2="4"/><line x1="14" y1="2" x2="14" y2="4"/>',
     save: '<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/>',
     pdf: '<path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><polyline points="13 2 13 9 20 9"/>',
+    copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+    whatsapp: '<path d="M21 11.5a8.5 8.5 0 0 1-12.4 7.5L3 21l2-5.4A8.5 8.5 0 1 1 21 11.5z"/>',
     monthly: '<line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>'
   };
   function icon(name) {
@@ -261,37 +263,37 @@
   /* ---- exact website-admin form (modal-owner) ---- */
   function formHTML(prefix, admin) {
     const field = (key, iconName) =>
-      '<div style="flex:1;min-width:0;margin-bottom:14px;">' +
-      '<label style="font-size:12px;font-weight:800;color:#E5C158;' +
-      'margin-bottom:6px;display:block;text-transform:none;letter-spacing:normal;">' +
+      '<div style="flex:1;min-width:0;margin-bottom:7px;">' +
+      '<label style="font-size:12px;font-weight:800;color:#7a1226;' +
+      'margin-bottom:3px;display:block;text-transform:none;letter-spacing:normal;">' +
       (iconName ? icon(iconName) + ' ' : '') + LABELS[key] + '</label>' +
       '<input type="number" inputmode="decimal" step="0.01" id="' + prefix +
       '-' + key + '" data-owner-field="' + key + '" style="width:100%;' +
-      'box-sizing:border-box;border:1.5px solid rgba(229,193,88,0.25);' +
-      'background:rgba(255,255,255,0.05);color:#fff;border-radius:16px;' +
-      'padding:12px;font-weight:600;font-size:15px;color-scheme:dark;"></div>';
-    const row = (a, b) => '<div style="display:flex;gap:10px;">' + a + b + '</div>';
-    const head = t => '<h4 style="color:#E5C158;font-size:12px;' +
-      'margin:2px 0 8px;">' + t + '</h4>';
+      'box-sizing:border-box;border:1px solid #e8d3d8;' +
+      'background:#fff;color:#2b1218;border-radius:11px;' +
+      'padding:8px 10px;font-weight:600;font-size:14px;color-scheme:light;"></div>';
+    const row = (a, b) => '<div style="display:flex;gap:7px;">' + a + b + '</div>';
+    const head = t => '<h4 style="color:#7a1226;font-size:12px;' +
+      'margin:5px 0 4px;">' + t + '</h4>';
     const btn = (id, label, iconName, style) =>
       '<button type="button" id="' + prefix + id + '" style="flex:1;' +
-      'font-size:12px;padding:12px;border:none;border-radius:14px;' +
-      'font-weight:900;cursor:pointer;min-height:48px;' + style + '">' +
+      'font-size:12px;padding:9px 6px;border:none;border-radius:11px;' +
+      'font-weight:900;cursor:pointer;min-height:40px;' + style + '">' +
       icon(iconName) + '  ' + label + '</button>';
-    return '<div class="cng-owner-report" dir="ltr" style="background:#1A050A;' +
-      'border:1px solid #E5C158;border-radius:32px;padding:18px 16px 16px;' +
-      'color:#fff;max-width:460px;margin:0 auto;box-sizing:border-box;' +
-      'box-shadow:0 30px 60px rgba(0,0,0,0.55);">' +
-      '<h3 style="color:#E5C158;font-size:16px;font-weight:900;margin:0 0 14px;">' +
+    return '<div class="cng-owner-report" dir="ltr" style="background:repeating-linear-gradient(90deg,#fff 0 22px,#fdf6f7 22px 23px);' +
+      'border:1px solid rgba(122,18,38,.14);border-radius:18px;padding:12px 12px 11px;' +
+      'color:#2b1218;max-width:460px;margin:0 auto;box-sizing:border-box;' +
+      'box-shadow:0 8px 22px rgba(58,13,21,.08);">' +
+      '<h3 style="color:#7a1226;font-size:15px;font-weight:900;margin:0 0 8px;">' +
       'Owner Report</h3>' +
-      '<div style="margin-bottom:14px;"><label style="font-size:12px;' +
-      'font-weight:800;color:#E5C158;margin-bottom:6px;display:block;text-transform:none;letter-spacing:normal;">Date</label>' +
+      '<div style="margin-bottom:7px;"><label style="font-size:12px;' +
+      'font-weight:800;color:#7a1226;margin-bottom:3px;display:block;text-transform:none;letter-spacing:normal;">Date</label>' +
       '<input type="date" id="' + prefix + '-date" style="width:100%;' +
-      'box-sizing:border-box;border:1.5px solid rgba(229,193,88,0.25);' +
-      'background:rgba(255,255,255,0.05);color:#fff;border-radius:16px;' +
-      'padding:12px;font-weight:600;font-size:15px;color-scheme:dark;"></div>' +
+      'box-sizing:border-box;border:1px solid #e8d3d8;' +
+      'background:#fff;color:#2b1218;border-radius:11px;' +
+      'padding:8px 10px;font-weight:600;font-size:14px;color-scheme:light;"></div>' +
       '<div id="' + prefix + '-note" role="status" style="font-size:13px;' +
-      'color:#fff;margin:-4px 0 12px;line-height:1.45;"></div>' +
+      'color:#7a5a62;margin:-2px 0 7px;line-height:1.3;font-size:12px;"></div>' +
       row(field('sale'), field('atm')) +
       head('Expenses') +
       row(field('water', 'water'), field('lemon', 'lemon')) +
@@ -299,26 +301,32 @@
       head('Extra &amp; Cup Sales') +
       row(field('more', 'more'), field('plastic', 'plastic')) +
       row(field('cupSmall', 'cup'), field('cupBig', 'cup')) +
-      '<div style="background:rgba(255,255,255,0.05);padding:15px;' +
-      'border-radius:15px;border:1px solid rgba(229,193,88,0.25);margin-top:2px;">' +
+      '<div style="background:#fdf3f5;padding:9px 11px;' +
+      'border-radius:11px;border:1px solid #f0dde2;margin-top:2px;">' +
       '<div style="display:flex;justify-content:space-between;font-size:12px;' +
-      'border-bottom:1px dashed rgba(229,193,88,0.25);padding-bottom:5px;' +
+      'border-bottom:1px dashed #e8ccd3;padding-bottom:5px;' +
       'color:#FF3B30;"><span>Total Expenses:</span><b id="' + prefix +
       '-exp-total">0.00</b></div>' +
       '<div style="display:flex;justify-content:space-between;font-size:16px;' +
-      'color:#E5C158;margin-top:10px;font-weight:900;"><span>Total Cash:</span>' +
+      'color:#7a1226;margin-top:6px;font-weight:900;"><span>Total Cash:</span>' +
       '<b id="' + prefix + '-total-cash">0.00</b></div></div>' +
-      '<div style="display:flex;gap:8px;margin-top:14px;">' +
+      '<div style="display:flex;gap:7px;margin-top:9px;">' +
       btn('Save', 'Save Daily', 'save',
         'background:linear-gradient(135deg,#00E676,#00B0FF);color:#000;') +
-      (admin
-        ? btn('Pdf', 'PDF', 'pdf',
-            'background:linear-gradient(135deg,#E5C158,#B89730);color:#1A050A;') +
-          btn('Monthly', 'Monthly', 'monthly',
-            'background:rgba(0,132,255,0.2);color:#0A84FF;')
-        : '') +
+      btn('Copy', 'Copy', 'copy',
+        'background:#fff;color:#7a1226;border:1px solid #e8d3d8;') +
+      btn('WhatsApp', 'WhatsApp', 'whatsapp',
+        'background:#25D366;color:#062b16;') +
       '</div>' +
-      (admin ? '' : '<p style="font-size:11px;color:#D1C4C7;margin:10px 2px 0;">' +
+      (admin
+        ? '<div style="display:flex;gap:7px;margin-top:7px;">' +
+          btn('Pdf', 'PDF', 'pdf',
+            'background:#7a1226;color:#fff;') +
+          btn('Monthly', 'Monthly', 'monthly',
+            'background:rgba(0,132,255,0.2);color:#0A84FF;') +
+          '</div>'
+        : '') +
+      (admin ? '' : '<p style="font-size:11px;color:#8a6a72;margin:10px 2px 0;">' +
         'Save Daily syncs to the shop computer. PDF / Monthly is Admin only.</p>') +
       '</div>';
   }
@@ -333,23 +341,23 @@
     const table = (head, body) =>
       '<table style="width:100%;border-collapse:collapse;table-layout:fixed;' +
       'font-size:11px;"><thead><tr>' + head.map(h =>
-        '<th style="padding:9px 5px;border-bottom:1px solid #e3d5da;' +
+        '<th style="padding:5px 4px;border-bottom:1px solid #e3d5da;' +
         'text-align:' + (h === head[0] ? 'left' : 'right') + ';color:#7a5a00;' +
         'overflow-wrap:anywhere;">' +
         esc(h) + '</th>').join('') + '</tr></thead><tbody>' + body +
       '</tbody></table>';
     const itemRows = items => items.map(i =>
-      '<tr><td style="padding:9px 5px;border-bottom:1px solid #eee;">' +
-      esc(i.name) + '</td><td style="padding:9px 5px;border-bottom:1px solid ' +
-      '#eee;text-align:right;">' + i.days + '</td><td style="padding:9px 5px;' +
+      '<tr><td style="padding:5px 4px;border-bottom:1px solid #eee;">' +
+      esc(i.name) + '</td><td style="padding:5px 4px;border-bottom:1px solid ' +
+      '#eee;text-align:right;">' + i.days + '</td><td style="padding:5px 4px;' +
       'border-bottom:1px solid #eee;text-align:right;">' + money(i.total) +
       '</td></tr>').join('');
-    const h3 = t => '<h3 style="margin:18px 0 8px;color:#512635;font-size:14px;">' +
+    const h3 = t => '<h3 style="margin:11px 0 5px;color:#512635;font-size:14px;">' +
       t + '</h3>';
     const dayRows = rows.map(r =>
       '<button type="button" data-owner-day="' + esc(r.date) + '" style="' +
       'display:flex;width:100%;justify-content:space-between;align-items:center;' +
-      'gap:8px;padding:11px 12px;margin-top:8px;border-radius:12px;' +
+      'gap:8px;padding:7px 9px;margin-top:5px;border-radius:12px;' +
       'border:1px solid #e3d5da;background:#fff;color:#24313d;font:inherit;' +
       'text-align:left;cursor:pointer;box-sizing:border-box;"><span>' +
       esc(r.date) + '</span><span>Final cash: <b>' + money(stepData(r).final) +
@@ -362,7 +370,7 @@
         rows.map(r => { const d = stepData(r);
           return '<tr>' + [r.date, money(r.sale), money(r.atm),
             money(d.expenses), money(d.additions), money(d.final)]
-            .map((v, i) => '<td style="padding:7px 5px;border-bottom:1px ' +
+            .map((v, i) => '<td style="padding:4px 4px;border-bottom:1px ' +
               'solid #eee;text-align:' + (i ? 'right' : 'left') + ';">' +
               esc(v) + '</td>').join('') + '</tr>'; }).join('')) +
       h3('Monthly expenses') +
@@ -372,8 +380,8 @@
       h3('Monthly totals') +
       table(['Description', 'Amount (SAR)'],
         c.totals.concat([['Total shop sales', c.totalSales]]).map(t =>
-          '<tr><td style="padding:9px 5px;border-bottom:1px solid #eee;">' +
-          esc(t[0]) + '</td><td style="padding:9px 5px;border-bottom:1px ' +
+          '<tr><td style="padding:5px 4px;border-bottom:1px solid #eee;">' +
+          esc(t[0]) + '</td><td style="padding:5px 4px;border-bottom:1px ' +
           'solid #eee;text-align:right;"><b>' + money(t[1]) +
           '</b></td></tr>').join('')) +
       '<div style="background:#f0e9ec;color:#24313d;padding:12px;' +

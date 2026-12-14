@@ -15,8 +15,8 @@
 <meta name="format-detection" content="telephone=no">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://cup-and-go-pos-e0ad1-default-rtdb.firebaseio.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" type="image/png" sizes="192x192" href="/logo-192.png">
-<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-logo.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
 <style>
 /* No visible scrollbar bars anywhere — finger/wheel scroll still works. */
 *{scrollbar-width:none!important;-ms-overflow-style:none!important}*::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}
@@ -220,11 +220,12 @@ body.demo #posWelcome .wrule i{width:100%;animation:none}
 @media(max-height:540px){.pos-intro-copy{transform:translateY(-36px)}.pos-intro-name{height:36dvh}.pos-system-name{margin-top:5px}.pos-intro-story{bottom:47px}.pos-intro-story .dim{margin-top:3px}.pos-credit{bottom:14px}}
 @keyframes introFade{to{opacity:1}}
 body.demo #posIntro .pos-intro-name,body.demo #posIntro .pos-system-name,body.demo #posIntro .pos-intro-story,body.demo #posIntro .pos-credit{opacity:1;animation:none}
+#sectorScreen .pageHead{margin:0 0 8px}#sectorScreen .pageHead h1{font-size:21px}#sectorScreen .pageCard{padding:10px;border-radius:16px}#sectorDesc{margin:0 0 8px;font-size:12px}
 </style>
 </head>
 <body class="authMode">
 <div id="posIntro" aria-label="Cup And Go">
- <div class="pos-intro-copy"><img class="pos-intro-name" src="/logo-512.png" alt="Cup And Go">
+ <div class="pos-intro-copy"><img class="pos-intro-name" src="assets/intro-building.webp" alt="Cup And Go">
  <div class="pos-system-name">Cup and Go POS System</div></div>
  <div class="pos-intro-story"><p class="pos-intro-head">Coffee starts with a small seed.</p><p>Then it is made into a cup &middot; Accompanying you all the time.</p><p class="dim">From Cup And Go &middot; Since 2025 &middot; Saudi Arabia.</p></div>
  <div class="pos-credit">Developer by Mohammad Ashik</div>
@@ -232,14 +233,14 @@ body.demo #posIntro .pos-intro-name,body.demo #posIntro .pos-system-name,body.de
 <div class="phone">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><clipPath id="cngFoldClip" clipPathUnits="objectBoundingBox"><path d="M0,0 L0.69,0 Q1,0.04 1,0.31 L1,1 L0.31,1 Q0.04,0.96 0,0.69 Z"/></clipPath></defs></svg>
 <header class="top">
- <div class="toprow"><button class="burger" id="burgerBtn" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button><div class="logo"><img src="/logo-512.png" alt="Cup and Go"></div><button class="lang" id="langBtn">العربية</button></div>
+ <div class="toprow"><button class="burger" id="burgerBtn" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button><div class="logo"><img src="assets/header-logo.png" alt="Cup and Go"></div><button class="lang" id="langBtn">العربية</button></div>
  <div class="statusline"><span class="pill"><span class="dot"></span><span id="shopStatusText">Waiting…</span></span><span><span id="userPill"></span> · <span id="clock"></span></span></div>
 </header>
 <main>
 <section class="screen on" id="pairScreen">
  <button class="loginLang" id="pairLangBtn">العربية</button>
  <div class="loginBox">
-  <div class="loginLogo"><img src="/logo-512.png" alt="Cup and Go"></div>
+  <div class="loginLogo"><img src="assets/login-logo.webp" alt="Cup and Go"></div>
   <div class="loginName">Cup <span>and</span> Go</div>
   <div class="loginTitle" data-i18n="pairTitle">Pair This Phone</div>
   <p class="pairHelp" data-i18n="pairHelp">First time only. On the shop computer open <b>Admin &gt; Mobile &gt; Generate pairing code</b>, then enter the 8-digit code here.</p>
@@ -256,7 +257,7 @@ body.demo #posIntro .pos-intro-name,body.demo #posIntro .pos-system-name,body.de
 <section class="screen" id="loginScreen">
  <button class="loginLang" id="loginLangBtn">العربية</button>
  <div class="loginBox">
-  <div class="loginLogo"><img src="/logo-512.png" alt="Cup and Go"></div>
+  <div class="loginLogo"><img src="assets/login-logo.webp" alt="Cup and Go"></div>
   <div class="loginName">Cup <span>and</span> Go</div>
   <div class="loginTitle" data-i18n="enterPassword">Enter Password</div>
   <div id="loginDots"><i></i><i></i><i></i><i></i></div>

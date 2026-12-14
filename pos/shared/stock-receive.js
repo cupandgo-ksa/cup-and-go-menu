@@ -2,8 +2,8 @@
  * stock system (cup-and-go-menu-clone/admin + backup admin, verified
  * identical stock functions 2026-12-14):
  *  - stockItemHeaders default: Brownies, Marshmallow, Crunchy Caramel,
- *    Brownies Caramel, Cookies New York, Magic Bar, Chocolate,
- *    Tiramisu, Pake Cream Caramel
+ *    Brownies Caramel, Cookies New York, Magic Bar, Tiramisu,
+ *    Cake Cream Caramel, Cookies S'mores
  *  - stockRecords: { 'YYYY-MM-DD': { itemName: qty } } daily receive
  *    entries, editable any date, blank/0 removes that item that day
  *  - Monthly Stock Sheet: Day x item matrix, '-' empty, blue values,
@@ -22,8 +22,8 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
   const DEFAULT_HEADERS = ['Brownies', 'Marshmallow', 'Crunchy Caramel',
-    'Brownies Caramel', 'Cookies New York', 'Magic Bar', 'Chocolate',
-    'Tiramisu', 'Pake Cream Caramel'];
+    'Brownies Caramel', 'Cookies New York', 'Magic Bar', 'Tiramisu',
+    'Cake Cream Caramel', "Cookies S'mores"];
   const DEFAULT_THRESHOLD = 5;
 
   function esc(s) {
@@ -84,61 +84,61 @@
   function sheetHTML(headers, records, monthValue, shopName) {
     const m = monthly(headers, records, monthValue);
     const thItems = m.headers.map(h =>
-      '<th style="padding:8px 6px;border:1px solid #555;background:#2c3e50;' +
+      '<th style="padding:5px 4px;border:1px solid #555;background:#7a1226;' +
       'font-size:11px;font-weight:700;min-width:70px;color:#fff;">' +
       esc(h) + '</th>').join('');
-    let html = '<div style="text-align:center;margin-bottom:12px;padding:12px;' +
-      'background:#1a1a2e;border-radius:10px;border:1px solid #333;">' +
-      '<h3 style="margin:0;text-transform:uppercase;font-size:16px;color:#f1c40f;">' +
+    let html = '<div style="text-align:center;margin-bottom:7px;padding:8px;' +
+      'background:#fdf3f5;border-radius:10px;border:1px solid #f0dde2;">' +
+      '<h3 style="margin:0;text-transform:uppercase;font-size:15px;color:#7a1226;">' +
       esc(shopName || 'CUP AND GO') + '</h3>' +
-      '<p style="margin:2px 0;font-size:13px;color:#aaa;">Monthly Stock Report - ' +
+      '<p style="margin:2px 0;font-size:12px;color:#8a6a72;">Monthly Stock Report - ' +
       '<b style="color:#fff;">' + esc(monthValue) + '</b></p></div>' +
-      '<div style="overflow-x:auto;max-height:420px;overflow-y:auto;' +
-      'border:1px solid #333;border-radius:8px;">' +
+      '<div style="overflow-x:auto;max-height:52vh;overflow-y:auto;' +
+      'border:1px solid #f0dde2;border-radius:8px;">' +
       '<table class="stock-table" style="width:100%;border-collapse:collapse;' +
       'color:#000;font-size:11px;text-align:center;background:#fff;">' +
-      '<thead><tr style="background:#2c3e50;">' +
-      '<th style="padding:8px 6px;border:1px solid #555;min-width:45px;' +
-      'background:#2c3e50;color:#fff;font-weight:700;">Day</th>' +
+      '<thead><tr style="background:#7a1226;">' +
+      '<th style="padding:5px 4px;border:1px solid #555;min-width:45px;' +
+      'background:#7a1226;color:#fff;font-weight:700;">Day</th>' +
       thItems + '</tr></thead><tbody>';
     m.rows.forEach(row => {
       const tds = row.values.map(val =>
-        '<td style="border:1px solid #ddd;padding:6px 4px;' +
+        '<td style="border:1px solid #ddd;padding:3px 3px;' +
         (val !== '-' ? 'font-weight:bold;color:#1a73e8;' : 'color:#bbb;') +
         '">' + val + '</td>').join('');
       html += '<tr style="background:' + (row.hasData ? '#ffffff' : '#f9f9f9') +
-        ';"><td style="font-weight:bold;border:1px solid #ddd;padding:6px 4px;' +
+        ';"><td style="font-weight:bold;border:1px solid #ddd;padding:3px 3px;' +
         'background:#f0f0f0;color:#333;">' + row.day + '</td>' + tds + '</tr>';
     });
     html += '<tr style="border-top:3px solid #000;background:#f8f8f8;">' +
-      '<td style="font-weight:900;border:2px solid #000;padding:12px 6px;' +
+      '<td style="font-weight:900;border:2px solid #000;padding:7px 4px;' +
       'background:#e8e8e8;font-size:14px;color:#000;">TOTAL</td>' +
-      m.headers.map(h => '<td style="border:2px solid #000;padding:12px 4px;' +
-        'font-weight:900;font-size:15px;color:#d9534f;background:#fff3f0;">' +
+      m.headers.map(h => '<td style="border:2px solid #000;padding:7px 3px;' +
+        'font-weight:900;font-size:14px;color:#d9534f;background:#fff3f0;">' +
         (m.totals[h] > 0 ? m.totals[h] : '0') + '</td>').join('') + '</tr>';
-    html += '<tr style="background:#2c3e50;border-top:2px solid #000;">' +
-      '<td style="font-weight:900;border:1px solid #000;padding:10px 6px;' +
-      'color:#fff;background:#2c3e50;font-size:14px;">GRAND TOTAL</td>' +
+    html += '<tr style="background:#7a1226;border-top:2px solid #000;">' +
+      '<td style="font-weight:900;border:1px solid #000;padding:6px 4px;' +
+      'color:#fff;background:#7a1226;font-size:14px;">GRAND TOTAL</td>' +
       '<td colspan="' + m.headers.length + '" style="font-weight:900;' +
-      'border:1px solid #000;padding:10px 6px;color:#f1c40f;background:#2c3e50;' +
-      'font-size:20px;text-align:center;">' + m.grandTotal + ' units</td></tr>';
+      'border:1px solid #000;padding:6px 4px;color:#7a1226;background:#7a1226;' +
+      'font-size:17px;text-align:center;">' + m.grandTotal + ' units</td></tr>';
     html += '</tbody></table></div>';
     const breakdown = m.headers.map(h =>
-      '<span style="display:inline-block;background:#1a1a2e;padding:5px 14px;' +
-      'margin:3px;border-radius:20px;font-size:12px;border:1px solid #f1c40f;' +
-      'color:#fff;"><b style="color:#f1c40f;">' + esc(h) + ':</b> ' +
+      '<span style="display:inline-block;background:#fdf3f5;padding:3px 9px;' +
+      'margin:3px;border-radius:20px;font-size:12px;border:1px solid #e8ccd3;' +
+      'color:#2b1218;"><b style="color:#7a1226;">' + esc(h) + ':</b> ' +
       m.totals[h] + ' pcs</span>').join('');
-    html += '<div style="margin-top:15px;padding:15px;background:#1a1a2e;' +
-      'border-radius:10px;border:2px solid #f1c40f;">' +
-      '<div style="font-size:14px;font-weight:700;color:#f1c40f;' +
-      'margin-bottom:10px;">ITEM WISE TOTAL:</div>' +
-      '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;">' +
+    html += '<div style="margin-top:8px;padding:9px;background:#fdf3f5;' +
+      'border-radius:10px;border:1px solid #e8ccd3;">' +
+      '<div style="font-size:14px;font-weight:700;color:#7a1226;' +
+      'margin-bottom:6px;">ITEM WISE TOTAL:</div>' +
+      '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:7px;">' +
       breakdown + '</div>' +
-      '<div style="border-top:2px dashed #444;padding-top:12px;display:flex;' +
+      '<div style="border-top:2px dashed #e8ccd3;padding-top:7px;display:flex;' +
       'justify-content:space-between;flex-wrap:wrap;gap:10px;font-size:13px;' +
-      'color:#aaa;"><span><b style="color:#fff;">Total Days:</b> ' +
+      'color:#8a6a72;"><span><b style="color:#fff;">Total Days:</b> ' +
       m.daysInMonth + '</span><span><b style="color:#fff;">Total Items:</b> ' +
-      m.headers.length + '</span><span style="font-size:16px;color:#f1c40f;' +
+      m.headers.length + '</span><span style="font-size:15px;color:#7a1226;' +
       'font-weight:900;">GRAND TOTAL: ' + m.grandTotal + ' units</span></div></div>';
     return html;
   }

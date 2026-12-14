@@ -81,6 +81,33 @@
     return live.storage.load(KEY, { customers: [], expenses: [], holds: [], users: [], settings: {}, stock: {} });
   }
   function saveLocal(v) { live.storage.save(KEY, v); }
+  function copyText(text, okMsg) {
+    function done() { msg(okMsg || 'Copied!', 'ok'); }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done).catch(function () {
+        fallback();
+      });
+    } else fallback();
+    function fallback() {
+      var ta = document.createElement('textarea');
+      ta.value = text; ta.style.cssText = 'position:fixed;opacity:0;';
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); done(); }
+      catch (e) { msg('Copy failed — use WhatsApp', 'err'); }
+      ta.remove();
+    }
+  }
+  /* Previous website-admin stock/owner reports direct (read-only),
+     merged into phone cache — no waiting for shop computer. */
+  var legacyPromise = null;
+  function legacyReports() {
+    if (!legacyPromise) {
+      legacyPromise = (live.transport && live.transport.getLegacyReports)
+        ? live.transport.getLegacyReports().catch(function () { return null; })
+        : Promise.resolve(null);
+    }
+    return legacyPromise;
+  }
 
   /* Phone-local audit trail (settings save, credit-note request,
      backup). Computer audit events arrive inside computer reports;
@@ -1621,6 +1648,13 @@
       function stockState() {
         var cat = live.client.cachedCatalog();
         var fromCat = SR.unpack(cat && cat.stock && cat.stock.receive);
+        var cached = local().legacyStock;
+        if (cached && cached.records) {
+          var merged = Object.assign({}, cached.records, fromCat.records);
+          fromCat = { headers: (cat && cat.stock && cat.stock.receive)
+              ? fromCat.headers : (cached.headers || fromCat.headers),
+            records: merged, threshold: fromCat.threshold };
+        }
         var st = local();
         var pend = st.stockReceive || null;
         if (pend && pend.pendingDates &&
@@ -1661,19 +1695,19 @@
       }
       var ar = ui.getLang() === 'ar';
       el.insertAdjacentHTML('beforeend',
-        '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;">' +
+        '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:7px;">' +
         '<input type="date" id="admStockDate" value="' + todayLocal() +
         '" style="flex:1;min-width:130px;">' +
         '<input type="text" id="admStockSearch" placeholder="' +
         (ar ? 'بحث' : 'Search') + '" style="flex:1;min-width:100px;">' +
         (admin ? '<button class="admBtn" id="admStockNew" ' +
-          'style="min-height:46px;padding:0 16px;">+ ' +
+          'style="min-height:40px;padding:0 13px;">+ ' +
           (ar ? 'جديد' : 'New') + '</button>' : '') +
         '<button class="admBtn primary" id="admStockSheet" ' +
-        'style="min-height:46px;padding:0 16px;">' +
+        'style="min-height:40px;padding:0 13px;">' +
         (ar ? 'الجدول الشهري' : 'Sheet') + '</button></div>' +
         '<div id="admStockRows"></div>' +
-        '<div id="admStockSummary" style="margin-top:10px;padding:10px;' +
+        '<div id="admStockSummary" style="margin-top:6px;padding:7px 9px;' +
         'background:#fdf3f5;border:1px solid #f0dde2;border-radius:12px;' +
         'font-size:13px;"></div>' +
         '<div class="admBtns one"><button class="admBtn primary" ' +
@@ -1700,7 +1734,7 @@
               parseInt(v, 10) > 0;
             if (low) lowCount++;
             return '<div style="display:flex;justify-content:space-between;' +
-              'align-items:center;margin-bottom:8px;padding:8px 12px;' +
+              'align-items:center;margin-bottom:5px;padding:5px 9px;' +
               'border-radius:12px;background:#fff;' +
               (low ? 'border:2px solid #c0392b;background:#fdecea;'
                    : 'border:1px solid #f0dde2;') + '">' +
@@ -1718,6 +1752,13 @@
           lowCount + '</b></span>';
       }
       draw();
+      legacyReports().then(function (legacy) {
+        if (!legacy || !legacy.stockRecords) return;
+        var st = local();
+        st.legacyStock = { headers: SR.headersOf(legacy.stockItemHeaders),
+          records: SR.recordsOf(legacy.stockRecords) };
+        saveLocal(st); draw();
+      });
       document.getElementById('admStockDate').onchange = draw;
       document.getElementById('admStockSearch').oninput = draw;
       document.getElementById('admStockSave').onclick = function () {
@@ -1810,13 +1851,14 @@
               'Lifetime archive: choose any month to view all saved ' +
               'stock entries for that month.</div>' +
               '<div style="overflow-x:auto;background:#fff;border-radius:10px;' +
-              'padding:10px;" id="admStockSheetBody"></div>' +
+              'padding:6px;" id="admStockSheetBody"></div>' +
               (admin
-                ? '<div class="admBtns three">' +
+                ? '<div class="admBtns">' +
                   '<button class="admBtn primary" id="admStockPdf">PDF</button>' +
                   '<button class="admBtn" id="admStockShare">' +
                   t('share') + '</button>' +
                   '<button class="admBtn" id="admStockWhatsApp">WhatsApp</button>' +
+                  '<button class="admBtn" id="admStockCopy">Copy</button>' +
                   '</div><p class="muted">' +
                   (ar ? 'نهاية الشهر: اضغط مشاركة وأرسل PDF إلى المالك.'
                       : 'Month-end: tap Share and send the PDF to the owner.') +
@@ -1851,6 +1893,12 @@
             document.getElementById('admStockShare').onclick = function () {
               savePdf(true);
             };
+            document.getElementById('admStockCopy').onclick = function () {
+              var state = stockState();
+              copyText(SR.whatsappText(state.headers, state.records,
+                val('admStockMonth') || month, shopName()),
+                'Stock report copied!');
+            };
             document.getElementById('admStockWhatsApp').onclick = function () {
               var state = stockState();
               var text = SR.whatsappText(state.headers, state.records,
@@ -1875,6 +1923,8 @@
       function ownerRows() {
         var cat = live.client.cachedCatalog();
         var fromCat = OR.unpack(cat && cat.stock && cat.stock.ownerReports);
+        var cached = local().legacyOwner;
+        if (cached) fromCat = OR.mergeImport(fromCat, cached).rows;
         var pend = local().ownerReport || null;
         if (pend && pend.pendingDates &&
             Object.keys(pend.pendingDates).length) {
@@ -1936,6 +1986,11 @@
       var dateEl = document.getElementById('admOwner-date');
       dateEl.value = OR.todayRiyadh();
       loadDate(dateEl.value);
+      legacyReports().then(function (legacy) {
+        if (!legacy || !legacy.ownerReportsByDate) return;
+        var st = local(); st.legacyOwner = legacy.ownerReportsByDate;
+        saveLocal(st); loadDate(dateEl.value);
+      });
       dateEl.onchange = function () { loadDate(dateEl.value); };
       OR.FIELDS.forEach(function (k) { fieldEl(k).oninput = recalc; });
       document.getElementById('admOwnerSave').onclick = function () {
@@ -1953,6 +2008,19 @@
         document.getElementById('admOwner-note').textContent =
           'Saved report: ' + date;
         msg('Daily report saved: ' + date, 'ok');
+      };
+      function dailyRow() {
+        return OR.normalize(Object.assign({}, formValues(),
+          { date: dateEl.value || OR.todayRiyadh() }));
+      }
+      document.getElementById('admOwnerCopy').onclick = function () {
+        copyText(OR.dailyText(dailyRow()), 'Report copied!');
+      };
+      document.getElementById('admOwnerWhatsApp').onclick = function () {
+        var text = OR.dailyText(dailyRow())
+          .replace(/[═─]/g, '').replace(/☕/g, '');
+        window.open('https://wa.me/?text=' + encodeURIComponent(text),
+          '_blank');
       };
       if (!admin) return;
       document.getElementById('admOwnerPdf').onclick = function () {
@@ -1976,7 +2044,7 @@
             '<div id="admOwnerMonthStatus" role="status" ' +
             'style="font-size:12px;margin-bottom:10px;"></div>' +
             '<div id="admOwnerMonthBody" style="background:#fff;' +
-            'border-radius:12px;padding:14px;overflow-x:auto;"></div>' +
+            'border-radius:12px;padding:8px;overflow-x:auto;"></div>' +
             '<div class="admBtns">' +
             '<button class="admBtn primary" id="admOwnerMonthPdf">PDF</button>' +
             '<button class="admBtn" id="admOwnerMonthShare">' +
@@ -2443,16 +2511,9 @@
     'update': function (el) {
       var current = (window.CupGoApp && CupGoApp.version && CupGoApp.version()) || live.config.appVersion;
       var ar = ui.getLang() === 'ar';
-      /* PWA / web build: updates arrive by reloading the deployed
-         shell — never offer an APK download here. */
-      var pwa = !window.CupGoApp;
       el.insertAdjacentHTML('beforeend',
         '<div class="admBig">v' + esc(current) + '</div>' +
         '<p class="admCenter">Cup and Go Mobile POS</p>' +
-        (pwa ? '<p class="muted admCenter">' +
-          (ar ? 'تطبيق ويب — يصل التحديث تلقائيًا عند إعادة التحميل.'
-              : 'Web app — updates arrive automatically on reload.') +
-          '</p>' : '') +
         '<div class="admBtns one"><button class="admBtn primary" id="admUpdateCheck">' +
         (ar ? 'التحقق من التحديث' : 'Check update') + '</button></div>' +
         '<div id="admUpdateResult"></div>');
@@ -2464,19 +2525,6 @@
             box.innerHTML = '<p class="muted">' +
               (ar ? 'تعذر التحقق: ' : 'Could not check: ') + esc(r.reason || '') +
               '<br>' + (ar ? 'الإصدار الحالي ' : 'Current version ') + esc(r.current) + '.</p>';
-            return;
-          }
-          if (r.pwa || pwa) {
-            box.innerHTML = '<p class="muted">' +
-              (ar ? 'أنت على أحدث إصدار ' : 'You are up to date — version ') +
-              esc(r.current) + '.</p>' +
-              '<div class="admBtns one">' +
-              '<button class="admBtn primary" id="admUpdateReload">' +
-              (ar ? 'إعادة تحميل أحدث إصدار' : 'Reload latest') +
-              '</button></div>';
-            document.getElementById('admUpdateReload').onclick = function () {
-              location.reload();
-            };
             return;
           }
           if (!r.newer) {

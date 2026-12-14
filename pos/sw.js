@@ -1,4 +1,4 @@
-/* Cup and Go Mobile POS — PWA service worker (preview build, v1.0.39 shell).
+/* Cup and Go Mobile POS — PWA service worker (preview build, v1.0.40 shell).
  *
  * Caches ONLY the static app shell listed below, same-origin.
  * NEVER caches Firebase / API / live data:
@@ -14,7 +14,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'cng-pos-pwa-v1.0.39-1';
+var CACHE_VERSION = 'cng-pos-pwa-v1.0.40-1';
 
 var APP_SHELL = [
   './',
@@ -30,7 +30,9 @@ var APP_SHELL = [
   './products.js',
   './assets/categories.js',
   './assets/qrcode.js',
-  '/logo-512.png',
+  './assets/header-logo.png',
+  './assets/intro-building.webp',
+  './assets/login-logo.webp',
   './shared/auth.js',
   './shared/firebase-transport.js',
   './shared/master.js',
@@ -40,8 +42,10 @@ var APP_SHELL = [
   './shared/stock-receive.js',
   './shared/owner-report.js',
   './shared/transport.js',
-  '/logo-192.png',
-  '/apple-touch-logo.png'
+  './icons/icon-192.png',
+  './icons/icon-512.png',
+  './icons/icon-maskable-512.png',
+  './icons/apple-touch-icon.png'
 ];
 
 self.addEventListener('install', function (event) {
