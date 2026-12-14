@@ -59,6 +59,13 @@ body { background: var(--bg-gradient); background-attachment: fixed; color: var(
 button, input, select { font: inherit; outline: none; border: none; }
 button { cursor: pointer; } button:active { transform: scale(0.96); }
 .hidden { display: none !important; }
+/* Global SVG icon sizing: every inline icon defaults to text size so none can
+   blow up huge in an uncovered context (p/div/h4/td/...). Context rules with
+   higher specificity (.btn svg, .nav-item svg, .quick-icon svg, .intro-logo
+   svg, stock sheet, ...) still set their own sizes. SVGs with explicit
+   width/height attributes keep that size. */
+svg { width: 1em; height: 1em; display: inline-block; vertical-align: -0.15em; flex: none; }
+svg[width][height] { width: auto; height: auto; }
 
 #intro-screen { position: fixed; inset: 0; background: var(--brand-bg); color: var(--orange); z-index: 999999; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; transition: opacity 0.4s ease; }
 .anim-logo { animation: bounceIn 1s cubic-bezier(0.2, 0.8, 0.2, 1); }
@@ -157,6 +164,7 @@ table { width: 100%; border-collapse: collapse; } th, td { padding: 14px 10px; t
 #modal-stock-sheet .modal-footer { flex-shrink: 0; }
 #stock-print-wrapper { max-height: none !important; min-height: 0; overflow-x: auto !important; overflow-y: visible !important; -webkit-overflow-scrolling: touch; }
 #stock-sheet-table-ui { min-width: max-content; }
+#stock-sheet-table-ui svg { width:14px; height:14px; display:inline-block; vertical-align:-2px; margin-right:4px; flex:none; }
 #stock-sheet-table-ui > div { max-height: none !important; overflow-x: visible !important; overflow-y: visible !important; }
 #stock-sheet-table-ui .stock-table { width: max-content; min-width: 100%; table-layout: auto; }
 #stock-sheet-table-ui .stock-table th:first-child,
@@ -1549,7 +1557,7 @@ function syncAllDataToFirebase() {
   // never as one wholesale object: if the admin's local copy is missing a key
   // (e.g. categoryImages after a stale load), that key is simply left untouched
   // in Firebase instead of being deleted by a wholesale replace.
-  var cngSyncUpdates={settings:appSettings, products:products, ledMatrix:ledMatrixSettings, stockItemHeaders:stockItemHeaders, stockRecords:stockRecords, lastUpdated:Date.now()};
+  var cngSyncUpdates={settings:appSettings, products:products, ledMatrix:ledMatrixSettings, stockItemHeaders:stockItemHeaders, lastUpdated:Date.now()};
   var cngPubSettings=cngBuildPublicSettings();
   Object.keys(cngPubSettings).forEach(function(k){ cngSyncUpdates['publicSettings/'+k]=cngPubSettings[k]; });
   db.ref('/').update(cngSyncUpdates).then(() => { updateSyncStatus('synced'); if(!isFirstLoad) showToast('✅ Data Synced to Cloud!'); })
@@ -1573,7 +1581,7 @@ db.ref('/settings').on('value',s=>{if(s.val()){appSettings={...appSettings,...s.
 db.ref('/products').on('value',s=>{products=parseFirebaseArray(s.val());try{localStorage.setItem('cng_products',JSON.stringify(products));}catch(e){}initUI();updateCart();cngBranchLoaded('products');},error=>updateSyncStatus('error',error));
 db.ref('/ledMatrix').on('value',s=>{if(s.val())ledMatrixSettings=s.val();updateLedMatrix();cngBranchLoaded('ledMatrix');},error=>updateSyncStatus('error',error));
 db.ref('/stockItemHeaders').on('value',s=>{const value=s.val();if(value!==null){stockItemHeaders=parseFirebaseArray(value).map(String).filter(Boolean);try{localStorage.setItem('cng_stock_items',JSON.stringify(stockItemHeaders));}catch(e){}}cngBranchLoaded('stockItemHeaders');},error=>updateSyncStatus('error',error));
-db.ref('/stockRecords').on('value',s=>{const value=s.val();if(value!==null&&typeof value==='object'){stockRecords=value;try{localStorage.setItem('cng_stock_records',JSON.stringify(stockRecords));}catch(e){}}cngBranchLoaded('stockRecords');},error=>updateSyncStatus('error',error));
+db.ref('/stockRecords').on('value',s=>{const value=s.val();if(value!==null&&typeof value==='object'){stockRecords=value;try{localStorage.setItem('cng_stock_records',JSON.stringify(stockRecords));}catch(e){}}cngBranchLoaded('stockRecords');if(document.getElementById('modal-stock-sheet')?.classList.contains('show'))renderStockMonthlyTable();},error=>updateSyncStatus('error',error));
 
 cngRawDb.ref('/.info/connected').on('value',snapshot=>{
   cngCloudLinkConnected=snapshot.val()===true;
