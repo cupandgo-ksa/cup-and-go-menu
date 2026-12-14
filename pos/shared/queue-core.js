@@ -372,12 +372,13 @@
      Live: PINs are verified against the computer-synced verifier (never plain
      text in the app, never sent as the online credential). Admin PIN = full
      Admin; each employee PIN = that employee only, selling access only. */
-  const ADMIN_SECTORS = ['sale','receipts','print-status','hold','daily-report','monthly-report','yearly-report','stock-report','more-reports','close-day','products','customers','expenses','users','settings','backup-restore','update','language','logout','close'];
-  /* All cashiers get the Stock option to view + ADD stock
-     (Mohammed 2026-12-14); added stock syncs to the Admin stock
-     report. Stock Report Save PDF / Share stay Admin-only
+  const ADMIN_SECTORS = ['sale','receipts','print-status','hold','daily-report','monthly-report','yearly-report','stock-report','owner-report','more-reports','close-day','products','customers','expenses','users','settings','backup-restore','update','language','logout','close'];
+  /* All cashiers get the Stock option to view + ADD stock and the
+     separate Owner Report sector to enter/save the daily figures
+     (Mohammed 2026-12-14); both sync to the shop computer / Admin.
+     Stock + Owner Report PDF / Monthly stay Admin-only
      (enforced in admin-ui, not by sector alone). */
-  const EMPLOYEE_SECTORS = ['sale','receipts','print-status','hold','today-count','stock-report','language','logout','close'];
+  const EMPLOYEE_SECTORS = ['sale','receipts','print-status','hold','today-count','stock-report','owner-report','language','logout','close'];
   function isStockCashier(name) { return !!String(name || '').trim(); }
   function sectorsForUser(name, role) {
     return (role === 'admin' ? ADMIN_SECTORS : EMPLOYEE_SECTORS).slice();

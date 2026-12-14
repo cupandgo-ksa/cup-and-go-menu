@@ -95,12 +95,14 @@
     'product.delete', 'user.delete', 'change-admin-pin', 'credit-note.create'];
   const HARDWARE = ['receipt.reprint', 'printer.test', 'drawer.open'];
   /* Staff (employee) commands: reprint + stock.add for ALL cashiers
-     (Mohammed 2026-12-14) so added stock syncs to the Admin stock
-     report. Every other employee command stays Admin-only; the
-     computer re-checks device + known staff and audits it. Firebase
-     rules must likewise allow stock_add in posAdminQueue for active
-     staff (rules draft patch prepared, publish only after approval).
-     Stock PDF download/share is Admin-only in the UI. */
+     (Mohammed 2026-12-14) so added stock and the daily Owner Report
+     (stock.add kind:'owner-report', same wire type) sync to the shop
+     computer / Admin. Every other employee command stays Admin-only;
+     the computer re-checks device + known staff and audits it.
+     Firebase rules must likewise allow stock_add in posAdminQueue
+     for active staff (rules draft patch prepared, publish only
+     after approval). Stock + Owner Report PDF/Monthly are
+     Admin-only in the UI. */
   const STAFF_COMMANDS = ['receipt.reprint', 'stock.add'];
   function staffCommandAllowed(type, actorName) {
     return STAFF_COMMANDS.indexOf(type) > -1;

@@ -204,9 +204,11 @@
       return cmd;
     }
     /* Staff commands: any logged-in staff (Admin or cashier) may queue
-       receipt.reprint and stock.add (all cashiers add stock, syncs to
-       Admin stock report); every other command stays Admin-only. The
-       shop computer checks approved device + known staff and audits. */
+       receipt.reprint and stock.add (all cashiers add stock and save
+       the daily Owner Report via kind:'owner-report', both sync to
+       the shop computer / Admin); every other command stays
+       Admin-only. The shop computer checks approved device + known
+       staff and audits. */
     queueStockAdd(payload) {
       if (!this.session) throw new Error('Login required');
       const isReceive = payload && payload.kind === 'stock-receive' &&
@@ -218,7 +220,10 @@
         String(payload.name || '').trim();
       const qty = Number(payload && payload.qty);
       const isRaw = payload && payload.raw && payload.raw.id && qty > 0;
-      if (!isReceive && !isHeader && !isRaw)
+      const isOwner = payload && payload.kind === 'owner-report' &&
+        /^\d{4}-\d{2}-\d{2}$/.test(String(payload.date || '')) &&
+        payload.report && typeof payload.report === 'object';
+      if (!isReceive && !isHeader && !isRaw && !isOwner)
         throw new Error('stock-add-invalid');
       if (isHeader && (!this.session || this.session.role !== 'admin'))
         throw new Error('Admin PIN required');

@@ -1861,6 +1861,170 @@
           });
       };
     },
+    'owner-report': function (el) {
+      /* Owner Report — exact website-admin design (modal-owner):
+         Sale Today / ATM, Expenses Water/Lemon/Nana, Extra & Cup
+         Sales More Today/Cup Plastic/Cup Small/Cup Big, Total
+         Expenses, Total Cash, Save Daily / PDF / Monthly. Separate
+         cashier sector: ALL cashiers enter + save daily; it syncs
+         via stock.add kind:'owner-report' to the shop computer
+         (master) and back in the catalog. PDF + Monthly: Admin
+         only. Reports are never deleted. */
+      var OR = window.CNGOwnerReport;
+      var admin = isAdmin();
+      function ownerRows() {
+        var cat = live.client.cachedCatalog();
+        var fromCat = OR.unpack(cat && cat.stock && cat.stock.ownerReports);
+        var pend = local().ownerReport || null;
+        if (pend && pend.pendingDates &&
+            Object.keys(pend.pendingDates).length) {
+          var rows = (cat && cat.stock && cat.stock.ownerReports)
+            ? fromCat.slice() : OR.rowsOf(pend.rows || []);
+          Object.keys(pend.pendingDates).forEach(function (d) {
+            var localRow = (pend.rows || []).find(function (r) {
+              return r.date === d;
+            });
+            if (localRow) rows = OR.upsert(rows, localRow);
+          });
+          return rows;
+        }
+        return fromCat;
+      }
+      function saveLocalOwner(rows, pendingDate) {
+        var st = local();
+        var pend = st.ownerReport || { pendingDates: {} };
+        pend.rows = rows;
+        pend.pendingDates = pend.pendingDates || {};
+        if (pendingDate) pend.pendingDates[pendingDate] = 1;
+        st.ownerReport = pend; saveLocal(st);
+      }
+      function shopName() {
+        var cat = live.client.cachedCatalog();
+        var s = (cat && cat.settings) || local().settings || {};
+        return s.name || s.receiptName || 'CUP AND GO';
+      }
+      el.insertAdjacentHTML('beforeend', OR.formHTML('admOwner', admin));
+      function fieldEl(key) {
+        return document.getElementById('admOwner-' + key);
+      }
+      function formValues() {
+        var v = {};
+        OR.FIELDS.forEach(function (k) {
+          v[k] = parseFloat(fieldEl(k).value) || 0;
+        });
+        return v;
+      }
+      function recalc() {
+        var c = OR.calc(formValues());
+        document.getElementById('admOwner-exp-total').textContent =
+          OR.money(c.totalExp);
+        document.getElementById('admOwner-total-cash').textContent =
+          OR.money(c.totalCash);
+        return c;
+      }
+      function loadDate(date) {
+        var row = ownerRows().find(function (r) { return r.date === date; });
+        OR.FIELDS.forEach(function (k) {
+          fieldEl(k).value = row && row[k] != null ? row[k] : '';
+        });
+        document.getElementById('admOwner-note').textContent = row
+          ? 'Saved report loaded: ' + date
+          : 'No saved report for ' + date +
+            '. Enter figures and tap Save Daily.';
+        recalc();
+      }
+      var dateEl = document.getElementById('admOwner-date');
+      dateEl.value = OR.todayRiyadh();
+      loadDate(dateEl.value);
+      dateEl.onchange = function () { loadDate(dateEl.value); };
+      OR.FIELDS.forEach(function (k) { fieldEl(k).oninput = recalc; });
+      document.getElementById('admOwnerSave').onclick = function () {
+        var date = dateEl.value || OR.todayRiyadh();
+        if (!OR.validDate(date)) { msg('Select Date first!', 'err'); return; }
+        var old = ownerRows().find(function (r) { return r.date === date; });
+        var now = Date.now();
+        var user = ui.getUser() || {};
+        var row = OR.normalize(Object.assign({}, formValues(), {
+          date: date, createdAt: (old && old.createdAt) || now,
+          updatedAt: now, timestamp: now, savedBy: user.name || '' }));
+        saveLocalOwner(OR.upsert(ownerRows(), row), date);
+        addAudit('owner-report.save', { date: date });
+        send('stock.add', { kind: 'owner-report', date: date, report: row });
+        document.getElementById('admOwner-note').textContent =
+          'Saved report: ' + date;
+        msg('Daily report saved: ' + date, 'ok');
+      };
+      if (!admin) return;
+      document.getElementById('admOwnerPdf').onclick = function () {
+        try {
+          var date = dateEl.value || OR.todayRiyadh();
+          var row = OR.normalize(Object.assign({}, formValues(),
+            { date: date }));
+          var bytes = OR.pdfBytes([row], date, false, shopName());
+          var name = 'Owner-Daily-' + date + '.pdf';
+          live.savePdfFile(name, bytes, false);
+          addAudit('owner-report.pdf', { date: date });
+          msg(t('savedPdf') + ': ' + name, 'ok');
+        } catch (e) { msg(t('sendFailed'), 'err'); }
+      };
+      document.getElementById('admOwnerMonthly').onclick = function () {
+        openSub('Monthly Owner Report', '', function (el2) {
+          var month = OR.todayRiyadh().slice(0, 7);
+          el2.insertAdjacentHTML('beforeend',
+            '<input type="month" id="admOwnerMonth" value="' + month +
+            '" style="width:100%;margin-bottom:10px;">' +
+            '<div id="admOwnerMonthStatus" role="status" ' +
+            'style="font-size:12px;margin-bottom:10px;"></div>' +
+            '<div id="admOwnerMonthBody" style="background:#fff;' +
+            'border-radius:12px;padding:14px;overflow-x:auto;"></div>' +
+            '<div class="admBtns">' +
+            '<button class="admBtn primary" id="admOwnerMonthPdf">PDF</button>' +
+            '<button class="admBtn" id="admOwnerMonthShare">' +
+            t('share') + '</button>' +
+            '</div><p class="muted">Month-end: tap Share and send the ' +
+            'PDF to the owner. Print is on the shop computer ' +
+            '(Admin &gt; Owner Report).</p>');
+          function drawMonth() {
+            var mVal = val('admOwnerMonth') || month;
+            var rows = OR.monthRows(ownerRows(), mVal);
+            document.getElementById('admOwnerMonthStatus').textContent =
+              rows.length
+                ? 'Saved days: ' + rows.length + ' · ' + mVal +
+                  '. Reports are never deleted.'
+                : 'No saved reports for ' + mVal + '.';
+            var body = document.getElementById('admOwnerMonthBody');
+            body.innerHTML = OR.monthlyHTML(ownerRows(), mVal);
+            body.querySelectorAll('[data-owner-day]').forEach(function (b) {
+              b.onclick = function () {
+                back();
+                dateEl.value = b.dataset.ownerDay;
+                loadDate(dateEl.value);
+              };
+            });
+          }
+          drawMonth();
+          document.getElementById('admOwnerMonth').onchange = drawMonth;
+          function saveMonthPdf(share) {
+            try {
+              var mVal = val('admOwnerMonth') || month;
+              var rows = OR.monthRows(ownerRows(), mVal);
+              if (!rows.length) { msg('No saved reports for ' + mVal, 'err'); return; }
+              var bytes = OR.pdfBytes(rows, mVal, true, shopName());
+              var name = 'Owner-Monthly-' + mVal + '.pdf';
+              live.savePdfFile(name, bytes, !!share);
+              addAudit('owner-report.pdf', { month: mVal, share: !!share });
+              msg(t('savedPdf') + ': ' + name, 'ok');
+            } catch (e) { msg(t('sendFailed'), 'err'); }
+          }
+          document.getElementById('admOwnerMonthPdf').onclick = function () {
+            saveMonthPdf(false);
+          };
+          document.getElementById('admOwnerMonthShare').onclick = function () {
+            saveMonthPdf(true);
+          };
+        });
+      };
+    },
     'close-day': function (el) {
       var orders = paidOrders().filter(function (o) {
         return (o.date || new Date(o.ts).toISOString().slice(0, 10)) === today();

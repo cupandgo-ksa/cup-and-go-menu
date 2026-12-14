@@ -1,0 +1,555 @@
+/* Cup and Go Owner Report — exact copy of the website-admin design
+ * (cup-and-go-menu-clone/admin modal-owner + modal-owner-monthly,
+ * screenshot 2026-12-14): dark maroon #1A050A, gold #E5C158 labels,
+ * Sale Today / ATM, Expenses Water/Lemon/Nana, Extra & Cup Sales
+ * More Today/Cup Plastic/Cup Small/Cup Big, Total Expenses (red),
+ * Total Cash (gold), Save Daily (green->blue) / PDF (gold) /
+ * Monthly (navy). Math is the admin calcOwnerReport exactly:
+ *   totalExp = water+lemon+nana
+ *   intermediateCash = sale-atm-totalExp
+ *   totalCash = intermediateCash+more+plastic+cupBig+cupSmall
+ * Rows keep the website shape {date,sale,atm,water,lemon,nana,more,
+ * plastic,cupBig,cupSmall,totalExp,intermediateCash,totalCash,
+ * createdAt,updatedAt,timestamp} stored per date, never deleted.
+ * ALL cashiers enter/save daily; PDF + Monthly are Admin-only.
+ * Browser + Node (UMD). No network, no secrets. */
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  root.CNGOwnerReport = api;
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+  const FIELDS = ['sale', 'atm', 'water', 'lemon', 'nana', 'more',
+    'plastic', 'cupSmall', 'cupBig'];
+  const LABELS = { sale: 'Sale Today', atm: 'ATM', water: 'Water',
+    lemon: 'Lemon', nana: 'Nana', more: 'More Today',
+    plastic: 'Cup Plastic', cupSmall: 'Cup Small', cupBig: 'Cup Big' };
+  const ICONS = {
+    water: '<path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/>',
+    lemon: '<circle cx="11" cy="13" r="8"/><path d="M11 5c0-2.5 1.5-4 4-4 0 2.5-1.5 4-4 4z"/>',
+    nana: '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>',
+    more: '<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>',
+    plastic: '<path d="M17 8h1a4 4 0 1 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V8z"/><line x1="12" y1="2" x2="14" y2="8"/>',
+    cup: '<path d="M17 8h1a4 4 0 1 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V8z"/><line x1="6" y1="2" x2="6" y2="4"/><line x1="10" y1="2" x2="10" y2="4"/><line x1="14" y1="2" x2="14" y2="4"/>',
+    save: '<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/>',
+    pdf: '<path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><polyline points="13 2 13 9 20 9"/>',
+    monthly: '<line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>'
+  };
+  function icon(name) {
+    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+      'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" ' +
+      'aria-hidden="true" style="width:15px;height:15px;vertical-align:-2px">' +
+      (ICONS[name] || '') + '</svg>';
+  }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>\"']/g, c =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+  const round2 = n => Math.round((Number(n) || 0) * 100) / 100;
+  const money = n => (Number(n) || 0).toFixed(2);
+  function validDate(d) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(d || ''))) return false;
+    const p = String(d).split('-').map(Number);
+    const dt = new Date(Date.UTC(p[0], p[1] - 1, p[2]));
+    return dt.getUTCFullYear() === p[0] && dt.getUTCMonth() === p[1] - 1 &&
+      dt.getUTCDate() === p[2];
+  }
+  function todayRiyadh(now) {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Riyadh',
+      year: 'numeric', month: '2-digit', day: '2-digit' })
+      .format(now || new Date());
+  }
+  /* Exact admin calcOwnerReport math. */
+  function calc(v) {
+    v = v || {};
+    const n = k => Number(v[k]) || 0;
+    const sale = n('sale'), atm = n('atm'), water = n('water'),
+      lemon = n('lemon'), nana = n('nana'), more = n('more'),
+      plastic = n('plastic'), cupBig = n('cupBig'), cupSmall = n('cupSmall');
+    const totalExp = round2(water + lemon + nana);
+    const intermediateCash = round2(sale - atm - totalExp);
+    const totalCash = round2(intermediateCash + more + plastic + cupBig + cupSmall);
+    return { sale: round2(sale), atm: round2(atm), water: round2(water),
+      lemon: round2(lemon), nana: round2(nana), more: round2(more),
+      plastic: round2(plastic), cupBig: round2(cupBig),
+      cupSmall: round2(cupSmall), totalExp, intermediateCash, totalCash };
+  }
+  /* Whitelist a row to the website shape; totals always recomputed
+     from the figures so a tampered total never sticks. */
+  function normalize(row, dateOverride) {
+    if (!row || typeof row !== 'object') return null;
+    const date = dateOverride || row.date;
+    if (!validDate(date)) return null;
+    const c = calc(row);
+    const out = Object.assign({ date }, c);
+    const created = Number(row.createdAt || row.timestamp || 0);
+    const updated = Number(row.updatedAt || row.timestamp || 0);
+    if (created > 0) out.createdAt = created;
+    if (updated > 0) { out.updatedAt = updated; out.timestamp = updated; }
+    if (row.savedBy) out.savedBy = String(row.savedBy).slice(0, 60);
+    if (row.source) out.source = String(row.source).slice(0, 30);
+    return out;
+  }
+  /* Accept array (POS storage / legacy /ownerReports) or the
+     /ownerReportsByDate object map. Sorted, one row per date. */
+  function rowsOf(input) {
+    const map = new Map();
+    const list = Array.isArray(input) ? input
+      : (input && typeof input === 'object'
+        ? Object.keys(input).map(k => {
+            const v = input[k];
+            return (v && typeof v === 'object')
+              ? Object.assign({}, v, { date: k }) : null;
+          })
+        : []);
+    list.forEach(r => {
+      const n = normalize(r);
+      if (!n) return;
+      const old = map.get(n.date);
+      if (!old || Number(n.updatedAt || 0) >= Number(old.updatedAt || 0))
+        map.set(n.date, n);
+    });
+    return Array.from(map.values()).sort((a, b) => a.date.localeCompare(b.date));
+  }
+  /* Website import: merge-only. An existing POS date always wins;
+     missing dates are added; nothing is deleted or overwritten. */
+  function mergeImport(existing, remote) {
+    const rows = rowsOf(existing);
+    const have = new Set(rows.map(r => r.date));
+    let added = 0, skipped = 0;
+    rowsOf(remote).forEach(r => {
+      if (have.has(r.date)) { skipped++; return; }
+      rows.push(Object.assign({}, r, { source: r.source || 'website' }));
+      have.add(r.date); added++;
+    });
+    rows.sort((a, b) => a.date.localeCompare(b.date));
+    return { rows, added, skipped,
+      months: Array.from(new Set(rows.map(r => r.date.slice(0, 7)))).sort() };
+  }
+  function upsert(rows, row) {
+    const n = normalize(row);
+    if (!n) return rowsOf(rows);
+    const out = rowsOf(rows).filter(r => r.date !== n.date);
+    out.push(n);
+    return out.sort((a, b) => a.date.localeCompare(b.date));
+  }
+  /* Catalog transport: rows ride one JSON string under
+     stock.ownerReports (live rules allow any stock child, like
+     stock.receive). */
+  function pack(rows) { return JSON.stringify(rowsOf(rows)); }
+  function unpack(v) {
+    try { return rowsOf(typeof v === 'string' ? JSON.parse(v) : v); }
+    catch (e) { return []; }
+  }
+  function monthRows(rows, month) {
+    return rowsOf(rows).filter(r => r.date.startsWith(String(month || '')));
+  }
+  /* Exact admin ownerStepData / ownerMonthClosing. */
+  function stepData(r) {
+    const n = k => Number(r[k] || 0);
+    const expenses = r.totalExp == null ? n('water') + n('lemon') + n('nana')
+      : n('totalExp');
+    const cash = r.intermediateCash == null ? n('sale') - n('atm') - expenses
+      : n('intermediateCash');
+    const additions = n('more') + n('cupSmall') + n('cupBig') + n('plastic');
+    const final = r.totalCash == null ? cash + additions : n('totalCash');
+    return { expenses, cash, additions, final };
+  }
+  function monthClosing(rows) {
+    rows = rowsOf(rows);
+    const sum = k => rows.reduce((a, r) => a + Number(r[k] || 0), 0);
+    const base = sum('sale'), atm = sum('atm');
+    const additions = sum('more') + sum('cupSmall') + sum('cupBig') + sum('plastic');
+    const expenses = rows.reduce((a, r) => a + stepData(r).expenses, 0);
+    const totalSales = base + additions, cashSales = totalSales - atm;
+    const cashAfterExpenses = cashSales - expenses;
+    const item = (name, key) => ({ name, total: sum(key),
+      days: rows.filter(r => Number(r[key] || 0) !== 0).length });
+    return {
+      expenseItems: [item('Water', 'water'), item('Lemon', 'lemon'),
+        item('Nana', 'nana')],
+      additionItems: [item('More Today', 'more'), item('Cup Small', 'cupSmall'),
+        item('Cup Big', 'cupBig'), item('Cup Plastic', 'plastic')],
+      totals: [['Total expenses', expenses],
+        ['Total additional income', additions], ['ATM / Card', atm],
+        ['CASH IN HAND', cashAfterExpenses]],
+      totalSales, atm, cashSales, expenses, cashAfterExpenses,
+      netTotal: cashAfterExpenses + atm
+    };
+  }
+  function reportRange(rows) {
+    const dates = rowsOf(rows).map(r => r.date).sort();
+    const fmt = d => new Intl.DateTimeFormat('en-GB', { day: '2-digit',
+      month: 'long', year: 'numeric', timeZone: 'UTC' })
+      .format(new Date(d + 'T12:00:00Z'));
+    return dates.length ? fmt(dates[0]) + ' - ' + fmt(dates[dates.length - 1]) : '';
+  }
+  /* Exact admin generateOwnerReportHTML daily text. */
+  function dailyText(row) {
+    const d = calc(row || {});
+    const fmt = n => (n || 0).toFixed(2);
+    return 'Daily Owner report\nDate : ' + ((row && row.date) || todayRiyadh()) +
+      ' 🗓️\n----------------------\nSale Today =    ' + fmt(d.sale) +
+      ' SAR\nATM 🏧 =     ' + fmt(d.atm) +
+      ' SAR\n----------------------\nWater 💧 =       ' + fmt(d.water) +
+      ' SAR\nLemon 🍋 =       ' + fmt(d.lemon) +
+      ' SAR\nNana   =       ' + fmt(d.nana) +
+      ' SAR\n----------------------\nCash 💵 =       ' +
+      fmt(d.intermediateCash) + ' SAR\n-----------------------\n' +
+      'More Today ⭐ =       ' + fmt(d.more) +
+      ' SAR\nCup Small ☕ =       ' + fmt(d.cupSmall) +
+      ' SAR\nCup Big ☕ =       ' + fmt(d.cupBig) +
+      ' SAR\nCup Plastic 🥤 =       ' + fmt(d.plastic) +
+      ' SAR\n---------------------------\nTotal Cash 💰 =     ' +
+      fmt(d.totalCash) + ' SAR ✅';
+  }
+  /* Computer small thermal print (72mm) of the daily report. */
+  function thermalHTML(row, shopName) {
+    const d = calc(row || {});
+    const line = (label, v, bold) =>
+      '<div style="display:flex;justify-content:space-between;gap:8px;' +
+      'padding:2px 0;font-size:13px;' + (bold ? 'font-weight:900;' : '') +
+      '"><span>' + esc(label) + '</span><b>' + money(v) + ' SAR</b></div>';
+    return '<div style="width:72mm;margin:0 auto;font-family:Arial,Helvetica,' +
+      'sans-serif;color:#000;line-height:1.35;">' +
+      '<h3 style="text-align:center;margin:0;font-size:19px;font-weight:900;' +
+      'letter-spacing:2px;">' + esc(String(shopName || 'CUP AND GO').toUpperCase()) +
+      '</h3><div style="text-align:center;font-size:13px;font-weight:900;">' +
+      'Daily Owner Report</div><div style="text-align:center;font-size:12px;">' +
+      esc((row && row.date) || '') + '</div>' +
+      '<hr style="border:0;border-top:3px double #000;margin:6px 0;">' +
+      line('Sale Today', d.sale) + line('ATM', d.atm) +
+      '<hr style="border:0;border-top:1px dashed #000;margin:4px 0;">' +
+      line('Water', d.water) + line('Lemon', d.lemon) + line('Nana', d.nana) +
+      line('Total Expenses', d.totalExp, true) +
+      line('Cash', d.intermediateCash, true) +
+      '<hr style="border:0;border-top:1px dashed #000;margin:4px 0;">' +
+      line('More Today', d.more) + line('Cup Small', d.cupSmall) +
+      line('Cup Big', d.cupBig) + line('Cup Plastic', d.plastic) +
+      '<div style="display:flex;justify-content:space-between;font-size:16px;' +
+      'font-weight:900;border:2px solid #000;outline:1px solid #000;' +
+      'outline-offset:2px;padding:5px 7px;margin:8px 2px;">' +
+      '<span>Total Cash</span><span>' + money(d.totalCash) + ' SAR</span></div></div>';
+  }
+  function thermalMonthlyHTML(rows, month, shopName) {
+    rows = monthRows(rows, month);
+    const c = monthClosing(rows);
+    const line = (label, v, bold) =>
+      '<div style="display:flex;justify-content:space-between;gap:8px;' +
+      'padding:2px 0;font-size:13px;' + (bold ? 'font-weight:900;' : '') +
+      '"><span>' + esc(label) + '</span><b>' + money(v) + ' SAR</b></div>';
+    return '<div style="width:72mm;margin:0 auto;font-family:Arial,Helvetica,' +
+      'sans-serif;color:#000;line-height:1.35;">' +
+      '<h3 style="text-align:center;margin:0;font-size:19px;font-weight:900;' +
+      'letter-spacing:2px;">' + esc(String(shopName || 'CUP AND GO').toUpperCase()) +
+      '</h3><div style="text-align:center;font-size:13px;font-weight:900;">' +
+      'Monthly Owner Report</div><div style="text-align:center;font-size:12px;">' +
+      esc(month) + ' · ' + rows.length + ' saved days<br>' +
+      esc(reportRange(rows)) + '</div>' +
+      '<hr style="border:0;border-top:3px double #000;margin:6px 0;">' +
+      rows.map(r => line(r.date, stepData(r).final)).join('') +
+      '<hr style="border:0;border-top:1px dashed #000;margin:4px 0;">' +
+      c.totals.map(t => line(t[0], t[1], t[0] === 'CASH IN HAND')).join('') +
+      line('Total shop sales', c.totalSales, true) +
+      '<div style="display:flex;justify-content:space-between;font-size:15px;' +
+      'font-weight:900;border:2px solid #000;outline:1px solid #000;' +
+      'outline-offset:2px;padding:5px 7px;margin:8px 2px;">' +
+      '<span>TOTAL AFTER EXPENSES</span><span>' + money(c.netTotal) +
+      ' SAR</span></div></div>';
+  }
+
+  /* ---- exact website-admin form (modal-owner) ---- */
+  function formHTML(prefix, admin) {
+    const field = (key, iconName) =>
+      '<div style="flex:1;min-width:0;margin-bottom:14px;">' +
+      '<label style="font-size:12px;font-weight:800;color:#E5C158;' +
+      'margin-bottom:6px;display:block;text-transform:none;letter-spacing:normal;">' +
+      (iconName ? icon(iconName) + ' ' : '') + LABELS[key] + '</label>' +
+      '<input type="number" inputmode="decimal" step="0.01" id="' + prefix +
+      '-' + key + '" data-owner-field="' + key + '" style="width:100%;' +
+      'box-sizing:border-box;border:1.5px solid rgba(229,193,88,0.25);' +
+      'background:rgba(255,255,255,0.05);color:#fff;border-radius:16px;' +
+      'padding:12px;font-weight:600;font-size:15px;color-scheme:dark;"></div>';
+    const row = (a, b) => '<div style="display:flex;gap:10px;">' + a + b + '</div>';
+    const head = t => '<h4 style="color:#E5C158;font-size:12px;' +
+      'margin:2px 0 8px;">' + t + '</h4>';
+    const btn = (id, label, iconName, style) =>
+      '<button type="button" id="' + prefix + id + '" style="flex:1;' +
+      'font-size:12px;padding:12px;border:none;border-radius:14px;' +
+      'font-weight:900;cursor:pointer;min-height:48px;' + style + '">' +
+      icon(iconName) + '  ' + label + '</button>';
+    return '<div class="cng-owner-report" dir="ltr" style="background:#1A050A;' +
+      'border:1px solid #E5C158;border-radius:32px;padding:18px 16px 16px;' +
+      'color:#fff;max-width:460px;margin:0 auto;box-sizing:border-box;' +
+      'box-shadow:0 30px 60px rgba(0,0,0,0.55);">' +
+      '<h3 style="color:#E5C158;font-size:16px;font-weight:900;margin:0 0 14px;">' +
+      'Owner Report</h3>' +
+      '<div style="margin-bottom:14px;"><label style="font-size:12px;' +
+      'font-weight:800;color:#E5C158;margin-bottom:6px;display:block;text-transform:none;letter-spacing:normal;">Date</label>' +
+      '<input type="date" id="' + prefix + '-date" style="width:100%;' +
+      'box-sizing:border-box;border:1.5px solid rgba(229,193,88,0.25);' +
+      'background:rgba(255,255,255,0.05);color:#fff;border-radius:16px;' +
+      'padding:12px;font-weight:600;font-size:15px;color-scheme:dark;"></div>' +
+      '<div id="' + prefix + '-note" role="status" style="font-size:13px;' +
+      'color:#fff;margin:-4px 0 12px;line-height:1.45;"></div>' +
+      row(field('sale'), field('atm')) +
+      head('Expenses') +
+      row(field('water', 'water'), field('lemon', 'lemon')) +
+      row(field('nana', 'nana'), '<div style="flex:1;"></div>') +
+      head('Extra &amp; Cup Sales') +
+      row(field('more', 'more'), field('plastic', 'plastic')) +
+      row(field('cupSmall', 'cup'), field('cupBig', 'cup')) +
+      '<div style="background:rgba(255,255,255,0.05);padding:15px;' +
+      'border-radius:15px;border:1px solid rgba(229,193,88,0.25);margin-top:2px;">' +
+      '<div style="display:flex;justify-content:space-between;font-size:12px;' +
+      'border-bottom:1px dashed rgba(229,193,88,0.25);padding-bottom:5px;' +
+      'color:#FF3B30;"><span>Total Expenses:</span><b id="' + prefix +
+      '-exp-total">0.00</b></div>' +
+      '<div style="display:flex;justify-content:space-between;font-size:16px;' +
+      'color:#E5C158;margin-top:10px;font-weight:900;"><span>Total Cash:</span>' +
+      '<b id="' + prefix + '-total-cash">0.00</b></div></div>' +
+      '<div style="display:flex;gap:8px;margin-top:14px;">' +
+      btn('Save', 'Save Daily', 'save',
+        'background:linear-gradient(135deg,#00E676,#00B0FF);color:#000;') +
+      (admin
+        ? btn('Pdf', 'PDF', 'pdf',
+            'background:linear-gradient(135deg,#E5C158,#B89730);color:#1A050A;') +
+          btn('Monthly', 'Monthly', 'monthly',
+            'background:rgba(0,132,255,0.2);color:#0A84FF;')
+        : '') +
+      '</div>' +
+      (admin ? '' : '<p style="font-size:11px;color:#D1C4C7;margin:10px 2px 0;">' +
+        'Save Daily syncs to the shop computer. PDF / Monthly is Admin only.</p>') +
+      '</div>';
+  }
+  /* Monthly view — admin modal-owner-monthly + ownerMonthClosingHTML. */
+  function monthlyHTML(rows, month) {
+    rows = monthRows(rows, month);
+    if (!rows.length)
+      return '<p style="font-size:13px;">No saved reports for ' + esc(month) +
+        '. Reports are never deleted — if you expected some here, check ' +
+        'the month above and your connection, then reopen this view.</p>';
+    const c = monthClosing(rows);
+    const table = (head, body) =>
+      '<table style="width:100%;border-collapse:collapse;table-layout:fixed;' +
+      'font-size:11px;"><thead><tr>' + head.map(h =>
+        '<th style="padding:9px 5px;border-bottom:1px solid #e3d5da;' +
+        'text-align:' + (h === head[0] ? 'left' : 'right') + ';color:#7a5a00;' +
+        'overflow-wrap:anywhere;">' +
+        esc(h) + '</th>').join('') + '</tr></thead><tbody>' + body +
+      '</tbody></table>';
+    const itemRows = items => items.map(i =>
+      '<tr><td style="padding:9px 5px;border-bottom:1px solid #eee;">' +
+      esc(i.name) + '</td><td style="padding:9px 5px;border-bottom:1px solid ' +
+      '#eee;text-align:right;">' + i.days + '</td><td style="padding:9px 5px;' +
+      'border-bottom:1px solid #eee;text-align:right;">' + money(i.total) +
+      '</td></tr>').join('');
+    const h3 = t => '<h3 style="margin:18px 0 8px;color:#512635;font-size:14px;">' +
+      t + '</h3>';
+    const dayRows = rows.map(r =>
+      '<button type="button" data-owner-day="' + esc(r.date) + '" style="' +
+      'display:flex;width:100%;justify-content:space-between;align-items:center;' +
+      'gap:8px;padding:11px 12px;margin-top:8px;border-radius:12px;' +
+      'border:1px solid #e3d5da;background:#fff;color:#24313d;font:inherit;' +
+      'text-align:left;cursor:pointer;box-sizing:border-box;"><span>' +
+      esc(r.date) + '</span><span>Final cash: <b>' + money(stepData(r).final) +
+      ' SAR</b></span><span style="color:#B89730">›</span></button>').join('');
+    return '<div dir="ltr" style="color:#24313d;font-size:12px;line-height:1.6;">' +
+      '<p style="margin:0;color:#65727c;">' + rows.length + ' saved day(s) · ' +
+      esc(reportRange(rows)) + ' · Currency: SAR</p>' +
+      h3('Daily statement') +
+      table(['Date', 'Sale', 'ATM', 'Expenses', 'Additions', 'Final Cash'],
+        rows.map(r => { const d = stepData(r);
+          return '<tr>' + [r.date, money(r.sale), money(r.atm),
+            money(d.expenses), money(d.additions), money(d.final)]
+            .map((v, i) => '<td style="padding:7px 5px;border-bottom:1px ' +
+              'solid #eee;text-align:' + (i ? 'right' : 'left') + ';">' +
+              esc(v) + '</td>').join('') + '</tr>'; }).join('')) +
+      h3('Monthly expenses') +
+      table(['Item', 'Entry days', 'Amount (SAR)'], itemRows(c.expenseItems)) +
+      h3('Additional income') +
+      table(['Item', 'Entry days', 'Amount (SAR)'], itemRows(c.additionItems)) +
+      h3('Monthly totals') +
+      table(['Description', 'Amount (SAR)'],
+        c.totals.concat([['Total shop sales', c.totalSales]]).map(t =>
+          '<tr><td style="padding:9px 5px;border-bottom:1px solid #eee;">' +
+          esc(t[0]) + '</td><td style="padding:9px 5px;border-bottom:1px ' +
+          'solid #eee;text-align:right;"><b>' + money(t[1]) +
+          '</b></td></tr>').join('')) +
+      '<div style="background:#f0e9ec;color:#24313d;padding:12px;' +
+      'margin-top:12px;display:flex;gap:8px;justify-content:space-between;' +
+      'flex-wrap:wrap;border-left:4px solid #512635;"><b>TOTAL AFTER ' +
+      'EXPENSES</b><b>' + money(c.netTotal) + ' SAR</b></div>' +
+      h3('Saved days — tap a day to open its report') + dayRows +
+      '<p style="font-size:10px;color:#65727c;">Reports are never deleted; ' +
+      'pick any month above to view it.</p></div>';
+  }
+
+  /* ---- PDFs (canvas -> JPEG pages -> minimal PDF, stock pattern) ---- */
+  function pdfLabel(value, fallback) {
+    const ascii = String(value == null ? '' : value)
+      .replace(/[\r\n]+/g, ' ').replace(/[^\x20-\x7E]/g, '').trim();
+    return ascii || fallback || '-';
+  }
+  function pdfFromJpegs(images, W, H, mediaW, mediaH) {
+    const b64 = s => { const bin = atob(s), o = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) o[i] = bin.charCodeAt(i); return o; };
+    const enc = new TextEncoder(), chunks = [], offsets = [];
+    let pos = 0;
+    const push = d => { const b = typeof d === 'string' ? enc.encode(d) : d;
+      chunks.push(b); pos += b.length; };
+    const obj = (n, body) => { offsets[n] = pos;
+      push(n + ' 0 obj\n'); push(body); push('\nendobj\n'); };
+    push('%PDF-1.4\n');
+    const pageObjs = images.map((_, i) => 3 + i * 3);
+    obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
+    obj(2, '<< /Type /Pages /Kids [' + pageObjs.map(n => n + ' 0 R').join(' ') +
+      '] /Count ' + images.length + ' >>');
+    images.forEach((img, i) => {
+      const base = 3 + i * 3, bytes = b64(img);
+      obj(base, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + mediaW +
+        ' ' + mediaH + '] /Resources << /XObject << /Im0 ' + (base + 2) +
+        ' 0 R >> >> /Contents ' + (base + 1) + ' 0 R >>');
+      const content = 'q ' + mediaW + ' 0 0 ' + mediaH + ' 0 0 cm /Im0 Do Q';
+      obj(base + 1, '<< /Length ' + content.length + ' >>\nstream\n' +
+        content + '\nendstream');
+      offsets[base + 2] = pos;
+      push((base + 2) + ' 0 obj\n<< /Type /XObject /Subtype /Image ' +
+        '/Width ' + W + ' /Height ' + H + ' /ColorSpace /DeviceRGB ' +
+        '/BitsPerComponent 8 /Filter /DCTDecode /Length ' + bytes.length +
+        ' >>\nstream\n');
+      push(bytes); push('\nendstream\nendobj\n');
+    });
+    const xref = pos, count = 3 + images.length * 3;
+    push('xref\n0 ' + count + '\n0000000000 65535 f \n');
+    for (let n = 1; n < count; n++)
+      push(String(offsets[n] || 0).padStart(10, '0') + ' 00000 n \n');
+    push('trailer\n<< /Size ' + count + ' /Root 1 0 R >>\nstartxref\n' +
+      xref + '\n%%EOF');
+    const out = new Uint8Array(chunks.reduce((a, b) => a + b.length, 0));
+    let at = 0;
+    chunks.forEach(b => { out.set(b, at); at += b.length; });
+    return out;
+  }
+  /* A4 portrait, admin buildOwnerMonthlyPDF design (brand #512635):
+     daily statement one line per date + monthly summary. Daily mode
+     draws the same document for a single date. Browser only. */
+  function pdfBytes(rows, period, monthly, shopName, doc) {
+    doc = doc || (typeof document !== 'undefined' ? document : null);
+    if (!doc) throw new Error('canvas-unavailable');
+    rows = rowsOf(rows);
+    if (!rows.length) throw new Error('No saved reports for this month');
+    const pageW = 210, pageH = 297, S = 6, margin = 14;
+    const brand = '#512635', ink = '#000000', muted = '#414141';
+    const label = pdfLabel(shopName, 'Cup And Go');
+    const pages = [];
+    let canvas = null, x = null, y = 0;
+    function text(t, tx, ty, size, bold, align, color) {
+      x.font = (bold ? '700 ' : '400 ') + ((size || 10) * S * 0.36) +
+        'px Helvetica,Arial,sans-serif';
+      x.fillStyle = color || ink; x.textAlign = align || 'left';
+      x.textBaseline = 'alphabetic';
+      x.fillText(String(t), tx * S, ty * S);
+    }
+    function header(section) {
+      canvas = doc.createElement('canvas');
+      canvas.width = pageW * S; canvas.height = pageH * S;
+      x = canvas.getContext('2d');
+      x.fillStyle = '#ffffff'; x.fillRect(0, 0, canvas.width, canvas.height);
+      text(label, margin, 20, 20, true, 'left', brand);
+      text((monthly ? 'MONTHLY' : 'DAILY') + ' OWNER REPORT', margin, 27, 10, true);
+      text(period, 196, 21, 12, true, 'right');
+      text(monthly ? reportRange(rows) : 'Daily statement', margin, 32, 8);
+      x.strokeStyle = brand; x.lineWidth = 0.7 * S;
+      x.beginPath(); x.moveTo(margin * S, 36 * S); x.lineTo(196 * S, 36 * S);
+      x.stroke();
+      text(section, margin, 42, 11, true);
+      text('All amounts in SAR', 196, 42, 8, false, 'right');
+      pages.push(canvas);
+    }
+    header(monthly ? 'Daily statement - one line per date' : 'Daily statement');
+    const columns = [14, 46, 78, 106, 136, 166, 196];
+    const names = ['Date', 'Sale', 'ATM', 'Expenses', 'Additions', 'Final Cash'];
+    function tableHead(ty) {
+      x.fillStyle = '#f0e9ec';
+      x.fillRect(margin * S, (ty - 5) * S, 182 * S, 8 * S);
+      names.forEach((name, i) =>
+        text(name, i ? columns[i + 1] - 2 : 16, ty, 8, true, i ? 'right' : 'left'));
+    }
+    let tableY = 54; tableHead(tableY); tableY += 9;
+    rows.forEach(r => {
+      if (tableY > 270) {
+        header('Daily statement - continued'); tableY = 54;
+        tableHead(tableY); tableY += 9;
+      }
+      const d = stepData(r);
+      [r.date, money(r.sale), money(r.atm), money(d.expenses),
+        money(d.additions), money(d.final)].forEach((v, i) =>
+        text(v, i ? columns[i + 1] - 2 : 16, tableY, 9, false,
+          i ? 'right' : 'left'));
+      x.strokeStyle = '#aaaaaa'; x.lineWidth = 1;
+      x.beginPath(); x.moveTo(margin * S, (tableY + 3) * S);
+      x.lineTo(196 * S, (tableY + 3) * S); x.stroke();
+      tableY += 6.5;
+    });
+    let summaryY;
+    if (tableY > 110) { header(monthly ? 'Monthly summary' : 'Summary'); summaryY = 53; }
+    else {
+      summaryY = tableY + 9;
+      text(monthly ? 'Monthly summary' : 'Summary', margin, summaryY, 11, true);
+      summaryY += 7;
+    }
+    const closing = monthClosing(rows);
+    function items(title, list) {
+      text(title, margin, summaryY, 11, true); summaryY += 7;
+      x.fillStyle = '#f0e9ec';
+      x.fillRect(margin * S, (summaryY - 5) * S, 182 * S, 8 * S);
+      text('Item', 18, summaryY, 9, true);
+      text('Entry days', 126, summaryY, 9, true, 'right');
+      text('Amount (SAR)', 192, summaryY, 9, true, 'right');
+      summaryY += 7;
+      list.forEach(item => {
+        text(item.name, 18, summaryY, 10);
+        text(item.days, 126, summaryY, 10, false, 'right');
+        text(money(item.total), 192, summaryY, 10, false, 'right');
+        summaryY += 6;
+      });
+      summaryY += 4;
+    }
+    items(monthly ? 'Expenses for the month' : 'Expenses', closing.expenseItems);
+    items('Additional income', closing.additionItems);
+    text(monthly ? 'Monthly totals' : 'Totals', margin, summaryY, 11, true);
+    summaryY += 8;
+    closing.totals.concat([['Total shop sales', closing.totalSales]])
+      .forEach(t => {
+        const bold = t[0] === 'CASH IN HAND';
+        text(t[0], 18, summaryY, 10, bold);
+        text(money(t[1]), 192, summaryY, 10, bold, 'right');
+        x.strokeStyle = '#aaaaaa'; x.lineWidth = 1;
+        x.beginPath(); x.moveTo(margin * S, (summaryY + 3) * S);
+        x.lineTo(196 * S, (summaryY + 3) * S); x.stroke();
+        summaryY += 7;
+      });
+    summaryY += 3;
+    x.fillStyle = '#f0e9ec';
+    x.fillRect(margin * S, (summaryY - 6) * S, 182 * S, 11 * S);
+    text('TOTAL AFTER EXPENSES', 18, summaryY, 11, true);
+    text(money(closing.netTotal) + ' SAR', 192, summaryY, 11, true, 'right');
+    pages.forEach((c, i) => {
+      const cx = c.getContext('2d');
+      cx.font = '400 ' + (8 * S * 0.36) + 'px Helvetica,Arial,sans-serif';
+      cx.fillStyle = muted; cx.textBaseline = 'alphabetic';
+      cx.textAlign = 'left';
+      cx.fillText('Owner Report | ' + period, margin * S, 286 * S);
+      cx.textAlign = 'right';
+      cx.fillText('Page ' + (i + 1) + ' of ' + pages.length, 196 * S, 286 * S);
+    });
+    const images = pages.map(c => c.toDataURL('image/jpeg', 0.92).split(',')[1]);
+    return pdfFromJpegs(images, pageW * S, pageH * S, 595, 842);
+  }
+
+  return { FIELDS, LABELS, esc, money, validDate, todayRiyadh, calc,
+    normalize, rowsOf, mergeImport, upsert, pack, unpack, monthRows,
+    stepData, monthClosing, reportRange, dailyText, thermalHTML,
+    thermalMonthlyHTML, formHTML, monthlyHTML, pdfBytes, pdfLabel };
+});
