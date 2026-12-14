@@ -798,7 +798,7 @@ try{var _rt=null;if(window.performance&&performance.getEntriesByType){var _n=per
     <div class="modal-body">
       <div style="margin-bottom:12px;color:var(--orange);"><svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></div>
       <h3 style="color:var(--red);font-size:18px;font-weight:900;margin-bottom:8px;">Reset System</h3>
-      <p style="font-size:12px;color:var(--muted);margin-bottom:15px;">Enter Admin PIN to delete all data from all devices.</p>
+      <p style="font-size:12px;color:var(--muted);margin-bottom:15px;">Enter Admin PIN to reset orders and shop data on all devices. Owner Reports and sweet stock records are kept.</p>
       <div class="field"><input type="password" id="reset-admin-pin" placeholder="Enter PIN" style="text-align:center;font-size:20px;letter-spacing:6px;background:rgba(0,0,0,0.2);"></div>
       <div style="display:flex;gap:12px;margin-top:16px;">
         <button class="btn" style="flex:1;" onclick="closeModal('reset-pin-modal')">Cancel</button>
@@ -1448,6 +1448,57 @@ let dueKhata = JSON.parse(localStorage.getItem('cng_due')) || [];
 let heldOrders = JSON.parse(localStorage.getItem('cng_held')) || [];
 let stockItemHeaders = JSON.parse(localStorage.getItem('cng_stock_items')) || ["Brownies", "Marshmallow", "Crunchy Caramel", "Brownies Caramel", "Cookies New York", "Magic Bar", "Chocolate", "Tiramisu", "Pake Cream Caramel"];
 let stockRecords = JSON.parse(localStorage.getItem('cng_stock_records')) || {};
+// Report protection (2026-12-14): sweet stock is a lifetime archive, like
+// Owner Reports. Merging is union-only: dates/items are never removed, and
+// (unless incomingWins, for live cloud edits) existing values win conflicts.
+function cngMergeStockRecords(current, incoming, incomingWins) {
+  const merged = {}, added = {};
+  const cur = (current && typeof current === 'object' && !Array.isArray(current)) ? current : {};
+  const inc = (incoming && typeof incoming === 'object' && !Array.isArray(incoming)) ? incoming : {};
+  Object.keys(cur).forEach(date => {
+    if (cur[date] && typeof cur[date] === 'object' && !Array.isArray(cur[date])) merged[date] = {...cur[date]};
+  });
+  Object.keys(inc).forEach(date => {
+    const day = inc[date];
+    if (!day || typeof day !== 'object' || Array.isArray(day)) return;
+    if (!merged[date]) merged[date] = {};
+    Object.keys(day).forEach(item => {
+      if (!(item in merged[date])) {
+        merged[date][item] = day[item];
+        if (!added[date]) added[date] = {};
+        added[date][item] = day[item];
+      } else if (incomingWins) {
+        merged[date][item] = day[item];
+      }
+    });
+    if (!Object.keys(merged[date]).length) delete merged[date];
+  });
+  return {merged, added};
+}
+function cngUnionStockHeaders(current, incoming) {
+  const out = [];
+  [...(Array.isArray(current) ? current : []), ...(Array.isArray(incoming) ? incoming : [])].forEach(h => {
+    const name = String(h || '');
+    if (name && !out.includes(name)) out.push(name);
+  });
+  return out;
+}
+// Fill only missing dates/items in the cloud, per date, via transaction so an
+// existing cloud value is never overwritten. Never a wholesale replace.
+function cngFillMissingStockInCloud(added) {
+  if (!navigator.onLine || !cngCloudAuthorized) return;
+  Object.keys(added || {}).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)).forEach(date => {
+    const items = added[date];
+    db.ref('/stockRecords/' + date).transaction(cloudDay => {
+      if (!cloudDay || typeof cloudDay !== 'object' || Array.isArray(cloudDay)) return {...items};
+      const next = {...cloudDay}; let changed = false;
+      Object.keys(items).forEach(item => {
+        if (!(item in next)) { next[item] = items[item]; changed = true; }
+      });
+      return changed ? next : undefined;
+    }).catch(err => updateSyncStatus('error', err));
+  });
+}
 let freeItems = JSON.parse(localStorage.getItem('cng_free_items')) || [];
 let ownerReports = [];
 try { ownerReports = JSON.parse(localStorage.getItem('cng_owner_reports') || '[]') || []; } catch(e) {}
@@ -1581,7 +1632,7 @@ db.ref('/settings').on('value',s=>{if(s.val()){appSettings={...appSettings,...s.
 db.ref('/products').on('value',s=>{products=parseFirebaseArray(s.val());try{localStorage.setItem('cng_products',JSON.stringify(products));}catch(e){}initUI();updateCart();cngBranchLoaded('products');},error=>updateSyncStatus('error',error));
 db.ref('/ledMatrix').on('value',s=>{if(s.val())ledMatrixSettings=s.val();updateLedMatrix();cngBranchLoaded('ledMatrix');},error=>updateSyncStatus('error',error));
 db.ref('/stockItemHeaders').on('value',s=>{const value=s.val();if(value!==null){stockItemHeaders=parseFirebaseArray(value).map(String).filter(Boolean);try{localStorage.setItem('cng_stock_items',JSON.stringify(stockItemHeaders));}catch(e){}}cngBranchLoaded('stockItemHeaders');},error=>updateSyncStatus('error',error));
-db.ref('/stockRecords').on('value',s=>{const value=s.val();if(value!==null&&typeof value==='object'){stockRecords=value;try{localStorage.setItem('cng_stock_records',JSON.stringify(stockRecords));}catch(e){}}cngBranchLoaded('stockRecords');if(document.getElementById('modal-stock-sheet')?.classList.contains('show'))renderStockMonthlyTable();},error=>updateSyncStatus('error',error));
+db.ref('/stockRecords').on('value',s=>{const value=s.val();if(value!==null&&typeof value==='object'){stockRecords=cngMergeStockRecords(stockRecords,value,true).merged;try{localStorage.setItem('cng_stock_records',JSON.stringify(stockRecords));}catch(e){}}cngBranchLoaded('stockRecords');if(document.getElementById('modal-stock-sheet')?.classList.contains('show'))renderStockMonthlyTable();},error=>updateSyncStatus('error',error));
 
 cngRawDb.ref('/.info/connected').on('value',snapshot=>{
   cngCloudLinkConnected=snapshot.val()===true;
@@ -2034,7 +2085,7 @@ function initSystemReset() { closeModal('modal-security'); setTimeout(() => { op
 function executeSystemReset() {
   let pin = document.getElementById('reset-admin-pin').value;
   if(pin === appSettings.adminPin) {
-    orders = []; history30Days = []; dueKhata = []; heldOrders = []; cart = []; stockRecords = {}; freeItems = [];
+    orders = []; history30Days = []; dueKhata = []; heldOrders = []; cart = []; freeItems = []; // Owner Reports, sweet stock records and stock headers are kept
     saveData();
     if(navigator.onLine) {
       db.ref('/').update({
@@ -2044,8 +2095,8 @@ function executeSystemReset() {
         history: [],
         dueKhata: [],
         heldOrders: [],
-        stockItemHeaders: stockItemHeaders,
-        stockRecords: {},
+        // stockRecords / stockItemHeaders / ownerReportsByDate intentionally
+        // absent: reset must never delete reports or sweet stock from cloud.
         freeItems: [],
         ledMatrix: ledMatrixSettings,
         lastUpdated: Date.now()
@@ -4008,8 +4059,11 @@ function restoreBackup() {
         if(data.settings && data.products) {
           appSettings=data.settings; products=data.products; orders=data.orders||[];
           history30Days=data.history||[]; dueKhata=data.dueKhata||[];
-          stockItemHeaders=data.stockItemHeaders||stockItemHeaders;
-          stockRecords=data.stockRecords||{};
+          // Merge-only: an old/empty backup can never wipe current sweet
+          // stock. Existing values win; backup only fills missing dates/items.
+          const stockMerge=cngMergeStockRecords(stockRecords,data.stockRecords,false);
+          stockRecords=stockMerge.merged;
+          stockItemHeaders=cngUnionStockHeaders(stockItemHeaders,parseFirebaseArray(data.stockItemHeaders));
           freeItems=data.freeItems||[];
           if(Array.isArray(data.ownerReports)) {
             mergeOwnerReports(data.ownerReports);
@@ -4017,6 +4071,7 @@ function restoreBackup() {
           }
           if(Array.isArray(data.imageVault)) localStorage.setItem(IMAGE_VAULT_KEY,JSON.stringify(data.imageVault));
           saveData(); applySettingsToUI(); initUI();
+          cngFillMissingStockInCloud(stockMerge.added);
           showToast("✅ Data Restored!");
         } else { showToast("❌ Invalid backup file!"); }
       } catch(err) { showToast("❌ Error reading file!"); }
