@@ -333,7 +333,19 @@
   function isFinalStatus(status, order) {
     if (status === 'printed_inside' || status === 'rejected') return true;
     if (order && order.noPrintFinal) return true;
+    /* Receipt animation: No Thanks + received = final saved-no-print.
+       Print / still-choosing keeps polling until printed inside. */
+    if (status === 'received_by_shop' && order &&
+        order.printChoice === 'no') return true;
     return status === 'received_by_shop' && autoPrintOff();
+  }
+  function setPrintChoice(order, choice) {
+    if (!order) return order;
+    order.printChoice = choice;
+    saveHistory(order);
+    if (choice === 'no' && order.status === 'received_by_shop')
+      emitStatus(order, 'received_by_shop', order.invoice, '');
+    return order;
   }
 
   /* ---------- orders ---------- */
@@ -353,6 +365,10 @@
     var catSettings = receiptSettings() || {};
     if (input.vatRate == null)
       input.vatRate = catSettings.vatRate != null ? Number(catSettings.vatRate) : 15;
+    /* Hold-print: sale saves in the shop at once, prints inside
+       only if staff tap Print on the receipt animation screen. */
+    input.note = 'cng:hold-print';
+    input.printChoice = 'pending';
     var order = client.createAndQueue(input);
     saveHistory(order);
     return order;
@@ -360,7 +376,10 @@
   function emitStatus(order, status, invoice, error) {
     var list = history();
     var rec = list.find(function (o) { return o.idempotencyKey === order.idempotencyKey; });
-    var noPrintFinal = status === 'received_by_shop' && autoPrintOff();
+    if (rec && rec.printChoice && !order.printChoice)
+      order.printChoice = rec.printChoice;
+    var noPrintFinal = status === 'received_by_shop' &&
+      (autoPrintOff() || order.printChoice === 'no');
     if (rec) {
       rec.status = status;
       if (invoice) rec.invoice = invoice;
@@ -467,6 +486,7 @@
         merged.status = prev.status;
         if (prev.invoice) merged.invoice = prev.invoice;
         if (prev.noPrintFinal) merged.noPrintFinal = true;
+      if (prev.printChoice) merged.printChoice = prev.printChoice;
       }
       byKey[o.idempotencyKey] = merged;
     });
@@ -759,13 +779,6 @@
   }
   function checkUpdate() {
     var current = (window.CupGoApp && CupGoApp.version && CupGoApp.version()) || cfg.appVersion;
-    /* PWA / web build: no APK exists to download. The service worker
-       is network-first for HTML/JS, so the running shell is already
-       the latest deployed one; the Update page offers Reload only. */
-    if (!window.CupGoApp) {
-      return Promise.resolve({ ok: true, pwa: true, current: current,
-        version: current, apkUrl: null, notes: '', newer: false });
-    }
     if (!cfg.updateManifestUrl) {
       return Promise.resolve({ ok: false, reason: 'update-server-not-set-yet', current: current });
     }
@@ -793,40 +806,8 @@
       window.CupGoApp.downloadAndInstall(apkUrl);
       return true;
     }
-    /* PWA / web: never offer an APK download — reload picks up the
-       latest deployed shell (network-first service worker). */
-    location.reload();
-    return true;
-  }
-  function isIosWeb() {
-    var ua = navigator.userAgent || '';
-    return /iPhone|iPad|iPod/i.test(ua) ||
-      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  }
-  /* Web file save/share: navigator.share with a File where supported
-     (iOS Safari: also for plain Save, since a.download on a blob is
-     unreliable there — the share sheet offers Save to Files);
-     otherwise a blob download link. Returns 'share' or
-     'browser-download', or null if sharing was cancelled/failed and
-     no download happened. */
-  function saveBlobWeb(name, blob, share) {
-    if ((share || isIosWeb()) && navigator.share && navigator.canShare &&
-        typeof File !== 'undefined') {
-      try {
-        var file = new File([blob], name, { type: blob.type });
-        if (navigator.canShare({ files: [file] })) {
-          navigator.share({ files: [file], title: name }).catch(function () {});
-          return 'share';
-        }
-      } catch (e) { /* fall through to blob download */ }
-    }
-    var a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = name;
-    document.body.appendChild(a);
-    a.click();
-    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
-    return 'browser-download';
+    window.open(apkUrl, '_blank');
+    return false;
   }
   function savePdfFile(name, bytes, share) {
     if (window.CupGoApp && window.CupGoApp.savePdfFile) {
@@ -838,16 +819,35 @@
       else window.CupGoApp.savePdfFile(name, btoa(bin));
       return 'downloads';
     }
-    return saveBlobWeb(name,
-      new Blob([bytes], { type: 'application/pdf' }), !!share);
+    var blob = new Blob([bytes], { type: 'application/pdf' });
+    if (share && navigator.share && navigator.canShare) {
+      var file = new File([blob], name, { type: 'application/pdf' });
+      if (navigator.canShare({ files: [file] })) {
+        navigator.share({ files: [file], title: name }).catch(function () {});
+        return 'share';
+      }
+    }
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+    return 'browser-download';
   }
   function saveTextFile(name, text) {
     if (window.CupGoApp && window.CupGoApp.saveTextFile) {
       window.CupGoApp.saveTextFile(name, text);
       return 'downloads';
     }
-    return saveBlobWeb(name,
-      new Blob([text], { type: 'text/plain;charset=utf-8' }), false);
+    var blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+    return 'browser-download';
   }
 
   /* Restore persistent session (pairing/login/outbox/catalog survive
@@ -896,6 +896,7 @@
     refreshCommands: refreshCommands, commandResult: commandResult,
     syncCatalog: syncCatalog, receiptSettings: receiptSettings,
     autoPrintOff: autoPrintOff, isFinalStatus: isFinalStatus,
+    setPrintChoice: setPrintChoice,
     isOnline: isOnline, pair: pair, isPaired: function () { return client.isPaired(); }, checkUpdate: checkUpdate,
     installUpdate: installUpdate, saveTextFile: saveTextFile, savePdfFile: savePdfFile,
     refreshHeaderStatus: refreshHeaderStatus, sha256Hex: sha256Hex,

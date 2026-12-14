@@ -235,8 +235,14 @@
       const processed = this.processed();
       const rec = processed[key] || { status: 'received_by_shop', invoice: sale ? sale.invoice : null, printCount: 0 };
       if (rec.printCount > 0) { rec.status = 'printed_inside'; return rec; }
-      if (!(opts && opts.manual) && !this._autoPrintOn()) {
-        /* Selling never stops, print or no print: the sale above is
+      const holdPrint = !!(order && order.note === 'cng:hold-print');
+      if (!(opts && opts.manual) && (holdPrint || !this._autoPrintOn())) {
+        /* Mobile receipt animation: the sale is submitted/saved at
+           once with a hold-print flag; it prints inside ONLY when
+           staff tap Print on the phone (manual reprint command).
+           No Thanks = saved, never printed. Same safe no-print path
+           as the auto-print tick below.
+           Selling never stops, print or no print: the sale above is
            already saved once (invoice/customer count/reports). With
            the tick OFF we book it WITHOUT printing inside and finish
            cleanly — wire status stays received_by_shop (the only
@@ -246,6 +252,7 @@
            (auto-print off) from the synced tick. Manual Reprint
            inside still prints this exact receipt. */
         rec.noPrint = true;
+        if (holdPrint) rec.holdPrint = true;
         rec.status = 'received_by_shop';
         rec.ackPending = true;
         processed[key] = rec; this.storage.save(this.keys.processed, processed);

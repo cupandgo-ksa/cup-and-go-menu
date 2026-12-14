@@ -202,7 +202,8 @@
       payment, paid, items, gross, discount, total, vat, vatRate,
       cashPart: parts.cashPart, cardPart: parts.cardPart,
       received, change, cashNote, showBalance,
-      note: String(input.note || ''), ts: now,
+      note: String(input.note || ''),
+      printChoice: input.printChoice || 'pending', ts: now,
       date: input.date || new Date(now).toISOString().slice(0, 10),
       status: 'queued', attempts: 0, invoice: null
     };
