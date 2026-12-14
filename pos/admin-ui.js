@@ -1992,6 +1992,16 @@
           : 'No saved report for ' + date + (admin
             ? '. Cashiers enter the daily report.'
             : '. Enter figures and tap Save Daily.');
+        var listEl = document.getElementById('admOwner-daily-list');
+        if (listEl) {
+          listEl.innerHTML = OR.dailyListHTML(ownerRows(), date);
+          listEl.querySelectorAll('[data-owner-list-day]').forEach(function (b) {
+            b.onclick = function () {
+              dateEl.value = b.dataset.ownerListDay;
+              loadDate(dateEl.value);
+            };
+          });
+        }
         recalc();
       }
       var dateEl = document.getElementById('admOwner-date');
@@ -2033,7 +2043,6 @@
         window.open('https://wa.me/?text=' + encodeURIComponent(text),
           '_blank');
       };
-      if (!admin) return;
       document.getElementById('admOwnerPdf').onclick = function () {
         try {
           var date = dateEl.value || OR.todayRiyadh();
@@ -2062,6 +2071,7 @@
             t('share') + '</button>' +
             '<button class="admBtn" id="admOwnerMonthWhatsApp">WhatsApp</button>' +
             '<button class="admBtn" id="admOwnerMonthCopy">Copy</button>' +
+            '<button class="admBtn" id="admOwnerMonthPrint">Print</button>' +
             '</div><p class="muted">Month-end: tap Share and send the ' +
             'PDF to the owner. Print is on the shop computer ' +
             '(Admin &gt; Owner Report).</p>');
@@ -2099,6 +2109,9 @@
           }
           document.getElementById('admOwnerMonthPdf').onclick = function () {
             saveMonthPdf(false);
+          };
+          document.getElementById('admOwnerMonthPrint').onclick = function () {
+            saveMonthPdf(true);
           };
           document.getElementById('admOwnerMonthShare').onclick = function () {
             saveMonthPdf(true);

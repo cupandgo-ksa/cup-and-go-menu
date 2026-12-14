@@ -335,6 +335,9 @@
       '<div style="display:flex;justify-content:space-between;font-size:16px;' +
       'color:#7a1226;margin-top:6px;font-weight:900;"><span>Total Cash:</span>' +
       '<b id="' + prefix + '-total-cash">0.00</b></div></div>' +
+      '<h4 style="color:#7a1226;font-size:12px;margin:10px 0 4px;">' +
+      'Daily Reports</h4><div id="' + prefix + '-daily-list" ' +
+      'style="max-height:220px;overflow:auto;"></div>' +
       '<div style="display:flex;gap:7px;margin-top:9px;">' +
       (admin ? '' : btn('Save', 'Save Daily', 'save',
         'background:linear-gradient(135deg,#00E676,#00B0FF);color:#000;')) +
@@ -343,19 +346,35 @@
       btn('WhatsApp', 'WhatsApp', 'whatsapp',
         'background:#25D366;color:#062b16;') +
       '</div>' +
-      (admin
-        ? '<div style="display:flex;gap:7px;margin-top:7px;">' +
-          btn('Pdf', 'Download PDF', 'pdf',
-            'background:#7a1226;color:#fff;') +
-          btn('Monthly', 'Monthly', 'monthly',
-            'background:rgba(0,132,255,0.2);color:#0A84FF;') +
-          '</div>'
-        : '') +
+      '<div style="display:flex;gap:7px;margin-top:7px;">' +
+      btn('Pdf', 'Download PDF', 'pdf',
+        'background:#7a1226;color:#fff;') +
+      btn('Monthly', 'Monthly', 'monthly',
+        'background:rgba(0,132,255,0.2);color:#0A84FF;') +
+      '</div>' +
       (admin ? '<p style="font-size:11px;color:#8a6a72;margin:10px 2px 0;">' +
         'View only — cashiers enter and save the daily report.</p>' :
         '<p style="font-size:11px;color:#8a6a72;margin:10px 2px 0;">' +
-        'Save Daily syncs to the shop computer. PDF / Monthly is Admin only.</p>') +
+        'Calculate, Save Daily, view daily / monthly, Copy, WhatsApp or PDF.</p>') +
       '</div>';
+  }
+  function dailyListHTML(rows, selected) {
+    rows = rowsOf(rows).slice().sort((a, b) => b.date.localeCompare(a.date));
+    if (!rows.length)
+      return '<p style="font-size:12px;color:#8a6a72;margin:4px 0;">' +
+        'No saved daily reports yet.</p>';
+    return rows.map(r => {
+      const d = stepData(r);
+      return '<button type="button" data-owner-list-day="' + esc(r.date) +
+        '" style="display:flex;width:100%;justify-content:space-between;' +
+        'gap:8px;padding:8px 10px;margin-top:5px;border-radius:11px;' +
+        'border:1px solid ' + (r.date === selected ? '#7a1226' : '#e8d3d8') +
+        ';background:' + (r.date === selected ? '#fdf3f5' : '#fff') +
+        ';color:#2b1218;font:inherit;font-size:12px;cursor:pointer;' +
+        'box-sizing:border-box;text-align:left;"><span>' + esc(r.date) +
+        '</span><span>Sale <b>' + money(r.sale) + '</b> · Cash <b>' +
+        money(d.final) + ' SAR</b></span></button>';
+    }).join('');
   }
   /* Monthly view — admin modal-owner-monthly + ownerMonthClosingHTML. */
   function monthlyHTML(rows, month) {
@@ -586,5 +605,5 @@
   return { FIELDS, LABELS, esc, money, validDate, todayRiyadh, calc,
     normalize, rowsOf, mergeImport, upsert, pack, unpack, monthRows,
     stepData, monthClosing, reportRange, dailyText, monthlyText, thermalHTML,
-    thermalMonthlyHTML, formHTML, monthlyHTML, pdfBytes, pdfLabel };
+    thermalMonthlyHTML, formHTML, dailyListHTML, monthlyHTML, pdfBytes, pdfLabel };
 });
