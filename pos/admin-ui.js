@@ -1435,7 +1435,7 @@
      Design matches the file background: white pinstripe glass,
      dark text, gold border — no maroon popup. */
   var OO = window.CNGOnlineOrders;
-  var ooCache = [], ooBusy = {}, ooSeen = {}, ooFilter = 'open';
+  var ooCache = [], ooBusy = {}, ooSeen = {}, ooFilter = 'new';
   var ooReportMode = 'day';
   var ooDay = OO ? OO.dayKey(Date.now()) : '';
   var ooDeliveryOn = true, ooDeliveryMsg = '';
@@ -1521,6 +1521,70 @@
       cancelled: ooT('REJECTED', 'مرفوض') }[s] || s;
   }
   function ooDisplayStatus(o) { return ooStatus(OO.displayStatus(o)); }
+  /* Dot status (Mohammed 2026-12-15): no long DELIVERED/REJECTED
+     word squeezing the phone row — green tick = delivered/collected,
+     red cross = rejected, amber dot = still running. Full word stays
+     as title/aria-label only. */
+  function ooStatusDot(o) {
+    var st = OO.displayStatus(o), label = ooStatus(st);
+    var bg = st === 'completed' ? '#0a7a55'
+      : st === 'cancelled' ? '#c0392b' : '#d99a16';
+    var mark = st === 'completed' ? '\u2713'
+      : st === 'cancelled' ? '\u2715' : '\u2022';
+    return '<span role="img" aria-label="' + esc(label) + '" title="' +
+      esc(label) + '" style="flex:none;width:24px;height:24px;' +
+      'border-radius:50%;background:' + bg + ';color:#fff;' +
+      'display:inline-flex;align-items:center;justify-content:center;' +
+      'font-size:13px;font-weight:900;line-height:1">' + mark + '</span>';
+  }
+  /* Receipt view for one online order (Mohammed 2026-12-15): View
+     opens the same receipt shape as Receipts/computer — not a card
+     under the list. Rejected = NOT PAID, no invoice/QR. */
+  function ooOpenReceipt(o) {
+    var rejected = OO.displayStatus(o) === 'cancelled';
+    var sale = OO.buildSale(o, { ts: o.acceptedAt || o.ts,
+      cashier: o.handledBy || 'Online' });
+    sale.invoice = o.invoice || null;
+    sale.ticketNo = o.ticketNo || null;
+    sale.paid = !rejected;
+    var order = Object.assign({}, sale, { paid: !rejected });
+    openSub(ooT('Online Order', 'طلب إلكتروني') + ' #' + OO.shortId(o),
+      ooDisplayStatus(o) + ' \u2022 SAR ' + o.total.toFixed(2),
+      function (el2) {
+        el2.insertAdjacentHTML('beforeend',
+          '<div class="admMsg" id="admMsg"></div>' +
+          (rejected ? '<p class="muted"><b>' +
+            ooT('REJECTED', 'مرفوض') + '</b>' +
+            (o.rejectReason ? ' \u2022 ' + esc(OO.rejectReasonLabel(
+              o.rejectReason, ui.getLang())) : '') + '</p>' : '') +
+          '<div class="receiptWrap">' +
+          Q.receiptHTML(order, sale, live.receiptSettings()) + '</div>' +
+          '<div class="admBtns"><button class="admBtn primary" ' +
+          'id="ooReceiptSave">' + t('saveDownload') + '</button>' +
+          '<button class="admBtn" id="ooReceiptShare">' + t('share') +
+          '</button></div>' +
+          (o.invoice && !rejected
+            ? '<div class="admBtns one"><button class="admBtn primary" ' +
+              'id="ooReceiptPrint">' +
+              ooT('Print inside', 'طباعة بالداخل') + '</button></div>'
+            : ''));
+        el2.querySelector('#ooReceiptSave').onclick = function () {
+          saveReceiptPdf(order); };
+        el2.querySelector('#ooReceiptShare').onclick = function () {
+          saveReceiptPdf(order, true); };
+        var pb = el2.querySelector('#ooReceiptPrint');
+        if (pb) pb.onclick = function () {
+          pb.disabled = true;
+          live.reprint({ invoice: o.invoice }).then(function (r) {
+            msg(r && r.ok ? ooT('Printed inside', 'تمت الطباعة بالداخل')
+              : ooT('Print failed', 'فشلت الطباعة'),
+              r && r.ok ? 'ok' : 'err');
+          }).catch(function () {
+            msg(ooT('Print failed', 'فشلت الطباعة'), 'err');
+          }).then(function () { pb.disabled = false; });
+        };
+      });
+  }
   function ooPay(o) {
     var due = OO.cashDue(o);
     if (o.paymentMethod === 'Card') return ooT('CARD', 'بطاقة');
@@ -1533,10 +1597,10 @@
     'box-shadow:0 10px 26px rgba(58,13,21,.10);color:#3a0d15;text-align:start';
   function ooCard(o, adminView) {
     var items = o.items.map(function (i) {
-      return '<div class="admKV"><span><b>' + i.qty + ' ×</b> ' + esc(i.name) +
+      return '<div class="admKV" style="display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid #f0dde2"><span style="flex:1;min-width:0"><b>' + i.qty + ' ×</b> ' + esc(i.name) +
         (i.options.length ? '<br><small>' + esc(i.options.join(' + ')) + '</small>' : '') +
         (i.note ? '<br><small>' + esc(i.note) + '</small>' : '') +
-        '</span><b>' + (i.price * i.qty).toFixed(2) + '</b></div>';
+        '</span><b style="flex:none;white-space:nowrap">' + (i.price * i.qty).toFixed(2) + '</b></div>';
     }).join('');
     var meta = '<div style="font-size:13px;color:#4a3438;line-height:1.7">' +
       ooT('Customer', 'العميل') + ': <b>' + esc(o.customerName || '—') + '</b>' +
@@ -1584,11 +1648,10 @@
           ooT('Received / Delivered', 'تم الاستلام / التوصيل') + '</button></div>';
     }
     return '<div style="' + ooCardStyle + '">' +
-      '<div style="display:flex;justify-content:space-between;gap:8px;align-items:center">' +
-      '<b style="font-size:16px">' + ooT('Online Order', 'طلب إلكتروني') + ' #' +
-      OO.shortId(o) + '</b><span style="font-size:12px;font-weight:900;' +
-      'background:#f7ecd2;color:#8a6a14;border-radius:999px;padding:4px 11px">' +
-      ooDisplayStatus(o) + '</span><span style="font-size:12px;font-weight:900;' +
+      '<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap">' +
+      '<b style="font-size:16px;flex:1;min-width:0">' + ooT('Online Order', 'طلب إلكتروني') + ' #' +
+      OO.shortId(o) + '</b>' + ooStatusDot(o) +
+      '<span style="font-size:12px;font-weight:900;flex:none;white-space:nowrap;' +
           'background:#e9f7ee;color:#15803d;border-radius:999px;padding:4px 11px">' +
           (o.fulfillment === 'pickup' ? ooT('PICKUP', 'استلام من المتجر')
             : ooT('DELIVERY', 'توصيل')) + '</span></div>' +
@@ -1596,15 +1659,15 @@
       esc(new Date(o.ts).toLocaleString(ui.getLang() === 'ar' ? 'ar-SA' : 'en-GB',
         { day: '2-digit', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true })) +
       '</div>' + items +
-      (o.discount ? '<div class="admKV"><span>' + ooT('Discount', 'خصم') +
-        '</span><b>-' + o.discount.toFixed(2) + '</b></div>' : '') +
-      (o.deliveryCharge ? '<div class="admKV"><span>' +
-        ooT('Delivery charge', 'رسوم التوصيل') + '</span><b>' +
+      (o.discount ? '<div class="admKV" style="display:flex;justify-content:space-between;gap:12px;padding:7px 0"><span style="flex:1;min-width:0">' + ooT('Discount', 'خصم') +
+        '</span><b style="flex:none;white-space:nowrap">-' + o.discount.toFixed(2) + '</b></div>' : '') +
+      (o.deliveryCharge ? '<div class="admKV" style="display:flex;justify-content:space-between;gap:12px;padding:7px 0"><span style="flex:1;min-width:0">' +
+        ooT('Delivery charge', 'رسوم التوصيل') + '</span><b style="flex:none;white-space:nowrap">' +
         o.deliveryCharge.toFixed(2) + '</b></div>' : '') + meta +
-      '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px">' +
-      '<span style="font-weight:900;font-size:13px;background:#f7ecd2;color:#8a6a14;' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:8px">' +
+      '<span style="font-weight:900;font-size:13px;background:#f7ecd2;color:#8a6a14;flex:1;min-width:0;' +
       'border-radius:10px;padding:5px 11px">' + ooPay(o) + '</span>' +
-      '<b style="font-size:20px">SAR ' + o.total.toFixed(2) + '</b></div>' +
+      '<b style="font-size:20px;flex:none;white-space:nowrap">SAR ' + o.total.toFixed(2) + '</b></div>' +
       btns + '</div>';
   }
   function ooOpenReject(o, redraw) {
@@ -1678,11 +1741,13 @@
   }
   function ooCashierPage(el) {
     function draw() {
-      var chips = [['open', ooT('Open', 'المفتوحة')], ['new', ooT('New', 'جديد')],
+      /* No Open chip (Mohammed 2026-12-15): New/Preparing/Ready/
+         On the way/History only, in serial order. */
+      var chips = [['new', ooT('New', 'جديد')],
         ['preparing', ooT('Preparing', 'قيد التحضير')], ['ready', ooT('Ready', 'جاهز')],
         ['on_the_way', ooT('On the way', 'في الطريق')],
         ['all', ooT('History', 'السجل')]].map(function (c) {
-        return '<button class="admBtn small" data-oof="' + c[0] + '" style="' +
+        return '<button class="admBtn small" data-oof="' + c[0] + '" style="width:100%;padding:11px 4px;font-size:13px;white-space:nowrap;' +
           (ooFilter === c[0]
             ? 'background:#f7ecd2;border-color:rgba(201,162,75,.9);color:#3a0d15'
             : 'background:#fff') + '">' + c[1] + '</button>';
@@ -1711,7 +1776,7 @@
         ooT('Closed message for customers (optional)', 'رسالة الإغلاق للعملاء (اختياري)') +
         '" style="flex:1;min-width:0;padding:12px;border:1.5px solid rgba(201,162,75,.8);border-radius:12px;font-size:14px;background:#fff">' +
         '<button class="admBtn small" id="ooMsgSave">' + ooT('Save', 'حفظ') + '</button></div>' +
-        '<div style="display:flex;flex-wrap:wrap;gap:7px;margin-bottom:12px">' +
+        '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-bottom:12px">' +
         chips + '</div>' +
         (list.length ? list.map(function (o) { return ooCard(o, false); }).join('')
           : '<p class="muted">' + ooT('No online orders here yet.',
@@ -1788,14 +1853,28 @@
         return '<tr><td>' + esc(r.name) + '</td><td>' + r.price.toFixed(2) +
           '</td><td>' + r.qty + '</td><td>' + r.amount.toFixed(2) + '</td></tr>';
       }).join('') || '<tr><td colspan="4">' + t('noData') + '</td></tr>';
+      /* Compact phone rows (Mohammed 2026-12-15): the 7-column table
+         pushed View off-screen. Dot + order/customer + SAR + View,
+         everything inside the phone width, nothing squeezed out. */
       var orderRows = list.map(function (o) {
-        return '<tr><td>#' + OO.shortId(o) + '</td><td>' +
-          esc(o.customerName || '—') + '</td><td>' +
-          (o.invoice ? '#' + o.invoice : '—') + '</td><td>' + o.paymentMethod +
-          '</td><td>' + o.total.toFixed(2) + '</td><td>' + ooDisplayStatus(o) +
-          '</td><td><button type="button" class="admBtn small" data-oo-view="' +
-          esc(o.key) + '">' + ooT('View', 'عرض') + '</button></td></tr>';
-      }).join('') || '<tr><td colspan="7">' + t('noData') + '</td></tr>';
+        return '<div style="display:flex;align-items:center;gap:9px;' +
+          'padding:10px 2px;border-bottom:1px solid #f0dde2">' +
+          ooStatusDot(o) +
+          '<div style="flex:1;min-width:0"><b style="display:block;' +
+          'white-space:nowrap;overflow:hidden;text-overflow:ellipsis">#' +
+          OO.shortId(o) + ' \u2022 ' + esc(o.customerName || '—') + '</b>' +
+          '<small style="color:#7a6a6e;font-weight:700">' +
+          (o.invoice ? '#' + o.invoice + ' \u2022 ' : '') +
+          o.paymentMethod + ' \u2022 ' +
+          esc(new Date(o.ts).toLocaleString(
+            ui.getLang() === 'ar' ? 'ar-SA' : 'en-GB',
+            { day: '2-digit', month: 'short', hour: 'numeric',
+              minute: '2-digit', hour12: true })) + '</small></div>' +
+          '<b style="flex:none">' + o.total.toFixed(2) + '</b>' +
+          '<button type="button" class="admBtn small" style="flex:none" ' +
+          'data-oo-view="' + esc(o.key) + '">' +
+          ooT('View', 'عرض') + '</button></div>';
+      }).join('') || '<p class="muted">' + t('noData') + '</p>';
       el.innerHTML = '<div class="admMsg" id="admMsg"></div>' +
         '<p class="muted">' + ooT('Report only — orders are accepted and printed from the cashier side.',
           'تقرير فقط — قبول وطباعة الطلبات من جهة الكاشير.') + '<br><b>' +
@@ -1835,14 +1914,7 @@
         ooT('Price', 'السعر') + '</th><th>' + ooT('Qty', 'الكمية') + '</th><th>' +
         ooT('Amount', 'المبلغ') + '</th></tr>' + itemRows + '</table>' +
         '<h3 style="margin-top:16px">' + ooT('All online invoices', 'كل الفواتير الإلكترونية') + '</h3>' +
-        '<table class="admTable"><tr><th>' + ooT('Order', 'طلب') + '</th><th>' +
-        ooT('Customer', 'العميل') + '</th><th>' + ooT('Invoice', 'فاتورة') +
-        '</th><th>' + ooT('Pay', 'الدفع') + '</th><th>SAR</th><th>' +
-        ooT('Status', 'الحالة') + '</th><th></th></tr>' + orderRows + '</table>' +
-        (ooReportViewKey && ooCache.find(function (x) { return x.key === ooReportViewKey; })
-          ? '<div id="ooReportDetail" style="margin-top:14px">' +
-            ooCard(ooCache.find(function (x) { return x.key === ooReportViewKey; }), true) +
-            '</div>' : '');
+        orderRows;
       el.querySelector('#ooModeDay').onclick = function () { ooReportMode = 'day'; draw(); };
       el.querySelector('#ooModeMonth').onclick = function () { ooReportMode = 'month'; draw(); };
       function applySearch(silent) {
@@ -1882,11 +1954,9 @@
       });
       el.querySelectorAll('[data-oo-view]').forEach(function (b) {
         b.onclick = function () {
-          ooReportViewKey = (ooReportViewKey === b.dataset.ooView)
-            ? null : b.dataset.ooView;
-          draw();
-          var det = el.querySelector('#ooReportDetail');
-          if (det) det.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          var o = ooCache.find(function (x) {
+            return x.key === b.dataset.ooView; });
+          if (o) ooOpenReceipt(o);
         };
       });
     }
