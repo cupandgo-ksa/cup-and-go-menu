@@ -1782,21 +1782,16 @@
       }
       el.insertAdjacentHTML('beforeend',
         field(t('search'), 'admMoreSearch', '', 'search',
-          'placeholder="Item / cashier / payment"') +
+          'placeholder="Cashier / payment"') +
+        /* Mohammed 2026-12-14: More Reports keeps only Cashier /
+           Payment / Tax-Profit + search + Save. No Item list and
+           no VAT Period / Audit / backup sections below. */
         '<p class="muted" id="admMoreNote">' + t('phoneOnly') + '</p><div id="admMoreBody">' +
-        '<h2>Item</h2>' + reportList(itemRows(), 'Item') +
-        '<h2 style="margin-top:16px">Cashier</h2>' + reportList(groupBy(function (o) { return o.cashier || '-'; }), 'Cashier') +
+        '<h2>Cashier</h2>' + reportList(groupBy(function (o) { return o.cashier || '-'; }), 'Cashier') +
         '<h2 style="margin-top:16px">Payment</h2>' + reportList(groupBy(function (o) { return o.payment || '-'; }), 'Payment') +
         '<h2 style="margin-top:16px">Tax / Profit</h2>' + reportList([Object.assign({ label: 'VAT' }, summarize(orders))], 'Tax / Profit') +
         '</div>' +
-        '<h2 style="margin-top:16px">VAT Period (ZATCA)</h2><div id="admVatBody">' +
-        vatPeriodHtml(phoneVatPeriod(), t('phoneOnly')) + '</div>' +
-        '<h2 style="margin-top:16px">Audit Log</h2><div id="admAuditBody">' +
-        auditHtml(null) + '</div>' +
-        '<div id="admBackupReminder">' + backupReminderHtml(null) + '</div>' +
-        '<div class="admBtns one"><button class="admBtn primary" id="admMoreSave">' + t('saveDownload') + '</button></div>' +
-        '<p class="muted">Locked: reports and order history are never deleted. ' +
-        'Corrections are made with a credit note, not by resetting reports.</p>');
+        '<div class="admBtns one"><button class="admBtn primary" id="admMoreSave">' + t('saveDownload') + '</button></div>');
       document.getElementById('admMoreSearch').oninput = function () {
         var q = this.value.trim().toLowerCase();
         document.querySelectorAll('#admMoreBody .admRow').forEach(function (r) {
@@ -1812,19 +1807,6 @@
       if (live.transport.getReports) {
         live.transport.getReports().then(function (r) {
           if (!r) return;
-          var vatBox = document.getElementById('admVatBody');
-          if (vatBox && r.vatPeriod) {
-            vatBox.innerHTML = vatPeriodHtml(r.vatPeriod, 'Shop computer');
-          }
-          var auditBox = document.getElementById('admAuditBody');
-          if (auditBox && (r.audit || r.auditRecent)) {
-            auditBox.innerHTML = auditHtml(r.audit || r.auditRecent);
-          }
-          var backupBox = document.getElementById('admBackupReminder');
-          if (backupBox && r.backup) {
-            backupBox.innerHTML = backupReminderHtml(
-              r.backup.lastBackupAt || r.backup.posAutoBackupAt || null);
-          }
           var m = r.more;
           if (!m || !m.cashier) return;
           var archItemRows = archItems(r.archive, '', '').map(function (i) {
@@ -1849,8 +1831,7 @@
           moreClosing = mergeClosing(closingOfOrders(orders),
             archClosing(r.archive, '', ''));
           document.getElementById('admMoreBody').innerHTML =
-            '<h2>Item</h2>' + reportList(mergeItemRows((m.item && m.item.rows) || itemRows()), 'Item') +
-            '<h2 style="margin-top:16px">Cashier</h2>' + reportList(m.cashier.rows || [], 'Cashier') +
+            '<h2>Cashier</h2>' + reportList(m.cashier.rows || [], 'Cashier') +
             '<h2 style="margin-top:16px">Payment</h2>' + reportList((m.payment && m.payment.rows) || [], 'Payment') +
             '<h2 style="margin-top:16px">Tax / Profit</h2>' + reportList((m.vat && m.vat.rows) || [], 'Tax / Profit');
         }).catch(function () {});
