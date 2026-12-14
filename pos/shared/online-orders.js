@@ -5,7 +5,13 @@
    Flow (Mohammed 2026-12-14): customer orders in the customer app ->
    cashier popup -> Accept + Print (sale booked once on the shop
    computer, exact receipt prints inside) -> Preparing -> Ready ->
-   Delivered. Reject only before Accept. Admin sees reports only. */
+   Delivered. Reject only before Accept. Admin sees reports only.
+   Driver step (v1.4.63): after Ready the driver taps On the way,
+   then Received/Delivered. On the way is NOT a new Firebase status:
+   it is sentToDriver=true (+ handledBy/statusAt, fields the live
+   rules already allow staff to write), so no rules publish is
+   needed; Received is the existing ready/preparing -> completed.
+   Customer tracking already shows On the way for sentToDriver. */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.CNGOnlineOrders = factory();
@@ -24,6 +30,26 @@
     if (s === 'delivered' || s === 'done') return 'completed';
     return STATUSES.indexOf(s) > -1 ? s : 'new';
   }
+  /* Reject reasons (EN/AR). Stored without a rules publish: the
+     live Firebase rules let staff write handledBy (string <=80)
+     but no free-text reason field, so the code rides in handledBy
+     as "Name|reject:<code>" and normalize() splits it back out.
+     A future rules file can add a real rejectReason field;
+     normalize() already reads it if present. */
+  var REJECT_REASONS = [
+    { code: 'item_unavailable', en: 'Item unavailable',
+      ar: 'الصنف غير متوفر' },
+    { code: 'shop_busy', en: 'Shop busy / closed',
+      ar: 'المحل مشغول / مغلق' },
+    { code: 'delivery_area', en: 'Delivery area not covered',
+      ar: 'منطقة التوصيل غير مشمولة' },
+    { code: 'other', en: 'Other reason', ar: 'سبب آخر' }
+  ];
+  function rejectReasonLabel(code, lang) {
+    var r = REJECT_REASONS.find(function (x) { return x.code === code; });
+    if (!r) return '';
+    return lang === 'ar' ? r.ar : r.en;
+  }
   /* Allowed cashier transitions. Reject (cancelled) only from new:
      after Accept a sale/invoice exists, so cancelling must go through
      the Admin Credit Note flow, never by deleting the order/sale. */
@@ -35,7 +61,18 @@
     'cancelled': []
   };
   function canTransition(from, to) {
+    if (to === 'on_the_way')
+      return normStatus(from) === 'preparing' || normStatus(from) === 'ready';
+    if (from === 'on_the_way') return normStatus(to) === 'completed';
     return (NEXT[normStatus(from)] || []).indexOf(normStatus(to)) > -1;
+  }
+  /* Driver has left with the order but it is not delivered yet. */
+  function isOnTheWay(o) {
+    return !!(o && o.sentToDriver &&
+      (o.status === 'preparing' || o.status === 'ready'));
+  }
+  function displayStatus(o) {
+    return isOnTheWay(o) ? 'on_the_way' : normStatus(o && o.status);
   }
   function isOpen(o) {
     var s = normStatus(o && o.status);
@@ -100,12 +137,15 @@
       housePhotoUrl: str(raw.housePhotoUrl, 500),
       invoice: raw.invoice != null ? Number(raw.invoice) : null,
       ticketNo: raw.ticketNo != null ? Number(raw.ticketNo) : null,
-      handledBy: str(raw.handledBy, 80),
+      handledBy: str(raw.handledBy, 80).replace(/\|reject:[a-z_]+$/, ''),
+      rejectReason: str(raw.rejectReason, 40) ||
+        ((String(raw.handledBy || '').match(/\|reject:([a-z_]+)$/) || [])[1] || ''),
       acceptedAt: Number(raw.acceptedAt) || 0,
       readyAt: Number(raw.readyAt) || 0,
       completedAt: Number(raw.completedAt) || 0,
       cancelledAt: Number(raw.cancelledAt) || 0,
       sentToDriver: !!raw.sentToDriver,
+      statusAt: Number(raw.statusAt) || 0,
       source: str(raw.source, 24)
     };
   }
@@ -167,6 +207,7 @@
      Cancelled/new are counted separately, never in money. */
   function aggregate(orders) {
     var r = { orders: 0, accepted: 0, cancelled: 0, waiting: 0,
+      onTheWay: 0, delivered: 0,
       total: 0, cash: 0, card: 0, deliveryCharge: 0, discount: 0,
       itemsQty: 0, items: {} };
     (orders || []).forEach(function (o) {
@@ -175,6 +216,8 @@
       if (o.status === 'cancelled') { r.cancelled++; return; }
       if (o.status === 'new') { r.waiting++; return; }
       r.accepted++;
+      if (isOnTheWay(o)) r.onTheWay++;
+      if (o.status === 'completed') r.delivered++;
       r.total = round2(r.total + o.total);
       if (o.paymentMethod === 'Card') r.card = round2(r.card + o.total);
       else r.cash = round2(r.cash + o.total);
@@ -193,25 +236,73 @@
     delete r.items;
     return r;
   }
-  function filterRange(orders, fromDay, toDay) {
+  /* Report day of an order: the booked sale's business date when the
+     shop computer has booked it (so the Online Report matches the
+     Day Close totals even for orders placed/accepted after
+     midnight), otherwise the calendar day the customer ordered. */
+  function orderDay(o, sale) {
+    if (sale && /^\d{4}-\d{2}-\d{2}$/.test(String(sale.date || '')))
+      return sale.date;
+    return dayKey(o && o.ts);
+  }
+  function filterRange(orders, fromDay, toDay, dateOf) {
     return (orders || []).filter(function (o) {
-      var d = dayKey(o.ts);
+      var d = dateOf ? dateOf(o) : dayKey(o.ts);
       return (!fromDay || d >= fromDay) && (!toDay || d <= toDay);
     });
   }
+  /* Receipt channel: ONLINE (customer app) vs DELIVERY (manual
+     delivery sale) vs SHOP (counter). Online sales are booked with
+     mode 'delivery' + source 'Online Order' + onlineOrderKey. */
+  function saleChannel(sale) {
+    if (!sale) return 'shop';
+    if (sale.onlineOrderKey || sale.source === 'Online Order')
+      return 'online';
+    if (sale.mode === 'delivery' || sale.payment === 'Delivery')
+      return 'delivery';
+    return 'shop';
+  }
+  /* Receipts list order: newest date first, then highest invoice
+     serial first (then newest time). */
+  function sortReceipts(list) {
+    return (list || []).slice().sort(function (a, b) {
+      var da = String(a.date || ''), db = String(b.date || '');
+      if (da !== db) return db < da ? -1 : 1;
+      var ia = Number(a.invoice), ib = Number(b.invoice);
+      if (isFinite(ia) && isFinite(ib) && ia !== ib) return ib - ia;
+      return (Number(b.ts) || 0) - (Number(a.ts) || 0);
+    });
+  }
   /* Status write payload for Firebase (partial update). */
-  function statusPatch(o, to, by, now) {
-    to = normStatus(to); now = Number(now) || Date.now();
+  function statusPatch(o, to, by, now, reasonCode) {
+    now = Number(now) || Date.now();
+    /* On the way: no status write (live rules allow only the known
+       status transitions); sentToDriver/handledBy/statusAt are the
+       already-allowed staff fields. statusAt doubles as the sent
+       time for the customer tracking timer. */
+    if (to === 'on_the_way')
+      return { sentToDriver: true, handledBy: str(by, 80), statusAt: now };
+    to = normStatus(to);
     var p = { status: to, handledBy: str(by, 80), statusAt: now };
     if (to === 'preparing') p.acceptedAt = now;
     if (to === 'ready') p.readyAt = now;
     if (to === 'completed') { p.completedAt = now; p.sentToDriver = true; }
-    if (to === 'cancelled') p.cancelledAt = now;
+    if (to === 'cancelled') {
+      p.cancelledAt = now;
+      var rc = REJECT_REASONS.some(function (x) {
+        return x.code === reasonCode; }) ? reasonCode : 'other';
+      p.handledBy = (str(by, 55) || 'Cashier') + '|reject:' + rc;
+    }
     return p;
   }
   return { round2: round2, STATUSES: STATUSES, normStatus: normStatus,
     canTransition: canTransition, isOpen: isOpen, shortId: shortId,
+    isOnTheWay: isOnTheWay, displayStatus: displayStatus,
     normalize: normalize, cashDue: cashDue, buildSale: buildSale,
     dayKey: dayKey, aggregate: aggregate, filterRange: filterRange,
+    orderDay: orderDay, saleChannel: saleChannel,
+    REJECT_REASONS: REJECT_REASONS,
+    rejectReasonLabel: rejectReasonLabel,
+    sortReceipts: sortReceipts,
     statusPatch: statusPatch };
 });

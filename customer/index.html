@@ -2666,10 +2666,14 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
                             statusTxt = isArabic ? 'جاري التحضير...' : 'Preparing...';
                             statusSub = isArabic ? 'أكد الكاشير الطلب ويجري تحضيره الآن' : 'Cashier accepted your order · Now preparing';
                             colorTxt = '#ff3b30'; stagePct = 66; stageNo = 2;
-                        } else if(isReady){
+                        } else if(isReady && o.sentToDriver){
                             statusTxt = isArabic ? 'طلبك في الطريق' : 'Your order is on its way';
                             statusSub = isArabic ? 'سيتصل بك السائق عند وصوله' : 'The driver will call you when he arrives';
                             colorTxt = '#ff3b30'; stagePct = 100; stageNo = 3;
+                        } else if(isReady){
+                            statusTxt = isArabic ? 'طلبك جاهز' : 'Your order is ready';
+                            statusSub = isArabic ? 'سيخرج السائق قريباً' : 'The driver will leave soon';
+                            colorTxt = '#ff3b30'; stagePct = 66; stageNo = 2;
                         } else {
                             statusTxt = tPrep; statusSub = ''; colorTxt = '#ff3b30'; stagePct = 66; stageNo = 2;
                         }
@@ -2718,8 +2722,35 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
             db.ref('/customerOrders').on('value', snap => {
                 const myPhone = localStorage.getItem('cng_phone'); if(!myPhone) return;
                 let held = snap.val() || []; if(!Array.isArray(held)) held = Object.values(held);
-                held.filter(o => cngOrderBelongsToThisCustomer(o,myPhone) && String(o.status||'').toLowerCase() === 'ready').forEach(o => triggerReadyPopup(o.id));
+                held.filter(o => cngOrderBelongsToThisCustomer(o,myPhone) && o.sentToDriver && String(o.status||'').toLowerCase() !== 'completed' && String(o.status||'').toLowerCase() !== 'cancelled').forEach(o => triggerReadyPopup(o.id));
+                held.filter(o => cngOrderBelongsToThisCustomer(o,myPhone) && String(o.status||'').toLowerCase() === 'cancelled' && cngRejectReason(o)).forEach(o => triggerRejectNotification(o));
             });
+        }
+        function cngRejectReason(o){
+            var labels={item_unavailable:['Item unavailable','الصنف غير متوفر'],
+              shop_busy:['Shop busy / closed','المحل مشغول / مغلق'],
+              delivery_area:['Delivery area not covered','منطقة التوصيل غير مشمولة'],
+              other:['Other reason','سبب آخر']};
+            var code=String((o&&o.rejectReason)||'')||
+              ((String((o&&o.handledBy)||'').match(/\|reject:([a-z_]+)$/)||[])[1]||'');
+            var pair=labels[code]; if(!pair)return '';
+            return isArabic?pair[1]:pair[0];
+        }
+        window.cngRejectReason=cngRejectReason;
+        function triggerRejectNotification(o){
+            let notifiedList = JSON.parse(localStorage.getItem('cng_reject_notified') || '[]');
+            if(notifiedList.includes(o.id)) return;
+            notifiedList.push(o.id);
+            localStorage.setItem('cng_reject_notified', JSON.stringify(notifiedList));
+            var reason=cngRejectReason(o);
+            var msg=isArabic?('تم رفض طلبك #'+o.id+(reason?(' — '+reason):''))
+                            :('Your order #'+o.id+' was rejected'+(reason?(' — '+reason):''));
+            try{showToast(msg);}catch(e){}
+            try{playBeep();}catch(e){}
+            speakCustomerStatus('Sorry, your order was rejected.'+(reason?(' '+reason+'.'):''),
+              'عذراً، تم رفض طلبك.'+(reason?(' '+reason+'.'):''));
+            addNotification(msg);
+            try{if(typeof window.cngTrackRefresh==='function')window.cngTrackRefresh();}catch(e){}
         }
         function triggerReadyPopup(orderId) {
             let notifiedList = JSON.parse(localStorage.getItem('cng_notified') || '[]'); if(notifiedList.includes(orderId)) return;
@@ -6240,7 +6271,8 @@ var CNG_CHECK_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
             itemsHtml+='<div style="display:flex;justify-content:space-between;gap:8px;padding:3px 0;color:#394150"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(histItemName(it))+(it.flavour&&typeof window.cngFlavourName==='function'?((typeof window.cngFlavourDotHtml==='function'?window.cngFlavourDotHtml(it.flavour)+' ':'')+' — '+esc(window.cngFlavourName(it.flavour))):'')+(it.size&&typeof window.cngSizeName==='function'?' — '+esc(window.cngSizeName(it.size)):'')+' &times; '+Number(it.qty||1)+'</span><span style="white-space:nowrap;flex:0 0 auto">'+Number(it.price||0).toFixed(2)+' &#65020;</span></div>';
           });
           var st=String(o.status||'new').toLowerCase();
-          var statusTxt=st==='ready'?tr('Ready','جاهز'):st==='completed'?tr('Completed','مكتمل'):st==='cancelled'?tr('Cancelled','ملغي'):tr('Preparing','قيد التحضير');
+          var _rej=(typeof window.cngRejectReason==='function')?window.cngRejectReason(o):'';
+          var statusTxt=(o.sentToDriver&&st!=='completed'&&st!=='cancelled')?tr('On the way','في الطريق'):st==='ready'?tr('Ready','جاهز'):st==='completed'?tr('Completed','مكتمل'):st==='cancelled'?(tr('Rejected','مرفوض')+(_rej?(' — '+_rej):'')):tr('Preparing','قيد التحضير');
           var isReceived=!!o.receivedByCustomer||(st==='completed'&&!!o.receivedAt);
           var timerHtml='';
           if(!isReceived&&(st==='new'||st==='preparing'||st==='ready'||st==='completed')&&Number(o.timestamp||o.id||0)>0){
@@ -6574,7 +6606,7 @@ var CNG_CHECK_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
         byId[k]=cur;
       }
       if(lo.sentToDriver&&(!cur.sentToDriver||Number(lo.sentAt||0)>Number(cur.sentAt||0))){
-        cur=Object.assign({},cur,{sentToDriver:true,sentAt:lo.sentAt});
+        cur=Object.assign({},cur,{sentToDriver:true,sentAt:lo.sentAt,statusAt:lo.statusAt||cur.statusAt});
         byId[k]=cur;
       }
     });
@@ -6588,6 +6620,14 @@ var CNG_CHECK_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
       var o=active[0];
       return {order:o, state:o.sentToDriver?'ontheway':'preparing'};
     }
+    /* Rejected with a reason: show it live in the tracking frame
+       (newest order, last 12h) instead of silently hiding. */
+    var rej=dels.filter(function(o){
+      return String(o.status||'').toLowerCase()==='cancelled'&&
+        Date.now()-Number(o.timestamp||o.id||0)<12*3600*1000&&
+        (o.rejectReason||/\|reject:[a-z_]+$/.test(String(o.handledBy||'')));
+    }).sort(function(a,b){return Number(b.timestamp||b.id||0)-Number(a.timestamp||a.id||0);});
+    if(rej.length) return {order:rej[0], state:'rejected'};
     /* completed / received orders NEVER show here: once Received, the
        frame, the Tracking button and the modal all hide; the delivered
        order lives only in the customer's order history. */
@@ -6694,7 +6734,7 @@ var CNG_CHECK_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
       return;
     }
     if(curState!=='ontheway'&&curState!=='delivered') return;
-    var sentAt=Number((curOrder&&curOrder.sentAt)||0);
+    var sentAt=Number((curOrder&&(curOrder.sentAt||curOrder.statusAt))||0);
     var elapsed=curState==='delivered'?JOURNEY_MS:Math.max(0,Date.now()-sentAt);
     if(elapsed>JOURNEY_MS) elapsed=JOURNEY_MS;
     var timerEl=$('cngTrackTimer');
@@ -6738,6 +6778,20 @@ var CNG_CHECK_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
     frameEl.style.display='';
     frameEl.classList.toggle('cng-trk-delivered', state==='delivered');
     var titleEl=$('cngTrackTitle'), subEl=$('cngTrackSub');
+    if(state==='rejected'){
+      var _reason=(typeof window.cngRejectReason==='function')
+        ?window.cngRejectReason(order):'';
+      if(titleEl) titleEl.textContent=isAr()?'تم رفض طلبك':'Your order was rejected';
+      if(subEl) subEl.textContent=_reason||
+        (isAr()?'عذراً، لا يمكننا تنفيذ هذا الطلب':'Sorry, we cannot take this order');
+      if(actionsEl) actionsEl.style.display='none';
+      var _dr=$('cngTrackDriver'); if(_dr) _dr.style.display='none';
+      renderSteps('preparing');
+      stopRotation(); stopTick();
+      var _timer=$('cngTrackTimer'); if(_timer) _timer.textContent='00:00 / 15:00';
+      positionBike(0);
+      return;
+    }
     if(state==='preparing'){
       if(titleEl) titleEl.textContent=t.prepTitle;
       if(subEl) subEl.textContent=t.prepSub;

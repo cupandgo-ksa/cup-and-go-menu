@@ -4360,7 +4360,7 @@ let activeNewCustomerOrder = null;
 let customerAlertAudio = null;
 let customerAlertRepeatTimer = null;
 let customerAlertElapsedTimer = null;
-let customerAlertSoundEnabled = true;
+let customerAlertSoundEnabled = false; /* order sound removed */
 let lateOrderNotifiedIds = new Set();
 let lateOrderTimer = null;
 
@@ -4412,7 +4412,10 @@ function customerOrderLateMinutes(o){
 function checkLateCustomerOrders(){
   let lateNow=[];
   customerOrdersCache.forEach(o=>{const mins=customerOrderLateMinutes(o);if(mins>0)lateNow.push({o,mins});});
-  lateNow.forEach(({o,mins})=>{const id=String(o.id);if(!lateOrderNotifiedIds.has(id)){lateOrderNotifiedIds.add(id);showToast(`⚠️ Late order #${id} — ${mins} min late`);try{beepCustomerAlert();setTimeout(beepCustomerAlert,500);}catch(e){}}});
+  /* Orders are worked in the POS cashier now: this admin is
+     control/records only — no order popup, no order sound, no
+     late-order toast/beep. Counts and lists below stay silent. */
+  lateNow.forEach(({o})=>{lateOrderNotifiedIds.add(String(o.id));});
   const liveIds=new Set(lateNow.map(x=>String(x.o.id)));
   [...lateOrderNotifiedIds].forEach(id=>{if(!liveIds.has(id))lateOrderNotifiedIds.delete(id);});
   updateCustomerControlCounts();renderCustomerControlIfOpen();
@@ -4453,10 +4456,9 @@ function updateCustomerControlCounts(){
   safeSet('cc-active-count','innerText',late?`${active} active · ${late} late`:`${active} active`);
   safeSet('cc-history-count','innerText',history+' orders');
 }
-function beepCustomerAlert(){
-  try{ const C=window.AudioContext||window.webkitAudioContext; if(!C)return; customerAlertAudio=customerAlertAudio||new C(); const ctx=customerAlertAudio; if(ctx.state==='suspended')ctx.resume(); const now=ctx.currentTime; [0,0.18,0.36].forEach((t,i)=>{let o=ctx.createOscillator(),g=ctx.createGain();o.type='sine';o.frequency.value=740+i*130;g.gain.setValueAtTime(.0001,now+t);g.gain.exponentialRampToValueAtTime(.18,now+t+.02);g.gain.exponentialRampToValueAtTime(.0001,now+t+.14);o.connect(g);g.connect(ctx.destination);o.start(now+t);o.stop(now+t+.15);}); }catch(e){}
-}
+function beepCustomerAlert(){ return; /* order sound removed: POS cashier alerts */ }
 function speakNewCustomerOrder(o,totalQty){
+  return false; /* order voice removed: POS cashier alerts */
   if(!customerAlertSoundEnabled)return false;
   try{
     if(!('speechSynthesis' in window))return false;
@@ -4480,9 +4482,7 @@ function updateCustomerAlertElapsed(o){
 }
 function startCustomerAlertRinging(){
   stopCustomerAlertRinging();
-  if(!customerAlertSoundEnabled)return;
-  beepCustomerAlert();
-  customerAlertRepeatTimer=setInterval(()=>{if(activeNewCustomerOrder && !document.hidden)beepCustomerAlert();},2800);
+  return; /* order ringing removed: POS cashier alerts */
 }
 function toggleCustomerAlertSound(){
   customerAlertSoundEnabled=!customerAlertSoundEnabled;
@@ -4502,10 +4502,13 @@ function reconcileCustomerOrderAlert(customers){
 ['pointerdown','touchstart','keydown'].forEach(ev=>document.addEventListener(ev,()=>{try{if(customerAlertAudio?.state==='suspended')customerAlertAudio.resume();}catch(e){}},{once:true,passive:true}));
 
 function queueNewCustomerOrder(o){
-  const id=String(o?.id||''); if(!id)return;
-  if(activeNewCustomerOrder && String(activeNewCustomerOrder.id)===id) return;
-  if(newCustomerOrderQueue.some(x=>String(x?.id)===id)) return;
-  newCustomerOrderQueue.push(o); if(!activeNewCustomerOrder)showNextCustomerOrder();
+  /* No order popup in website admin (orders live in POS cashier).
+     The order still arrives silently in the records list. */
+  newCustomerOrderQueue.length=0; activeNewCustomerOrder=null;
+  const el=document.getElementById('new-customer-order-alert');
+  if(el)el.style.display='none';
+  stopCustomerAlertRinging(); stopCustomerAlertElapsed();
+  return;
 }
 function showNextCustomerOrder(){
   /* FIX 19F — records-only admin: never show the automatic new-order popup. New orders arrive silently in the list; the queue is drained and nothing is displayed or rung. */

@@ -1348,6 +1348,7 @@
   var ooDay = OO ? OO.dayKey(Date.now()) : '';
   var ooDeliveryOn = true, ooDeliveryMsg = '';
   var ooMonth = ooDay.slice(0, 7);
+  var ooReportTouched = false, ooReportViewKey = null;
   function ooT(en, arb) { return ui.getLang() === 'ar' ? arb : en; }
   function ooUserName() { var u = ui.getUser(); return (u && u.name) || 'Cashier'; }
   function ooFetch() {
@@ -1389,9 +1390,11 @@
   }
   function ooStatus(s) {
     return { new: ooT('NEW', 'جديد'), preparing: ooT('PREPARING', 'قيد التحضير'),
-      ready: ooT('READY', 'جاهز'), completed: ooT('DELIVERED', 'تم التوصيل'),
+      ready: ooT('READY', 'جاهز'), on_the_way: ooT('ON THE WAY', 'في الطريق'),
+      completed: ooT('DELIVERED', 'تم التوصيل'),
       cancelled: ooT('REJECTED', 'مرفوض') }[s] || s;
   }
+  function ooDisplayStatus(o) { return ooStatus(OO.displayStatus(o)); }
   function ooPay(o) {
     var due = OO.cashDue(o);
     if (o.paymentMethod === 'Card') return ooT('CARD', 'بطاقة');
@@ -1422,6 +1425,8 @@
       (o.customerNote ? '<br>' + ooT('Note', 'ملاحظة') + ': <b>' +
         esc(o.customerNote) + '</b>' : '') +
       (o.invoice ? '<br>' + ooT('Invoice', 'فاتورة') + ' <b>#' + o.invoice + '</b>' : '') +
+      (o.rejectReason ? '<br>' + ooT('Reject reason', 'سبب الرفض') + ': <b>' +
+        esc(OO.rejectReasonLabel(o.rejectReason, ui.getLang())) + '</b>' : '') +
       '</div>';
     var btns = '';
     if (!adminView) {
@@ -1435,17 +1440,21 @@
         btns = '<div class="admBtns one"><button class="admBtn" data-oo="ready" data-k="' +
           esc(o.key) + '" style="background:linear-gradient(135deg,#0a7a55,#065f43);color:#fff;border:0">' +
           ooT('Ready', 'جاهز') + '</button></div>';
-      else if (o.status === 'ready')
+      else if (o.status === 'ready' && !o.sentToDriver)
+        btns = '<div class="admBtns one"><button class="admBtn" data-oo="ontheway" data-k="' +
+          esc(o.key) + '" style="background:linear-gradient(135deg,#0a7a55,#065f43);color:#fff;border:0">' +
+          ooT('On the way', 'في الطريق') + '</button></div>';
+      else if (OO.isOnTheWay(o))
         btns = '<div class="admBtns one"><button class="admBtn" data-oo="delivered" data-k="' +
           esc(o.key) + '" style="background:linear-gradient(135deg,#0a7a55,#065f43);color:#fff;border:0">' +
-          ooT('Delivered', 'تم التوصيل') + '</button></div>';
+          ooT('Received / Delivered', 'تم الاستلام / التوصيل') + '</button></div>';
     }
     return '<div style="' + ooCardStyle + '">' +
       '<div style="display:flex;justify-content:space-between;gap:8px;align-items:center">' +
       '<b style="font-size:16px">' + ooT('Online Order', 'طلب إلكتروني') + ' #' +
       OO.shortId(o) + '</b><span style="font-size:12px;font-weight:900;' +
       'background:#f7ecd2;color:#8a6a14;border-radius:999px;padding:4px 11px">' +
-      ooStatus(o.status) + '</span></div>' +
+      ooDisplayStatus(o) + '</span></div>' +
       '<div style="font-size:12px;color:#7a6a6e;font-weight:700;margin:3px 0 6px">' +
       esc(new Date(o.ts).toLocaleString(ui.getLang() === 'ar' ? 'ar-SA' : 'en-GB',
         { day: '2-digit', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true })) +
@@ -1461,15 +1470,59 @@
       '<b style="font-size:20px">SAR ' + o.total.toFixed(2) + '</b></div>' +
       btns + '</div>';
   }
+  function ooOpenReject(o, redraw) {
+    var old = document.getElementById('ooRejectModal');
+    if (old) old.remove();
+    var back = document.createElement('div');
+    back.id = 'ooRejectModal';
+    back.style.cssText = 'position:fixed;inset:0;z-index:99999;display:flex;' +
+      'align-items:center;justify-content:center;background:rgba(58,13,21,.45);padding:18px';
+    back.innerHTML = '<div style="' + ooCardStyle + 'width:min(420px,94vw);margin:0">' +
+      '<b style="font-size:19px">' +
+      ooT('Reject this online order?', 'رفض هذا الطلب الإلكتروني؟') + '</b>' +
+      '<p style="color:#7a6a6e;font-weight:700;margin:6px 0 14px">' +
+      ooT('Choose the reason — the customer sees it at once.',
+          'اختر السبب — سيراه العميل فوراً.') + '</p>' +
+      OO.REJECT_REASONS.map(function (r) {
+        return '<button type="button" class="admBtn" data-reject-reason="' +
+          r.code + '" style="display:block;width:100%;margin:0 0 9px;text-align:start">' +
+          esc(ui.getLang() === 'ar' ? r.ar : r.en) + '</button>';
+      }).join('') +
+      '<button type="button" class="admBtn" data-reject-cancel="1" ' +
+      'style="display:block;width:100%">' + ooT('Cancel', 'إلغاء') +
+      '</button></div>';
+    document.body.appendChild(back);
+    back.onclick = function (e) { if (e.target === back) back.remove(); };
+    back.querySelector('[data-reject-cancel]').onclick = function () { back.remove(); };
+    back.querySelectorAll('[data-reject-reason]').forEach(function (btn) {
+      btn.onclick = function () {
+        back.remove();
+        if (ooBusy[o.key]) return;
+        ooBusy[o.key] = 1;
+        ooPatch(o, OO.statusPatch(o, 'cancelled', ooUserName(), null,
+          btn.dataset.rejectReason), o.status)
+          .then(function () {
+            msg(ooT('Rejected — customer sees the reason',
+                    'تم الرفض — العميل يرى السبب'), 'ok');
+            return ooFetch();
+          })
+          .catch(function () {
+            msg(ooT('Could not save — check internet',
+                    'تعذر الحفظ — تحقق من الإنترنت'), 'err');
+          })
+          .then(function () { delete ooBusy[o.key]; redraw(); });
+      };
+    });
+  }
   function ooBind(root, redraw) {
     root.querySelectorAll('[data-oo]').forEach(function (b) {
       b.onclick = function () {
         var o = ooCache.find(function (x) { return x.key === b.dataset.k; });
         if (!o || ooBusy[o.key]) return;
         var to = { accept: 'preparing', reject: 'cancelled',
-          ready: 'ready', delivered: 'completed' }[b.dataset.oo];
-        if (to === 'cancelled' &&
-            !confirm(ooT('Reject this online order?', 'رفض هذا الطلب الإلكتروني؟'))) return;
+          ready: 'ready', ontheway: 'on_the_way',
+          delivered: 'completed' }[b.dataset.oo];
+        if (to === 'cancelled') { ooOpenReject(o, redraw); return; }
         ooBusy[o.key] = 1; b.disabled = true;
         ooPatch(o, OO.statusPatch(o, to, ooUserName()), o.status)
           .then(function () {
@@ -1490,6 +1543,7 @@
     function draw() {
       var chips = [['open', ooT('Open', 'المفتوحة')], ['new', ooT('New', 'جديد')],
         ['preparing', ooT('Preparing', 'قيد التحضير')], ['ready', ooT('Ready', 'جاهز')],
+        ['on_the_way', ooT('On the way', 'في الطريق')],
         ['all', ooT('History', 'السجل')]].map(function (c) {
         return '<button class="admBtn small" data-oof="' + c[0] + '" style="' +
           (ooFilter === c[0]
@@ -1499,6 +1553,7 @@
       var list = ooCache.filter(function (o) {
         if (ooFilter === 'open') return OO.isOpen(o);
         if (ooFilter === 'all') return true;
+        if (ooFilter === 'on_the_way') return OO.isOnTheWay(o);
         return o.status === ooFilter;
       });
       el.innerHTML = '<div class="admMsg" id="admMsg"></div>' +
@@ -1563,7 +1618,22 @@
     ooFetch().then(draw);
   }
   function ooReportPage(el) {
+    /* Default day = latest day with online orders (never a future
+       business day): after Day Close the report keeps showing the
+       just-closed day's totals instead of zero. Once Admin searches
+       a date, nothing moves it. */
+    function syncDefault() {
+      if (ooReportTouched) return;
+      var todayKey = OO.dayKey(Date.now()), latest = '';
+      ooCache.forEach(function (o) {
+        var d = OO.orderDay(o, null);
+        if (d && d <= todayKey && d > latest) latest = d;
+      });
+      ooDay = latest || todayKey;
+      ooMonth = ooDay.slice(0, 7);
+    }
     function draw() {
+      syncDefault();
       var list = ooReportMode === 'day'
         ? OO.filterRange(ooCache, ooDay, ooDay)
         : OO.filterRange(ooCache, ooMonth + '-01', ooMonth + '-31');
@@ -1581,9 +1651,10 @@
         return '<tr><td>#' + OO.shortId(o) + '</td><td>' +
           esc(o.customerName || '—') + '</td><td>' +
           (o.invoice ? '#' + o.invoice : '—') + '</td><td>' + o.paymentMethod +
-          '</td><td>' + o.total.toFixed(2) + '</td><td>' + ooStatus(o.status) +
-          '</td></tr>';
-      }).join('') || '<tr><td colspan="6">' + t('noData') + '</td></tr>';
+          '</td><td>' + o.total.toFixed(2) + '</td><td>' + ooDisplayStatus(o) +
+          '</td><td><button type="button" class="admBtn small" data-oo-view="' +
+          esc(o.key) + '">' + ooT('View', 'عرض') + '</button></td></tr>';
+      }).join('') || '<tr><td colspan="7">' + t('noData') + '</td></tr>';
       el.innerHTML = '<div class="admMsg" id="admMsg"></div>' +
         '<p class="muted">' + ooT('Report only — orders are accepted and printed from the cashier side.',
           'تقرير فقط — قبول وطباعة الطلبات من جهة الكاشير.') + '<br><b>' +
@@ -1596,11 +1667,14 @@
         ooT('Daily', 'يومي') + '</button><button class="admBtn" id="ooModeMonth" style="' +
         (ooReportMode === 'month' ? 'background:#f7ecd2;color:#3a0d15' : '') + '">' +
         ooT('Monthly', 'شهري') + '</button></div>' +
-        '<div style="margin:10px 0"><input type="' +
+        '<div style="margin:10px 0;display:flex;gap:8px"><input type="' +
         (ooReportMode === 'day' ? 'date' : 'month') + '" id="ooReportInput" value="' +
         (ooReportMode === 'day' ? ooDay : ooMonth) +
-        '" style="width:100%;padding:12px;border:1.5px solid rgba(201,162,75,.8);' +
-        'border-radius:12px;font-size:15px;background:#fff"></div>' +
+        '" style="flex:1;min-width:0;padding:12px;border:1.5px solid rgba(201,162,75,.8);' +
+        'border-radius:12px;font-size:15px;background:#fff">' +
+        '<button type="button" class="admBtn" id="ooReportView" ' +
+        'style="flex:none;background:linear-gradient(135deg,#0a7a55,#065f43);color:#fff;border:0">' +
+        ooT('View', 'عرض') + '</button></div>' +
         '<div style="display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:12px">' +
         stat(ooT('ONLINE ORDERS', 'الطلبات'), agg.orders) +
         stat(ooT('ACCEPTED', 'المقبولة'), agg.accepted) +
@@ -1609,6 +1683,8 @@
         stat(ooT('CASH SAR', 'نقداً'), agg.cash.toFixed(2)) +
         stat(ooT('CARD SAR', 'بطاقة'), agg.card.toFixed(2)) +
         stat(ooT('WAITING', 'بانتظار'), agg.waiting) +
+        stat(ooT('ON THE WAY', 'في الطريق'), agg.onTheWay || 0) +
+        stat(ooT('DELIVERED', 'تم التوصيل'), agg.delivered || 0) +
         stat(ooT('REJECTED', 'المرفوضة'), agg.cancelled) + '</div>' +
         '<h3>' + ooT('Items sold online', 'الأصناف المباعة إلكترونياً') + '</h3>' +
         '<table class="admTable"><tr><th>' + ooT('Name', 'الصنف') + '</th><th>' +
@@ -1618,13 +1694,43 @@
         '<table class="admTable"><tr><th>' + ooT('Order', 'طلب') + '</th><th>' +
         ooT('Customer', 'العميل') + '</th><th>' + ooT('Invoice', 'فاتورة') +
         '</th><th>' + ooT('Pay', 'الدفع') + '</th><th>SAR</th><th>' +
-        ooT('Status', 'الحالة') + '</th></tr>' + orderRows + '</table>';
+        ooT('Status', 'الحالة') + '</th><th></th></tr>' + orderRows + '</table>' +
+        (ooReportViewKey && ooCache.find(function (x) { return x.key === ooReportViewKey; })
+          ? '<div id="ooReportDetail" style="margin-top:14px">' +
+            ooCard(ooCache.find(function (x) { return x.key === ooReportViewKey; }), true) +
+            '</div>' : '');
       el.querySelector('#ooModeDay').onclick = function () { ooReportMode = 'day'; draw(); };
       el.querySelector('#ooModeMonth').onclick = function () { ooReportMode = 'month'; draw(); };
-      el.querySelector('#ooReportInput').onchange = function () {
-        if (ooReportMode === 'day') ooDay = this.value; else ooMonth = this.value;
-        draw();
-      };
+      function applySearch(silent) {
+        var inp = el.querySelector('#ooReportInput');
+        var v = inp ? String(inp.value || '') : '';
+        if (ooReportMode === 'day') {
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) {
+            if (!silent) msg(ooT('Pick a date first', 'اختر التاريخ أولاً'), 'err');
+            return;
+          }
+          ooDay = v; ooMonth = v.slice(0, 7);
+        } else {
+          if (!/^\d{4}-\d{2}$/.test(v)) {
+            if (!silent) msg(ooT('Pick a month first', 'اختر الشهر أولاً'), 'err');
+            return;
+          }
+          ooMonth = v;
+        }
+        ooReportTouched = true; ooReportViewKey = null; draw();
+      }
+      el.querySelector('#ooReportInput').onchange = function () { applySearch(false); };
+      el.querySelector('#ooReportInput').oninput = function () { applySearch(true); };
+      el.querySelector('#ooReportView').onclick = function () { applySearch(false); };
+      el.querySelectorAll('[data-oo-view]').forEach(function (b) {
+        b.onclick = function () {
+          ooReportViewKey = (ooReportViewKey === b.dataset.ooView)
+            ? null : b.dataset.ooView;
+          draw();
+          var det = el.querySelector('#ooReportDetail');
+          if (det) det.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        };
+      });
     }
     el.innerHTML = '<p class="muted">' + t('searching') + '</p>';
     ooFetch().then(draw);
@@ -1719,8 +1825,16 @@
           'Search History — بحث في السجل</button></div>' : '') +
         '<div id="admReceiptList"></div>');
       function draw(list) {
+        /* Date serial order: newest date first, highest invoice first. */
+        list = OO ? OO.sortReceipts(list) : list;
         document.getElementById('admReceiptList').innerHTML = list.length ? list.map(function (o, i) {
+          var ch = OO ? OO.saleChannel(o) : 'shop';
+          var chTxt = ch === 'online' ? 'ONLINE' : ch === 'delivery' ? 'DELIVERY' : 'SHOP';
+          var chBg = ch === 'online' ? '#0a7a55' : ch === 'delivery' ? '#8a6a14' : '#e8dde0';
+          var chFg = ch === 'shop' ? '#3a0d15' : '#fff';
           return '<div class="admRow"><div class="admGrow"><b>#' + esc(o.invoice || '—') + ' · ' + money(o.total) +
+            ' <span style="background:' + chBg + ';color:' + chFg + ';border-radius:999px;' +
+            'padding:2px 9px;font-size:11px;font-weight:900">' + chTxt + '</span>' +
             (o.paid === false ? ' · NOT PAID' : '') +
             (o.type === 'credit-note' ? ' · CREDIT NOTE إشعار دائن' : '') +
             '' + '</b><small>' +
