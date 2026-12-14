@@ -1,0 +1,217 @@
+/* Cup and Go — customer online orders core (shared computer + mobile).
+   Pure logic only: normalize a Firebase /customerOrders record, status
+   flow, build the master POS sale for an accepted order, and aggregate
+   the Admin online report. No network, no DOM — unit tested.
+   Flow (Mohammed 2026-12-14): customer orders in the customer app ->
+   cashier popup -> Accept + Print (sale booked once on the shop
+   computer, exact receipt prints inside) -> Preparing -> Ready ->
+   Delivered. Reject only before Accept. Admin sees reports only. */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.CNGOnlineOrders = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+  function round2(n) { return Math.round((Number(n) || 0) * 100) / 100; }
+  function str(v, max) {
+    var s = String(v == null ? '' : v).trim();
+    return max ? s.slice(0, max) : s;
+  }
+  var STATUSES = ['new', 'preparing', 'ready', 'completed', 'cancelled'];
+  function normStatus(s) {
+    s = String(s || 'new').toLowerCase();
+    if (s === 'pending') return 'new';
+    if (s === 'active' || s === 'accepted' || s === 'processing') return 'preparing';
+    if (s === 'delivered' || s === 'done') return 'completed';
+    return STATUSES.indexOf(s) > -1 ? s : 'new';
+  }
+  /* Allowed cashier transitions. Reject (cancelled) only from new:
+     after Accept a sale/invoice exists, so cancelling must go through
+     the Admin Credit Note flow, never by deleting the order/sale. */
+  var NEXT = {
+    'new': ['preparing', 'cancelled'],
+    'preparing': ['ready', 'completed'],
+    'ready': ['completed'],
+    'completed': [],
+    'cancelled': []
+  };
+  function canTransition(from, to) {
+    return (NEXT[normStatus(from)] || []).indexOf(normStatus(to)) > -1;
+  }
+  function isOpen(o) {
+    var s = normStatus(o && o.status);
+    return s === 'new' || s === 'preparing' || s === 'ready';
+  }
+  function shortId(o) {
+    var id = String((o && (o.id || o.timestamp)) || '');
+    return id.length > 6 ? id.slice(-6) : id;
+  }
+  function itemOptions(it) {
+    var opts = [];
+    if (it.flavour) opts.push(str(it.flavour, 60));
+    if (it.size) opts.push(str(it.size, 60));
+    if (Array.isArray(it.options)) it.options.forEach(function (x) {
+      var s = str(x, 60); if (s && opts.indexOf(s) < 0) opts.push(s);
+    });
+    return opts;
+  }
+  function normalize(key, raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    var items = (Array.isArray(raw.items) ? raw.items : []).map(function (it) {
+      if (!it || typeof it !== 'object') return null;
+      var qty = Math.max(1, Math.min(99, Math.floor(Number(it.qty) || 1)));
+      var price = round2(it.price);
+      return {
+        id: it.id == null ? '' : it.id,
+        productKey: str(it.productKey, 80),
+        name: str(it.name, 140) || 'Item',
+        price: price, qty: qty,
+        note: str(it.note, 200),
+        options: itemOptions(it),
+        isOffer: !!it.isOffer
+      };
+    }).filter(Boolean);
+    if (!items.length) return null;
+    var subtotal = raw.subtotal != null ? round2(raw.subtotal)
+      : round2(items.reduce(function (a, i) { return a + i.price * i.qty; }, 0));
+    var discount = round2(raw.discountAmount || raw.discount || 0);
+    var deliveryCharge = round2(raw.deliveryCharge || 0);
+    var total = raw.total != null ? round2(raw.total)
+      : round2(subtotal - discount + deliveryCharge);
+    var ts = Number(raw.timestamp || raw.id) || 0;
+    var loc = (raw.deliveryLocation && typeof raw.deliveryLocation === 'object')
+      ? raw.deliveryLocation : null;
+    return {
+      key: String(key || ''),
+      id: raw.id != null ? raw.id : ts,
+      ts: ts,
+      status: normStatus(raw.status),
+      items: items,
+      subtotal: subtotal, discount: discount,
+      deliveryCharge: deliveryCharge, total: total,
+      customerName: str(raw.customerName || raw.cashier, 100),
+      customerPhone: str(raw.customerPhone, 24),
+      customerNote: str(raw.customerNote, 300),
+      paymentMethod: String(raw.paymentMethod || 'Cash').toLowerCase() === 'card'
+        ? 'Card' : 'Cash',
+      cashNote: str(raw.cashNote, 24),
+      address: str(raw.deliveryAddress || raw.address, 300),
+      location: loc && isFinite(Number(loc.lat)) && isFinite(Number(loc.lng))
+        ? { lat: Number(loc.lat), lng: Number(loc.lng) } : null,
+      housePhotoUrl: str(raw.housePhotoUrl, 500),
+      invoice: raw.invoice != null ? Number(raw.invoice) : null,
+      ticketNo: raw.ticketNo != null ? Number(raw.ticketNo) : null,
+      handledBy: str(raw.handledBy, 80),
+      acceptedAt: Number(raw.acceptedAt) || 0,
+      readyAt: Number(raw.readyAt) || 0,
+      completedAt: Number(raw.completedAt) || 0,
+      cancelledAt: Number(raw.cancelledAt) || 0,
+      sentToDriver: !!raw.sentToDriver,
+      source: str(raw.source, 24)
+    };
+  }
+  /* Cash the driver must collect / change to carry. cashNote is the
+     note the customer chose in the app ('500','200','100','50','exact'). */
+  function cashDue(o) {
+    if (!o || o.paymentMethod !== 'Cash') return { received: 0, change: 0, exact: false };
+    var note = Number(o.cashNote);
+    if (!note || note <= o.total) return { received: o.total, change: 0, exact: true };
+    return { received: note, change: round2(note - o.total), exact: false };
+  }
+  /* Master sale for an accepted order. Invoice/ticket are assigned by
+     the shop computer only (bookExternalSale); this builds everything
+     else. mode 'delivery' + payment Cash/Card keeps Delivery totals
+     AND the Cash/Card split correct in every report. */
+  function buildSale(o, opts) {
+    opts = opts || {};
+    var vatRate = Number(opts.vatRate == null ? 15 : opts.vatRate);
+    var due = cashDue(o);
+    var total = round2(o.total);
+    return {
+      ts: Number(opts.ts) || Date.now(),
+      date: opts.date || '',
+      mode: 'delivery',
+      payment: o.paymentMethod,
+      cashier: str(opts.cashier, 80) || 'Online',
+      items: o.items.map(function (i) {
+        return { id: i.id, name: i.name, price: i.price, qty: i.qty,
+          options: i.options.slice(), note: i.note || '' };
+      }),
+      total: total,
+      vat: round2(total - total / (1 + vatRate / 100)),
+      vatRate: vatRate,
+      discount: round2(o.discount || 0),
+      deliveryCharge: round2(o.deliveryCharge || 0),
+      received: o.paymentMethod === 'Cash' ? due.received : total,
+      change: o.paymentMethod === 'Cash' ? due.change : 0,
+      cashNote: o.paymentMethod === 'Cash' && !due.exact,
+      showBalance: o.paymentMethod === 'Cash' && !due.exact,
+      cashPart: o.paymentMethod === 'Cash' ? total : 0,
+      cardPart: o.paymentMethod === 'Card' ? total : 0,
+      source: 'Online Order',
+      onlineOrderKey: o.key,
+      onlineOrderId: o.id,
+      customerName: o.customerName,
+      customerPhone: o.customerPhone,
+      customerNote: o.customerNote,
+      deliveryAddress: o.address,
+      cashNoteValue: o.cashNote || ''
+    };
+  }
+  function dayKey(ts) {
+    var d = new Date(Number(ts) || 0);
+    function p(n) { return (n < 10 ? '0' : '') + n; }
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+  }
+  /* Admin online report aggregate over normalized orders.
+     Accepted money = preparing/ready/completed (a sale exists).
+     Cancelled/new are counted separately, never in money. */
+  function aggregate(orders) {
+    var r = { orders: 0, accepted: 0, cancelled: 0, waiting: 0,
+      total: 0, cash: 0, card: 0, deliveryCharge: 0, discount: 0,
+      itemsQty: 0, items: {} };
+    (orders || []).forEach(function (o) {
+      if (!o) return;
+      r.orders++;
+      if (o.status === 'cancelled') { r.cancelled++; return; }
+      if (o.status === 'new') { r.waiting++; return; }
+      r.accepted++;
+      r.total = round2(r.total + o.total);
+      if (o.paymentMethod === 'Card') r.card = round2(r.card + o.total);
+      else r.cash = round2(r.cash + o.total);
+      r.deliveryCharge = round2(r.deliveryCharge + (o.deliveryCharge || 0));
+      r.discount = round2(r.discount + (o.discount || 0));
+      o.items.forEach(function (i) {
+        r.itemsQty += i.qty;
+        var k = i.name + (i.options.length ? ' (' + i.options.join(' + ') + ')' : '');
+        if (!r.items[k]) r.items[k] = { name: k, price: i.price, qty: 0, amount: 0 };
+        r.items[k].qty += i.qty;
+        r.items[k].amount = round2(r.items[k].amount + i.price * i.qty);
+      });
+    });
+    r.itemRows = Object.keys(r.items).map(function (k) { return r.items[k]; })
+      .sort(function (a, b) { return b.qty - a.qty || a.name.localeCompare(b.name); });
+    delete r.items;
+    return r;
+  }
+  function filterRange(orders, fromDay, toDay) {
+    return (orders || []).filter(function (o) {
+      var d = dayKey(o.ts);
+      return (!fromDay || d >= fromDay) && (!toDay || d <= toDay);
+    });
+  }
+  /* Status write payload for Firebase (partial update). */
+  function statusPatch(o, to, by, now) {
+    to = normStatus(to); now = Number(now) || Date.now();
+    var p = { status: to, handledBy: str(by, 80), statusAt: now };
+    if (to === 'preparing') p.acceptedAt = now;
+    if (to === 'ready') p.readyAt = now;
+    if (to === 'completed') { p.completedAt = now; p.sentToDriver = true; }
+    if (to === 'cancelled') p.cancelledAt = now;
+    return p;
+  }
+  return { round2: round2, STATUSES: STATUSES, normStatus: normStatus,
+    canTransition: canTransition, isOpen: isOpen, shortId: shortId,
+    normalize: normalize, cashDue: cashDue, buildSale: buildSale,
+    dayKey: dayKey, aggregate: aggregate, filterRange: filterRange,
+    statusPatch: statusPatch };
+});

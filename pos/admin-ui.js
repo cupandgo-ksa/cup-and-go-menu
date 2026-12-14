@@ -1335,8 +1335,362 @@
     };
   }
 
+  /* ---------- Online Orders (Mohammed 2026-12-14) ----------
+     Keeta-like flow: customer app order -> cashier alert -> Accept
+     (shop computer books ONE sale + prints the exact receipt inside)
+     -> Preparing -> Ready -> Delivered. Working sector is CASHIER
+     only; Admin gets Online Report only, no action buttons.
+     Design matches the file background: white pinstripe glass,
+     dark text, gold border — no maroon popup. */
+  var OO = window.CNGOnlineOrders;
+  var ooCache = [], ooBusy = {}, ooSeen = {}, ooFilter = 'open';
+  var ooReportMode = 'day';
+  var ooDay = OO ? OO.dayKey(Date.now()) : '';
+  var ooDeliveryOn = true, ooDeliveryMsg = '';
+  var ooMonth = ooDay.slice(0, 7);
+  function ooT(en, arb) { return ui.getLang() === 'ar' ? arb : en; }
+  function ooUserName() { var u = ui.getUser(); return (u && u.name) || 'Cashier'; }
+  function ooFetch() {
+    if (!OO || !live.transport || !live.transport._get)
+      return Promise.resolve(ooCache);
+    var ready = live.ensureStaffSession
+      ? live.ensureStaffSession().catch(function () { return false; })
+      : Promise.resolve(true);
+    return ready.then(function () {
+      var q = { orderBy: 'timestamp', startAt: Date.now() - 40 * 24 * 3600 * 1000 };
+      return Promise.all([
+        live.transport._get('customerOrders', q).catch(function () { return null; }),
+        live.transport._get('customerOrderHistory', q).catch(function () { return null; }),
+        live.transport._get('publicSettings/onlineDeliveryOn').catch(function () { return null; }),
+        live.transport._get('publicSettings/onlineDeliveryMessage').catch(function () { return null; })
+      ]);
+    }).then(function (r) {
+      if (r[2] !== null && r[2] !== undefined) ooDeliveryOn = r[2] !== false;
+      if (typeof r[3] === 'string') ooDeliveryMsg = r[3];
+      var map = {};
+      [r[0], r[1]].forEach(function (m) {
+        Object.keys(m || {}).forEach(function (k) {
+          var o = OO.normalize(k, m[k]); if (o) map[k] = o;
+        });
+      });
+      ooCache = Object.keys(map).map(function (k) { return map[k]; })
+        .sort(function (a, b) { return b.ts - a.ts; });
+      return ooCache;
+    }).catch(function () { return ooCache; });
+  }
+  function ooPatch(o, patch, expect) {
+    /* PATCH status fields only; rules enforce staff-only status
+       changes and legal transitions (no accept-after-reject). */
+    return live.transport._db('PATCH', 'customerOrders/' + o.key, patch)
+      .then(function (r) {
+        if (!r.ok) throw new Error('write ' + r.status);
+        return o;
+      });
+  }
+  function ooStatus(s) {
+    return { new: ooT('NEW', 'جديد'), preparing: ooT('PREPARING', 'قيد التحضير'),
+      ready: ooT('READY', 'جاهز'), completed: ooT('DELIVERED', 'تم التوصيل'),
+      cancelled: ooT('REJECTED', 'مرفوض') }[s] || s;
+  }
+  function ooPay(o) {
+    var due = OO.cashDue(o);
+    if (o.paymentMethod === 'Card') return ooT('CARD', 'بطاقة');
+    if (due.exact) return ooT('CASH — exact', 'نقداً — بالضبط');
+    return ooT('CASH ', 'نقداً ') + due.received.toFixed(2) + ' • ' +
+      ooT('Change ', 'الباقي ') + due.change.toFixed(2);
+  }
+  var ooCardStyle = 'background-color:#fff;background-image:repeating-linear-gradient(90deg,rgba(122,18,38,.045) 0 1px,transparent 1px 26px);' +
+    'border:1.5px solid rgba(201,162,75,.75);border-radius:18px;padding:14px;margin:0 0 12px;' +
+    'box-shadow:0 10px 26px rgba(58,13,21,.10);color:#3a0d15;text-align:start';
+  function ooCard(o, adminView) {
+    var items = o.items.map(function (i) {
+      return '<div class="admKV"><span><b>' + i.qty + ' ×</b> ' + esc(i.name) +
+        (i.options.length ? '<br><small>' + esc(i.options.join(' + ')) + '</small>' : '') +
+        (i.note ? '<br><small>' + esc(i.note) + '</small>' : '') +
+        '</span><b>' + (i.price * i.qty).toFixed(2) + '</b></div>';
+    }).join('');
+    var meta = '<div style="font-size:13px;color:#4a3438;line-height:1.7">' +
+      ooT('Customer', 'العميل') + ': <b>' + esc(o.customerName || '—') + '</b>' +
+      (o.customerPhone ? ' • <a href="tel:' + esc(o.customerPhone) +
+        '" style="color:#0a7a55;font-weight:900;text-decoration:none">' +
+        esc(o.customerPhone) + '</a>' : '') +
+      (o.address ? '<br>' + esc(o.address) : '') +
+      (o.location ? ' • <a target="_blank" href="https://maps.google.com/?q=' +
+        o.location.lat + ',' + o.location.lng +
+        '" style="color:#0a7a55;font-weight:900;text-decoration:none">' +
+        ooT('Location', 'الموقع') + '</a>' : '') +
+      (o.customerNote ? '<br>' + ooT('Note', 'ملاحظة') + ': <b>' +
+        esc(o.customerNote) + '</b>' : '') +
+      (o.invoice ? '<br>' + ooT('Invoice', 'فاتورة') + ' <b>#' + o.invoice + '</b>' : '') +
+      '</div>';
+    var btns = '';
+    if (!adminView) {
+      if (o.status === 'new')
+        btns = '<div class="admBtns"><button class="admBtn" data-oo="accept" data-k="' +
+          esc(o.key) + '" style="background:linear-gradient(135deg,#0a7a55,#065f43);color:#fff;border:0">' +
+          ooT('Accept + Print', 'قبول + طباعة') + '</button>' +
+          '<button class="admBtn danger" data-oo="reject" data-k="' + esc(o.key) + '">' +
+          ooT('Reject', 'رفض') + '</button></div>';
+      else if (o.status === 'preparing')
+        btns = '<div class="admBtns one"><button class="admBtn" data-oo="ready" data-k="' +
+          esc(o.key) + '" style="background:linear-gradient(135deg,#0a7a55,#065f43);color:#fff;border:0">' +
+          ooT('Ready', 'جاهز') + '</button></div>';
+      else if (o.status === 'ready')
+        btns = '<div class="admBtns one"><button class="admBtn" data-oo="delivered" data-k="' +
+          esc(o.key) + '" style="background:linear-gradient(135deg,#0a7a55,#065f43);color:#fff;border:0">' +
+          ooT('Delivered', 'تم التوصيل') + '</button></div>';
+    }
+    return '<div style="' + ooCardStyle + '">' +
+      '<div style="display:flex;justify-content:space-between;gap:8px;align-items:center">' +
+      '<b style="font-size:16px">' + ooT('Online Order', 'طلب إلكتروني') + ' #' +
+      OO.shortId(o) + '</b><span style="font-size:12px;font-weight:900;' +
+      'background:#f7ecd2;color:#8a6a14;border-radius:999px;padding:4px 11px">' +
+      ooStatus(o.status) + '</span></div>' +
+      '<div style="font-size:12px;color:#7a6a6e;font-weight:700;margin:3px 0 6px">' +
+      esc(new Date(o.ts).toLocaleString(ui.getLang() === 'ar' ? 'ar-SA' : 'en-GB',
+        { day: '2-digit', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true })) +
+      '</div>' + items +
+      (o.discount ? '<div class="admKV"><span>' + ooT('Discount', 'خصم') +
+        '</span><b>-' + o.discount.toFixed(2) + '</b></div>' : '') +
+      (o.deliveryCharge ? '<div class="admKV"><span>' +
+        ooT('Delivery charge', 'رسوم التوصيل') + '</span><b>' +
+        o.deliveryCharge.toFixed(2) + '</b></div>' : '') + meta +
+      '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px">' +
+      '<span style="font-weight:900;font-size:13px;background:#f7ecd2;color:#8a6a14;' +
+      'border-radius:10px;padding:5px 11px">' + ooPay(o) + '</span>' +
+      '<b style="font-size:20px">SAR ' + o.total.toFixed(2) + '</b></div>' +
+      btns + '</div>';
+  }
+  function ooBind(root, redraw) {
+    root.querySelectorAll('[data-oo]').forEach(function (b) {
+      b.onclick = function () {
+        var o = ooCache.find(function (x) { return x.key === b.dataset.k; });
+        if (!o || ooBusy[o.key]) return;
+        var to = { accept: 'preparing', reject: 'cancelled',
+          ready: 'ready', delivered: 'completed' }[b.dataset.oo];
+        if (to === 'cancelled' &&
+            !confirm(ooT('Reject this online order?', 'رفض هذا الطلب الإلكتروني؟'))) return;
+        ooBusy[o.key] = 1; b.disabled = true;
+        ooPatch(o, OO.statusPatch(o, to, ooUserName()), o.status)
+          .then(function () {
+            msg(to === 'preparing'
+              ? ooT('Accepted — shop computer will book + print inside',
+                    'تم القبول — كمبيوتر المحل سيحجز ويطبع بالداخل')
+              : ooT('Done', 'تم'), 'ok');
+            return ooFetch();
+          })
+          .catch(function () {
+            msg(ooT('Could not save — check internet', 'تعذر الحفظ — تحقق من الإنترنت'), 'err');
+          })
+          .then(function () { delete ooBusy[o.key]; redraw(); });
+      };
+    });
+  }
+  function ooCashierPage(el) {
+    function draw() {
+      var chips = [['open', ooT('Open', 'المفتوحة')], ['new', ooT('New', 'جديد')],
+        ['preparing', ooT('Preparing', 'قيد التحضير')], ['ready', ooT('Ready', 'جاهز')],
+        ['all', ooT('History', 'السجل')]].map(function (c) {
+        return '<button class="admBtn small" data-oof="' + c[0] + '" style="' +
+          (ooFilter === c[0]
+            ? 'background:#f7ecd2;border-color:rgba(201,162,75,.9);color:#3a0d15'
+            : 'background:#fff') + '">' + c[1] + '</button>';
+      }).join('');
+      var list = ooCache.filter(function (o) {
+        if (ooFilter === 'open') return OO.isOpen(o);
+        if (ooFilter === 'all') return true;
+        return o.status === ooFilter;
+      });
+      el.innerHTML = '<div class="admMsg" id="admMsg"></div>' +
+        '<div style="' + ooCardStyle + 'display:flex;align-items:center;justify-content:space-between;gap:12px">' +
+        '<span><b style="font-size:16px">' + ooT('Online Delivery', 'التوصيل الإلكتروني') + '</b><br>' +
+        '<small style="color:#7a6a6e;font-weight:700">' + (ooDeliveryOn
+          ? ooT('ON — customers can order online', 'مفتوح — يمكن للعملاء الطلب إلكترونياً')
+          : ooT('OFF — customers see the closed message', 'مغلق — يرى العملاء رسالة الإغلاق')) +
+        '</small></span>' +
+        '<button id="ooToggleBtn" role="switch" aria-checked="' + ooDeliveryOn +
+        '" style="width:84px;height:44px;flex:none;border-radius:999px;border:1.5px solid rgba(201,162,75,.9);cursor:pointer;position:relative;background:' +
+        (ooDeliveryOn ? '#0a7a55' : '#e8dde0') + '">' +
+        '<span style="position:absolute;top:3px;' + (ooDeliveryOn ? 'inset-inline-end:4px' : 'inset-inline-start:4px') +
+        ';width:36px;height:36px;border-radius:50%;background:#fff;box-shadow:0 3px 10px rgba(58,13,21,.3);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:900;color:' +
+        (ooDeliveryOn ? '#0a7a55' : '#8c2b2b') + '">' + (ooDeliveryOn ? 'ON' : 'OFF') + '</span></button></div>' +
+        '<div style="display:flex;gap:7px;margin-bottom:12px">' +
+        '<input id="ooClosedMsg" value="' + esc(ooDeliveryMsg) + '" placeholder="' +
+        ooT('Closed message for customers (optional)', 'رسالة الإغلاق للعملاء (اختياري)') +
+        '" style="flex:1;min-width:0;padding:12px;border:1.5px solid rgba(201,162,75,.8);border-radius:12px;font-size:14px;background:#fff">' +
+        '<button class="admBtn small" id="ooMsgSave">' + ooT('Save', 'حفظ') + '</button></div>' +
+        '<div style="display:flex;flex-wrap:wrap;gap:7px;margin-bottom:12px">' +
+        chips + '</div>' +
+        (list.length ? list.map(function (o) { return ooCard(o, false); }).join('')
+          : '<p class="muted">' + ooT('No online orders here yet.',
+              'لا توجد طلبات إلكترونية هنا بعد.') + '</p>');
+      el.querySelectorAll('[data-oof]').forEach(function (b) {
+        b.onclick = function () { ooFilter = b.dataset.oof; draw(); };
+      });
+      ooBind(el, draw);
+      var tb = el.querySelector('#ooToggleBtn');
+      if (tb) tb.onclick = function () {
+        var next = !ooDeliveryOn;
+        if (!next && !confirm(ooT('Turn OFF online delivery? Customers will see the closed message.',
+          'إيقاف التوصيل الإلكتروني؟ سيرى العملاء رسالة الإغلاق.'))) return;
+        live.transport._db('PUT', 'publicSettings/onlineDeliveryOn', next)
+          .then(function (r) {
+            if (!r.ok) throw new Error('write');
+            ooDeliveryOn = next;
+            live.transport._db('PUT', 'publicSettings/onlineDeliveryUpdatedBy', ooUserName()).catch(function () {});
+            live.transport._db('PUT', 'publicSettings/onlineDeliveryUpdatedAt', Date.now()).catch(function () {});
+            msg(next ? ooT('Online delivery ON', 'التوصيل الإلكتروني مفتوح')
+                     : ooT('Online delivery OFF', 'التوصيل الإلكتروني مغلق'), 'ok');
+            draw();
+          }).catch(function () {
+            msg(ooT('Could not save — check internet', 'تعذر الحفظ — تحقق من الإنترنت'), 'err');
+          });
+      };
+      var ms = el.querySelector('#ooMsgSave');
+      if (ms) ms.onclick = function () {
+        var v = el.querySelector('#ooClosedMsg').value.trim().slice(0, 300);
+        live.transport._db('PUT', 'publicSettings/onlineDeliveryMessage', v)
+          .then(function (r) {
+            if (!r.ok) throw new Error('write');
+            ooDeliveryMsg = v;
+            msg(ooT('Closed message saved', 'تم حفظ رسالة الإغلاق'), 'ok'); draw();
+          }).catch(function () {
+            msg(ooT('Could not save — check internet', 'تعذر الحفظ — تحقق من الإنترنت'), 'err');
+          });
+      };
+    }
+    el.innerHTML = '<p class="muted">' + t('searching') + '</p>';
+    ooFetch().then(draw);
+  }
+  function ooReportPage(el) {
+    function draw() {
+      var list = ooReportMode === 'day'
+        ? OO.filterRange(ooCache, ooDay, ooDay)
+        : OO.filterRange(ooCache, ooMonth + '-01', ooMonth + '-31');
+      var agg = OO.aggregate(list);
+      function stat(label, val) {
+        return '<div style="' + ooCardStyle + 'margin:0;padding:12px">' +
+          '<span style="display:block;font-size:11px;font-weight:900;color:#7a6a6e">' +
+          label + '</span><b style="font-size:22px">' + val + '</b></div>';
+      }
+      var itemRows = agg.itemRows.map(function (r) {
+        return '<tr><td>' + esc(r.name) + '</td><td>' + r.price.toFixed(2) +
+          '</td><td>' + r.qty + '</td><td>' + r.amount.toFixed(2) + '</td></tr>';
+      }).join('') || '<tr><td colspan="4">' + t('noData') + '</td></tr>';
+      var orderRows = list.map(function (o) {
+        return '<tr><td>#' + OO.shortId(o) + '</td><td>' +
+          esc(o.customerName || '—') + '</td><td>' +
+          (o.invoice ? '#' + o.invoice : '—') + '</td><td>' + o.paymentMethod +
+          '</td><td>' + o.total.toFixed(2) + '</td><td>' + ooStatus(o.status) +
+          '</td></tr>';
+      }).join('') || '<tr><td colspan="6">' + t('noData') + '</td></tr>';
+      el.innerHTML = '<div class="admMsg" id="admMsg"></div>' +
+        '<p class="muted">' + ooT('Report only — orders are accepted and printed from the cashier side.',
+          'تقرير فقط — قبول وطباعة الطلبات من جهة الكاشير.') + '<br><b>' +
+        ooT('Online delivery', 'التوصيل الإلكتروني') + ': ' +
+        (ooDeliveryOn ? ooT('ON', 'مفتوح')
+          : ooT('OFF — closed message showing to customers', 'مغلق — تظهر رسالة الإغلاق للعملاء')) +
+        '</b></p>' +
+        '<div class="admBtns"><button class="admBtn" id="ooModeDay" style="' +
+        (ooReportMode === 'day' ? 'background:#f7ecd2;color:#3a0d15' : '') + '">' +
+        ooT('Daily', 'يومي') + '</button><button class="admBtn" id="ooModeMonth" style="' +
+        (ooReportMode === 'month' ? 'background:#f7ecd2;color:#3a0d15' : '') + '">' +
+        ooT('Monthly', 'شهري') + '</button></div>' +
+        '<div style="margin:10px 0"><input type="' +
+        (ooReportMode === 'day' ? 'date' : 'month') + '" id="ooReportInput" value="' +
+        (ooReportMode === 'day' ? ooDay : ooMonth) +
+        '" style="width:100%;padding:12px;border:1.5px solid rgba(201,162,75,.8);' +
+        'border-radius:12px;font-size:15px;background:#fff"></div>' +
+        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:12px">' +
+        stat(ooT('ONLINE ORDERS', 'الطلبات'), agg.orders) +
+        stat(ooT('ACCEPTED', 'المقبولة'), agg.accepted) +
+        stat(ooT('TOTAL SAR', 'المجموع'), agg.total.toFixed(2)) +
+        stat(ooT('ITEMS', 'الأصناف'), agg.itemsQty) +
+        stat(ooT('CASH SAR', 'نقداً'), agg.cash.toFixed(2)) +
+        stat(ooT('CARD SAR', 'بطاقة'), agg.card.toFixed(2)) +
+        stat(ooT('WAITING', 'بانتظار'), agg.waiting) +
+        stat(ooT('REJECTED', 'المرفوضة'), agg.cancelled) + '</div>' +
+        '<h3>' + ooT('Items sold online', 'الأصناف المباعة إلكترونياً') + '</h3>' +
+        '<table class="admTable"><tr><th>' + ooT('Name', 'الصنف') + '</th><th>' +
+        ooT('Price', 'السعر') + '</th><th>' + ooT('Qty', 'الكمية') + '</th><th>' +
+        ooT('Amount', 'المبلغ') + '</th></tr>' + itemRows + '</table>' +
+        '<h3 style="margin-top:16px">' + ooT('All online invoices', 'كل الفواتير الإلكترونية') + '</h3>' +
+        '<table class="admTable"><tr><th>' + ooT('Order', 'طلب') + '</th><th>' +
+        ooT('Customer', 'العميل') + '</th><th>' + ooT('Invoice', 'فاتورة') +
+        '</th><th>' + ooT('Pay', 'الدفع') + '</th><th>SAR</th><th>' +
+        ooT('Status', 'الحالة') + '</th></tr>' + orderRows + '</table>';
+      el.querySelector('#ooModeDay').onclick = function () { ooReportMode = 'day'; draw(); };
+      el.querySelector('#ooModeMonth').onclick = function () { ooReportMode = 'month'; draw(); };
+      el.querySelector('#ooReportInput').onchange = function () {
+        if (ooReportMode === 'day') ooDay = this.value; else ooMonth = this.value;
+        draw();
+      };
+    }
+    el.innerHTML = '<p class="muted">' + t('searching') + '</p>';
+    ooFetch().then(draw);
+  }
+  /* Cashier alert pill: white pinstripe like the file background,
+     never a maroon popup; tap opens Online Orders. */
+  var ooPill = document.createElement('button');
+  ooPill.id = 'ooPill';
+  ooPill.style.cssText = 'position:fixed;inset-inline-end:14px;bottom:96px;z-index:80;' +
+    'display:none;align-items:center;gap:8px;cursor:pointer;border-radius:999px;' +
+    'background-color:#fff;background-image:repeating-linear-gradient(90deg,rgba(122,18,38,.045) 0 1px,transparent 1px 26px);' +
+    'color:#3a0d15;border:1.5px solid rgba(201,162,75,.9);font-weight:900;font-size:14px;' +
+    'padding:13px 18px;box-shadow:0 14px 36px rgba(58,13,21,.25)';
+  ooPill.onclick = function () {
+    ui.sectorTitle(ooT('Online Orders', 'الطلبات الإلكترونية'),
+      ooT('Accept + Print • Ready • Delivered', 'قبول + طباعة • جاهز • تم التوصيل'));
+    document.getElementById('cartBar').style.display = 'none';
+    ui.show('sectorScreen');
+    if (window.CNG_ADMIN) window.CNG_ADMIN.open('online-orders');
+  };
+  document.body.appendChild(ooPill);
+  function ooAlertPoll() {
+    var u = ui.getUser();
+    if (!OO || !u || u.role !== 'employee' ||
+        document.body.classList.contains('authMode')) {
+      ooPill.style.display = 'none'; return;
+    }
+    ooFetch().then(function (list) {
+      var fresh = list.filter(function (o) {
+        return o.status === 'new' && Date.now() - o.ts < 12 * 3600 * 1000;
+      });
+      if (!fresh.length) { ooPill.style.display = 'none'; return; }
+      ooPill.style.display = 'inline-flex';
+      ooPill.innerHTML = ooT('New online order', 'طلب إلكتروني جديد') +
+        ' <span style="background:#a31636;color:#fff;border-radius:999px;' +
+        'min-width:22px;height:22px;display:inline-flex;align-items:center;' +
+        'justify-content:center;font-size:12px;padding:0 6px">' + fresh.length + '</span>';
+      var unseen = fresh.filter(function (o) { return !ooSeen[o.key]; });
+      if (unseen.length) {
+        unseen.forEach(function (o) { ooSeen[o.key] = 1; });
+        try { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); } catch (e) {}
+        try {
+          var AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) {
+            var ctx = ooAlertPoll._ctx || (ooAlertPoll._ctx = new AC());
+            [0, 0.28].forEach(function (off) {
+              var osc = ctx.createOscillator(), g = ctx.createGain();
+              osc.frequency.value = 1175;
+              g.gain.setValueAtTime(0.0001, ctx.currentTime + off);
+              g.gain.exponentialRampToValueAtTime(0.2, ctx.currentTime + off + 0.02);
+              g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + off + 0.22);
+              osc.connect(g); g.connect(ctx.destination);
+              osc.start(ctx.currentTime + off); osc.stop(ctx.currentTime + off + 0.24);
+            });
+          }
+        } catch (e) {}
+      }
+    });
+  }
+  setInterval(ooAlertPoll, 8000);
+  setTimeout(ooAlertPoll, 3000);
+
   /* ---------- sector renderers ---------- */
   var RENDER = {
+    'online-orders': function (el) { ooCashierPage(el); },
+    'online-report': function (el) { ooReportPage(el); },
     'print-status': function (el) {
       /* Queued / not-yet-printed orders + Retry (Admin + employee).
          Drawer opens the status page directly; this renderer is the

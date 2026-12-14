@@ -14,7 +14,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'cng-pos-pwa-v1.0.62';
+var CACHE_VERSION = 'cng-pos-pwa-v1.0.63';
 
 var APP_SHELL = [
   './',
@@ -39,6 +39,7 @@ var APP_SHELL = [
   './shared/stock-receive.js',
   './shared/owner-report.js',
   './shared/analysis.js',
+  './shared/online-orders.js',
   './shared/transport.js'
 ];
 
