@@ -1480,6 +1480,40 @@
         return o;
       });
   }
+  /* Styled confirm popup, no native browser confirm. */
+  function ooConfirm(msg, okLabel) {
+    return new Promise(function (resolve) {
+      var old = document.getElementById('ooConfirmBack');
+      if (old) old.remove();
+      var back = document.createElement('div');
+      back.id = 'ooConfirmBack';
+      back.style.cssText = 'position:fixed;inset:0;z-index:99999;display:flex;' +
+        'align-items:center;justify-content:center;background:rgba(58,13,21,.45);padding:20px';
+      back.innerHTML = '<div style="background-color:#fff;' +
+        'background-image:repeating-linear-gradient(90deg,rgba(122,18,38,.045) 0 1px,transparent 1px 26px);' +
+        'border:1.5px solid rgba(201,162,75,.9);border-radius:20px;padding:24px;' +
+        'max-width:440px;width:100%;box-shadow:0 24px 60px rgba(58,13,21,.35);' +
+        'color:#3a0d15;text-align:center">' +
+        '<p style="font-size:17px;font-weight:800;line-height:1.6;margin:0 0 20px"></p>' +
+        '<div style="display:flex;gap:10px">' +
+        '<button type="button" data-oc="no" style="flex:1;padding:15px;border-radius:14px;' +
+        'border:1.5px solid #e3d3d8;background:#fff;color:#3a0d15;font-weight:900;' +
+        'font-size:16px;font-family:inherit;cursor:pointer"></button>' +
+        '<button type="button" data-oc="yes" style="flex:1;padding:15px;border-radius:14px;' +
+        'border:0;background:linear-gradient(135deg,#0a7a55,#065f43);color:#fff;' +
+        'font-weight:900;font-size:16px;font-family:inherit;cursor:pointer"></button>' +
+        '</div></div>';
+      back.querySelector('p').textContent = msg;
+      back.querySelector('[data-oc="no"]').textContent = ooT('Cancel', 'إلغاء');
+      back.querySelector('[data-oc="yes"]').textContent =
+        okLabel || ooT('Yes', 'نعم');
+      document.body.appendChild(back);
+      function done(v) { back.remove(); resolve(v); }
+      back.querySelector('[data-oc="yes"]').onclick = function () { done(true); };
+      back.querySelector('[data-oc="no"]').onclick = function () { done(false); };
+      back.onclick = function (e) { if (e.target === back) done(false); };
+    });
+  }
   function ooStatus(s) {
     return { new: ooT('NEW', 'جديد'), preparing: ooT('PREPARING', 'قيد التحضير'),
       ready: ooT('READY', 'جاهز'), on_the_way: ooT('ON THE WAY', 'في الطريق'),
@@ -1689,8 +1723,7 @@
       var tb = el.querySelector('#ooToggleBtn');
       if (tb) tb.onclick = function () {
         var next = !ooDeliveryOn;
-        if (!next && !confirm(ooT('Turn OFF online delivery? Customers will see the closed message.',
-          'إيقاف التوصيل الإلكتروني؟ سيرى العملاء رسالة الإغلاق.'))) return;
+        var goToggle = function () {
         live.transport._db('PUT', 'publicSettings/onlineDeliveryOn', next)
           .then(function (r) {
             if (!r.ok) throw new Error('write');
@@ -1703,6 +1736,11 @@
           }).catch(function () {
             msg(ooT('Could not save — check internet', 'تعذر الحفظ — تحقق من الإنترنت'), 'err');
           });
+        };
+        if (!next) ooConfirm(ooT('Turn OFF online delivery? Customers will see the closed message.',
+          'إيقاف التوصيل الإلكتروني؟ سيرى العملاء رسالة الإغلاق.'),
+          ooT('Turn OFF', 'إيقاف')).then(function (ok) { if (ok) goToggle(); });
+        else goToggle();
       };
       var ms = el.querySelector('#ooMsgSave');
       if (ms) ms.onclick = function () {
