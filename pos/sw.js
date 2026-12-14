@@ -14,7 +14,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'cng-pos-pwa-v1.0.46-1';
+var CACHE_VERSION = 'cng-pos-pwa-v1.0.46-2';
 
 var APP_SHELL = [
   './',
@@ -30,9 +30,6 @@ var APP_SHELL = [
   './products.js',
   './assets/categories.js',
   './assets/qrcode.js',
-  './assets/header-logo.png',
-  './assets/intro-building.webp',
-  './assets/login-logo.webp',
   './shared/auth.js',
   './shared/firebase-transport.js',
   './shared/master.js',
@@ -41,11 +38,7 @@ var APP_SHELL = [
   './shared/schema.js',
   './shared/stock-receive.js',
   './shared/owner-report.js',
-  './shared/transport.js',
-  './icons/icon-192.png',
-  './icons/icon-512.png',
-  './icons/icon-maskable-512.png',
-  './icons/apple-touch-icon.png'
+  './shared/transport.js'
 ];
 
 self.addEventListener('install', function (event) {
