@@ -225,11 +225,9 @@ body.demo #posIntro .pos-intro-name,body.demo #posIntro .pos-system-name,body.de
 /* ---- Receipt animation (mobile only, approved sample, smooth) ---- */
 #receiptScreen{animation:none}
 .rcStage{position:relative;border-radius:26px;overflow:hidden;min-height:calc(100dvh - 168px);
- background:radial-gradient(120% 70% at 50% 0%,#5c1a2b 0%,#3d1220 52%,#2a0c16 100%);
- box-shadow:0 24px 55px rgba(58,13,21,.38),inset 0 1px 0 rgba(255,255,255,.14);
- display:flex;flex-direction:column;align-items:center;padding:26px 20px 22px;color:#fff}
-.rcStage:before{content:"";position:absolute;inset:0;pointer-events:none;opacity:.5;
- background:repeating-linear-gradient(90deg,transparent 0 26px,rgba(255,255,255,.025) 26px 27px)}
+ background-color:#fff;background-image:var(--cngBg);border:1px solid rgba(122,18,38,.13);
+ box-shadow:0 18px 42px rgba(58,13,21,.16);
+ display:flex;flex-direction:column;align-items:center;padding:22px 18px 20px;color:#2b1118}
 .rcSuccess{position:absolute;inset:0;z-index:6;display:flex;flex-direction:column;align-items:center;
  justify-content:center;text-align:center;padding:24px;opacity:0;pointer-events:none;
  transition:opacity .45s cubic-bezier(.25,.8,.25,1)}
@@ -246,36 +244,36 @@ body.demo #posIntro .pos-intro-name,body.demo #posIntro .pos-system-name,body.de
 .rcRing{position:absolute;width:96px;height:96px;border-radius:50%;border:2px solid rgba(46,204,133,.65);opacity:0}
 .rcSuccess.on .rcRing{animation:rcRing 1s .1s cubic-bezier(.22,.8,.36,1) forwards}
 @keyframes rcRing{0%{transform:scale(1);opacity:.8}100%{transform:scale(1.85);opacity:0}}
-.rcSuccess h2{color:#fff;font-size:24px;margin:22px 0 6px;opacity:0;transform:translateY(10px)}
-.rcSuccess p{color:rgba(255,255,255,.78);font-weight:800;font-size:14px;margin:0;opacity:0;transform:translateY(10px)}
+.rcSuccess h2{color:#4a0d1b;font-size:24px;margin:22px 0 6px;opacity:0;transform:translateY(10px)}
+.rcSuccess p{color:#7a6870;font-weight:800;font-size:14px;margin:0;opacity:0;transform:translateY(10px)}
 .rcSuccess.on h2{animation:rcFadeUp .5s .22s cubic-bezier(.22,.8,.36,1) forwards}
 .rcSuccess.on p{animation:rcFadeUp .5s .34s cubic-bezier(.22,.8,.36,1) forwards}
 @keyframes rcFadeUp{to{opacity:1;transform:none}}
 .rcBody{position:relative;z-index:2;width:100%;display:flex;flex-direction:column;align-items:center;
  opacity:0;transform:translateY(14px);transition:opacity .55s cubic-bezier(.25,.8,.25,1),transform .55s cubic-bezier(.25,.8,.25,1)}
 .rcBody.on{opacity:1;transform:none}
-.rcBody h2{color:#fff;font-size:18px;letter-spacing:.4px;margin:2px 0 16px;text-align:center}
-.rcSlot{width:min(292px,86%);height:15px;border-radius:8px;position:relative;z-index:3;
+.rcBody h2{color:#4a0d1b;font-size:17px;letter-spacing:.4px;margin:2px 0 14px;text-align:center}
+.rcSlot{width:min(252px,80%);height:13px;border-radius:8px;position:relative;z-index:3;
  background:linear-gradient(180deg,#16060d,#241019);box-shadow:inset 0 4px 8px #000,0 1px 0 rgba(255,255,255,.2)}
 .rcSlot:after{content:"";position:absolute;left:10px;right:10px;top:6px;height:3px;border-radius:3px;background:#000}
-.rcPaperClip{width:min(272px,80%);overflow:hidden;margin-top:-3px;padding-bottom:26px}
-.rcPaper{background:#fff;color:#2b1218;padding:20px 20px 28px;text-align:center;position:relative;
+.rcPaperClip{width:min(234px,74%);overflow:hidden;margin-top:-3px;padding-bottom:22px}
+.rcPaper{background:#fff;color:#2b1218;padding:16px 16px 24px;border:1px solid #ead6dc;border-top:0;text-align:center;position:relative;
  transform:translate3d(0,-104%,0) rotate(.4deg);transform-origin:50% 0;will-change:transform;
- box-shadow:0 22px 30px rgba(0,0,0,.35);backface-visibility:hidden;
+ box-shadow:0 16px 24px rgba(58,13,21,.18);backface-visibility:hidden;
  -webkit-mask:linear-gradient(#000 0 calc(100% - 9px),transparent calc(100% - 9px)),conic-gradient(from -45deg at 50% 100%,#000 90deg,transparent 0) 0 100%/16px 9px repeat-x;
  mask:linear-gradient(#000 0 calc(100% - 9px),transparent calc(100% - 9px)),conic-gradient(from -45deg at 50% 100%,#000 90deg,transparent 0) 0 100%/16px 9px repeat-x}
 .rcBody.on .rcPaper{animation:rcPrint 1.45s .08s cubic-bezier(.22,.61,.21,1) forwards}
 @keyframes rcPrint{0%{transform:translate3d(0,-104%,0) rotate(.4deg)}70%{transform:translate3d(0,-6%,0) rotate(-.15deg)}100%{transform:translate3d(0,0,0) rotate(0)}}
-.rcPaper .shop{font-size:20px;font-weight:900;letter-spacing:1.6px}
-.rcPaper .sub{font-size:11px;color:#7a5a62;font-weight:700;margin-top:4px;line-height:1.55}
-.rcPaper hr{border:0;border-top:1.5px dashed #d9b8c1;margin:12px 0}
-.rcPaper .row{display:flex;justify-content:space-between;gap:10px;font-size:13.5px;font-weight:800;padding:4px 0;text-align:start}
+.rcPaper .shop{font-size:17px;font-weight:900;letter-spacing:1.6px}
+.rcPaper .sub{font-size:10px;color:#7a5a62;font-weight:700;margin-top:4px;line-height:1.55}
+.rcPaper hr{border:0;border-top:1.5px dashed #d9b8c1;margin:10px 0}
+.rcPaper .row{display:flex;justify-content:space-between;gap:8px;font-size:12px;font-weight:800;padding:4px 0;text-align:start}
 .rcPaper .row span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rcPaper .row small{color:#7a5a62}
-.rcPaper .grand{font-size:17px;font-weight:900;color:#7a1226}
-.rcPaper .thanks{font-size:12px;font-weight:900;letter-spacing:1.2px;margin-top:10px}
-.rcStamp{position:absolute;right:14px;bottom:64px;border:3px solid #0a7a3d;color:#0a7a3d;font-weight:900;
- font-size:18px;letter-spacing:2px;padding:3px 11px;border-radius:8px;background:rgba(233,249,239,.82);
+.rcPaper .grand{font-size:15px;font-weight:900;color:#7a1226}
+.rcPaper .thanks{font-size:11px;font-weight:900;letter-spacing:1.2px;margin-top:10px}
+.rcStamp{position:absolute;right:10px;bottom:54px;border:3px solid #0a7a3d;color:#0a7a3d;font-weight:900;
+ font-size:15px;letter-spacing:2px;padding:2px 9px;border-radius:8px;background:rgba(233,249,239,.82);
  opacity:0;transform:rotate(-13deg) scale(2.3)}
 .rcStamp.on{animation:rcStamp .42s cubic-bezier(.22,1.2,.36,1) forwards}
 @keyframes rcStamp{0%{opacity:0;transform:rotate(-13deg) scale(2.3)}70%{opacity:1;transform:rotate(-13deg) scale(.94)}
@@ -287,13 +285,13 @@ body.demo #posIntro .pos-intro-name,body.demo #posIntro .pos-system-name,body.de
 .rcBtn{border-radius:15px;padding:17px 8px;font-weight:900;font-size:16px;border:0;overflow:hidden;text-overflow:ellipsis;
  transition:transform .16s cubic-bezier(.25,.8,.25,1),box-shadow .2s}
 .rcBtn:active{transform:scale(.965)}
-.rcBtn.print{background:#fff;color:#7a1226;box-shadow:0 14px 30px rgba(0,0,0,.35)}
-.rcBtn.no{background:transparent;border:2px solid rgba(255,255,255,.62);color:#fff}
-.rcNote{text-align:center;color:rgba(255,255,255,.74);font-size:11.5px;font-weight:700;margin-top:12px;
+.rcBtn.print{background:linear-gradient(135deg,#8c1730,#5c0d1d);color:#fff;box-shadow:0 12px 26px rgba(122,18,38,.32)}
+.rcBtn.no{background:#fff;border:2px solid #d9b8c1;color:#7a1226}
+.rcNote{text-align:center;color:#7a6870;font-size:11.5px;font-weight:700;margin-top:12px;
  opacity:0;transition:opacity .5s .08s}
 .rcBtns.on + .rcNote{opacity:1}
-.rcStatus{width:100%;max-width:340px;background:#fff;color:#2b1218;border-radius:18px;padding:16px 18px;
- box-shadow:0 18px 38px rgba(0,0,0,.42);visibility:hidden;opacity:0;transform:translate3d(0,16px,0);will-change:transform,opacity;
+.rcStatus{width:100%;max-width:330px;background:#fff;color:#2b1218;border:1px solid #ead6dc;border-radius:18px;padding:15px 17px;
+ box-shadow:0 14px 30px rgba(58,13,21,.14);visibility:hidden;opacity:0;transform:translate3d(0,16px,0);will-change:transform,opacity;
  transition:opacity .45s cubic-bezier(.22,1,.36,1),transform .45s cubic-bezier(.22,1,.36,1),visibility 0s .45s}
 .rcStatus.on{visibility:visible;opacity:1;transform:none;transition:opacity .45s cubic-bezier(.22,1,.36,1),transform .45s cubic-bezier(.22,1,.36,1)}
 .rcStatus h3{color:#7a1226;font-size:15px;margin:0 0 10px;display:flex;align-items:center;gap:10px}
@@ -570,13 +568,13 @@ function tick(){$('clock').textContent=new Date().toLocaleTimeString(lang==='ar'
 const ICONS={sale:'<path d="M4 7h16l-1.5 11h-13z"/><path d="M8 7a4 4 0 0 1 8 0"/>',receipt:'<path d="M6 3h12v18l-2-1.5L14 21l-2-1.5L10 21l-2-1.5L6 21z"/><path d="M9 8h6M9 12h6"/>',hold:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',rep:'<path d="M5 20V10M12 20V4M19 20v-7"/>',box:'<path d="M3 8l9-5 9 5v8l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>',cup:'<path d="M6 3h12l-1.5 18h-9z"/><path d="M6.5 8h11"/>',user:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 5-5.5 8-5.5s6.5 1.5 8 5.5"/>',gear:'<circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/>',cash:'<rect x="3" y="7" width="18" height="11" rx="2"/><circle cx="12" cy="12.5" r="2.6"/>',close:'<path d="M12 3v8"/><path d="M6.3 6.5a8 8 0 1 0 11.4 0"/>',lang:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.7 2.6 4 5.7 4 9s-1.3 6.4-4 9c-2.7-2.6-4-5.7-4-9s1.3-6.4 4-9z"/>'};
 const SECTORS=[
  {group:'SALE',items:[['sale','Sale','Cash / Card = Shop • Delivery below','sale'],['receipts','Receipts','View / reprint receipt','receipt'],['print-status','Print Status','Queued orders • Retry print','receipt'],['hold','Hold Bills','Held bills','hold'],['today-count','Today Sales','Count only','rep']]},
- {group:'REPORTS',items:[['live-analysis','Live Analysis','Live sales, target','rep'],['daily-report','Daily Report','Today / any date, Close Day','rep'],['monthly-report','Monthly Report','Month / date range, Shop + Delivery','rep'],['yearly-report','Yearly Report','Year wise total','rep'],['stock-report','Monthly Stock Sheet','Stock Receive — sweets, monthly sheet','box'],['owner-report','Owner Report','Sale, ATM, expenses, cup sales — Save Daily','rep'],['more-reports','More Reports','Cashier, payment, tax, profit','rep']]},
+ {group:'REPORTS',items:[['daily-report','Daily Report','Today / any date, Close Day','rep'],['monthly-report','Monthly Report','Month / date range, Shop + Delivery','rep'],['yearly-report','Yearly Report','Year wise total','rep'],['stock-report','Monthly Stock Sheet','Stock Receive — sweets, monthly sheet','box'],['owner-report','Owner Report','Sale, ATM, expenses, cup sales — Save Daily','rep'],['more-reports','More Reports','Cashier, payment, tax, profit','rep']]},
  {group:'SHOP',items:[['products','Products & Price','Add / edit item, category, photo, price','cup'],['customers','Customers','Points, history, gift card','user'],['expenses','Expenses & Purchase','Vendor, purchase, expense','cash'],['users','Users','Admin + employees, PINs','user']]},
  {group:'SYSTEM',items:[['settings','Settings','Shop, VAT, receipt, printer test','gear'],['backup-restore','Backup / Restore','Download backup, restore','box'],['update','Update','Check for update','gear'],['language','Language','English / العربية','lang']]}
 ];
 const SECTOR_AR={'SALE':'البيع','REPORTS':'التقارير','SHOP':'المحل','SYSTEM':'النظام',
 sale:['البيع','نقداً / بطاقة = محل • توصيل بالأسفل'],receipts:['الإيصالات','عرض / إعادة طباعة'],'print-status':['حالة الطباعة','طلبات بانتظار الطباعة • إعادة المحاولة'],'hold':['فواتير معلقة','فواتير محفوظة'],'today-count':['مبيعات اليوم','العدد فقط'],
-'live-analysis':['تحليل مباشر','مبيعات مباشرة، الهدف'],'daily-report':['تقرير يومي','اليوم / أي تاريخ، إغلاق اليوم'],'monthly-report':['تقرير شهري','شهر / فترة، محل + توصيل'],'yearly-report':['تقرير سنوي','مجموع السنة'],'stock-report':['جدول المخزون الشهري','استلام الحلويات، الجدول الشهري'],'owner-report':['تقرير المالك','المبيعات وATM والمصروفات ومبيعات الأكواب — حفظ يومي'],'more-reports':['تقارير أخرى','كاشير، دفع، ضريبة، ربح'],'close-day':['إغلاق اليوم','محل / توصيل / المجموع'],
+'daily-report':['تقرير يومي','اليوم / أي تاريخ، إغلاق اليوم'],'monthly-report':['تقرير شهري','شهر / فترة، محل + توصيل'],'yearly-report':['تقرير سنوي','مجموع السنة'],'stock-report':['جدول المخزون الشهري','استلام الحلويات، الجدول الشهري'],'owner-report':['تقرير المالك','المبيعات وATM والمصروفات ومبيعات الأكواب — حفظ يومي'],'more-reports':['تقارير أخرى','كاشير، دفع، ضريبة، ربح'],'close-day':['إغلاق اليوم','محل / توصيل / المجموع'],
 products:['المنتجات والأسعار','إضافة / تعديل، صورة، سعر'],customers:['العملاء','نقاط، سجل، بطاقة هدية'],expenses:['المصروفات والمشتريات','مورد، شراء، مصروف'],users:['المستخدمون','مدير + موظفون، أرقام سرية'],
 settings:['الإعدادات','المحل، الضريبة، الإيصال، الطابعة'],'backup-restore':['نسخ واستعادة','تنزيل نسخة، استعادة'],update:['التحديث','التحقق من تحديث'],language:['اللغة','English / العربية']};
 function renderDrawer(){

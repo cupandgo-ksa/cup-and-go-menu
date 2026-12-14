@@ -1678,6 +1678,10 @@
         '<div class="admBig" id="admTodayCount">' + orders.length + '</div>' +
         '<p class="admCenter">' + t('orders') + ' · ' + today() + '</p>' +
         '<p class="admCenter" id="admTodayNote">' + t('phoneOnly') + '</p>');
+      /* Live Analysis lives inside Admin Today Sales only
+         (Mohammed 2026-12-14): no separate drawer sector, and a
+         cashier's Today Sales stays count-only, never amounts. */
+      if (isAdmin()) RENDER.mountLiveAnalysis(el);
       if (live.transport.getTodayCount) {
         live.transport.getTodayCount().then(function (r) {
           var count = r && (r.count != null ? r.count : r.orders);
@@ -1688,9 +1692,10 @@
         }).catch(function () {});
       }
     },
-    'live-analysis': function (el) {
+    mountLiveAnalysis: function (el) {
       /* Live Sales Analysis (Mohammed 2026-12-14, approved thin-bar
-         sample): Admin-only, Daily/Monthly/Yearly live chart from
+         sample): inside Admin Today Sales only (no drawer sector),
+         Daily/Monthly/Yearly live chart from
          the shop computer reports blob + history, editable targets
          synced to the computer (catalog settings win after sync). */
       var A = window.CNGAnalysis;
