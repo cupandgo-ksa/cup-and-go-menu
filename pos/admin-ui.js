@@ -150,6 +150,151 @@
           ' — please download a backup today (Backup / Restore).'
         : 'Backup OK — last backup ' + esc(when) + '.') + '</div>';
   }
+  /* Google Drive backup (mobile/PWA Admin) — ADDITIONAL to the shop
+     computer Drive backup, which stays exactly as it is. Uses Google
+     Identity Services token flow (drive.file only: files this app
+     creates). Access token lives in memory only, never stored.
+     Needs a Web OAuth client for this origin in config
+     (driveWebClientId); the computer Desktop client cannot be used
+     from a web origin. */
+  var driveToken = '';
+  function driveState() { return local().drive || {}; }
+  function saveDriveState(patch) {
+    var state = local();
+    state.drive = Object.assign({}, state.drive || {}, patch || {});
+    saveLocal(state);
+    return state.drive;
+  }
+  function drivePayload() {
+    var state = local();
+    var safeLocal = Object.assign({}, state);
+    delete safeLocal.users; delete safeLocal.drive;
+    var pairing = live.client.pairing() || {};
+    return { app: 'cup-and-go-mobile-pos', version: live.config.appVersion,
+      exportedAt: new Date().toISOString(), deviceId: live.client.deviceId,
+      shopId: pairing.shopId || 'cup-and-go',
+      catalog: live.client.cachedCatalog(), local: safeLocal,
+      history: live.history(), audit: auditLog() };
+  }
+  function loadGis() {
+    return new Promise(function (resolve, reject) {
+      if (window.google && google.accounts && google.accounts.oauth2) {
+        resolve(); return;
+      }
+      var sc = document.createElement('script');
+      sc.src = 'https://accounts.google.com/gsi/client';
+      sc.async = true;
+      sc.onload = function () { resolve(); };
+      sc.onerror = function () {
+        reject(new Error('Google sign-in could not load — check internet.'));
+      };
+      document.head.appendChild(sc);
+    });
+  }
+  function driveConnect() {
+    var clientId = live.config && live.config.driveWebClientId;
+    if (location.protocol === 'file:') {
+      return Promise.reject(new Error(
+        'Open cupandgoksa.com/pos/ in the browser to connect Google Drive. ' +
+        'Computer Drive backup stays as it is.'));
+    }
+    if (!clientId) {
+      return Promise.reject(new Error(
+        'Google Drive setup for mobile/PWA is not finished yet ' +
+        '(Web sign-in client needed). Computer Drive backup stays as it is.'));
+    }
+    return loadGis().then(function () {
+      return new Promise(function (resolve, reject) {
+        var client = google.accounts.oauth2.initTokenClient({
+          client_id: clientId,
+          scope: 'https://www.googleapis.com/auth/drive.file ' +
+            'https://www.googleapis.com/auth/userinfo.email',
+          callback: function (resp) {
+            if (resp && resp.access_token) {
+              driveToken = resp.access_token;
+              resolve(resp);
+            } else {
+              reject(new Error('Google sign-in cancelled.'));
+            }
+          },
+          error_callback: function () {
+            reject(new Error('Google sign-in cancelled.'));
+          }
+        });
+        client.requestAccessToken({ prompt: 'consent' });
+      });
+    }).then(function () {
+      return driveApi('GET',
+        'https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)');
+    }).then(function (about) {
+      var email = (about.user && about.user.emailAddress) || '';
+      saveDriveState({ email: email, connectedAt: new Date().toISOString() });
+      addAudit('drive.connect', { email: email });
+      return email;
+    });
+  }
+  function driveApi(method, url, body, headers) {
+    if (!driveToken) return Promise.reject(new Error('Connect Google Drive first.'));
+    return fetch(url, { method: method,
+      headers: Object.assign({ Authorization: 'Bearer ' + driveToken },
+        headers || {}), body: body }).then(function (res) {
+      if (!res.ok) throw new Error('Google Drive error ' + res.status);
+      return res.json().catch(function () { return {}; });
+    });
+  }
+  function driveFolder() {
+    var st = driveState();
+    if (st.folderId) return Promise.resolve(st.folderId);
+    var q = encodeURIComponent("name='Cup and Go POS Backup' and " +
+      "mimeType='application/vnd.google-apps.folder' and trashed=false");
+    return driveApi('GET', 'https://www.googleapis.com/drive/v3/files?q=' +
+      q + '&fields=files(id,name)').then(function (found) {
+      if (found.files && found.files[0]) {
+        saveDriveState({ folderId: found.files[0].id });
+        return found.files[0].id;
+      }
+      return driveApi('POST', 'https://www.googleapis.com/drive/v3/files',
+        JSON.stringify({ name: 'Cup and Go POS Backup',
+          mimeType: 'application/vnd.google-apps.folder' }),
+        { 'Content-Type': 'application/json' }).then(function (made) {
+        saveDriveState({ folderId: made.id });
+        return made.id;
+      });
+    });
+  }
+  function driveUpload(name, text, folderId, existingId) {
+    var boundary = 'cng' + Date.now().toString(36);
+    var meta = existingId ? { name: name }
+      : { name: name, parents: [folderId] };
+    var body = '--' + boundary + '\r\nContent-Type: application/json\r\n\r\n' +
+      JSON.stringify(meta) + '\r\n--' + boundary +
+      '\r\nContent-Type: application/json\r\n\r\n' + text +
+      '\r\n--' + boundary + '--';
+    var url = 'https://www.googleapis.com/upload/drive/v3/files' +
+      (existingId ? '/' + existingId : '') + '?uploadType=multipart';
+    return driveApi(existingId ? 'PATCH' : 'POST', url, body,
+      { 'Content-Type': 'multipart/related; boundary=' + boundary });
+  }
+  function driveBackupNow() {
+    var text = JSON.stringify(drivePayload(), null, 2);
+    var stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    return driveFolder().then(function (folderId) {
+      return driveUpload('cup-and-go-mobile-backup-' + stamp + '.json',
+        text, folderId, null).then(function () {
+        var st = driveState();
+        return driveUpload('cup-and-go-mobile-backup-latest.json',
+          text, folderId, st.latestId || null);
+      }).then(function (latest) {
+        var now = new Date().toISOString();
+        saveDriveState({ latestId: latest.id || driveState().latestId || '',
+          lastBackupAt: now });
+        var state = local(); state.lastBackupAt = now; saveLocal(state);
+        live.storage.save('cng_mobile_last_backup_at', now);
+        addAudit('drive.backup', {});
+        return now;
+      });
+    });
+  }
   function kv(label, value) {
     return '<div class="admKV"><span>' + esc(label) + '</span><b>' + esc(value) + '</b></div>';
   }
@@ -2483,7 +2628,20 @@
       };
     },
     'backup-restore': function (el) {
+      var drv = driveState();
       el.insertAdjacentHTML('beforeend',
+        '<div style="border:2px solid #8c1730;border-radius:16px;padding:12px 14px;margin-bottom:14px;background:#fff">' +
+        '<h2 style="margin:2px 0 4px">Google Drive Backup</h2>' +
+        '<p class="muted">Mobile/PWA Admin also connects to Google Drive. ' +
+        'The shop computer Drive backup stays exactly as it is — this does not replace it.</p>' +
+        '<p class="muted" id="admDriveStatus">' +
+        (drv.email ? 'Connected: ' + esc(drv.email) +
+          (drv.lastBackupAt ? '<br>Last mobile Drive backup: ' +
+            esc(new Date(drv.lastBackupAt).toLocaleString()) : '')
+          : 'Not connected on this phone yet.') + '</p>' +
+        '<div class="admBtns"><button class="admBtn primary" id="admDriveConnect">Connect Google Drive</button>' +
+        '<button class="admBtn" id="admDriveBackup">Backup to Drive now</button></div>' +
+        '<div class="admBtns one"><button class="admBtn" id="admDriveDisconnect">Disconnect</button></div></div>' +
         '<div id="admBackupStatus">' + backupReminderHtml(null) + '</div>' +
         '<p class="muted">Download a backup every day and keep the file safe. ' +
         'The backup includes orders, settings and the audit log.</p>' +
@@ -2509,6 +2667,32 @@
         var status = document.getElementById('admBackupStatus');
         if (status) status.innerHTML = backupReminderHtml(null);
         msg('Backup saved to Downloads', 'ok');
+      };
+      document.getElementById('admDriveConnect').onclick = function () {
+        msg('Opening Google sign-in…', 'ok');
+        driveConnect().then(function (email) {
+          msg('Google Drive connected: ' + email, 'ok');
+          renderPage(RENDER['backup-restore']);
+        }).catch(function (e) { msg(e.message, 'err'); });
+      };
+      document.getElementById('admDriveBackup').onclick = function () {
+        var run = driveToken ? Promise.resolve() : driveConnect();
+        run.then(function () { return driveBackupNow(); })
+          .then(function () {
+            msg('Backup saved to Google Drive', 'ok');
+            renderPage(RENDER['backup-restore']);
+          }).catch(function (e) { msg(e.message, 'err'); });
+      };
+      document.getElementById('admDriveDisconnect').onclick = function () {
+        if (driveToken && window.google && google.accounts &&
+            google.accounts.oauth2) {
+          try { google.accounts.oauth2.revoke(driveToken, function () {}); }
+          catch (e) {}
+        }
+        driveToken = '';
+        saveDriveState({ email: '', folderId: '', latestId: '' });
+        msg('Google Drive disconnected on this phone', 'ok');
+        renderPage(RENDER['backup-restore']);
       };
       function readFile(cb) {
         var input = document.getElementById('admRestoreFile');

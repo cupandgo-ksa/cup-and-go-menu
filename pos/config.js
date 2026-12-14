@@ -4,7 +4,7 @@
    paired by the shop computer and the merged rules are published.
    No secrets here, ever. appVersion must match the APK versionName. */
 window.CNG_CONFIG = {
-  appVersion: '1.0.47',
+  appVersion: '1.0.48',
   transport: 'firebase',
   firebase: {
     apiKey: 'AIzaSyAoYsT80oNc505TgobYwTv0T7YfUF_fWRs',
@@ -16,5 +16,8 @@ window.CNG_CONFIG = {
   // Same Drive manifest file as computer POS (known ID, updated in place
   // each release). Mobile fields: mobileVersion, mobileApkUrl, mobileNotes.
   // A standalone mobile manifest {version, apkUrl, notes} also parses.
-  shopId: 'cup-and-go'
+  shopId: 'cup-and-go',
+  // Web OAuth client for mobile/PWA Google Drive (origin cupandgoksa.com).
+  // Empty until created in Google Cloud; computer Drive backup is separate.
+  driveWebClientId: ''
 };
