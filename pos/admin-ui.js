@@ -102,9 +102,17 @@
   var legacyPromise = null;
   function legacyReports() {
     if (!legacyPromise) {
-      legacyPromise = (live.transport && live.transport.getLegacyReports)
-        ? live.transport.getLegacyReports().catch(function () { return null; })
-        : Promise.resolve(null);
+      var ready = live.ensureStaffSession
+        ? live.ensureStaffSession().catch(function () { return false; })
+        : Promise.resolve(true);
+      legacyPromise = ready.then(function () {
+        return (live.transport && live.transport.getLegacyReports)
+          ? live.transport.getLegacyReports() : null;
+      }).then(function (legacy) {
+        if (!legacy || (!legacy.ownerReportsByDate &&
+            !legacy.stockRecords)) legacyPromise = null;
+        return legacy;
+      }).catch(function () { legacyPromise = null; return null; });
     }
     return legacyPromise;
   }
