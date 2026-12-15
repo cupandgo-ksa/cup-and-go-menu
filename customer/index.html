@@ -1153,7 +1153,7 @@ html.lang-ar .bottom-nav .nav-item span:last-child{direction:rtl!important;unico
         <div class="cng-trk-sub" id="cngTrackSub">قادم إليك مباشرة من Cup and Go</div>
         <div class="cng-trk-driver" id="cngTrackDriver" style="display:none">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-          <span id="cngTrackDriverLbl">اسم السائق:</span>&nbsp;<b id="cngTrackDriverName"></b>
+          <span id="cngTrackDriverLbl">السائق:</span>&nbsp;<b id="cngTrackDriverName"></b>
           <a class="cng-trk-driver-phone" dir="ltr" id="cngTrackDriverPhoneWrap" href="#" aria-label="Call driver"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg><span id="cngTrackDriverPhone"></span></a>
         </div>
         <div class="cng-trk-map" id="cngTrackMap">
@@ -1337,10 +1337,12 @@ html.lang-ar .bottom-nav .nav-item span:last-child{direction:rtl!important;unico
     @media (prefers-reduced-motion:reduce){.cng-trk-activity,.cng-trk-act-dot{animation:none!important}}
     .cng-trk-sub{font-size:13px;opacity:.92;margin-top:2px;position:relative;min-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:opacity .35s ease,transform .35s ease;}
     .cng-trk-sub.cng-trk-fading{opacity:0;transform:translateY(4px);}
-    .cng-trk-driver{display:flex;align-items:center;gap:8px;margin-top:10px;padding:8px 12px;border-radius:10px;background:rgba(120,51,68,.07);border:1px solid rgba(120,51,68,.15);color:#5e2836;font-size:13px;font-weight:800;position:relative;white-space:nowrap;overflow:hidden;}
+    .cng-trk-driver{display:flex;align-items:center;gap:6px;margin-top:10px;padding:8px 10px;border-radius:10px;background:rgba(120,51,68,.07);border:1px solid rgba(120,51,68,.15);color:#5e2836;font-size:12.5px;font-weight:800;position:relative;overflow:hidden;}
+    .cng-trk-driver>svg{width:14px;height:14px;}
+    #cngTrackDriverLbl{flex:0 0 auto;font-size:11px;font-weight:700;opacity:.75;white-space:nowrap;}
     .cng-trk-driver svg{flex:0 0 auto;color:#b98a1e;}
-    .cng-trk-driver b{color:#b98a1e;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 1 auto;}
-    .cng-trk-driver-phone{margin-inline-start:auto;display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:700;opacity:.85;direction:ltr;unicode-bidi:isolate;white-space:nowrap;flex:0 0 auto;color:inherit;text-decoration:none;cursor:pointer;}
+    .cng-trk-driver b{color:#b98a1e;min-width:0;flex:1 1 auto;white-space:normal;overflow:visible;overflow-wrap:anywhere;line-height:1.25;}
+    .cng-trk-driver-phone{margin-inline-start:auto;display:inline-flex;align-items:center;gap:3px;font-size:12px;letter-spacing:-.2px;font-weight:700;opacity:.85;direction:ltr;unicode-bidi:isolate;white-space:nowrap;flex:0 0 auto;color:inherit;text-decoration:none;cursor:pointer;}
     .cng-trk-driver-phone svg{width:12px;height:12px;}
     .cng-trk-map{position:relative;height:120px;margin-top:12px;}
     .cng-trk-map-svg{position:absolute;inset:0;width:100%;height:100%;display:block;}
@@ -2820,11 +2822,16 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
             // the shop record does not have the order yet. FIX 13.H — live-location hint.
             try{const _st=document.getElementById('succTitle'),_sm=document.getElementById('succMsg'),_lh=document.getElementById('cngLiveLocHint'),_d=dict[isArabic?'ar':'en'];if(saved){if(_st)_st.innerText=_d.succTit;if(_sm)_sm.innerText=_d.succMsg;}else{if(_st)_st.innerText=_d.succTitUnsaved;if(_sm)_sm.innerText=_d.succMsgUnsaved;}if(_lh)_lh.innerText=_d.liveLocHint||'';}catch(e){}
             startEtaTimer(adminWaitTimeMin, orderData.fulfillment, tNow); try{if(typeof window.cngTrackRefresh==='function')window.cngTrackRefresh();}catch(e){} addNotification(isArabic ? "تم استلام الطلب!" : "Order placed successfully!");
-            /* Mohammed 2026-12-15: NO Order Received / estimated-wait popup at all.
-               Glass tick, then straight to the tracking popup (delivery).
-               Pickup: tick only here; the ready popup comes when ready.
+            /* Mohammed 2026-12-15 17:49: order-placed popup STAYS with a
+               Tracking button below it; tracking opens ONLY on tap,
+               never by itself. Pickup: popup + OK (no tracking frame);
+               the ready popup comes when ready.
                Unsaved/WhatsApp fallback: toast + WhatsApp, no popup. */
-            if(saved&&typeof window.cngPlayOrderTick==='function'){window.cngPlayOrderTick(isArabic,function(){var _ts=null;try{_ts=(typeof window.cngTrackState==='function')?window.cngTrackState():null;}catch(e){} if(_ts&&_ts.state&&_ts.state!=='none'&&typeof window.cngOpenTrackModal==='function'){window.cngOpenTrackModal();}});}else if(saved){try{var _ts2=(typeof window.cngTrackState==='function')?window.cngTrackState():null;if(_ts2&&_ts2.state&&_ts2.state!=='none'&&typeof window.cngOpenTrackModal==='function')window.cngOpenTrackModal();}catch(e){}}
+            if(saved&&typeof window.cngPlayOrderTick==='function'){
+              window.cngPlayOrderTick(isArabic,{tracking:orderData.fulfillment!=='pickup'});
+            }else if(saved){
+              try{ if(typeof window.openModal==='function')window.openModal('orderSuccessModal'); }catch(e){}
+            }
             if(!saved&&typeof window.cngOpenWhatsAppOrder==='function') window.cngOpenWhatsAppOrder(orderData);
             if(!saved) showToast(isArabic?'تم إرسال طلبك عبر واتساب. تعذّر حفظ نسخة في سجل المتجر الآن، وستُحفظ فور عودة الاتصال.':'Your order was sent via WhatsApp. It could not be saved to the shop record yet — it will be saved as soon as the connection returns.');
             } finally {window.cngCheckoutBusy=false;const b=document.getElementById('btnPlaceOrder');if(b){b.disabled=false;b.innerHTML=cngIcon('receipt')+' '+dict[isArabic?'ar':'en'].confirm;}}
@@ -7325,7 +7332,7 @@ if(cngReceivedAsked(o))return;
       titleReady:'طلبك جاهز', subReady:'سيخرج السائق قريباً — طلبك قادم إليك',
       titlePreparing:'جاري تحضير طلبك', subPreparing:'سيتم إرسال السائق قريباً',
       titleOnWay:'طلبك في الطريق', titleDelivered:'تم التوصيل', subDelivered:'شكراً لك — بالعافية',
-      driverLbl:'اسم السائق:', reassure:'سيتصل بك السائق عند وصوله',
+      driverLbl:'السائق:', reassure:'سيتصل بك السائق عند وصوله',
       step1:'تم الاستلام', step2:'في الطريق', step3:'تم التوصيل',
       pinShop:'المتجر', pinHome:'منزلك',
       prepTitle:'جاري تحضير طلبك', prepSub:'سيتم إرسال السائق قريباً', trackBtn:'تتبع', prompt:'إذا لم يصلك طلبك بعد، تواصل معنا على واتساب وسنعرف رقم طلبك مباشرة.', promptRejected:'تواصل معنا على واتساب وسنعرف رقم طلبك مباشرة.', waBtn:'WhatsApp' },
@@ -7334,7 +7341,7 @@ if(cngReceivedAsked(o))return;
       titleReady:'Your order is ready', subReady:'The driver will leave soon — your order is coming to you',
       titlePreparing:'Preparing your order', subPreparing:'Driver will be sent soon',
       titleOnWay:'Your order is coming', titleDelivered:'Delivered', subDelivered:'Thank you — enjoy!',
-      driverLbl:'Driver Name:', reassure:'Driver will call when he arrives',
+      driverLbl:'Driver:', reassure:'Driver will call when he arrives',
       step1:'Received', step2:'On the way', step3:'Delivered',
       pinShop:'Shop', pinHome:'Your home',
       prepTitle:'Preparing your order', prepSub:'The driver will be sent soon', trackBtn:'Tracking', prompt:'If your order has not arrived yet, contact us on WhatsApp — your order number is included.', promptRejected:'Contact us on WhatsApp — your order number is included.', waBtn:'WhatsApp' }
@@ -7860,10 +7867,12 @@ if(cngReceivedAsked(o))return;
     done=true;
     try{ window.cngLastPlacedOrder=o; }catch(e){}
     try{ if(typeof startEtaTimer==='function') startEtaTimer(waitMin, o.fulfillment, ts); }catch(e){}
-    /* No estimated-wait popup on return either: straight to tracking. */
+    /* Mohammed 2026-12-15 17:49: on return show the order popup with
+       its Tracking button — tracking itself opens only on tap. */
     try{ if(typeof window.cngTrackRefresh==='function') window.cngTrackRefresh(); }catch(e){}
-    try{ var _ts3=(typeof window.cngTrackState==='function')?window.cngTrackState():null;
-      if(_ts3&&_ts3.state&&_ts3.state!=='none'&&typeof window.cngOpenTrackModal==='function') window.cngOpenTrackModal(); }catch(e){}
+    try{ var _ar=false; try{_ar=!!isArabic;}catch(e2){}
+      if(typeof window.cngPlayOrderTick==='function')
+        window.cngPlayOrderTick(_ar,{tracking:true}); }catch(e){}
   }
   window.cngRestoreSuccessModal=function(){ if(!done) restore(); };
   var startedAt=Date.now();
@@ -8951,6 +8960,10 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
 #cngOrderTick.play .cng-tick-title{animation:cngTickText .45s ease .85s forwards}
 #cngOrderTick.play .cng-tick-sub{animation:cngTickText .45s ease 1s forwards}
 @keyframes cngTickText{to{opacity:1;transform:translateY(0)}}
+.cng-tick-btns{display:flex;flex-direction:column;gap:10px;margin-top:20px;opacity:0;transform:translateY(10px);pointer-events:none;transition:opacity .4s ease,transform .4s ease}
+#cngOrderTick.ready .cng-tick-btns{opacity:1;transform:translateY(0);pointer-events:auto}
+.cng-tick-track{border:0;border-radius:16px;padding:15px 34px;font-family:inherit;font-size:17px;font-weight:900;color:#fff;background:linear-gradient(135deg,#0a7a55,#065f43);box-shadow:0 10px 24px rgba(10,122,85,.35);cursor:pointer;min-width:220px}
+.cng-tick-close{border:1.5px solid rgba(201,162,39,.65);border-radius:16px;padding:12px 34px;font-family:inherit;font-size:15px;font-weight:900;color:#6b5210;background:rgba(255,255,255,.65);cursor:pointer;min-width:220px}
 @media (prefers-reduced-motion:reduce){#cngOrderTick *{animation-duration:.01s!important;animation-delay:0s!important}}
 </style>
 <div id="cngOrderTick" class="notranslate" translate="no" role="status" aria-live="polite">
@@ -8968,29 +8981,50 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
     </div>
     <div class="cng-tick-title" id="cngTickTitle">Order placed!</div>
     <div class="cng-tick-sub" id="cngTickSub">Sent to the shop</div>
+    <div class="cng-tick-btns" id="cngTickBtns">
+      <button type="button" class="cng-tick-track" id="cngTickTrackBtn">Tracking</button>
+      <button type="button" class="cng-tick-close" id="cngTickCloseBtn">OK</button>
+    </div>
   </div>
 </div>
 <script id="cng-order-tick-js">
 (function(){
   var busy=false;
-  window.cngPlayOrderTick=function(ar,done){
+  /* Mohammed 2026-12-15 17:49: the order-placed popup STAYS.
+     It never disappears by itself and tracking never opens by
+     itself — the Tracking button below the popup opens tracking
+     only when the customer taps it. OK closes the popup. */
+  window.cngPlayOrderTick=function(ar,opts){
     var el=document.getElementById('cngOrderTick');
-    if(!el||busy){ if(typeof done==='function')done(); return; }
+    if(!el||busy)return;
     busy=true;
+    var canTrack=!(opts&&opts.tracking===false);
     var t=document.getElementById('cngTickTitle'),u=document.getElementById('cngTickSub');
     if(t)t.textContent=ar?'تم إرسال طلبك!':'Order placed!';
     if(u)u.textContent=ar?'وصل الطلب إلى المتجر':'Sent to the shop';
-    el.classList.remove('play'); el.classList.add('show');
+    var trackBtn=document.getElementById('cngTickTrackBtn');
+    var closeBtn=document.getElementById('cngTickCloseBtn');
+    if(trackBtn){trackBtn.textContent=ar?'تتبع الطلب':'Track order';
+      trackBtn.style.display=canTrack?'':'none';}
+    if(closeBtn)closeBtn.textContent=ar?'حسناً':'OK';
+    el.classList.remove('play','ready'); el.classList.add('show');
     void el.offsetWidth;
     el.classList.add('play');
-    var finished=false;
+    setTimeout(function(){el.classList.add('ready');},1150);
     function finish(){
-      if(finished)return; finished=true;
-      el.classList.remove('show','play'); busy=false;
-      if(typeof done==='function')done();
+      el.classList.remove('show','play','ready'); busy=false;
     }
-    el.onclick=finish;
-    setTimeout(finish,1950);
+    el.onclick=null;
+    if(trackBtn)trackBtn.onclick=function(){
+      finish();
+      try{ if(typeof window.cngTrackRefresh==='function')window.cngTrackRefresh(); }catch(e){}
+      var st=null; try{ st=window.cngTrackState&&window.cngTrackState(); }catch(e){}
+      if(st&&st.state&&st.state!=='none'&&typeof window.cngOpenTrackModal==='function')
+        window.cngOpenTrackModal();
+      else if(typeof window.openOrderHistoryModal==='function')
+        window.openOrderHistoryModal();
+    };
+    if(closeBtn)closeBtn.onclick=finish;
   };
 })();
 </script>
