@@ -1375,8 +1375,14 @@ html.lang-ar .bottom-nav .nav-item span:last-child{direction:rtl!important;unico
     .cng-trk-step.cng-trk-muted{opacity:.55;}
     .cng-trk-frame.cng-trk-delivered .cng-trk-live-dot,.cng-trk-frame.cng-trk-delivered .cng-trk-live-text{display:none;}
     .cng-trk-frame.cng-trk-delivered .cng-trk-reassure{display:none;}
-    /* Tracking modal: the frame lives ONLY here, opened from the Tracking button. */
-    #cngTrackModal .modal-box{width:min(400px,calc(100vw - 24px))!important;max-width:400px!important;height:auto!important;max-height:calc(100dvh - 24px)!important;padding:20px 14px 16px!important;overflow-y:auto!important;display:block!important;}
+    /* Tracking modal: the frame lives ONLY here, opened from the Tracking button.
+       Mohammed 2026-12-15: while tracking is open the background page must
+       NOT scroll. Lock is tracking-only (html/body.cng-track-open) so every
+       other popup behaves exactly as before; overscroll containment stops
+       scroll chaining from the card to the page behind it. */
+    html.cng-track-open,body.cng-track-open{overflow:hidden!important;overscroll-behavior:none!important;}
+    #cngTrackModal{overscroll-behavior:contain!important;}
+    #cngTrackModal .modal-box{width:min(400px,calc(100vw - 24px))!important;max-width:400px!important;height:auto!important;max-height:calc(100dvh - 24px)!important;padding:20px 14px 16px!important;overflow-y:auto!important;display:block!important;overscroll-behavior:contain!important;-webkit-overflow-scrolling:touch;}
     #cngTrackModal .modal-box{position:relative!important}
     #cngTrackModal .cng-modal-close{position:absolute!important;top:12px!important;inset-inline-end:12px!important;width:32px!important;height:32px!important;border-radius:50%!important;border:1px solid #e5e7eb!important;background:#fff!important;color:#6b7280!important;font-size:15px!important;line-height:1!important;cursor:pointer!important;z-index:2!important;display:flex!important;align-items:center!important;justify-content:center!important}
     /* WhatsApp action below the live frame (only after ETA expiry + not delivered; rejected: contact shop). */
@@ -7780,9 +7786,42 @@ if(cngReceivedAsked(o))return;
     });
   }catch(e){}
   /* ---------- Tracking button (order-success popup) + Received / WhatsApp actions ---------- */
+  /* Background scroll lock, tracking popup ONLY (Mohammed 2026-12-15):
+     body.cng-modal-open alone did not stop the page behind on mobile
+     (the html element is the scroller), so lock html+body and swallow
+     touch/wheel gestures that start outside the tracking card. The card
+     itself can still scroll internally when it is taller than the screen.
+     Lock follows the modal's real visibility, so X, overlay tap and the
+     auto-close on Received all release it; other popups are untouched. */
+  var trackModalEl=$('cngTrackModal');
+  function trackIsOpen(){
+    return !!(trackModalEl&&(trackModalEl.classList.contains('open')||trackModalEl.style.display==='flex'));
+  }
+  function syncTrackScrollLock(){
+    var on=trackIsOpen();
+    try{ document.documentElement.classList.toggle('cng-track-open',on); }catch(e){}
+    try{ document.body.classList.toggle('cng-track-open',on); }catch(e){}
+  }
+  try{
+    if(trackModalEl&&typeof MutationObserver==='function'){
+      new MutationObserver(syncTrackScrollLock).observe(trackModalEl,{attributes:true,attributeFilter:['class','style']});
+    }
+  }catch(e){}
+  function blockBackgroundScroll(e){
+    if(!trackIsOpen()) return;
+    var box=trackModalEl?trackModalEl.querySelector('.modal-box'):null;
+    var inside=!!(box&&e.target&&box.contains(e.target));
+    if(!inside){ if(e.cancelable) e.preventDefault(); return; }
+    /* Inside the card: allow its own scroll only when it can actually
+       scroll; otherwise the gesture would chain to the background. */
+    if(box&&box.scrollHeight<=box.clientHeight+1&&e.cancelable) e.preventDefault();
+  }
+  try{ document.addEventListener('touchmove',blockBackgroundScroll,{passive:false}); }catch(e){}
+  try{ document.addEventListener('wheel',blockBackgroundScroll,{passive:false}); }catch(e){}
   window.cngOpenTrackModal=function(){
     if(curState==='none'||!curOrder) return;
     try{ if(typeof window.openModal==='function') window.openModal('cngTrackModal'); }catch(e){}
+    syncTrackScrollLock();
     render();
     setTimeout(function(){ try{ updateTimerAndBike(); }catch(e){} },80);
   };
