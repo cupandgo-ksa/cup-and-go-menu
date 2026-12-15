@@ -69,6 +69,21 @@
       this.secureStore = config.secureStore || null;
       this.identity = config.identity || null;   // {uid,staffId,deviceId,role,verifierVersion}
       this.session = null;                        // {uid,email,idToken,refreshToken,expiresAt}
+      this._sessionsByEmail = {};                 // alternating device/staff reuse, no re-sign-in
+      this._authInflight = {};                    // single-flight per account+endpoint
+      this._refreshInflight = null;
+      this._authFail = {};                        // email -> {at,error} loop breaker
+      this._pwBackoffUntil = 0; this._pwBackoffMs = 0;
+      this._tokenBackoffUntil = 0; this._tokenBackoffMs = 0;
+      try {
+        const saved = this.secureStore && this.secureStore.load('cng_auth_backoff');
+        if (saved) {
+          this._pwBackoffUntil = Number(saved.pwUntil) || 0;
+          this._pwBackoffMs = Number(saved.pwMs) || 0;
+          this._tokenBackoffUntil = Number(saved.tokenUntil) || 0;
+          this._tokenBackoffMs = Number(saved.tokenMs) || 0;
+        }
+      } catch (e) {}
       this.side = config.side || 'phone';
       this.timeoutMs = config.timeoutMs || 10000;
     }
@@ -159,9 +174,57 @@
     }
 
     /* ---------- Auth (Identity Toolkit REST) ---------- */
+    /* Rate-limit guard (live 2026-12-16 01:26: TOO_MANY_ATTEMPTS_
+       TRY_LATER, Shop computer offline, No data). Device<->staff
+       session alternation + header/presence/restore retries each
+       did a fresh password sign-in; Firebase locked the account.
+       Now: valid session cached per account (memory + secure
+       store, idToken included), refresh-token exchange instead of
+       password sign-in, single-flight everywhere, failure loop
+       breaker, and a persisted exponential backoff after a real
+       TOO_MANY_ATTEMPTS — during backoff NO auth request leaves
+       the phone, callers get a plain wait error with retryAfterMs
+       and auto-recover when it expires. A brand-new device has no
+       backoff/failure recorded, so first connect works first time. */
+    _waitError(until) {
+      const waitMs = Math.max(1000, until - Date.now());
+      const mins = Math.max(1, Math.ceil(waitMs / 60000));
+      const err = new Error('Please wait ' + mins +
+        (mins === 1 ? ' minute' : ' minutes') + ', then tap Retry.');
+      err.code = 'auth-rate-limited'; err.retryAfterMs = waitMs;
+      return err;
+    }
+    _saveBackoff() {
+      try {
+        if (this.secureStore) this.secureStore.save('cng_auth_backoff', {
+          pwUntil: this._pwBackoffUntil, pwMs: this._pwBackoffMs,
+          tokenUntil: this._tokenBackoffUntil, tokenMs: this._tokenBackoffMs });
+      } catch (e) {}
+    }
+    _noteRateLimit(kind) {
+      if (kind === 'token') {
+        this._tokenBackoffMs = Math.min(
+          Math.max(this._tokenBackoffMs * 2, 60000), 15 * 60000);
+        this._tokenBackoffUntil = Date.now() + this._tokenBackoffMs;
+      } else {
+        this._pwBackoffMs = Math.min(
+          Math.max(this._pwBackoffMs * 2, 60000), 15 * 60000);
+        this._pwBackoffUntil = Date.now() + this._pwBackoffMs;
+      }
+      this._saveBackoff();
+      return this._waitError(kind === 'token'
+        ? this._tokenBackoffUntil : this._pwBackoffUntil);
+    }
     async _authPost(url, body) {
+      const kind = url.includes('securetoken') ? 'token' : 'password';
+      const until = kind === 'token' ? this._tokenBackoffUntil
+        : this._pwBackoffUntil;
+      if (Date.now() < until) throw this._waitError(until);
       let res;
       try {
+        /* _fetchRetry: ONE retry on abort/timeout only (weak shop
+           internet must not declare offline). Loops are stopped
+           by cache/single-flight/backoff above, not here. */
         res = await this._fetchRetry(url + '?key=' + encodeURIComponent(this.apiKey), {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(body)
@@ -170,8 +233,13 @@
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         const msg = (data.error && data.error.message) || ('auth-' + res.status);
+        if (res.status === 429 || /TOO_MANY_ATTEMPTS/i.test(msg))
+          throw this._noteRateLimit(kind);
         const err = new Error(msg); err.code = 'auth'; throw err;
       }
+      if (kind === 'token') { this._tokenBackoffMs = 0; this._tokenBackoffUntil = 0; }
+      else { this._pwBackoffMs = 0; this._pwBackoffUntil = 0; }
+      this._saveBackoff();
       return data;
     }
     _saveSession(data, email) {
@@ -181,37 +249,136 @@
         refreshToken: data.refreshToken || data.refresh_token,
         expiresAt: Date.now() + (Number(data.expiresIn || data.expires_in || 3600) - 60) * 1000
       };
-      if (this.secureStore) this.secureStore.save('cng_firebase_session', {
-        uid: this.session.uid, email: this.session.email, refreshToken: this.session.refreshToken });
+      if (this.session.email)
+        this._sessionsByEmail[this.session.email] = this.session;
+      if (this.secureStore) {
+        const saved = { uid: this.session.uid, email: this.session.email,
+          idToken: this.session.idToken, expiresAt: this.session.expiresAt,
+          refreshToken: this.session.refreshToken };
+        this.secureStore.save('cng_firebase_session', saved);
+        if (this.session.email)
+          this.secureStore.save('cng_firebase_session:' + this.session.email, saved);
+      }
       return { uid: this.session.uid, email: this.session.email };
     }
+    _cachedSession(email) {
+      let sess = (email && this._sessionsByEmail[email]) ||
+        (this.session && (!email || this.session.email === email)
+          ? this.session : null);
+      if (!sess && this.secureStore) {
+        let saved = email
+          ? this.secureStore.load('cng_firebase_session:' + email) : null;
+        if (!saved) {
+          const legacy = this.secureStore.load('cng_firebase_session');
+          if (legacy && (!email || legacy.email === email)) saved = legacy;
+        }
+        if (saved && (saved.refreshToken || saved.idToken))
+          sess = { uid: saved.uid, email: saved.email || email,
+            idToken: saved.idToken || null,
+            refreshToken: saved.refreshToken || null,
+            expiresAt: Number(saved.expiresAt) || 0 };
+      }
+      if (sess && sess.email) this._sessionsByEmail[sess.email] = sess;
+      return sess;
+    }
+    async _refreshWith(sess) {
+      if (this._refreshInflight) return this._refreshInflight;
+      const work = (async () => {
+        const d = await this._authPost('https://securetoken.googleapis.com/v1/token',
+          { grant_type: 'refresh_token', refresh_token: sess.refreshToken });
+        return this._saveSession(d, sess.email);
+      })();
+      this._refreshInflight = work.then(
+        r => { this._refreshInflight = null; return r; },
+        e => { this._refreshInflight = null; throw e; });
+      return this._refreshInflight;
+    }
     async signIn(email, password) {
-      const d = await this._authPost(
-        'https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword',
-        { email, password, returnSecureToken: true });
-      return this._saveSession(d, email);
+      const key = 'signIn:' + email;
+      if (this._authInflight[key]) return this._authInflight[key];
+      const work = (async () => {
+        /* Valid cached session: zero network. Alternating device/
+           staff accounts reuse each other's cached token instead
+           of a fresh password sign-in every switch. */
+        const cached = this._cachedSession(email);
+        if (cached && cached.idToken &&
+            cached.expiresAt > Date.now() + 60000) {
+          this.session = cached;
+          return { uid: cached.uid, email: cached.email, cached: true };
+        }
+        /* Refresh-token exchange (not password sign-in) when we
+           have one: survives app restart / data-clear reconnect
+           with the saved account, and still works while password
+           sign-in is rate-locked. Only a dead refresh token falls
+           through to ONE password attempt. */
+        if (cached && cached.refreshToken) {
+          try { return await this._refreshWith(cached); }
+          catch (e) {
+            if (e && (e.code === 'offline' ||
+                e.code === 'auth-rate-limited')) throw e;
+            /* invalid/expired refresh token: password path below */
+          }
+        }
+        const fail = this._authFail[email];
+        if (fail && Date.now() - fail.at < 10000) throw fail.error;
+        try {
+          const d = await this._authPost(
+            'https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword',
+            { email, password, returnSecureToken: true });
+          delete this._authFail[email];
+          return this._saveSession(d, email);
+        } catch (e) {
+          this._authFail[email] = { at: Date.now(), error: e };
+          throw e;
+        }
+      })();
+      this._authInflight[key] = work.then(
+        r => { delete this._authInflight[key]; return r; },
+        e => { delete this._authInflight[key]; throw e; });
+      return this._authInflight[key];
     }
     /* Create an account (device account on phone; staff account from computer
        setup). Does NOT replace this transport's own session unless adopt. */
     async createAccount(email, password, adopt) {
-      const d = await this._authPost(
-        'https://identitytoolkit.googleapis.com/v1/accounts:signUp',
-        { email, password, returnSecureToken: true });
-      if (adopt) return this._saveSession(d, email);
-      return { uid: d.localId, email };
+      const key = 'signUp:' + email;
+      if (this._authInflight[key]) return this._authInflight[key];
+      const work = (async () => {
+        const fail = this._authFail[email];
+        if (fail && Date.now() - fail.at < 10000 &&
+            !/EMAIL_EXISTS/i.test(String(fail.error.message || '')))
+          throw fail.error;
+        try {
+          const d = await this._authPost(
+            'https://identitytoolkit.googleapis.com/v1/accounts:signUp',
+            { email, password, returnSecureToken: true });
+          delete this._authFail[email];
+          if (adopt) return this._saveSession(d, email);
+          return { uid: d.localId, email };
+        } catch (e) {
+          this._authFail[email] = { at: Date.now(), error: e };
+          throw e;
+        }
+      })();
+      this._authInflight[key] = work.then(
+        r => { delete this._authInflight[key]; return r; },
+        e => { delete this._authInflight[key]; throw e; });
+      return this._authInflight[key];
     }
-    async restoreSession() {
-      if (!this.secureStore) return null;
-      const saved = this.secureStore.load('cng_firebase_session');
-      if (!saved || !saved.refreshToken) return null;
-      this.session = { uid: saved.uid, email: saved.email, refreshToken: saved.refreshToken, expiresAt: 0 };
-      await this._refresh();
-      return { uid: this.session.uid, email: this.session.email };
+    async restoreSession(email) {
+      const cached = this._cachedSession(email || null);
+      if (!cached) return null;
+      if (cached.idToken && cached.expiresAt > Date.now() + 60000) {
+        this.session = cached;
+        return { uid: cached.uid, email: cached.email, cached: true };
+      }
+      if (!cached.refreshToken) return null;
+      this.session = cached;
+      return this._refreshWith(cached);
     }
     async _refresh() {
-      const d = await this._authPost('https://securetoken.googleapis.com/v1/token',
-        { grant_type: 'refresh_token', refresh_token: this.session.refreshToken });
-      return this._saveSession(d, this.session.email);
+      if (!this.session || !this.session.refreshToken)
+        throw new Error('not-signed-in');
+      return this._refreshWith(this.session);
     }
     async _token() {
       if (!this.session) throw new Error('not-signed-in');
@@ -219,8 +386,14 @@
       return this.session.idToken;
     }
     signOut() {
+      const emails = Object.keys(this._sessionsByEmail);
       this.session = null;
-      if (this.secureStore) this.secureStore.save('cng_firebase_session', null);
+      this._sessionsByEmail = {};
+      if (this.secureStore) {
+        this.secureStore.save('cng_firebase_session', null);
+        emails.forEach(e =>
+          this.secureStore.save('cng_firebase_session:' + e, null));
+      }
     }
     /* Computer-side staff password rotation (revoke/leaver): sign in as the
        staff account with the computer-held password, set a new one. The new

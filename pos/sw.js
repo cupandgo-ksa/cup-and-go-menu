@@ -14,7 +14,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'cng-pos-pwa-v1.0.92-historyrestore';
+var CACHE_VERSION = 'cng-pos-pwa-v1.0.93-authguard';
 
 var APP_SHELL = [
   './',

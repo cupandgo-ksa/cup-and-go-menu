@@ -147,6 +147,34 @@
   var lastBundleError = '';
   var lastLoginError = '';
   var bundleRefreshWork = null;
+  var bundleRefreshAt = 0, bundleRefreshOkAt = 0;
+  /* Auth rate-limit (TOO_MANY_ATTEMPTS, live 2026-12-16): plain
+     wait message, never the raw Firebase code, and ONE scheduled
+     auto-recovery when the backoff expires — no retry loops from
+     header (3s) / presence (5s) / restore hammering sign-in. */
+  var authRecoveryTimer = null;
+  function isAuthWait(e) {
+    return !!(e && (e.code === 'auth-rate-limited' ||
+      /TOO_MANY_ATTEMPTS/i.test(String(e.message || e))));
+  }
+  function authWaitText(e) {
+    var mins = Math.max(1, Math.ceil(((e && e.retryAfterMs) || 60000) / 60000));
+    return lt('Please wait ' + mins + (mins === 1 ? ' minute' : ' minutes') +
+      ', then tap Retry. It will also recover by itself.',
+      'يرجى الانتظار ' + mins + ' دقيقة ثم اضغط إعادة المحاولة. وسيعود وحده أيضاً.');
+  }
+  function scheduleAuthRecovery(e) {
+    if (!isAuthWait(e) || authRecoveryTimer) return;
+    var wait = Math.min(Math.max((e && e.retryAfterMs) || 60000, 5000),
+      15 * 60000) + 1000;
+    authRecoveryTimer = setTimeout(function () {
+      authRecoveryTimer = null;
+      bundleRefreshAt = 0; staffSessionFailAt = 0; headerSessionTriedAt = 0;
+      refreshBundle().then(function () { refreshHeaderStatus(); });
+      restoreHistory({ force: true });
+      refreshHeaderStatus();
+    }, wait);
+  }
   function refreshBundle() {
     if (cfg.transport !== 'firebase' || !transport.getBundle ||
         !transport.signIn || !client.isPaired()) {
@@ -159,6 +187,15 @@
       return Promise.resolve(false);
     }
     if (bundleRefreshWork) return bundleRefreshWork;
+    /* Throttle: login + onLogin + online + startup all called
+       this, each a device password sign-in alternating with the
+       staff session — the loop that tripped Firebase's lock.
+       Fresh bundle <30s old is reused; failures wait 60s. */
+    if (bundle() && Date.now() - bundleRefreshOkAt < 30000)
+      return Promise.resolve(true);
+    if (Date.now() - bundleRefreshAt < 60000 && lastBundleError)
+      return Promise.resolve(false);
+    bundleRefreshAt = Date.now();
     var work = transport.signIn(acct.email, acct.password)
       .then(function () { return transport.getBundle(client.deviceId); })
       .then(function (enc) {
@@ -170,11 +207,14 @@
           throw new Error(lt('bundle has no PIN verifiers', 'الحزمة لا تحتوي أرقاماً سرية'));
         secureStore.save('cng_mobile_bundle', data);
         applyComputerUid();
+        bundleRefreshOkAt = Date.now();
         lastBundleError = '';
         return true;
       })
       .catch(function (e) {
-        lastBundleError = lt('bundle sync: ', 'مزامنة الحزمة: ') + String((e && e.message) || e);
+        scheduleAuthRecovery(e);
+        lastBundleError = isAuthWait(e) ? authWaitText(e)
+          : lt('bundle sync: ', 'مزامنة الحزمة: ') + String((e && e.message) || e);
         return false;
       })
       .then(function (r) { bundleRefreshWork = null; return r; });
@@ -196,8 +236,28 @@
      device staff[uid]. Session restore (name/role only) and a failed
      staff sign-in both break that silently, so re-establish identity +
      staff session from the bundle before submitting. Throws exact. */
+  var staffSessionWork = null, staffSessionFailAt = 0, staffSessionFailError = null;
   function ensureStaffSession() {
     if (cfg.transport !== 'firebase') return Promise.resolve(true);
+    if (staffSessionWork) return staffSessionWork;
+    if (transport.session && transport.session.uid &&
+        transport.session.expiresAt > Date.now())
+      staffSessionFailError = null;
+    if (staffSessionFailError && Date.now() - staffSessionFailAt < 30000)
+      return Promise.reject(staffSessionFailError);
+    var work = ensureStaffSessionNow().then(function (r) {
+      staffSessionWork = null; staffSessionFailError = null;
+      return r;
+    }, function (e) {
+      staffSessionWork = null;
+      staffSessionFailAt = Date.now(); staffSessionFailError = e;
+      scheduleAuthRecovery(e);
+      throw e;
+    });
+    staffSessionWork = work;
+    return work;
+  }
+  function ensureStaffSessionNow() {
     var sess = client.session;
     if (!sess) {
       var saved = savedSession();
@@ -1118,7 +1178,7 @@
         (!transport.session ||
          (wantUid && transport.session.uid !== wantUid))) {
       if (!headerSessionWork &&
-          Date.now() - headerSessionTriedAt > 20000) {
+          Date.now() - headerSessionTriedAt > 60000) {
         headerSessionTriedAt = Date.now();
         headerSessionWork = ensureStaffSession()
           .then(function () { return { ok: true }; })
@@ -1175,8 +1235,11 @@
            pairing): clear it so the next poll signs in as staff
            instead of showing offline forever. */
         transport.session = null;
-        headerSessionTriedAt = 0;
+        /* Do NOT reset headerSessionTriedAt: that made the 3s
+           header poll re-sign-in every cycle (rate-limit loop).
+           The 60s throttle + auth backoff govern retries now. */
       }
+      scheduleAuthRecovery(e);
       headerStateGrace(/computeruid|pairing|permission|unauthorized|not-signed-in|login required/.test(msg)
         ? 'offline' : 'no-internet');
       return null;

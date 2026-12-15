@@ -116,6 +116,10 @@
      dictionary engine must never half-translate it. */
   function syncErrorText(err, kind) {
     var raw = String((err && err.message) || err || '');
+    if (/TOO_MANY_ATTEMPTS|auth-rate-limited|please wait/i.test(raw) ||
+        (err && err.code === 'auth-rate-limited'))
+      return ooT('Please wait a minute, then tap Retry. It will also recover by itself — your receipts and reports are safe on the shop computer.',
+                 'يرجى الانتظار دقيقة ثم اضغط إعادة المحاولة. وسيعود وحده أيضاً — إيصالاتك وتقاريرك آمنة على كمبيوتر المحل.');
     var permission = /permission|denied|unauthorized|401|403|not-signed-in|login required/i.test(raw);
     var offline = /offline|network|timeout|timed out|fetch|connection|dns|unknownhost/i.test(raw);
     if (kind === 'reports' && !isAdmin())
