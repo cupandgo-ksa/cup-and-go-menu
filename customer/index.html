@@ -2055,7 +2055,11 @@ const db={ref:cngCustomerRef};
                   /* speak on a real change; a first-seen current status
                      speaks only while the order is still fresh, and an
                      old finished order never speaks out of nowhere */
-                  var speak=fresh&&(!terminal||recentEnd||!!map[key]);
+                  /* Mohammed 2026-12-16: voice only with the two popups
+                     (order placed + received). Middle statuses change
+                     text inside the tracking box silently. Rejected
+                     stays spoken (terminal, customer must know). */
+                  var speak=fresh&&(terminal||state==='rejected')&&(!terminal||recentEnd||!!map[key]);
                   map[key]=state;changed=true;
                   if(speak){var txt=cngVoiceText(o,state);if(txt)speakCustomerStatus('',txt);}
                 });
@@ -3105,9 +3109,8 @@ var diff = targetTime - Date.now();
                    already open in the popup always updates in place, so a
                    delivery finishing while the on-the-way popup is open can
                    never keep showing the old text. */
-                held.filter(o => cngOrderBelongsToThisCustomer(o,myPhone))
-                    .sort((a,b)=>Number(b.timestamp||b.id||0)-Number(a.timestamp||a.id||0))
-                    .forEach(o => { try{if(typeof window.cngExtraTimePopup==='function')window.cngExtraTimePopup(o);}catch(e){} });
+                /* Mohammed 2026-12-16: extra-time is NOT a popup any
+                   more — it shows as text inside the tracking box. */
                 held.filter(o => cngOrderBelongsToThisCustomer(o,myPhone))
                     .sort((a,b)=>Number(b.timestamp||b.id||0)-Number(a.timestamp||a.id||0))
                     .some(o => triggerStatusPopup(o));
@@ -3156,8 +3159,12 @@ var diff = targetTime - Date.now();
             if(st==='cancelled')return null;
             if(st==='completed'||o.receivedByCustomer)return pick?'collected':'delivered';
             if(pick)return st==='ready'?'pickupReady':null;
-            if(o.sentToDriver)return 'onway';
-            if(st==='ready')return 'deliveryReady';
+            /* Mohammed 2026-12-16: only TWO popups — order placed and
+               received. Delivery ready / on-the-way change the text
+               inside the tracking box only, never a popup. Pickup
+               ready keeps its popup (no tracking box, collect code). */
+            if(o.sentToDriver)return null;
+            if(st==='ready')return null;
             return null;
         }
         function cngStatusPopupText(o,kind){
@@ -6884,6 +6891,9 @@ return {label:tr('Order ready','طلبك جاهز'),msg:tr('Your order is ready 
          popup without opening WhatsApp. Same logic, local copy. */
       function cngWaPhone(raw){var p=String(raw||'').replace(/[٠-٩]/g,function(x){return String('٠١٢٣٤٥٦٧٨٩'.indexOf(x));}).replace(/\D/g,'');return /^05\d{8}$/.test(p)?'966'+p.slice(1):/^9665\d{8}$/.test(p)?p:'';}
       function cngShowReceivedPopup(o){
+        /* Mohammed 2026-12-16: no middle popups — at expiry the
+           WhatsApp button appears inside the tracking box instead. */
+        return;
         if(!o)return;
         if(cngReceivedAsked(o))return;
         cngReceivedMarkAsked(o);
@@ -7117,11 +7127,11 @@ if(cngReceivedAsked(o))return;
           var timerHtml='';
           if(!isReceived&&st!=='cancelled'&&_pickH&&st==='ready'){
             timerHtml=cngHistCodeHtml(o); /* ready: big counter code, NO timer */
-          }else if(!isReceived&&st!=='cancelled'&&(st==='new'||st==='preparing'||st==='accepted'||st==='active'||st==='processing'||st==='ready')&&Number(o.timestamp||o.id||0)>0){
-            /* preparing (incl. accepted) keeps its timer until ready */
-            var tst=cngHistTimerState(o);
-            if(tst&&!tst.pickupReady)timerHtml='<div class="cng-live-timer" data-cng-order-key="'+key+'" data-cng-order-ts="'+Number(o.timestamp||o.id)+'" data-cng-fulfillment="'+esc(String(o.fulfillment||'delivery'))+'"><div class="cng-live-head"><span class="cng-live-dot"></span><span class="cng-live-lbl">'+esc(tst.label||'')+'</span></div><div class="cng-live-msg">'+esc(tst.msg)+'</div><div class="cng-live-row"'+(tst.clock?'':' style="display:none"')+'><span class="cng-live-clock">'+esc(tst.clock)+'</span><div class="cng-live-bar"><i style="width:'+Math.round(tst.pct)+'%"></i></div></div></div>';
           }
+          /* Mohammed 2026-12-16: History has NO timer — one timer only,
+             inside the tracking box (preparing -> Ready ends it, driver
+             time On the way -> Delivered ends it). History keeps the
+             status text (and the pickup counter code above) only. */
           /* Receipt/Received actions live under the live tracking frame now, NOT in
              History: history shows past orders only (a received order keeps its
              green "Received" status chip with the received time). */
@@ -7573,7 +7583,7 @@ if(cngReceivedAsked(o))return;
     var t=T();
     var set=function(id,v){ _setT($(id),v); };
     set('cngTrackLive',t.live);
-    set('cngTrackTimerLbl',curState==='ontheway'||curState==='delivered'?(isAr()?'منذ خروج السائق':'Since driver left'):(isAr()?'يبدأ وقت التوصيل عند خروج السائق':'Delivery timer starts when driver leaves'));
+    set('cngTrackTimerLbl',curState==='ontheway'||curState==='delivered'?(isAr()?'وقت السائق':'Driver time'):curState==='ready'?(isAr()?'وقت السائق يبدأ عند خروجه':'Driver time starts when he leaves'):(isAr()?'وقت التحضير':'Preparing time'));
     set('cngTrackDriverLbl',t.driverLbl);
     set('cngTrackReassure',t.reassure);
     set('cngTrackStep1Lbl',t.step1);
@@ -7686,10 +7696,20 @@ if(cngReceivedAsked(o))return;
   }
   function updateTimerAndBike(){
     if(curState==='new'||curState==='preparing'||curState==='ready'){
-      /* Driver not sent yet: timer reads 00:00 (nothing elapsed) and the
-         bike stays parked at the shop pin. */
+      /* Mohammed 2026-12-16, ONE tracking box, two phases:
+         1) Preparing time counts from the order (e.g. 04:32 / 15:00),
+         2) Ready resets to driver time 00:00, counting once the
+            driver leaves (on the way). Bike parked until then. */
       var timerEl=$('cngTrackTimer');
-      _setT(timerEl,'00:00 / '+fmtClock(etaWaitMin(curOrder)*60));
+      if(curState==='ready'){
+        _setT(timerEl,'00:00 / '+fmtClock(etaWaitMin(curOrder)*60));
+      }else{
+        var _ts=Number((curOrder&&(curOrder.timestamp||curOrder.id))||0);
+        var _el=_ts?Math.max(0,(Date.now()-_ts)/1000):0;
+        var _cap=etaWaitMin(curOrder)*60;
+        if(_el>_cap)_el=_cap;
+        _setT(timerEl,fmtClock(_el)+' / '+fmtClock(_cap));
+      }
       positionBike(0);
       return;
     }
@@ -7697,16 +7717,17 @@ if(cngReceivedAsked(o))return;
     /* On-the-way anchor: POS writes statusAt=now when driver presses
        On the way (Ready wrote readyAt/statusAt earlier, overwritten). */
     var sentAt=Number((curOrder&&(curOrder.statusAt||curOrder.sentAt))||0);
-    var elapsed=curState==='delivered'?JOURNEY_MS:(sentAt?Math.max(0,Date.now()-sentAt):0);
-    if(elapsed>JOURNEY_MS) elapsed=JOURNEY_MS;
+    var _etaMs=etaWaitMin(curOrder)*60000;
+    var elapsed=curState==='delivered'?_etaMs:(sentAt?Math.max(0,Date.now()-sentAt):0);
+    if(elapsed>_etaMs) elapsed=_etaMs;
     var timerEl=$('cngTrackTimer');
-    _setT(timerEl,fmtClock(elapsed/1000)+' / '+fmtClock(etaWaitMin(curOrder)*60));
-    positionBike(elapsed/JOURNEY_MS);
+    _setT(timerEl,fmtClock(elapsed/1000)+' / '+fmtClock(_etaMs/1000));
+    positionBike(elapsed/_etaMs);
   }
   function startTick(){
     if(tickTimer) return;
     tickTimer=setInterval(function(){
-      if(curState==='ontheway') updateTimerAndBike();
+      if(curState==='ontheway'||curState==='new'||curState==='preparing'||curState==='ready') updateTimerAndBike();
       if(curState==='ontheway'||curState==='delivered') renderDriver();
       /* ETA expiry must reveal the WhatsApp button with no reload,
          in preparing as well as on the way. */
@@ -7762,7 +7783,10 @@ if(cngReceivedAsked(o))return;
     }
     if(state==='new'||state==='preparing'||state==='ready'){
       _setT(titleEl,state==='new'?t.titleNew:state==='ready'?t.titleReady:t.prepTitle);
-      _setT(subEl,state==='new'?t.subNew:state==='ready'?t.subReady:t.prepSub);
+      var _extra=Math.max(0,Math.min(60,Math.floor(Number((order&&order.extraMinutes)||0))));
+      _setT(subEl,_extra>0
+        ?(isAr()?('شكراً لصبرك — سيصل طلبك خلال حوالي '+etaWaitMin(order)+' دقيقة'):('Thank you for your patience — your order will arrive in about '+etaWaitMin(order)+' minutes'))
+        :(state==='new'?t.subNew:state==='ready'?t.subReady:t.prepSub));
       updateWaActions(); /* no WhatsApp before the set ETA expires */
       _setD($('cngTrackDriver'),'none');
       renderSteps(state);
