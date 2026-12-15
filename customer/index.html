@@ -9454,6 +9454,139 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
  };
 })();
 </script>
+<!-- POPUP QUEUE (Mohammed 2026-12-15 22:53): one popup at a time, each in
+     its right place/time. A second popup never stacks over the first: the
+     lower-priority one is held invisible (animations paused) and appears by
+     itself, in sequence, when the one in front closes. Emoji/icon always
+     gets its matching companion (gift+coffee, bell+scooter, check+scooter). -->
+<style id="cng-popup-queue-css">
+.cng-pop-held{visibility:hidden!important;pointer-events:none!important}
+.cng-pop-held *{animation-play-state:paused!important}
+.modal .modal-box,.ready-box,#cngOrderTick .cng-tick-card,.cng-customer-popup-card{transform:translateZ(0);backface-visibility:hidden;-webkit-backface-visibility:hidden}
+.cng-pop-companion{display:inline-flex;gap:6px;align-items:center;justify-content:center;margin:2px auto 6px;font-size:26px;line-height:1;pointer-events:none}
+.cng-pop-companion span{display:inline-block;animation:cngCompBounce 1.6s ease-in-out infinite;filter:drop-shadow(0 5px 8px rgba(120,51,68,.22))}
+.cng-pop-companion span:nth-child(2){animation-delay:.35s;font-size:20px}
+.cng-pop-companion span:nth-child(3){animation-delay:.7s;font-size:16px}
+@keyframes cngCompBounce{0%,100%{transform:translateY(0) rotate(-4deg)}50%{transform:translateY(-6px) rotate(4deg)}}
+@media (prefers-reduced-motion:reduce){.cng-pop-companion span{animation:none!important}}
+</style>
+<script id="cng-popup-queue-js">
+(function(){
+  /* Priority: higher shows first, the rest wait in line (held, invisible).
+     User-action dialogs and order-status news outrank promo/install. */
+  var PRIO={appDialogModal:95,cngBlockedModal:94,cngOrderTick:90,orderSuccessModal:88,
+    readyPopup:85,cngExtraTimePopup:80,cngReceivedModal:78,cngDeliveryOffModal:75,
+    cngClosedModal:70,cngTrackModal:65,welcomePromoModal:60,cngInstallIosModal:55,
+    cngInstallAndroidModal:55,cngCustomerPopup:50,hdProductImageModal:45,
+    cngReceiptModal:42,orderHistoryModal:40,notifModal:40,cngProductDetailsModal:40,
+    cngCustomerChatModal:40,itemSheet:35,cngAssistantOverlay:30};
+  function isVis(el){
+    if(!el||el.hidden)return false;
+    if(el.id==='readyPopup'||el.id==='cngOrderTick'||el.id==='cngExtraTimePopup'||el.id==='cngAssistantOverlay')
+      return el.classList.contains('show');
+    if(el.id==='itemSheet')return el.classList.contains('open');
+    if(el.id==='cngCustomerPopup')return !el.hidden;
+    if(el.classList&&el.classList.contains('modal'))
+      return el.classList.contains('open')||el.style.display==='flex';
+    return false;
+  }
+  function popups(){
+    var out=[],seen={};
+    document.querySelectorAll('.modal,#readyPopup,#cngOrderTick,#cngExtraTimePopup,#cngCustomerPopup,#itemSheet,#cngAssistantOverlay')
+      .forEach(function(el){if(el.id&&!seen[el.id]){seen[el.id]=1;out.push(el);}});
+    return out;
+  }
+  var enforcing=false;
+  function enforce(){
+    if(enforcing)return;enforcing=true;
+    try{
+      var vis=popups().filter(isVis);
+      vis.sort(function(a,b){return (PRIO[b.id]||40)-(PRIO[a.id]||40);});
+      vis.forEach(function(el,i){
+        var hold=i>0;
+        if(hold&&!el.classList.contains('cng-pop-held'))el.classList.add('cng-pop-held');
+        if(!hold&&el.classList.contains('cng-pop-held'))el.classList.remove('cng-pop-held');
+      });
+      /* status companion follows the kind: scooter for delivery, bag for pickup */
+      var comp=document.getElementById('cngReadyCompanion');
+      if(comp){
+        var cur=window.__cngStatusPopup,kind=cur&&cur.kind;
+        var terminal=(kind==='delivered'||kind==='collected');
+        comp.style.display=terminal?'none':'inline-flex';
+        var main=comp.querySelector('span');
+        if(main)main.textContent=(kind==='pickupReady')?'🛍️':'🛵';
+      }
+    }catch(e){}
+    enforcing=false;
+  }
+  window.cngPopupEnforce=enforce;
+  window.cngAnyPopupOpen=function(){return popups().some(isVis);};
+  try{
+    new MutationObserver(function(){enforce();})
+      .observe(document.body,{attributes:true,attributeFilter:['class','style','hidden'],subtree:true});
+  }catch(e){}
+  setInterval(enforce,700); /* safety net: a missed mutation can never leave two stacked */
+  /* --- open/close race fix: closing then reopening within the 300ms fade
+         used to let the old close-timer hide the fresh popup (glitch). --- */
+  var seq={};
+  var origOpen=window.openModal,origClose=window.closeModal;
+  if(typeof origOpen==='function'){
+    window.openModal=function(id){
+      seq[id]=(seq[id]||0)+1;
+      var r=origOpen(id);enforce();return r;
+    };
+  }
+  if(typeof origClose==='function'){
+    window.closeModal=function(id){
+      var m=document.getElementById(id),my=(seq[id]=(seq[id]||0)+1);
+      if(m)m.classList.remove('open');
+      setTimeout(function(){
+        if(seq[id]===my&&m&&!m.classList.contains('open'))m.style.display='none';
+        enforce();
+      },300);
+      enforce();
+    };
+  }
+  /* --- toast waits its turn: never over a popup; drops after 8s if stale --- */
+  if(typeof window.showToast==='function'){
+    var origToast=window.showToast;
+    window.showToast=function(msg){
+      var t0=Date.now();
+      (function tryShow(){
+        if(!window.cngAnyPopupOpen()){origToast(msg);return;}
+        if(Date.now()-t0>8000)return;
+        setTimeout(tryShow,700);
+      })();
+    };
+  }
+  /* --- emoji/icon + its matching companion, animated together --- */
+  function companion(afterEl,emojis,id){
+    if(!afterEl||(id&&document.getElementById(id)))return;
+    var d=document.createElement('div');
+    d.className='cng-pop-companion';if(id)d.id=id;d.setAttribute('aria-hidden','true');
+    d.innerHTML=emojis.map(function(e){return '<span>'+e+'</span>';}).join('');
+    afterEl.insertAdjacentElement('afterend',d);
+  }
+  function addCompanions(){
+    try{
+      var w=document.querySelector('#welcomePromoModal .modal-box>div:first-child');
+      companion(w,['☕','✨','🍰']);
+      var s=document.querySelector('#orderSuccessModal .modal-box>div:nth-child(2)');
+      companion(s,['☕','🛵','✨']);
+      companion(document.getElementById('readyBellIcon'),['🛵','☕','✨'],'cngReadyCompanion');
+      companion(document.getElementById('appDialogIcon'),['☕','✨']);
+      companion(document.getElementById('cngSorryArt'),['⏰','💬']);
+      ['cngInstallIosModal','cngInstallAndroidModal'].forEach(function(id){
+        var m=document.getElementById(id);
+        if(m)companion(m.querySelector('.modal-box>div:first-of-type'),['📱','☕','✨']);
+      });
+    }catch(e){}
+  }
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',addCompanions);
+  else addCompanions();
+  enforce();
+})();
+</script>
 </body>
 </html>
 
