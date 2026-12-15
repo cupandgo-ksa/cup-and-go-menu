@@ -2803,9 +2803,8 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
             const deliveryDetails=window.cngDeliveryDetails();
             let _cngOff=(typeof window.cngComputeOffer==='function')?window.cngComputeOffer(_cngSub,deliveryDetails.fulfillment):{subtotal:_cngSub,discount:0,delivery:0,total:_cngSub};let total=_cngOff.total;
             try{if(deliveryDetails.fulfillment==='delivery'){const _dl=deliveryDetails.deliveryLocation;if(_dl&&typeof window.cngSaveDeliveryLocation==='function')window.cngSaveDeliveryLocation(_dl.lat,_dl.lng,deliveryDetails.deliveryAddress||'');}}catch(e){}
-            try{const _hp=window.cngHousePhotoUrl||'';if(_hp&&typeof window.cngReadSavedLocation==='function'){const _sv=window.cngReadSavedLocation();if(_sv&&_sv.photoUrl!==_hp){_sv.photoUrl=_hp;try{localStorage.setItem('cng_saved_location',JSON.stringify(_sv));}catch(e){}try{if(typeof window.cngRenderSavedLocation==='function')window.cngRenderSavedLocation();}catch(e){}}}}catch(e){}
             const guestUid=cngCustomerUid||cngGetCustomerDeviceId();
-            let orderData = { ...deliveryDetails, ownerUid:guestUid, id: tNow, time: new Date().toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',second:'2-digit',hour12:true}), items: verifiedItems, total: total, subtotal: _cngOff.subtotal, discountAmount: _cngOff.discount, deliveryCharge: _cngOff.delivery, cashier: cashierInfo, customerPhone: phone, customerPhoneMasked:cngMaskPhone(phone), customerDeviceId:cngGetCustomerDeviceId(), contactExpiresAt:tNow+(24*60*60*1000), privacyVersion:1, timestamp: tNow, status: 'new', orderSource: 'customer', source: 'online', customerName: name, customerNote: orderNote, paymentMethod: paymentMethod, cashNote: cashNote, ...(window.cngHousePhotoUrl?{housePhotoUrl:window.cngHousePhotoUrl}:{}) };
+            let orderData = { ...deliveryDetails, ownerUid:guestUid, id: tNow, time: new Date().toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',second:'2-digit',hour12:true}), items: verifiedItems, total: total, subtotal: _cngOff.subtotal, discountAmount: _cngOff.discount, deliveryCharge: _cngOff.delivery, cashier: cashierInfo, customerPhone: phone, customerPhoneMasked:cngMaskPhone(phone), customerDeviceId:cngGetCustomerDeviceId(), contactExpiresAt:tNow+(24*60*60*1000), privacyVersion:1, timestamp: tNow, status: 'new', orderSource: 'customer', source: 'online', customerName: name, customerNote: orderNote, paymentMethod: paymentMethod, cashNote: cashNote, ...((deliveryDetails.fulfillment==='delivery'&&window.cngHousePhotoUrl)?{housePhotoUrl:window.cngHousePhotoUrl}:{}) };
             // Save to Firebase (guest identity satisfies the rules: password
             // provider, ownerUid === auth.uid, key === uid_id). FIX BATCH 13.A:
             // if the save fails, re-run the guest sign-in and retry once; if it
@@ -2822,7 +2821,7 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
             window.cngLastOrderSaved=saved;
             if(saved){try{cngFlushOrderOutbox();}catch(e){}}
             window.cngNotifyOrderPush?.(cngCustomerOrderKey(orderData));window.cngLastPlacedOrder=orderData; localStorage.setItem('cng_last_order',JSON.stringify(orderData)); try{var __myOrders=JSON.parse(localStorage.getItem('cng_my_orders')||'[]');if(!Array.isArray(__myOrders))__myOrders=[];__myOrders=__myOrders.filter(function(x){return x&&String(x.id)!==String(orderData.id);});__myOrders.unshift(orderData);if(__myOrders.length>20)__myOrders=__myOrders.slice(0,20);localStorage.setItem('cng_my_orders',JSON.stringify(__myOrders));}catch(e){} if(typeof cngUpdateWhatsAppConfirmButton==='function') cngUpdateWhatsAppConfirmButton();
-            cart = []; const noteBox=document.getElementById('checkoutOrderNote'); if(noteBox) noteBox.value=''; document.querySelectorAll('input[name="checkoutPaymentMethod"]').forEach(r=>r.checked=false); document.querySelectorAll('input[name="coCashNote"]').forEach(r=>r.checked=false); const cashWrap=document.getElementById('coCashNoteWrap'); if(cashWrap) cashWrap.hidden=true; updateCartBadge(); btn.innerHTML = cngIcon('receipt')+' '+dict[isArabic?'ar':'en'].confirm; btn.disabled = false;
+            try{if(typeof window.cngClearHousePhoto==='function')window.cngClearHousePhoto();}catch(e){} cart = []; const noteBox=document.getElementById('checkoutOrderNote'); if(noteBox) noteBox.value=''; document.querySelectorAll('input[name="checkoutPaymentMethod"]').forEach(r=>r.checked=false); document.querySelectorAll('input[name="coCashNote"]').forEach(r=>r.checked=false); const cashWrap=document.getElementById('coCashNoteWrap'); if(cashWrap) cashWrap.hidden=true; updateCartBadge(); btn.innerHTML = cngIcon('receipt')+' '+dict[isArabic?'ar':'en'].confirm; btn.disabled = false;
             document.querySelector('.bottom-nav .nav-item[data-tab="home"]').click();
             // FIX BATCH 13.A — honest popup: never claim "Order Received!" when
             // the shop record does not have the order yet. FIX 13.H — live-location hint.
@@ -5376,7 +5375,7 @@ document.getElementById('coChoosePickup').onclick=function(){window.cngFulfillme
     attaches it automatically. */
  const cngSavedLocKey='cng_saved_location';
  function cngReadSavedLocation(){try{const v=JSON.parse(localStorage.getItem(cngSavedLocKey)||'null');if(v&&typeof v.lat==='number'&&typeof v.lng==='number')return v;}catch(e){}return null;}
- function cngSaveLocation(lat,lng,addressText,photoUrl){try{const rec={lat:lat,lng:lng,mapsUrl:mapURL({lat:lat,lng:lng}),address:String(addressText||''),savedAt:Date.now()};if(photoUrl)rec.photoUrl=photoUrl;else{const prev=cngReadSavedLocation();/* FIX BATCH 19D — the old photo belongs to the OLD place: keep it only when the saved coordinates are (nearly) the same (~55 m); a moved pin drops the stale photo so the driver is never sent to the wrong door. */if(prev&&prev.photoUrl&&Math.abs(Number(prev.lat)-lat)<0.0005&&Math.abs(Number(prev.lng)-lng)<0.0005)rec.photoUrl=prev.photoUrl;}localStorage.setItem(cngSavedLocKey,JSON.stringify(rec));try{if(typeof window.cngRenderSavedLocation==='function')window.cngRenderSavedLocation();}catch(e){}return rec;}catch(e){return null;}}
+ function cngSaveLocation(lat,lng,addressText,photoUrl){try{const rec={lat:lat,lng:lng,mapsUrl:mapURL({lat:lat,lng:lng}),address:String(addressText||''),savedAt:Date.now()};/* Mohammed 2026-12-15 22:58: house photo is per-order only, never saved/reused. */ if(false){}else{const prev=cngReadSavedLocation();/* FIX BATCH 19D — the old photo belongs to the OLD place: keep it only when the saved coordinates are (nearly) the same (~55 m); a moved pin drops the stale photo so the driver is never sent to the wrong door. *//* photo never carried over */}localStorage.setItem(cngSavedLocKey,JSON.stringify(rec));try{if(typeof window.cngRenderSavedLocation==='function')window.cngRenderSavedLocation();}catch(e){}return rec;}catch(e){return null;}}
  window.cngReadSavedLocation=cngReadSavedLocation;
  window.cngSaveDeliveryLocation=function(lat,lng,addressText){return cngSaveLocation(lat,lng,addressText,window.cngHousePhotoUrl||null);};
  window.cngClearDeliverySelection=function(){selected=null;try{locationView();}catch(e){}};
@@ -5601,6 +5600,8 @@ async function cngShortenUrl(u){
   input.addEventListener('change',()=>{const f=input.files&&input.files[0];if(f)handlePhotoFile(f);});
   camInput.addEventListener('change',()=>{const f=camInput.files&&camInput.files[0];if(f)handlePhotoFile(f);});
   document.getElementById('cngHousePhotoRemove').onclick=()=>{pendingFile=null;window.cngHousePhotoUrl='';input.value='';camInput.value='';wrap.hidden=true;status.textContent='';try{const _sv=(typeof window.cngReadSavedLocation==='function')?window.cngReadSavedLocation():null;if(_sv&&_sv.photoUrl){delete _sv.photoUrl;try{localStorage.setItem('cng_saved_location',JSON.stringify(_sv));}catch(e){}try{if(typeof window.cngRenderSavedLocation==='function')window.cngRenderSavedLocation();}catch(e){}}}catch(e){}};
+  window.cngClearHousePhoto=function(){pendingFile=null;window.cngHousePhotoUrl='';try{input.value='';camInput.value='';}catch(e){}wrap.hidden=true;status.textContent='';};
+  try{const _sv=(typeof window.cngReadSavedLocation==='function')?window.cngReadSavedLocation():null;if(_sv&&_sv.photoUrl){delete _sv.photoUrl;localStorage.setItem('cng_saved_location',JSON.stringify(_sv));}}catch(e){}
   labels();
   const _oldT=applyTranslations;applyTranslations=function(){const v=_oldT.apply(this,arguments);try{labels();}catch(e){}return v;};
 })();
@@ -9585,6 +9586,36 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',addCompanions);
   else addCompanions();
   enforce();
+})();
+</script>
+<script id="cng-photo-lifecycle">
+/* Mohammed 2026-12-15 22:58: house photo only for that delivery order.
+   When delivery completes (completed/cancelled/rejected), remove the photo
+   from the order record + this phone automatically. */
+(function(){
+  var done={completed:1,cancelled:1,canceled:1,rejected:1,delivered:1,collected:1};
+  function stripLocal(id){
+    try{['cng_my_orders'].forEach(function(k){var a=JSON.parse(localStorage.getItem(k)||'[]');if(Array.isArray(a)){a.forEach(function(x){if(x&&String(x.id)===String(id))delete x.housePhotoUrl;});localStorage.setItem(k,JSON.stringify(a));}});}catch(e){}
+    try{var l=JSON.parse(localStorage.getItem('cng_last_order')||'null');if(l&&String(l.id)===String(id)){delete l.housePhotoUrl;localStorage.setItem('cng_last_order',JSON.stringify(l));}}catch(e){}
+    try{var sv=JSON.parse(localStorage.getItem('cng_saved_location')||'null');if(sv&&sv.photoUrl){delete sv.photoUrl;localStorage.setItem('cng_saved_location',JSON.stringify(sv));}}catch(e){}
+  }
+  function watch(){
+    try{
+      if(typeof db==='undefined'||!db||!db.ref){setTimeout(watch,1500);return;}
+      db.ref('/customerOrders').on('value',function(snap){
+        var v=snap&&snap.val?snap.val():null;if(!v)return;
+        Object.keys(v).forEach(function(key){
+          var o=v[key];if(!o||!o.housePhotoUrl)return;
+          if(done[String(o.status||'').toLowerCase()]){
+            try{db.ref('/customerOrders/'+key).update({housePhotoUrl:null}).catch(function(){});}catch(e){}
+            try{db.ref('/customerOrderHistory/'+key).update({housePhotoUrl:null}).catch(function(){});}catch(e){}
+            stripLocal(o.id);
+          }
+        });
+      },function(){});
+    }catch(e){setTimeout(watch,1500);}
+  }
+  watch();
 })();
 </script>
 </body>
