@@ -1101,6 +1101,7 @@ html.lang-ar .bottom-nav .nav-item span:last-child{direction:rtl!important;unico
             <div class="cng-trk-lbl" id="cngTrackTimerLbl">منذ الإرسال</div>
           </div>
         </div>
+        <div class="cng-trk-activity" id="cngTrackActivity" style="display:none"><span class="cng-trk-act-dot"></span><span class="cng-trk-act-text" id="cngTrackActivityText"></span></div>
         <div class="cng-trk-title" id="cngTrackTitle">طلبك في الطريق</div>
         <div class="cng-trk-sub" id="cngTrackSub">قادم إليك مباشرة من Cup and Go</div>
         <div class="cng-trk-driver" id="cngTrackDriver" style="display:none">
@@ -1142,8 +1143,8 @@ html.lang-ar .bottom-nav .nav-item span:last-child{direction:rtl!important;unico
               <circle cx="165" cy="33" r="5" fill="#22c55e" opacity="0.30"/>
               <circle cx="165" cy="33" r="2.8" fill="#22c55e"/>
             </g>
-            <text x="275" y="94" text-anchor="middle" font-size="9" font-weight="700" fill="#783344" style="paint-order:stroke;stroke:#ffffff;stroke-width:3px;stroke-linejoin:round" id="cngTrackPinShop">Cup and Go</text>
-            <text x="55" y="94" text-anchor="middle" font-size="9" font-weight="700" fill="#783344" style="paint-order:stroke;stroke:#ffffff;stroke-width:3px;stroke-linejoin:round" id="cngTrackPinHome">منزلك</text>
+            <rect x="230" y="97" width="90" height="16" rx="8" fill="rgba(255,255,255,.95)" stroke="rgba(201,162,39,.7)" stroke-width="1"/><text x="275" y="108.5" text-anchor="middle" font-size="10" font-weight="800" fill="#3d0f1c" id="cngTrackPinShop">المتجر</text>
+            <rect x="16" y="97" width="78" height="16" rx="8" fill="rgba(255,255,255,.95)" stroke="rgba(201,162,39,.7)" stroke-width="1"/><text x="55" y="108.5" text-anchor="middle" font-size="10" font-weight="800" fill="#3d0f1c" id="cngTrackPinHome">منزلك</text>
           </svg>
           <!-- red location pins (photo in the head): home = Saudi villa, shop = his real shop photo -->
           <div class="cng-trk-pin" style="left:16.67%"><div class="cng-trk-pin-body"><img class="cng-trk-pin-img" src="https://res.cloudinary.com/zrqabfjb/image/upload/v1796684041/jppot2wnqhhprbpcgctx.jpg" alt="Home"></div></div>
@@ -1262,6 +1263,15 @@ html.lang-ar .bottom-nav .nav-item span:last-child{direction:rtl!important;unico
     .cng-trk-t{font-size:20px;font-weight:900;color:#783344;font-variant-numeric:tabular-nums;letter-spacing:.5px;direction:ltr;unicode-bidi:isolate;white-space:nowrap;}
     .cng-trk-lbl{font-size:10px;color:rgba(94,40,54,.75);white-space:nowrap;}
     .cng-trk-title{font-size:20px;font-weight:900;margin-top:10px;position:relative;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+    /* Animated cashier-activity line (Mohammed 2026-12-15): small pill at
+       the top of the tracking frame, text rotates with a fade/slide. */
+    .cng-trk-activity{display:inline-flex;align-items:center;gap:7px;margin-top:9px;padding:5px 12px;border-radius:99px;background:linear-gradient(120deg,rgba(255,255,255,.85),rgba(255,240,214,.85),rgba(255,255,255,.85));background-size:200% 100%;border:1px solid rgba(201,162,39,.55);box-shadow:0 2px 10px rgba(120,51,68,.12);position:relative;max-width:100%;animation:cngTrkActShimmer 3.2s ease-in-out infinite;}
+    @keyframes cngTrkActShimmer{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}
+    .cng-trk-act-dot{width:8px;height:8px;border-radius:50%;background:#16a866;flex:0 0 auto;animation:cngTrkActPulse 1.4s ease-in-out infinite;}
+    @keyframes cngTrkActPulse{0%,100%{transform:scale(1);box-shadow:0 0 0 0 rgba(22,168,102,.45)}50%{transform:scale(1.25);box-shadow:0 0 0 5px rgba(22,168,102,0)}}
+    .cng-trk-act-text{font-size:12px;font-weight:800;color:#5e2836;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:opacity .35s ease,transform .35s ease;}
+    .cng-trk-act-text.cng-trk-fading{opacity:0;transform:translateY(5px);}
+    @media (prefers-reduced-motion:reduce){.cng-trk-activity,.cng-trk-act-dot{animation:none!important}}
     .cng-trk-sub{font-size:13px;opacity:.92;margin-top:2px;position:relative;min-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:opacity .35s ease,transform .35s ease;}
     .cng-trk-sub.cng-trk-fading{opacity:0;transform:translateY(4px);}
     .cng-trk-driver{display:flex;align-items:center;gap:8px;margin-top:10px;padding:8px 12px;border-radius:10px;background:rgba(120,51,68,.07);border:1px solid rgba(120,51,68,.15);color:#5e2836;font-size:13px;font-weight:800;position:relative;white-space:nowrap;overflow:hidden;}
@@ -2677,7 +2687,11 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
             // the shop record does not have the order yet. FIX 13.H — live-location hint.
             try{const _st=document.getElementById('succTitle'),_sm=document.getElementById('succMsg'),_lh=document.getElementById('cngLiveLocHint'),_d=dict[isArabic?'ar':'en'];if(saved){if(_st)_st.innerText=_d.succTit;if(_sm)_sm.innerText=_d.succMsg;}else{if(_st)_st.innerText=_d.succTitUnsaved;if(_sm)_sm.innerText=_d.succMsgUnsaved;}if(_lh)_lh.innerText=_d.liveLocHint||'';}catch(e){}
             startEtaTimer(adminWaitTimeMin, orderData.fulfillment, tNow); try{if(typeof window.cngTrackRefresh==='function')window.cngTrackRefresh();}catch(e){} addNotification(isArabic ? "تم استلام الطلب!" : "Order placed successfully!");
-            if(saved&&typeof window.cngPlayOrderTick==='function'){window.cngPlayOrderTick(isArabic,function(){var _ts=null;try{_ts=(typeof window.cngTrackState==='function')?window.cngTrackState():null;}catch(e){} if(_ts&&_ts.state&&_ts.state!=='none'&&typeof window.cngOpenTrackModal==='function'){window.cngOpenTrackModal();}else{window.openModal('orderSuccessModal');}});}else{window.openModal('orderSuccessModal');}
+            /* Mohammed 2026-12-15: NO Order Received / estimated-wait popup at all.
+               Glass tick, then straight to the tracking popup (delivery).
+               Pickup: tick only here; the ready popup comes when ready.
+               Unsaved/WhatsApp fallback: toast + WhatsApp, no popup. */
+            if(saved&&typeof window.cngPlayOrderTick==='function'){window.cngPlayOrderTick(isArabic,function(){var _ts=null;try{_ts=(typeof window.cngTrackState==='function')?window.cngTrackState():null;}catch(e){} if(_ts&&_ts.state&&_ts.state!=='none'&&typeof window.cngOpenTrackModal==='function'){window.cngOpenTrackModal();}});}else if(saved){try{var _ts2=(typeof window.cngTrackState==='function')?window.cngTrackState():null;if(_ts2&&_ts2.state&&_ts2.state!=='none'&&typeof window.cngOpenTrackModal==='function')window.cngOpenTrackModal();}catch(e){}}
             if(!saved&&typeof window.cngOpenWhatsAppOrder==='function') window.cngOpenWhatsAppOrder(orderData);
             if(!saved) showToast(isArabic?'تم إرسال طلبك عبر واتساب. تعذّر حفظ نسخة في سجل المتجر الآن، وستُحفظ فور عودة الاتصال.':'Your order was sent via WhatsApp. It could not be saved to the shop record yet — it will be saved as soon as the connection returns.');
             } finally {window.cngCheckoutBusy=false;const b=document.getElementById('btnPlaceOrder');if(b){b.disabled=false;b.innerHTML=cngIcon('receipt')+' '+dict[isArabic?'ar':'en'].confirm;}}
@@ -7024,7 +7038,7 @@ if(cngReceivedAsked(o))return;
       titleOnWay:'طلبك في الطريق', titleDelivered:'تم التوصيل', subDelivered:'شكراً لك — بالعافية',
       driverLbl:'اسم السائق:', reassure:'سيتصل بك السائق عند وصوله',
       step1:'تم الاستلام', step2:'في الطريق', step3:'تم التوصيل',
-      pinShop:'Cup and Go', pinHome:'منزلك',
+      pinShop:'المتجر', pinHome:'منزلك',
       prepTitle:'جاري تحضير طلبك', prepSub:'سيتم إرسال السائق قريباً', trackBtn:'تتبع', prompt:'إذا لم يصلك طلبك بعد، تواصل معنا على واتساب وسنعرف رقم طلبك مباشرة.', promptRejected:'تواصل معنا على واتساب وسنعرف رقم طلبك مباشرة.', waBtn:'WhatsApp' },
     en: { live:'LIVE', timerLbl:'Since sent',
       titleNew:'Waiting for cashier confirmation', subNew:'Your order was sent to the cashier',
@@ -7033,7 +7047,7 @@ if(cngReceivedAsked(o))return;
       titleOnWay:'Your order is coming', titleDelivered:'Delivered', subDelivered:'Thank you — enjoy!',
       driverLbl:'Driver Name:', reassure:'Driver will call when he arrives',
       step1:'Received', step2:'On the way', step3:'Delivered',
-      pinShop:'Cup and Go', pinHome:'Your home',
+      pinShop:'Shop', pinHome:'Your home',
       prepTitle:'Preparing your order', prepSub:'The driver will be sent soon', trackBtn:'Tracking', prompt:'If your order has not arrived yet, contact us on WhatsApp — your order number is included.', promptRejected:'Contact us on WhatsApp — your order number is included.', waBtn:'WhatsApp' }
   };
   var ROTATE_SUBS = {
@@ -7041,6 +7055,21 @@ if(cngReceivedAsked(o))return;
     en: ['Coming straight from Cup and Go','Driver will call when he arrives','Thank you for waiting']
   };
   var ROTATE_MS = 2500;
+  /* Cashier-activity lines shown in the small animated pill at the top
+     of the tracking frame — what the cashier/driver is doing right now,
+     rotating beautifully. Arabic/English follow the app language. */
+  var ACTIVITY_LINES = {
+    new:{ar:['الكاشير يراجع طلبك الآن','بانتظار تأكيد الكاشير','وصل طلبك إلى المتجر'],
+         en:['Cashier is checking your order','Waiting for cashier confirmation','Your order reached the shop']},
+    preparing:{ar:['قبل الكاشير طلبك','جاري تحضير طلبك الآن','يُحضَّر طازجاً من أجلك'],
+         en:['Cashier accepted your order','Your order is being prepared','Freshly made for you']},
+    ready:{ar:['جهّز الكاشير طلبك','سيخرج السائق قريباً','طلبك جاهز ومغلّف'],
+         en:['Cashier marked your order ready','Driver will leave soon','Your order is packed and ready']},
+    ontheway:{ar:['السائق في الطريق إليك','طلبك قادم إليك','سيتصل بك السائق عند وصوله'],
+         en:['Driver is on the way to you','Your order is coming','Driver will call when he arrives']},
+    delivered:{ar:['تم التوصيل — شكراً لك!'],en:['Delivered — thank you!']}
+  };
+  var actTimer=null, actFadeTimer=null, actIndex=0, actState='', actLang='';
 
   function $(id){ return document.getElementById(id); }
   function isAr(){ try{ if(typeof isArabic!=='undefined') return !!isArabic; }catch(e){} return document.documentElement.lang==='ar'; }
@@ -7138,6 +7167,36 @@ if(cngReceivedAsked(o))return;
     if(rotFadeTimer){ clearTimeout(rotFadeTimer); rotFadeTimer=null; }
     rotActive=false;
     var el=$('cngTrackSub'); if(el) el.classList.remove('cng-trk-fading');
+  }
+
+  function stopActivity(){
+    if(actTimer){ clearInterval(actTimer); actTimer=null; }
+    if(actFadeTimer){ clearTimeout(actFadeTimer); actFadeTimer=null; }
+    actState='';
+    var el=$('cngTrackActivity'); if(el) el.style.display='none';
+  }
+  function startActivity(state){
+    var lines=(ACTIVITY_LINES[state]||{})[isAr()?'ar':'en'];
+    var wrap=$('cngTrackActivity'), txt=$('cngTrackActivityText');
+    if(!lines||!wrap||!txt){ stopActivity(); return; }
+    var lang=isAr()?'ar':'en';
+    if(actState===state&&actLang===lang&&actTimer){ wrap.style.display=''; return; }
+    if(actTimer){ clearInterval(actTimer); actTimer=null; }
+    if(actFadeTimer){ clearTimeout(actFadeTimer); actFadeTimer=null; }
+    actState=state; actLang=lang; actIndex=0;
+    wrap.style.display='';
+    txt.classList.remove('cng-trk-fading');
+    txt.textContent=lines[0];
+    if(lines.length<2) return;
+    actTimer=setInterval(function(){
+      txt.classList.add('cng-trk-fading');
+      actFadeTimer=setTimeout(function(){
+        var cur=(ACTIVITY_LINES[actState]||{})[isAr()?'ar':'en']||lines;
+        actIndex=(actIndex+1)%cur.length;
+        txt.textContent=cur[actIndex];
+        txt.classList.remove('cng-trk-fading');
+      },350);
+    },2600);
   }
 
   /* ---------- render ---------- */
@@ -7295,7 +7354,7 @@ if(cngReceivedAsked(o))return;
       section.style.display='none'; frameEl.style.display='none';
       if(actionsEl) actionsEl.style.display='none';
       if(openBtn) openBtn.style.display='none';
-      stopRotation(); stopTick();
+      stopRotation(); stopTick(); stopActivity();
       try{ var _m=$('cngTrackModal'); if(_m&&(_m.style.display==='flex'||_m.classList.contains('open'))&&typeof window.closeModal==='function') window.closeModal('cngTrackModal'); }catch(e){}
       return;
     }
@@ -7320,7 +7379,7 @@ if(cngReceivedAsked(o))return;
       updateWaActions(); /* rejected: WhatsApp contact shows at once */
       var _dr=$('cngTrackDriver'); if(_dr) _dr.style.display='none';
       renderSteps('preparing');
-      stopRotation(); stopTick();
+      stopRotation(); stopTick(); stopActivity();
       var _timer=$('cngTrackTimer'); if(_timer) _timer.textContent='00:00 / 15:00';
       positionBike(0);
       return;
@@ -7332,6 +7391,7 @@ if(cngReceivedAsked(o))return;
       var dr=$('cngTrackDriver'); if(dr) dr.style.display='none';
       renderSteps(state);
       stopRotation();
+      startActivity(state);
       updateTimerAndBike();
       startTick(); /* tick reveals WhatsApp at ETA expiry, no reload */
       return;
@@ -7340,8 +7400,10 @@ if(cngReceivedAsked(o))return;
     if(state==='ontheway'){
       if(titleEl) titleEl.textContent=t.titleOnWay;
       startRotation();
+      startActivity('ontheway');
     }else{
       stopRotation();
+      startActivity('delivered');
       if(titleEl) titleEl.textContent=t.titleDelivered;
       if(subEl) subEl.textContent=t.subDelivered;
     }
@@ -7495,8 +7557,10 @@ if(cngReceivedAsked(o))return;
     done=true;
     try{ window.cngLastPlacedOrder=o; }catch(e){}
     try{ if(typeof startEtaTimer==='function') startEtaTimer(waitMin, o.fulfillment, ts); }catch(e){}
-    try{ if(typeof window.openModal==='function') window.openModal('orderSuccessModal'); }catch(e){}
+    /* No estimated-wait popup on return either: straight to tracking. */
     try{ if(typeof window.cngTrackRefresh==='function') window.cngTrackRefresh(); }catch(e){}
+    try{ var _ts3=(typeof window.cngTrackState==='function')?window.cngTrackState():null;
+      if(_ts3&&_ts3.state&&_ts3.state!=='none'&&typeof window.cngOpenTrackModal==='function') window.cngOpenTrackModal(); }catch(e){}
   }
   window.cngRestoreSuccessModal=function(){ if(!done) restore(); };
   var startedAt=Date.now();
