@@ -928,7 +928,18 @@ html.lang-ar .bottom-nav .nav-item span:last-child{direction:rtl!important;unico
 .cng-arch.active .cng-arch-img{border-color:#ff8a22;box-shadow:0 0 0 2px #ff8a22,0 8px 18px rgba(255,138,31,.25);}
 .cng-arch.active .cng-arch-name{color:#ff7a18;}
 </style>
-</head>
+<style id="cng-headline-css">
+.cng-headline{margin:12px 14px 4px;display:flex;align-items:center;gap:8px;background:linear-gradient(90deg,#5b2333,#783344 55%,#5b2333);border:1px solid rgba(212,175,55,.65);border-radius:999px;padding:9px 12px;overflow:hidden;box-shadow:0 8px 22px rgba(91,35,51,.22)}
+.cng-headline-badge{flex:0 0 auto;font-size:17px;animation:cngHlPulse 1.6s ease-in-out infinite}
+.cng-headline-viewport{flex:1;overflow:hidden;-webkit-mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent);mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent)}
+.cng-headline-track{display:inline-flex;gap:0;white-space:nowrap;color:#fff7e6;font-size:13.5px;font-weight:800;animation:cngHlScroll 28s linear infinite;will-change:transform}
+.cng-headline:active .cng-headline-track{animation-play-state:paused}
+.cng-headline-track span{padding:0 18px}
+.cng-headline-track b{color:#f3c969}
+@keyframes cngHlScroll{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+@keyframes cngHlPulse{0%,100%{transform:scale(1) rotate(-6deg)}50%{transform:scale(1.18) rotate(6deg)}}
+@media (prefers-reduced-motion:reduce){.cng-headline-track,.cng-headline-badge{animation:none}}
+</style></head>
 <body>
 <!-- Session boot screen removed: no sign-in any more (guest WhatsApp ordering). -->
 
@@ -1339,10 +1350,7 @@ html.lang-ar .bottom-nav .nav-item span:last-child{direction:rtl!important;unico
         <!-- MENU (directly on Home, category by category — no Explore Menu step) -->
         <!-- HOME RECOMMENDATIONS — "Items for you": directly above the search box
              (search is injected before #catSlider at runtime), Home only. -->
-        <section id="cngHomeRecs" class="cng-home-recs" hidden>
-            <div class="cng-home-recs-head"><h3 id="cngHomeRecsTitle">Items for you</h3></div>
-            <div class="cng-home-recs-row" id="cngHomeRecsRow"></div>
-        </section>
+        <section id="cngHeadline" class="cng-headline" aria-label="Shop headline"><span class="cng-headline-badge">📢</span><div class="cng-headline-viewport"><div class="cng-headline-track" id="cngHeadlineTrack"></div></div></section>
         <!-- BATCH 20 — OFFERS ROW (from /offers; hidden when no enabled offer) -->
         <section id="cngOffersRow" class="cng-offers-row" hidden>
             <div class="cng-offers-head"><h3 id="cngOffersTitle">Weekly Offers</h3></div>
@@ -2115,7 +2123,7 @@ const db={ref:cngCustomerRef};
                 /* BATCH 22 — admin-set category pictures: store the map, then renderCategories() below re-renders the arch row with them. */
                 if(s.categoryImages && typeof s.categoryImages === 'object') window.cngCategoryImages = s.categoryImages; else window.cngCategoryImages = window.cngCategoryImages || {};
                 if(s.waitTime) adminWaitTimeMin = parseInt(s.waitTime);
-                window.cngShopHours=window.cngShopHours||{open:'05:30',close:'03:30'};if(s.openTime)window.cngShopHours.open=String(s.openTime);if(s.closeTime)window.cngShopHours.close=String(s.closeTime);if(s.openingHours&&typeof s.openingHours==='object')window.cngOpeningHours=s.openingHours;if(s.fridayPrayerBreak&&s.fridayPrayerBreak.from&&s.fridayPrayerBreak.to)window.cngFridayBreak={from:String(s.fridayPrayerBreak.from),to:String(s.fridayPrayerBreak.to)};try{if(typeof window.cngSyncTodayHours==='function')window.cngSyncTodayHours();}catch(e){}if(s.deliveryHours&&s.deliveryHours.from&&s.deliveryHours.to)window.cngDeliveryHours={from:String(s.deliveryHours.from),to:String(s.deliveryHours.to)};try{if(typeof window.cngApplyDeliveryHours==='function')window.cngApplyDeliveryHours();}catch(e){}try{if(typeof cngRenderShopHours==='function')cngRenderShopHours();}catch(e){}try{var _od={freeOn:true,freeThreshold:50,charge:5,discOn:true,discThreshold:100,discPercent:10};var _oo=window.cngOfferSettings||(window.cngOfferSettings=Object.assign({},_od));if(s.offerFreeDelivery!==undefined)_oo.freeOn=!!s.offerFreeDelivery;if(s.offerFreeThreshold!==undefined&&Number(s.offerFreeThreshold)>=0)_oo.freeThreshold=Number(s.offerFreeThreshold);if(s.offerDeliveryCharge!==undefined&&Number(s.offerDeliveryCharge)>=0)_oo.charge=Number(s.offerDeliveryCharge);if(s.offerDiscount!==undefined)_oo.discOn=!!s.offerDiscount;if(s.offerDiscountThreshold!==undefined&&Number(s.offerDiscountThreshold)>=0)_oo.discThreshold=Number(s.offerDiscountThreshold);if(s.offerDiscountPercent!==undefined&&Number(s.offerDiscountPercent)>=0)_oo.discPercent=Number(s.offerDiscountPercent);if(typeof cngRenderOfferTotals==='function')cngRenderOfferTotals();}catch(e){}
+                window.cngShopHours=window.cngShopHours||{open:'05:30',close:'03:30'};if(s.openTime)window.cngShopHours.open=String(s.openTime);if(s.closeTime)window.cngShopHours.close=String(s.closeTime);if(s.openingHours&&typeof s.openingHours==='object')window.cngOpeningHours=s.openingHours;if(s.fridayPrayerBreak&&s.fridayPrayerBreak.from&&s.fridayPrayerBreak.to)window.cngFridayBreak={from:String(s.fridayPrayerBreak.from),to:String(s.fridayPrayerBreak.to)};try{if(typeof window.cngSyncTodayHours==='function')window.cngSyncTodayHours();}catch(e){}if(s.deliveryHours&&s.deliveryHours.from&&s.deliveryHours.to)window.cngDeliveryHours={from:String(s.deliveryHours.from),to:String(s.deliveryHours.to)};try{if(typeof window.cngApplyDeliveryHours==='function')window.cngApplyDeliveryHours();}catch(e){}try{if(typeof cngRenderShopHours==='function')cngRenderShopHours();}catch(e){}try{var _od={freeOn:true,freeThreshold:50,charge:5,discOn:true,discThreshold:100,discPercent:10};var _oo=window.cngOfferSettings||(window.cngOfferSettings=Object.assign({},_od));if(s.offerFreeDelivery!==undefined)_oo.freeOn=!!s.offerFreeDelivery;if(s.offerFreeThreshold!==undefined&&Number(s.offerFreeThreshold)>=0)_oo.freeThreshold=Number(s.offerFreeThreshold);if(s.offerDeliveryCharge!==undefined&&Number(s.offerDeliveryCharge)>=0)_oo.charge=Number(s.offerDeliveryCharge);if(s.offerDiscount!==undefined)_oo.discOn=!!s.offerDiscount;if(s.offerDiscountThreshold!==undefined&&Number(s.offerDiscountThreshold)>=0)_oo.discThreshold=Number(s.offerDiscountThreshold);if(s.offerDiscountPercent!==undefined&&Number(s.offerDiscountPercent)>=0)_oo.discPercent=Number(s.offerDiscountPercent);if(typeof cngRenderOfferTotals==='function')cngRenderOfferTotals();}catch(e){}try{window.cngHeadlineSettings={on:s.headlineOn!==false,ar:s.headlineAr||'',en:s.headlineEn||''};if(typeof window.cngRenderHeadline==='function')window.cngRenderHeadline();}catch(e){}
                 
                 let banners = []; if(s.promoBanners && Array.isArray(s.promoBanners)) banners = s.promoBanners; else if(s.offerPosterImage) banners = [s.offerPosterImage]; 
                 initSlider(banners); 
@@ -8957,7 +8965,38 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
 .item-info{background:#fff!important;background-image:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;box-shadow:none!important}
 .item-info::before,.item-info::after{content:none!important;display:none!important;background:none!important}
 </style>
-</body>
+<script>
+(function(){
+ window.cngHeadlineSettings={on:true,ar:'',en:''};
+ function esc(t){return String(t).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+ function fmt12(t){var m=/^(\d{1,2}):(\d{2})$/.exec(t||'');if(!m)return t||'';var h=+m[1],ap=h>=12?'PM':'AM';h=h%12||12;return h+':'+m[2]+' '+ap;}
+ window.cngRenderHeadline=function(){
+  var sec=document.getElementById('cngHeadline'),track=document.getElementById('cngHeadlineTrack');if(!sec||!track)return;
+  var hs=window.cngHeadlineSettings||{};if(hs.on===false){sec.style.display='none';return;}sec.style.display='';
+  var ar=(typeof isArabic!=='undefined')?isArabic:true;
+  var custom=ar?(hs.ar||''):(hs.en||'');
+  var items;
+  if(custom.trim()){items=[esc(custom.trim())];}
+  else{
+   var o=Object.assign({freeOn:true,freeThreshold:50,charge:5},window.cngOfferSettings||{});
+   var hrs=window.cngShopHours||{open:'05:30',close:'03:30'};
+   if(ar){items=['🛵 رسوم التوصيل <b>'+o.charge+' ر.س</b>'];
+     if(o.freeOn)items.push('🎉 التوصيل <b>مجاني</b> للطلبات '+o.freeThreshold+' ر.س وأكثر');
+     items.push('🕐 مفتوح من <b>'+fmt12(hrs.open)+'</b> إلى <b>'+fmt12(hrs.close)+'</b>');
+     items.push('☕ اختر صنفك ثم اضغط <b>اطلب الآن</b>');}
+   else{items=['🛵 Delivery charge <b>'+o.charge+' SAR</b>'];
+     if(o.freeOn)items.push('🎉 <b>FREE delivery</b> on orders '+o.freeThreshold+' SAR and above');
+     items.push('🕐 Open <b>'+fmt12(hrs.open)+'</b> – <b>'+fmt12(hrs.close)+'</b>');
+     items.push('☕ Pick your item, then tap <b>Order Now</b>');}
+  }
+  var seq=items.map(function(i){return '<span>'+i+' &nbsp;✦</span>';}).join('');
+  track.innerHTML=seq+seq;
+  track.style.animationDuration=Math.max(16,items.join(' ').length/3.2)+'s';
+ };
+ document.addEventListener('DOMContentLoaded',function(){window.cngRenderHeadline();});
+ try{var _at=applyTranslations;applyTranslations=function(){var v=_at.apply(this,arguments);try{window.cngRenderHeadline();}catch(e){}return v;};}catch(e){}
+})();
+</script></body>
 </html>
 
 
