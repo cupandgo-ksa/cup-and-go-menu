@@ -1712,43 +1712,37 @@
         return (r.name + ' ' + r.nameAr + ' ' + r.category)
           .toLowerCase().indexOf(q) > -1; });
     }
-    var inp = 'flex:1;min-width:0;padding:12px;border:1.5px solid ' +
+    var inp = 'flex:1;min-width:0;padding:9px 12px;border:1.5px solid ' +
       'rgba(201,162,75,.8);border-radius:12px;font-size:14px;background:#fff';
-    return '<p class="muted"><b>' + ooT(
-      'Item finished? Turn it OFF — customer cannot order it online. Item back? Turn ON again. Counter sale is not affected.',
-      'نفد الصنف؟ أوقفه — لن يتمكن العميل من طلبه إلكترونياً. عاد الصنف؟ شغّله مجدداً. البيع من المحل لا يتأثر.') +
-      '</b></p>' +
-      '<div style="display:flex;gap:7px;margin-bottom:12px">' +
+    /* Compact list (Mohammed 2026-12-15 16:41): item name on the
+       start side, small ON/OFF switch on the other side — no big
+       cards, no price/category/badge/explanation. */
+    return '<div style="display:flex;gap:7px;margin-bottom:8px">' +
       '<input id="ooItemSearch" value="' + esc(ooItemSearch) +
       '" placeholder="' + ooT('Search item', 'ابحث عن صنف') +
       '" style="' + inp + '"></div>' +
       (rows.length ? rows.map(function (r) {
         var on = !r.off;
         return '<div style="display:flex;align-items:center;gap:10px;' +
-          'padding:11px 12px;margin-bottom:9px;border-radius:14px;' +
+          'padding:7px 12px;margin-bottom:6px;border-radius:12px;' +
           'background:' + (r.off ? '#fdf1f1' : 'rgba(255,255,255,.92)') +
-          ';border:1px solid rgba(201,162,75,.45);' +
-          'border-inline-start:5px solid ' +
-          (r.off ? '#b3261e' : '#0a7a55') + '">' +
-          '<div style="flex:1;min-width:0"><b style="display:block;' +
+          ';border:1px solid rgba(201,162,75,.4)">' +
+          '<b style="flex:1;min-width:0;font-size:15px;color:' +
+          (r.off ? '#8c2b2b' : '#3a0d15') + ';' +
           'white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' +
           esc(ui.getLang() === 'ar' && r.nameAr ? r.nameAr : r.name) +
-          '</b><small style="color:#7a6a6e;font-weight:800">' +
-          esc(r.category) + ' • SAR ' + r.price.toFixed(2) +
-          (r.off ? ' • <span style="color:#b3261e">' +
-            ooT('OFF — not orderable', 'متوقف — لا يمكن طلبه') + '</span>' : '') +
-          '</small></div>' +
+          '</b>' +
           '<button type="button" role="switch" aria-checked="' + on +
           '" data-oo-itemoff="' + esc(r.key) + '" data-oo-itemname="' +
           esc(r.name) + '" ' + (ooItemBusy[r.key] ? 'disabled ' : '') +
-          'style="width:76px;height:40px;flex:none;border-radius:999px;' +
+          'style="width:58px;height:30px;flex:none;border-radius:999px;' +
           'border:1.5px solid rgba(201,162,75,.9);cursor:pointer;' +
           'position:relative;background:' + (on ? '#0a7a55' : '#e8dde0') + '">' +
-          '<span style="position:absolute;top:3px;' +
-          (on ? 'inset-inline-end:4px' : 'inset-inline-start:4px') +
-          ';width:32px;height:32px;border-radius:50%;background:#fff;' +
+          '<span style="position:absolute;top:2px;' +
+          (on ? 'inset-inline-end:3px' : 'inset-inline-start:3px') +
+          ';width:24px;height:24px;border-radius:50%;background:#fff;' +
           'box-shadow:0 3px 10px rgba(58,13,21,.3);display:flex;' +
-          'align-items:center;justify-content:center;font-size:10px;' +
+          'align-items:center;justify-content:center;font-size:9px;' +
           'font-weight:900;color:' + (on ? '#0a7a55' : '#8c2b2b') + '">' +
           (on ? 'ON' : 'OFF') + '</span></button></div>';
       }).join('')
