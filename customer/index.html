@@ -2801,6 +2801,16 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
                 }}catch(e){}
             try{if(typeof window.cngHistPickupReady==='function')window.cngHistPickupReady(orderId);}catch(e){}
         };
+        /* Delivery READY: preparing timer stops/disappears at once
+           (Mohammed 2026-12-15); tracking timer starts On the way. */
+        window.cngReadyStopPreparingTimer=function(orderId){
+            try{var _lo=window.cngLastPlacedOrder;
+                if(_lo&&_lo.id!=null&&String(_lo.id)===String(orderId)){
+                    if(String(_lo.status||'').toLowerCase()!=='completed')_lo.status='ready';
+                    clearInterval(etaInterval);etaInterval=null;
+                    var _tb=document.getElementById('cngTimerBox');if(_tb)_tb.style.display='none';
+                }}catch(e){}
+        };
         function startEtaTimer(minutes,fulfillment,startTs) {
             clearInterval(etaInterval);window.__cngSuccessState=null;
             var _cw0=document.getElementById('succOrderCodeWrap');if(_cw0)_cw0.style.display='none';
@@ -2814,6 +2824,7 @@ try{var _ls=JSON.parse(localStorage.getItem('cng_last_order')||'null');if(_ls&&_
 var _done=_lo&&(String(_lo.status||'').toLowerCase()==='completed'||_lo.receivedByCustomer);
 if(_done){window.cngStopEtaTimer(ful,_lo&&_lo.id);return;}
 if(_lo&&String(ful||'').toLowerCase()==='pickup'&&String(_lo.status||'').toLowerCase()==='ready'){window.cngPickupReadyStopTimer(_lo.id);return;}
+if(_lo&&String(ful||'').toLowerCase()==='delivery'&&String(_lo.status||'').toLowerCase()==='ready'){window.cngReadyStopPreparingTimer(_lo.id);return;}
 var diff = targetTime - Date.now();
                 var el=document.getElementById('etaTimer');
                 if(el)el.innerText = diff<=0?"00:00":(Math.floor(diff/60000).toString().padStart(2,'0')+':'+Math.floor((diff%60000)/1000).toString().padStart(2,'0'));
@@ -6316,12 +6327,17 @@ div.header::after{content:"";position:absolute;left:7%;right:7%;bottom:-1px;heig
 /* ===== FIX BATCH 6.7 — Edit pill: visible label, both languages ===== */
 #lblEditProfile{display:inline-flex!important;align-items:center!important;justify-content:center!important;flex:0 0 auto!important;min-width:56px!important;min-height:34px!important;padding:8px 14px!important;color:#fff8e9!important;background:linear-gradient(145deg,#761024,#4e0614)!important;border:1px solid rgba(232,197,116,.34)!important;border-radius:12px!important;font-size:12px!important;font-weight:800!important;white-space:nowrap!important;overflow:visible!important;text-indent:0!important}
 /* ===== FIX BATCH 6.9 — live order timer ===== */
-.cng-live-timer{margin-top:10px;padding:10px 12px;border-radius:12px;background:#fff7ed;border:1px solid #f4e4d2}
-.cng-live-msg{font-size:11px;line-height:1.55;color:#7a4a12;font-weight:700}
-.cng-live-row{display:flex;align-items:center;gap:10px;margin-top:8px}
-.cng-live-clock{font-family:'Inter',sans-serif;font-size:20px;font-weight:900;color:#5a0716;white-space:nowrap;font-variant-numeric:tabular-nums}
-.cng-live-bar{flex:1;height:6px;border-radius:99px;background:rgba(90,7,22,.12);overflow:hidden}
-.cng-live-bar i{display:block;height:100%;width:0%;background:linear-gradient(90deg,#ff8a22,#ffad48);border-radius:99px}
+.cng-live-timer{margin-top:10px;padding:12px 14px;border-radius:16px;background:linear-gradient(145deg,rgba(255,255,255,.94),rgba(255,246,235,.88));border:1px solid rgba(201,162,39,.38);box-shadow:0 10px 26px rgba(90,7,22,.09),inset 0 1px 0 #fff;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.cng-live-head{display:flex;align-items:center;gap:8px}
+.cng-live-dot{width:9px;height:9px;border-radius:50%;background:#22c55e;flex:0 0 auto;box-shadow:0 0 0 0 rgba(34,197,94,.45);animation:cngLivePulse 1.8s ease-out infinite}
+@keyframes cngLivePulse{0%{box-shadow:0 0 0 0 rgba(34,197,94,.45)}70%{box-shadow:0 0 0 8px rgba(34,197,94,0)}100%{box-shadow:0 0 0 0 rgba(34,197,94,0)}}
+.cng-live-lbl{font-size:13px;font-weight:900;color:#783344;line-height:1.35}
+.cng-live-msg{font-size:11.5px;line-height:1.55;color:#7a5a3a;font-weight:700;margin-top:4px}
+.cng-live-row{display:flex;align-items:center;gap:12px;margin-top:9px}
+.cng-live-clock{font-family:'Inter',sans-serif;font-size:25px;font-weight:900;color:#5a0716;white-space:nowrap;font-variant-numeric:tabular-nums;letter-spacing:.5px}
+.cng-live-bar{flex:1;height:7px;border-radius:99px;background:rgba(120,51,68,.13);overflow:hidden}
+.cng-live-bar i{display:block;height:100%;width:0%;background:linear-gradient(90deg,#783344,#c9a227);border-radius:99px;transition:width 1s linear}
+@media (prefers-reduced-motion:reduce){.cng-live-dot{animation:none}.cng-live-bar i{transition:none}}
 /* ===== FIX BATCH 6.11 — ratings + bestseller badge + customer footer (menu parity) ===== */
 .cng-rating-row{display:flex;align-items:center;gap:6px;margin-top:4px}
 .cng-rating-stars{color:#f5a623;font-size:12px;letter-spacing:1px}
@@ -6596,17 +6612,25 @@ return {msg:String(o.fulfillment||'').toLowerCase()==='pickup'?tr('✓ Collected
    also keeps the ETA-expiry "not collected yet?" popup from firing. */
 if(String(o.fulfillment||'').toLowerCase()==='pickup'&&String(o.status||'').toLowerCase()==='ready')
 return {msg:tr('Please collect your order at the counter.','يرجى استلام طلبك من الكاونتر.'),pct:100,clock:'',pickupReady:true};
+/* Mohammed 2026-12-15: History time = PREPARING time. The moment the
+   shop presses Ready it stops and disappears; the tracking/delivery
+   timer only starts when the driver presses On the way. */
+if(String(o.fulfillment||'').toLowerCase()==='delivery'&&String(o.status||'').toLowerCase()==='ready'){
+var _exp=Date.now()>=ts+cngHistWaitMin()*60000;
+if(o.sentToDriver)return {label:tr('Driver on the way','السائق في الطريق إليك'),msg:tr('Your order is coming to you. The driver will call when he arrives.','طلبك قادم إليك. سيتصل بك السائق عند وصوله.'),pct:100,clock:'',onTheWay:true,expired:_exp};
+return {label:tr('Order ready','طلبك جاهز'),msg:tr('Your order is ready — the driver will leave soon.','طلبك جاهز — سيخرج السائق قريباً.'),pct:100,clock:'',readyPhase:true,expired:_exp};
+}
         var total=cngHistWaitMin()*60000,readyAt=ts+total,remaining=readyAt-Date.now();
         var isDel=String(o.fulfillment||'')==='delivery';
         var driver=isDel?tr(' The driver will call you when he arrives.',' سيتصل بك السائق عند وصوله.'):'';
         var msg;
-        if(remaining>5*60000)msg=tr('Please wait — your order is being prepared (about '+cngHistWaitMin()+' minutes).','فضلاً انتظر — طلبك قيد التحضير (حوالي '+cngHistWaitMin()+' دقيقة).')+driver;
+        if(remaining>5*60000)msg=tr('Please wait a little — about '+cngHistWaitMin()+' minutes.','فضلاً انتظر قليلاً — حوالي '+cngHistWaitMin()+' دقيقة.')+driver;
         else if(remaining>0)msg=isDel?tr('Your order will reach you very soon.','طلبك سيصلك قريباً جداً.')+driver:tr('Your order will be ready very soon.','سيكون طلبك جاهزاً قريباً جداً.');
         else if(String(o.status||'new').toLowerCase()==='new')msg=tr('The shop has not confirmed your order yet — please contact the shop on WhatsApp.','لم يؤكد المتجر طلبك بعد — يرجى التواصل مع المتجر عبر واتساب.');
         else msg=isDel?tr('Your order should be ready — the shop will call you.','طلبك جاهز تقريباً — سيتصل بك المتجر.')+driver:tr('Your order should be ready — please check with the shop.','طلبك جاهز تقريباً — يرجى التواصل مع المتجر.');
         var pct=Math.min(100,Math.max(0,((total-Math.max(0,remaining))/total)*100));
         var clock=remaining>0?(Math.floor(remaining/60000).toString().padStart(2,'0')+':'+Math.floor((remaining%60000)/1000).toString().padStart(2,'0')):'00:00';
-        return {msg:msg,pct:pct,clock:clock};
+        return {label:tr('Your item is being prepared','يتم تحضير طلبك الآن'),msg:msg,pct:pct,clock:clock,expired:remaining<=0};
       }
       /* ===== FIX BATCH 7.3 — "Did you receive your order?" popup when the 15-min timer ends ===== */
       function cngReceivedKey(o){return (o.ownerUid||'')+'_'+String(o.id||o.timestamp||'');}
@@ -6691,7 +6715,7 @@ if(stt!=='new'&&stt!=='preparing'&&stt!=='ready')return;
    never show this popup early, whoever calls it (and do not mark it
    asked, so it still appears once the time is really over). */
 var _tst=null;try{_tst=cngHistTimerState(o);}catch(e){}
-if(!_tst||_tst.done||_tst.clock!=='00:00')return;
+if(!_tst||_tst.done||!(_tst.clock==='00:00'||_tst.expired))return;
 if(cngReceivedAsked(o))return;
           /* FIX BATCH 7.3 — one popup at a time: if a received-popup is already
              open (e.g. another order expired in the same tick), leave this
@@ -6736,17 +6760,19 @@ if(cngReceivedAsked(o))return;
           var boxes=area.querySelectorAll('.cng-live-timer');if(!boxes.length){if(window.__cngHistoryTimer){clearInterval(window.__cngHistoryTimer);window.__cngHistoryTimer=null;}return;}
           boxes.forEach(function(box){
             var ts=Number(box.getAttribute('data-cng-order-ts')||0);if(!ts)return;
-            var _k0=box.getAttribute('data-cng-order-key')||'';var _ord0=_k0?(window.cngOrderHistoryList||{})[_k0]:null;var st=cngHistTimerState({timestamp:ts,fulfillment:box.getAttribute('data-cng-fulfillment')||'delivery',status:_ord0?_ord0.status:'',receivedByCustomer:_ord0?_ord0.receivedByCustomer:false});if(!st)return;
+            var _k0=box.getAttribute('data-cng-order-key')||'';var _ord0=_k0?(window.cngOrderHistoryList||{})[_k0]:null;var st=cngHistTimerState({timestamp:ts,fulfillment:box.getAttribute('data-cng-fulfillment')||'delivery',status:_ord0?_ord0.status:'',sentToDriver:_ord0?_ord0.sentToDriver:false,receivedByCustomer:_ord0?_ord0.receivedByCustomer:false});if(!st)return;
             /* Received: NO timer in History either — remove the box now. */
             if(st.done){box.remove();return;}
             /* Pickup ready: swap countdown for the big counter code. */
             if(st.pickupReady){var _h=document.createElement('div');_h.innerHTML=cngHistCodeHtml(_ord0||{id:(_k0.slice(_k0.lastIndexOf('_')+1))});box.replaceWith(_h.firstChild);return;}
+            var _lb=box.querySelector('.cng-live-lbl');if(_lb&&st.label)_lb.textContent=st.label;
+            var _rw=box.querySelector('.cng-live-row');if(_rw)_rw.style.display=st.clock?'':'none';
             var m=box.querySelector('.cng-live-msg');if(m)m.textContent=st.msg;
             var c=box.querySelector('.cng-live-clock');if(c)c.textContent=st.clock;
             var b=box.querySelector('.cng-live-bar i');if(b)b.style.width=st.pct+'%';
             /* FIX BATCH 7.3 — timer reached 0: ask once whether the order was received. */
             try{
-              if(st.clock==='00:00'&&!st.done){
+              if((st.clock==='00:00'||st.expired)&&!st.done){
                 var k=box.getAttribute('data-cng-order-key')||'';
                 var ord=k?(window.cngOrderHistoryList||{})[k]:null;
                 if(ord&&window.cngMaybeShowReceivedPopup)window.cngMaybeShowReceivedPopup(ord);
@@ -6784,7 +6810,7 @@ if(cngReceivedAsked(o))return;
             if(stt!=='new'&&stt!=='preparing'&&stt!=='ready')continue;
             if(cngReceivedAsked(o))continue;
             var tst=null;try{tst=cngHistTimerState(o);}catch(e){}
-            if(tst&&tst.clock==='00:00'&&window.cngMaybeShowReceivedPopup){window.cngMaybeShowReceivedPopup(o);return;}
+            if(tst&&(tst.clock==='00:00'||tst.expired)&&window.cngMaybeShowReceivedPopup){window.cngMaybeShowReceivedPopup(o);return;}
           }
         }catch(e){}
       }
@@ -6873,7 +6899,7 @@ if(cngReceivedAsked(o))return;
             :o.sentToDriver&&!_pickH?tr('On the way','في الطريق')
             :st==='ready'?(_pickH?tr('Ready for pickup','جاهز للاستلام'):tr('Ready — driver leaving soon','جاهز — سيخرج السائق قريباً'))
             :st==='new'?tr('Waiting for shop','بانتظار تأكيد المتجر')
-            :tr('Preparing','قيد التحضير');
+            :tr('Item being prepared','يتم تحضير الطلب');
           var isReceived=!!o.receivedByCustomer||st==='completed';
           var timerHtml='';
           if(!isReceived&&st!=='cancelled'&&_pickH&&st==='ready'){
@@ -6881,7 +6907,7 @@ if(cngReceivedAsked(o))return;
           }else if(!isReceived&&st!=='cancelled'&&(st==='new'||st==='preparing'||st==='accepted'||st==='active'||st==='processing'||st==='ready')&&Number(o.timestamp||o.id||0)>0){
             /* preparing (incl. accepted) keeps its timer until ready */
             var tst=cngHistTimerState(o);
-            if(tst&&!tst.pickupReady)timerHtml='<div class="cng-live-timer" data-cng-order-key="'+key+'" data-cng-order-ts="'+Number(o.timestamp||o.id)+'" data-cng-fulfillment="'+esc(String(o.fulfillment||'delivery'))+'"><div class="cng-live-msg">'+esc(tst.msg)+'</div><div class="cng-live-row"><span class="cng-live-clock">'+esc(tst.clock)+'</span><div class="cng-live-bar"><i style="width:'+Math.round(tst.pct)+'%"></i></div></div></div>';
+            if(tst&&!tst.pickupReady)timerHtml='<div class="cng-live-timer" data-cng-order-key="'+key+'" data-cng-order-ts="'+Number(o.timestamp||o.id)+'" data-cng-fulfillment="'+esc(String(o.fulfillment||'delivery'))+'"><div class="cng-live-head"><span class="cng-live-dot"></span><span class="cng-live-lbl">'+esc(tst.label||'')+'</span></div><div class="cng-live-msg">'+esc(tst.msg)+'</div><div class="cng-live-row"'+(tst.clock?'':' style="display:none"')+'><span class="cng-live-clock">'+esc(tst.clock)+'</span><div class="cng-live-bar"><i style="width:'+Math.round(tst.pct)+'%"></i></div></div></div>';
           }
           /* Receipt/Received actions live under the live tracking frame now, NOT in
              History: history shows past orders only (a received order keeps its
@@ -6913,7 +6939,7 @@ if(cngReceivedAsked(o))return;
             if(o.receivedByCustomer||stt==='completed'||stt==='cancelled')return;
             if(stt!=='new'&&stt!=='preparing'&&stt!=='ready')return;
             var tst2=cngHistTimerState(o);
-            if(tst2&&tst2.clock==='00:00'&&!cngReceivedAsked(o))expired=o;
+            if(tst2&&(tst2.clock==='00:00'||tst2.expired)&&!cngReceivedAsked(o))expired=o;
           });
           if(expired)setTimeout(function(){try{if(typeof window.cngMaybeShowReceivedPopup==='function')window.cngMaybeShowReceivedPopup(expired);else cngShowReceivedPopup(expired);}catch(e){}},400);
         }catch(e){}
@@ -7327,7 +7353,7 @@ if(cngReceivedAsked(o))return;
     var t=T();
     var set=function(id,v){ var e=$(id); if(e) e.textContent=v; };
     set('cngTrackLive',t.live);
-    set('cngTrackTimerLbl',t.timerLbl);
+    set('cngTrackTimerLbl',curState==='ontheway'||curState==='delivered'?(isAr()?'منذ خروج السائق':'Since driver left'):(isAr()?'يبدأ وقت التوصيل عند خروج السائق':'Delivery timer starts when driver leaves'));
     set('cngTrackDriverLbl',t.driverLbl);
     set('cngTrackReassure',t.reassure);
     set('cngTrackStep1Lbl',t.step1);
@@ -7446,8 +7472,10 @@ if(cngReceivedAsked(o))return;
       return;
     }
     if(curState!=='ontheway'&&curState!=='delivered') return;
-    var sentAt=Number((curOrder&&(curOrder.sentAt||curOrder.statusAt))||0);
-    var elapsed=curState==='delivered'?JOURNEY_MS:Math.max(0,Date.now()-sentAt);
+    /* On-the-way anchor: POS writes statusAt=now when driver presses
+       On the way (Ready wrote readyAt/statusAt earlier, overwritten). */
+    var sentAt=Number((curOrder&&(curOrder.statusAt||curOrder.sentAt))||0);
+    var elapsed=curState==='delivered'?JOURNEY_MS:(sentAt?Math.max(0,Date.now()-sentAt):0);
     if(elapsed>JOURNEY_MS) elapsed=JOURNEY_MS;
     var timerEl=$('cngTrackTimer');
     if(timerEl) timerEl.textContent=fmtClock(elapsed/1000)+' / 15:00';
@@ -7563,6 +7591,14 @@ if(cngReceivedAsked(o))return;
           try{var _m2=JSON.parse(localStorage.getItem('cng_my_orders')||'[]')||[];var _c2=false;
             _m2.forEach(function(x){if(x&&String(x.id)===String(o.id)&&String(x.status||'').toLowerCase()!=='completed'&&String(x.status||'').toLowerCase()!=='ready'){x.status='ready';_c2=true;}});
             if(_c2)localStorage.setItem('cng_my_orders',JSON.stringify(_m2));}catch(e){}
+        }
+        if(o&&o.id!=null&&st==='ready'&&String(o.fulfillment||'').toLowerCase()==='delivery'){
+          try{if(window.cngLastPlacedOrder&&String(window.cngLastPlacedOrder.id)===String(o.id)&&String(window.cngLastPlacedOrder.status||'').toLowerCase()!=='completed'){window.cngLastPlacedOrder.status='ready';window.cngLastPlacedOrder.sentToDriver=!!o.sentToDriver;window.cngLastPlacedOrder.statusAt=o.statusAt;window.cngLastPlacedOrder.readyAt=o.readyAt;if(typeof window.cngReadyStopPreparingTimer==='function')window.cngReadyStopPreparingTimer(o.id);}}catch(e){}
+          try{var _l3=JSON.parse(localStorage.getItem('cng_last_order')||'null');
+            if(_l3&&String(_l3.id)===String(o.id)&&String(_l3.status||'').toLowerCase()!=='completed'){_l3.status='ready';_l3.sentToDriver=!!o.sentToDriver;_l3.statusAt=o.statusAt;_l3.readyAt=o.readyAt;localStorage.setItem('cng_last_order',JSON.stringify(_l3));}}catch(e){}
+          try{var _m3=JSON.parse(localStorage.getItem('cng_my_orders')||'[]')||[];var _c3=false;
+            _m3.forEach(function(x){if(x&&String(x.id)===String(o.id)&&String(x.status||'').toLowerCase()!=='completed'){x.status='ready';x.sentToDriver=!!o.sentToDriver;x.statusAt=o.statusAt;x.readyAt=o.readyAt;_c3=true;}});
+            if(_c3)localStorage.setItem('cng_my_orders',JSON.stringify(_m3));}catch(e){}
         }
         if(!o||o.id==null||(st!=='completed'&&st!=='cancelled'))return;
         var done=(st==='completed');
