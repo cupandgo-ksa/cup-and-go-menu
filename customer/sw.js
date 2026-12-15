@@ -28,7 +28,7 @@
    history, Arabic voice speaks collect-at-counter + code; preparing timer
    stays until ready; collected glass tick + View History only). */
 /* Cache bumped v31-pickupready -> v32-glasspopups (2026-12-15, ALL customer popups glassy frosted premium). */
-const CNG_SW_CACHE = 'cng-shell-v32-glasspopups';
+const CNG_SW_CACHE = 'cng-shell-v33-closedguard-glasslite';
 const CNG_IMG_CACHE = 'cng-img-v21n';
 const CNG_SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './icon-512-maskable.png', './cag-logo-circle.png', './cag-badge-circle.png', './assistant-character.png'];
 const CNG_STATIC = ['manifest.json', 'icon-192.png', 'icon-512.png', 'icon-512-maskable.png', 'assistant-character.png'];

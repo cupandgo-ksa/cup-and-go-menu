@@ -2587,6 +2587,18 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
         // PLACE ORDER WITH TIMER
         window.placeOrder = async function() {
             try{if('speechSynthesis' in window){var _pv=new SpeechSynthesisUtterance('');_pv.volume=0;window.speechSynthesis.speak(_pv);}}catch(e){}
+            /* Closed-shop guard at ORDER time (not only entry popup): browsing
+               allowed, ordering blocked for delivery AND pickup while closed
+               (incl. Friday prayer break). Re-checked here so an app left open
+               past closing, or Browse-menu tap, cannot place an order. */
+            if(typeof window.cngIsShopOpen==='function'&&!window.cngIsShopOpen(new Date())){
+              if(typeof window.cngShowClosedPopup==='function')window.cngShowClosedPopup();
+              else await appDialog(isArabic?'المتجر مغلق الآن':'The shop is closed now',{icon:cngIcon('warn')});
+              return;
+            }
+            if(typeof window.cngIsDeliveryOn==='function'&&!window.cngIsDeliveryOn(new Date())&&(typeof window.cngCurrentFulfillment!=='function'||window.cngCurrentFulfillment()!=='pickup')){
+              await appDialog(isArabic?'التوصيل غير متاح الآن. يمكنك الاستلام من المتجر.':'Delivery is not available right now. Pickup from the shop is available.',{icon:cngIcon('warn')});return;
+            }
             if(typeof window.cngOnlineDeliveryOn==='function'&&!window.cngOnlineDeliveryOn()&&(typeof window.cngCurrentFulfillment!=='function'||window.cngCurrentFulfillment()!=='pickup')){
               await appDialog(window.cngOnlineClosedMessage(),{icon:cngIcon('warn')});return;
             }
@@ -8735,6 +8747,35 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
     -webkit-backdrop-filter:none!important;backdrop-filter:none!important;
   }
 }
+</style>
+
+<style id="cng-glass-lite-sizefix">
+/* Light glass A-Z: ONE blur layer only (popup card). Overlay + inner
+   surfaces get NO backdrop-filter — nested blurs are what crash/jank
+   iPhone Safari. Opaque fallback if backdrop-filter unsupported. */
+.modal,.ready-popup,#cngOrderTick,.cng-customer-popup-backdrop,.bottom-sheet-overlay,.co-map-dialog,.cng-assistant-overlay{
+  -webkit-backdrop-filter:none!important;backdrop-filter:none!important;background:rgba(38,19,23,.38)!important}
+.modal .modal-box,#welcomePromoModal .modal-box,#cngClosedModal .modal-box,#cngInstallIosModal .modal-box,#cngInstallAndroidModal .modal-box,#hdProductImageModal .modal-box,#orderSuccessModal .modal-box,#cngTrackModal .modal-box,#cngReceivedModal .modal-box,#notifModal .modal-box,#orderHistoryModal .modal-box,#cngReceiptModal .modal-box,#cngProductDetailsModal .modal-box,#cngCustomerChatModal .modal-box,#ordersModal .modal-box,#myOrdersModal .modal-box,#cngAccount .modal-box,#appDialogModal .app-dialog-card,.ready-box,#cngOrderTick .cng-tick-card,.cng-customer-popup-card,.co-map-box,.cng-assistant-panel,.bottom-sheet,.welcome-toast,.cng-install-banner,.cng-saudi-greeting{
+  background:linear-gradient(115deg,rgba(255,255,255,.62),rgba(255,255,255,.10) 40%,transparent 62%),linear-gradient(155deg,rgba(255,255,255,.86),rgba(255,244,246,.72) 55%,rgba(255,250,240,.78))!important;
+  -webkit-backdrop-filter:blur(10px) saturate(150%)!important;backdrop-filter:blur(10px) saturate(150%)!important}
+.modal .order-card,.modal .timer-box,.modal .cng-trk-frame,.cng-flavour-box,.cng-picktwo-box,.checkout-note-card,.co-delivery,.premium-cart-row,.cart-total-summary,.co-my-orders,.co-share-panel,.co-account-bar,.modal .input-field,.modal textarea,.modal select,.checkout-note-input,.co-delivery textarea,.cngChatField,#cngChatInput,.cng-assistant-input,.note-input,.modal .close-sheet-btn,.modal .cng-modal-close,.cng-customer-popup-close,.cngChatClose,.cng-feature-close,.cngChatHead,#cngChatComposer,.cng-assistant-quick,.cng-assistant-form{
+  -webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+ .modal .modal-box,.ready-box,#cngOrderTick .cng-tick-card,.cng-customer-popup-card,.co-map-box,.cng-assistant-panel,.bottom-sheet{background:rgba(255,252,250,.97)!important}}
+/* Item detail bottom: size chooser was a square frame — soft glass card,
+   clean pills, breathing room above fav/Add row. */
+.cng-size-box{margin:14px 0 6px!important;padding:14px!important;border-radius:20px!important;
+  background:linear-gradient(150deg,rgba(255,255,255,.72),rgba(255,246,244,.55))!important;
+  border:1px solid rgba(255,255,255,.8)!important;outline:1px solid rgba(201,162,39,.22)!important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.95),0 8px 22px rgba(72,48,40,.08)!important}
+.cng-size-title{font-size:12px!important;font-weight:900!important;letter-spacing:.02em;color:#783344!important;margin:0 2px 10px!important}
+.cng-size-row{display:flex!important;gap:10px!important}
+.cng-size-pill{flex:1!important;min-height:48px!important;padding:11px 8px!important;border-radius:15px!important;
+  border:1.5px solid rgba(120,51,68,.16)!important;background:rgba(255,255,255,.82)!important;
+  box-shadow:inset 0 1px 0 #fff,0 4px 12px rgba(72,48,40,.06)!important;font-size:13px!important;font-weight:800!important;color:#342c30!important}
+.cng-size-pill.selected{border-color:#783344!important;background:linear-gradient(145deg,#8a3d50,#783344)!important;color:#fff!important;
+  box-shadow:0 8px 18px rgba(120,51,68,.28),inset 0 1px 0 rgba(255,255,255,.35)!important}
+.cng-detail-actions{margin-top:14px!important;gap:10px!important}
 </style>
 </body>
 </html>
