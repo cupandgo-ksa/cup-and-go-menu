@@ -1232,16 +1232,16 @@ html.lang-ar .bottom-nav .nav-item span:last-child{direction:rtl!important;unico
         </div>
     </div>
 
-    <!-- BLOCKED NUMBER POPUP — angry animated emoji, reason AR/EN -->
+    <!-- BLOCKED NUMBER POPUP — cross only, NO emoji (Mohammed 2026-12-15: emoji may anger customer). Delivery blocked, pickup allowed. -->
     <div class="modal notranslate" id="cngBlockedModal" translate="no" onclick="closeModalOverlay(event, 'cngBlockedModal')">
         <div class="modal-box" onclick="event.stopPropagation()" style="text-align:center; padding: 26px 20px;">
             <button type="button" class="cng-modal-close" onclick="closeModal('cngBlockedModal')" aria-label="Close">✕</button>
-            <div class="cng-angry-art" aria-hidden="true"><svg viewBox="0 0 96 96" role="img"><defs><radialGradient id="cngAngryFace" cx=".35" cy=".28" r=".85"><stop offset="0" stop-color="#ffe9c2"/><stop offset=".5" stop-color="#ffb04d"/><stop offset="1" stop-color="#e5482e"/></radialGradient><linearGradient id="cngAngryRing" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e8c766"/><stop offset=".5" stop-color="#c0392b"/><stop offset="1" stop-color="#7a1226"/></linearGradient></defs><g class="cng-angry-steam s1"><path d="M22 22q-4-6 0-11q4 5 0 11Z" fill="#cbd5e1"/></g><g class="cng-angry-steam s2"><path d="M48 16q-4-6 0-11q4 5 0 11Z" fill="#cbd5e1"/></g><g class="cng-angry-steam s3"><path d="M74 22q-4-6 0-11q4 5 0 11Z" fill="#cbd5e1"/></g><g class="cng-angry-head"><circle cx="48" cy="54" r="33" fill="url(#cngAngryFace)" stroke="url(#cngAngryRing)" stroke-width="3.5"/><ellipse cx="35" cy="36" rx="14" ry="7" fill="rgba(255,255,255,.55)" transform="rotate(-18 35 36)"/><path d="M24 42l16 7M72 42l-16 7" fill="none" stroke="#5c1408" stroke-width="4.4" stroke-linecap="round"/><ellipse cx="35" cy="56" rx="4.4" ry="5.6" fill="#3a0d05"/><ellipse cx="61" cy="56" rx="4.4" ry="5.6" fill="#3a0d05"/><circle cx="36.5" cy="53.5" r="1.4" fill="#fff"/><circle cx="62.5" cy="53.5" r="1.4" fill="#fff"/><ellipse cx="27" cy="67" rx="6.5" ry="4" fill="rgba(220,38,38,.45)"/><ellipse cx="69" cy="67" rx="6.5" ry="4" fill="rgba(220,38,38,.45)"/><path d="M34 80q14-11 28 0" fill="none" stroke="#5c1408" stroke-width="4.4" stroke-linecap="round"/></g><g><circle cx="78" cy="26" r="13" fill="#b3261e" stroke="#fff" stroke-width="3"/><path d="M71 26h14" stroke="#fff" stroke-width="4.4" stroke-linecap="round"/></g></svg></div>
+            <div class="cng-blocked-cross" aria-hidden="true"><svg viewBox="0 0 96 96"><circle class="cng-bc-ring" cx="48" cy="48" r="36" fill="rgba(179,38,30,.06)" stroke="#c0392b" stroke-width="5" stroke-linecap="round"/><path class="cng-bc-x1" d="M34 34l28 28" fill="none" stroke="#c0392b" stroke-width="7" stroke-linecap="round"/><path class="cng-bc-x2" d="M62 34L34 62" fill="none" stroke="#c0392b" stroke-width="7" stroke-linecap="round"/></svg></div>
             <h2 id="cngBlockedTitle" style="margin:0 0 8px; padding:0 40px; font-weight:900; font-size:19px; color:#783344;"></h2>
             <p id="cngBlockedBody" style="margin:0; font-size:12.5px; line-height:1.75; color:#676f7c;"></p>
             <div style="display:flex; gap:10px; margin-top:18px;">
                 <button type="button" id="cngBlockedWa" style="flex:1; border:0; border-radius:12px; padding:12px 8px; background:#25D366; color:#fff; font-weight:800; font-family:inherit; font-size:13px; cursor:pointer; min-height:44px;">واتساب</button>
-                <button type="button" id="cngBlockedOk" onclick="closeModal('cngBlockedModal')">حسناً</button>
+                <button type="button" id="cngBlockedPickup" style="flex:1.15; border:1px solid rgba(255,255,255,.55); border-radius:13px; padding:8px 10px; background:linear-gradient(135deg,rgba(163,74,94,.92),rgba(120,51,68,.95)); color:#fff; font-weight:900; font-family:inherit; font-size:12.5px; cursor:pointer; min-height:44px; box-shadow:0 8px 20px rgba(120,51,68,.24),inset 0 1px 0 rgba(255,255,255,.45);">استلام من المتجر</button>
             </div>
         </div>
     </div>
@@ -1728,8 +1728,9 @@ window.cngEnsureGuestReady=async function(){
 const cngOrderOutboxKey='cng_order_outbox';
 /* Blocked numbers (Mohammed 2026-12-15 15:30): shop computer
    Blocks a number -> publicSettings/blockedCustomers/{05..}.
-   This app checks before saving any order; a blocked number
-   cannot order (no WhatsApp fallback either). Phone is folded
+   This app checks before saving a DELIVERY order; a blocked
+   number cannot order delivery, but PICKUP stays allowed
+   (Mohammed 2026-12-15). Phone is folded
    to canonical 05xxxxxxxx so +966/966 formats cannot slip past. */
 function cngNormPhone05(v){
   let d=String(v==null?'':v).replace(/[٠-٩]/g,x=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(x))).replace(/[^0-9]/g,'');
@@ -1750,13 +1751,19 @@ window.cngIsBlockedPhone=cngIsBlockedPhone;
 window.cngShowBlockedPopup=function(){
   var ar=(typeof isArabic!=='undefined')?!!isArabic:true;
   var t=document.getElementById('cngBlockedTitle');
-  if(t)t.textContent=ar?'هذا الرقم محظور 😠':'This number is blocked 😠';
+  if(t)t.textContent=ar?'التوصيل غير متاح لهذا الرقم':'Delivery is not available for this number';
   var b=document.getElementById('cngBlockedBody');
   if(b)b.innerHTML=
-    '<span class="cng-angry-line l1">'+(ar?'نعتذر منك عزيزنا العميل 🙏':'Sorry, dear customer 🙏')+'</span>'
-    +'<span class="cng-angry-line l2">'+(ar?'تم حظر هذا الرقم لأنك ألغيت طلبك في المرة السابقة.':'This number was blocked because you cancelled your previous order.')+'</span>'
-    +'<span class="cng-angry-line l3">'+(ar?'للتواصل أو الاستفسار، فضلاً راسلنا عبر واتساب وسنساعدك.':'To contact us or ask about this, please message us on WhatsApp and we will help you.')+'</span>';
-  var ok=document.getElementById('cngBlockedOk'); if(ok)ok.textContent=ar?'حسناً':'OK';
+    '<span class="cng-blocked-line l1">'+(ar?'تم حظر هذا الرقم من التوصيل لأنك ألغيت طلبك في المرة السابقة.':'This number was blocked from delivery because you cancelled your previous order.')+'</span>'
+    +'<span class="cng-blocked-line l2">'+(ar?'يمكنك الطلب للاستلام من المتجر.':'You can still order for pickup from the shop.')+'</span>'
+    +'<span class="cng-blocked-line l3">'+(ar?'لإصلاح ذلك، تواصل مع الإدارة عبر واتساب.':'To fix this, please contact the admin on WhatsApp.')+'</span>';
+  var pk=document.getElementById('cngBlockedPickup');
+  if(pk){pk.textContent=ar?'استلام من المتجر':'Pickup from shop';
+    pk.onclick=function(){
+      window.cngFulfillmentChoice='pickup';
+      try{if(typeof window.cngApplyFulfillmentChoice==='function')window.cngApplyFulfillmentChoice();}catch(e){}
+      try{if(typeof window.closeModal==='function')window.closeModal('cngBlockedModal');}catch(e){}
+    };}
   var wa=document.getElementById('cngBlockedWa');
   if(wa){wa.textContent=ar?'واتساب':'WhatsApp';
     wa.onclick=function(){
@@ -1765,12 +1772,12 @@ window.cngShowBlockedPopup=function(){
         var p=String(st.shopWhatsApp||st.ownerPhone||'').replace(/[^0-9]/g,'');
         if(/^05\d{8}$/.test(p))p='966'+p.slice(1);
         if(!/^9665\d{8}$/.test(p)){if(typeof showToast==='function')showToast(ar?'لم يضف المتجر رقم واتساب بعد':'The shop has not added its WhatsApp number yet');return;}
-        window.open('https://wa.me/'+p+'?text='+encodeURIComponent((ar?'مرحباً، رقمي محظور من الطلب إلكترونياً. أرجو المساعدة.':'Hello, my number is blocked from ordering online. Please help.')),'_blank','noopener');
+        window.open('https://wa.me/'+p+'?text='+encodeURIComponent((ar?'مرحباً، رقمي محظور من التوصيل. أرجو المساعدة في إصلاح ذلك.':'Hello, my number is blocked from delivery. Please help me fix this.')),'_blank','noopener');
       }catch(e){}
       try{if(typeof window.closeModal==='function')window.closeModal('cngBlockedModal');}catch(e){}
     };}
   var m=document.getElementById('cngBlockedModal');
-  if(m){m.classList.remove('cng-angry-in');void m.offsetWidth;m.classList.add('cng-angry-in');}
+  if(m){m.classList.remove('cng-blocked-in');void m.offsetWidth;m.classList.add('cng-blocked-in');}
   try{if(typeof window.openModal==='function')window.openModal('cngBlockedModal');}catch(e){}
 };
 function cngQueueOrderOutbox(order){try{let list=JSON.parse(localStorage.getItem(cngOrderOutboxKey)||'[]');if(!Array.isArray(list))list=[];list=list.filter(function(x){return x&&String(x.id)!==String(order.id);});list.unshift(order);if(list.length>20)list=list.slice(0,20);localStorage.setItem(cngOrderOutboxKey,JSON.stringify(list));}catch(e){}}
@@ -1780,7 +1787,7 @@ async function cngFlushOrderOutbox(){
   if(!cngCustomerUid){try{await window.cngEnsureGuestReady();}catch(e){} if(!cngCustomerUid)return;}
   const remaining=[];
   for(const o of list){
-    if(await cngIsBlockedPhone(o&&o.customerPhone))continue;
+    if(String((o&&o.fulfillment)||'').toLowerCase()!=='pickup'&&await cngIsBlockedPhone(o&&o.customerPhone))continue;
     try{o.ownerUid=cngCustomerUid;await cngCustomerRawDb.ref('/customerOrders/'+cngCustomerOrderKey(o)).set(o);}
     catch(e){remaining.push(o);}
   }
@@ -1979,7 +1986,7 @@ const db={ref:cngCustomerRef};
             if(state==='completed')return pick?'تم استلام طلبك. شكراً لك، ونتمنى لك يوماً سعيداً.'
                                               :'تم توصيل طلبك. شكراً لك، ونتمنى لك يوماً سعيداً.';
             if(state==='cancelled'){
-              var labels={item_unavailable:'الصنف غير متوفر',shop_busy:'المحل مشغول أو مغلق',delivery_area:'منطقة التوصيل غير مشمولة',other:'سبب آخر',blocked:'تم حظر هذا الرقم لأنك ألغيت طلبك في المرة السابقة'};
+              var labels={item_unavailable:'الصنف غير متوفر',shop_busy:'المحل مشغول أو مغلق',delivery_area:'منطقة التوصيل غير مشمولة',other:'سبب آخر',blocked:'تم حظر هذا الرقم من التوصيل لأنك ألغيت طلبك في المرة السابقة. يمكنك الطلب للاستلام من المتجر'};
               var code=String(o.rejectReason||'')||((String(o.handledBy||'').match(/\|reject:([a-z_]+)$/)||[])[1]||'');
               var r=labels[code]||'';
               return 'عذراً، تم رفض طلبك.'+(r?(' '+r+'.'):'');
@@ -2732,7 +2739,7 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
             phone=String(phone||'').replace(/[٠-٩]/g,x=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(x))).replace(/[\s()-]/g,'');
             if(!/^(?:05\d{8}|(?:\+?966)5\d{8})$/.test(phone)){showToast(isArabic?'أدخل رقم جوال سعودي صحيح':'Enter a valid Saudi mobile number');return;}
             phone=cngNormPhone05(phone);
-            if(await cngIsBlockedPhone(phone)){
+            if((typeof window.cngCurrentFulfillment!=='function'||window.cngCurrentFulfillment()!=='pickup')&&await cngIsBlockedPhone(phone)){
               if(typeof window.cngShowBlockedPopup==='function')window.cngShowBlockedPopup();
               return;
             }
@@ -3052,7 +3059,7 @@ var diff = targetTime - Date.now();
               shop_busy:['Shop busy / closed','المحل مشغول / مغلق'],
               delivery_area:['Delivery area not covered','منطقة التوصيل غير مشمولة'],
               other:['Other reason','سبب آخر'],
-              blocked:['This number was blocked because you cancelled your previous order','تم حظر هذا الرقم لأنك ألغيت طلبك في المرة السابقة']};
+              blocked:['This number was blocked from delivery because you cancelled your previous order. You can still order for pickup from the shop','تم حظر هذا الرقم من التوصيل لأنك ألغيت طلبك في المرة السابقة. يمكنك الطلب للاستلام من المتجر']};
             var code=String((o&&o.rejectReason)||'')||
               ((String((o&&o.handledBy)||'').match(/\|reject:([a-z_]+)$/)||[])[1]||'');
             var pair=labels[code]; if(!pair)return '';
@@ -6439,21 +6446,21 @@ div.header::after{content:"";position:absolute;left:7%;right:7%;bottom:-1px;heig
 @keyframes cngSorryLine{to{opacity:1;transform:translateY(0)}}
 #cngReceivedOk{flex:0 0 auto;border:1px solid rgba(201,162,39,.45);border-radius:12px;padding:0 20px;min-height:46px;background:linear-gradient(145deg,rgba(255,255,255,.9),rgba(255,246,235,.75));color:#783344;font-weight:900;font-family:inherit;font-size:13px;cursor:pointer}
 @media (prefers-reduced-motion:reduce){.cng-sorry-head,.cng-sorry-tear{animation:none}.cng-sorry-line{opacity:1;transform:none;animation:none!important}}
-/* Blocked-number popup: angry animated emoji, no background box,
-   reason lines one by one, small premium glass buttons. */
-.cng-angry-art{display:grid;place-items:center;margin:0 auto 4px}
-.cng-angry-art svg{width:112px;height:112px;overflow:visible}
-.cng-angry-head{transform-origin:48px 52px;animation:cngAngryShake .45s ease-in-out infinite}
-@keyframes cngAngryShake{0%,100%{transform:rotate(-2.5deg) translateX(-1.5px)}50%{transform:rotate(2.5deg) translateX(1.5px)}}
-.cng-angry-steam{opacity:0;animation:cngAngrySteam 1.5s ease-out infinite}
-.cng-angry-steam.s2{animation-delay:.5s}.cng-angry-steam.s3{animation-delay:1s}
-@keyframes cngAngrySteam{0%{opacity:0;transform:translateY(4px) scale(.7)}35%{opacity:.9}100%{opacity:0;transform:translateY(-14px) scale(1.15)}}
-.cng-angry-line{display:block;opacity:0;transform:translateY(8px)}
-.cng-angry-in .cng-angry-line{animation:cngSorryLine .55s ease forwards}
-.cng-angry-in .cng-angry-line.l2{animation-delay:.7s}
-.cng-angry-in .cng-angry-line.l3{animation-delay:1.4s}
-#cngBlockedOk{flex:0 0 auto;border:1px solid rgba(201,162,39,.45);border-radius:12px;padding:0 20px;min-height:44px;background:linear-gradient(145deg,rgba(255,255,255,.9),rgba(255,246,235,.75));color:#783344;font-weight:900;font-family:inherit;font-size:13px;cursor:pointer}
-@media (prefers-reduced-motion:reduce){.cng-angry-head,.cng-angry-steam{animation:none}.cng-angry-line{opacity:1;transform:none;animation:none!important}}
+/* Blocked-number popup: red cross only (NO emoji), reason lines
+   one by one, small premium glass buttons. */
+.cng-blocked-cross{display:grid;place-items:center;margin:2px auto 6px}
+.cng-blocked-cross svg{width:92px;height:92px;overflow:visible}
+.cng-bc-ring{stroke-dasharray:227;stroke-dashoffset:227;transform-origin:48px 48px;transform:rotate(-90deg)}
+.cng-bc-x1,.cng-bc-x2{stroke-dasharray:40;stroke-dashoffset:40}
+.cng-blocked-in .cng-bc-ring{animation:cngBcDraw .6s ease forwards}
+.cng-blocked-in .cng-bc-x1{animation:cngBcDraw .35s .5s ease forwards}
+.cng-blocked-in .cng-bc-x2{animation:cngBcDraw .35s .8s ease forwards}
+@keyframes cngBcDraw{to{stroke-dashoffset:0}}
+.cng-blocked-line{display:block;opacity:0;transform:translateY(8px)}
+.cng-blocked-in .cng-blocked-line{animation:cngSorryLine .55s ease forwards}
+.cng-blocked-in .cng-blocked-line.l2{animation-delay:.7s}
+.cng-blocked-in .cng-blocked-line.l3{animation-delay:1.4s}
+@media (prefers-reduced-motion:reduce){.cng-bc-ring,.cng-bc-x1,.cng-bc-x2{stroke-dashoffset:0;animation:none!important}.cng-blocked-line{opacity:1;transform:none;animation:none!important}}
 /* ===== FIX BATCH 6.11 — ratings + bestseller badge + customer footer (menu parity) ===== */
 .cng-rating-row{display:flex;align-items:center;gap:6px;margin-top:4px}
 .cng-rating-stars{color:#f5a623;font-size:12px;letter-spacing:1px}

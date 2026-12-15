@@ -53,8 +53,8 @@
   /* Auto-reject reason for a blocked number (Mohammed 2026-12-15
      15:30): label only, NOT in the manual reject picker. */
   var BLOCKED_REASON = { code: 'blocked',
-    en: 'This number cannot order online. Please contact the shop.',
-    ar: 'لا يمكن لهذا الرقم الطلب إلكترونياً. يرجى التواصل مع المتجر.' };
+    en: 'This number was blocked from delivery because the previous order was cancelled. Pickup from the shop is still available.',
+    ar: 'تم حظر هذا الرقم من التوصيل لأنك ألغيت طلبك في المرة السابقة. يمكنك الطلب للاستلام من المتجر.' };
   function rejectReasonLabel(code, lang) {
     if (code === 'blocked')
       return lang === 'ar' ? BLOCKED_REASON.ar : BLOCKED_REASON.en;

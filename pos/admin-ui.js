@@ -1812,10 +1812,10 @@
         if (!r.ok) throw new Error('write');
         if (block) ooBlocked[ph] = entry; else delete ooBlocked[ph];
         msg(block
-          ? ooT('Blocked — this number cannot order online',
-              'تم الحظر — لا يمكن لهذا الرقم الطلب إلكترونياً')
-          : ooT('Unblocked — this number can order again',
-              'تم إلغاء الحظر — يمكن لهذا الرقم الطلب مجدداً'), 'ok');
+          ? ooT('Blocked — delivery off for this number, pickup still allowed',
+              'تم الحظر — التوصيل متوقف لهذا الرقم، والاستلام من المتجر متاح')
+          : ooT('Unblocked — this number can order delivery again',
+              'تم إلغاء الحظر — يمكن لهذا الرقم طلب التوصيل مجدداً'), 'ok');
         redraw();
       }).catch(function () {
         msg(ooT('Could not save — check internet (cloud rules update may be needed)',
