@@ -1,7 +1,16 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl" class="notranslate" translate="no">
 <head><meta name="google" content="notranslate">
-    <script>try{if(sessionStorage.getItem('cng_visited')){document.documentElement.classList.add('cng-returning');}else{sessionStorage.setItem('cng_visited','1');}}catch(e){}</script>
+    <script>/* Refresh-stay (Mohammed 2026-12-15): a refresh/back-forward in the same
+   visit is "returning" even if sessionStorage was cleared by the browser.
+   Mohammed 2026-12-15 correction: the INTRO comes every refresh (without
+   it the half-loaded layout breaks) as a loading cover until the menu is
+   ready, then lifts onto the exact same place — but the WELCOME popup does
+   not come every time. A truly fresh entry gets intro + welcome once. */
+try{var _nav='';try{var _pe=performance.getEntriesByType&&performance.getEntriesByType('navigation')[0];_nav=_pe?_pe.type:'';}catch(e){}
+var _seen=false;try{_seen=!!sessionStorage.getItem('cng_visited');}catch(e){}
+if(_seen||_nav==='reload'||_nav==='back_forward'){document.documentElement.classList.add('cng-returning');window.__cngReturning=true;}
+try{sessionStorage.setItem('cng_visited','1');}catch(e){}}catch(e){}</script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <!-- Cup And Go SEO START -->
@@ -982,6 +991,7 @@ html.lang-ar .bottom-nav .nav-item span:last-child{direction:rtl!important;unico
       setTimeout(function(){
         if(window.__cngIntroHidden) return;
         window.__cngIntroHidden=true;
+        try{ if(returning&&typeof window.__cngTryRestoreScroll==='function') window.__cngTryRestoreScroll(); }catch(e){}
         var s=document.getElementById('splash-screen');
         if(s){s.classList.add('hide');s.style.opacity='0';setTimeout(function(){s.style.display='none';},760);}
         if(!returning){
@@ -1571,14 +1581,13 @@ html.lang-ar .bottom-nav .nav-item span:last-child{direction:rtl!important;unico
     </div>
 
     <script>
-    /* FIX 15 — refresh: stay exactly where you were. On a returning load the intro
-       never appears (hidden at once, no cover/fade), and the saved tab (cart stays
-       cart) is put back immediately so there is no flash of Home. Fresh visits are
-       untouched: intro + welcome show as before. */
+    /* Refresh (Mohammed 2026-12-15): stay exactly where you were, WITH the
+       intro every time. The intro is the loading cover — it stays until the
+       menu data is ready (cngHideIntro), so the half-loaded layout is never
+       seen broken. The saved tab (cart stays cart) is put back underneath
+       the cover. No welcome popup on refresh. Fresh visits: intro + welcome. */
     try{
       if(document.documentElement.classList.contains('cng-returning')){
-        window.__cngIntroHidden=true;
-        var _sp=document.getElementById('splash-screen');if(_sp)_sp.style.display='none';
         var _lt='';try{_lt=sessionStorage.getItem('cng_last_tab')||'';}catch(e){}
         if(_lt&&_lt!=='home'&&_lt!=='menu'){
           var _tc=document.querySelectorAll('.tab-content');for(var _i=0;_i<_tc.length;_i++)_tc[_i].classList.remove('active');
@@ -1911,6 +1920,7 @@ const db={ref:cngCustomerRef};
     window.displayName=nameOf;window.displayDesc=descOf;
  
         let activeCategory = 'All Items';
+        try{ if(document.documentElement.classList.contains('cng-returning')){ var _rc=sessionStorage.getItem('cng_last_category'); if(_rc) activeCategory=_rc; } }catch(e){}
         let sliderImages = []; let currentSlide = 0; let slideIntervalId = null;
         let countdownTimer = null; const CANCEL_WINDOW_SEC = 60; let etaInterval = null; let adminWaitTimeMin = 15;
         let myNotifications = JSON.parse(localStorage.getItem('cng_notifs') || '[]'); let adminCategories = [];
@@ -2104,6 +2114,7 @@ const db={ref:cngCustomerRef};
         window.cngCloseCustomerPopup=cngCloseCustomerPopup;
         async function maybeShowCustomerPopup(attempt,key){
             attempt=attempt||0;key=key||'popup1';
+            try{ if(document.documentElement.classList.contains('cng-returning')) return false; }catch(e){}
             try{ if(sessionStorage.getItem('cngCustomerPopupSeen_'+key)) return false; }catch(e){}
             if(__cngCustomerPopupShown) return false;
             try{
@@ -2125,7 +2136,7 @@ const db={ref:cngCustomerRef};
                     if(type==='video'){ img.hidden=true; vid.hidden=false; vid.src=src; vid.muted=true; var pr=vid.play(); if(pr&&pr.catch) pr.catch(function(){}); }
                     else { vid.hidden=true; try{vid.pause();}catch(e){} img.hidden=false; img.src=src; }
                     if(cfg.title){ ttl.hidden=false; ttl.textContent=cfg.title; } else ttl.hidden=true;
-                    p.hidden=false; __cngCustomerPopupShown=true; __cngCustomerPopupKey=key;
+                    p.hidden=false; __cngCustomerPopupShown=true; __cngCustomerPopupKey=key; try{sessionStorage.setItem('cngCustomerPopupSeen_'+key,'1');}catch(e){}
                 },delay);
                 return true;
             }catch(e){
@@ -2136,6 +2147,8 @@ const db={ref:cngCustomerRef};
         function checkWelcomePromo() {
             if(window.__cngWelcomeShown) return;
             window.__cngWelcomeShown = true;
+            /* Refresh: no welcome / closed popup again (receipt deep-link still opens). */
+            try{ if(document.documentElement.classList.contains('cng-returning') && !(typeof window.cngReceiptHashPresent==='function'&&window.cngReceiptHashPresent())) return; }catch(e){}
             try{
               /* FIX BATCH 19D — QR receipt deep-link (#receipt-<id>): show the
                  receipt instead of the welcome/closed popup; if the order is
@@ -2566,7 +2579,7 @@ const db={ref:cngCustomerRef};
         window.goToMenu = function(cat) {
             document.querySelector('.bottom-nav .nav-item[data-tab="home"]').click();
             setTimeout(() => { 
-                activeCategory = cat;
+                activeCategory = cat; try{sessionStorage.setItem('cng_last_category',cat);}catch(e){}
                 document.querySelectorAll('.cat-chip').forEach(el => el.classList.remove('active'));
                 let targetChip = document.querySelector(`.cat-chip[data-cat="${cat}"]`);
                 if(targetChip) targetChip.classList.add('active');
@@ -2576,7 +2589,7 @@ const db={ref:cngCustomerRef};
         }
 
         window.filterCategory = function(cat, element) { 
-            activeCategory = cat; document.querySelectorAll('.cat-chip').forEach(el => el.classList.remove('active')); 
+            activeCategory = cat; try{sessionStorage.setItem('cng_last_category',cat);}catch(e){} document.querySelectorAll('.cat-chip').forEach(el => el.classList.remove('active')); 
             if(element) element.classList.add('active'); try{ cngSyncArchActive(); }catch(e){} renderMenu(); 
         }
 
@@ -4893,6 +4906,7 @@ window.cngPickFlavour=function(key,btn){
   const displayName=p=>(typeof nameOf==='function'?nameOf(p):((isArabic&&p?.nameAr)?p.nameAr:(p?.name||p?.nameAr||'Item')));
   const displayDesc=p=>(typeof descOf==='function'?descOf(p):(isArabic?(p?.descriptionAr||p?.descriptionEn||p?.description||''):(p?.descriptionEn||p?.description||p?.descriptionAr||'')));
   let menuFilter='all';
+  try{ if(document.documentElement.classList.contains('cng-returning')){ var _rf=sessionStorage.getItem('cng_last_menu_filter'); if(_rf) menuFilter=_rf; } }catch(e){}
   let cngMenuRatings={};
   function cngRatingKey(p){try{var raw=String(p?.id??p?.name??'item');return'p_'+Array.from(new TextEncoder().encode(raw)).map(function(v){return v.toString(16).padStart(2,'0');}).join('');}catch(e){return'';}}
   function cngRatingInfo(p){try{var node=cngMenuRatings[cngRatingKey(p)]||{},votes=node.votes||node,vals=Object.values(votes||{}).map(function(v){return Number(v&&typeof v==='object'?v.stars:v);}).filter(function(v){return v>=1&&v<=5;});var total=vals.reduce(function(a,b){return a+b;},0);return{count:vals.length,average:vals.length?total/vals.length:0};}catch(e){return{count:0,average:0};}}
@@ -4952,7 +4966,9 @@ window.cngPickFlavour=function(key,btn){
       cats?.insertAdjacentHTML('beforebegin',`<div class="cng-menu-tools" id="cngMenuTools">
         <div class="cng-menu-search-row"><input id="cngMenuSearch" type="search" autocomplete="off"><button type="button" class="cng-search-clear" onclick="cngClearMenuSearch()">×</button></div>
 </div>`);
-      document.getElementById('cngMenuSearch')?.addEventListener('input',()=>renderMenu());
+      var _si=document.getElementById('cngMenuSearch');
+      try{ if(_si&&document.documentElement.classList.contains('cng-returning')) _si.value=sessionStorage.getItem('cng_last_search')||''; }catch(e){}
+      _si?.addEventListener('input',()=>{try{sessionStorage.setItem('cng_last_search',_si.value||'');}catch(e){}renderMenu();});
     }
     if(!document.getElementById('cngProductDetailsModal')){
       document.body.insertAdjacentHTML('beforeend',`<div class="modal notranslate" id="cngProductDetailsModal" translate="no" onclick="closeModalOverlay(event,'cngProductDetailsModal')"><div class="modal-box cng-product-details-box" onclick="event.stopPropagation()"><button class="cng-feature-close" onclick="closeModal('cngProductDetailsModal')">✕</button><div class="cng-product-details-image" id="cngDetailImage"></div><div class="cng-product-details-body"><h2 id="cngDetailName"></h2><p id="cngDetailDesc"></p><div class="cng-detail-meta" id="cngDetailMeta"></div><div id="cngDetailReviews"></div><div class="cng-flavour-box" id="cngFlavourBox" hidden></div><div class="cng-size-box" id="cngSizeBox" hidden></div><div class="cng-picktwo-box" id="cngPickTwoBox" hidden></div><div class="cng-detail-actions"><button class="cng-detail-fav" id="cngDetailFav" onclick="cngToggleFavourite(detailProductId)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="cng-ico" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg></button><button class="cng-detail-add" id="cngDetailAdd" onclick="cngAddDetailProduct()"></button></div></div></div></div>`);
@@ -5005,6 +5021,7 @@ window.cngPickFlavour=function(key,btn){
     const q=String(document.getElementById('cngMenuSearch')?.value||'').trim().toLowerCase();
     if(!menuProducts.length&&!window.cngProductsLoaded){try{var _cp=JSON.parse(localStorage.getItem('cng_cached_products')||'null');if(Array.isArray(_cp)&&_cp.length){menuProducts=_cp;try{renderCategories();}catch(e){}}}catch(e){}}
 if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({length:6}).map(function(){return '<div class="item-card" aria-hidden="true"><div class="item-img-wrap" style="background:#fff"></div><div class="item-info"><div style="height:13px;border-radius:6px;background:#eef0f3;width:75%;margin:2px 0 8px"></div><div style="height:12px;border-radius:6px;background:#eef0f3;width:45%;margin-bottom:10px"></div><div style="height:36px;border-radius:10px;background:#f6e8ec"></div></div></div>';}).join('');return;}
+    if(activeCategory!=='All Items'&&window.cngProductsLoaded&&menuProducts.length&&!menuProducts.some(p=>p&&customerProductCategory(p)===activeCategory)){activeCategory='All Items';try{sessionStorage.setItem('cng_last_category','All Items');if(typeof cngSyncArchActive==='function')cngSyncArchActive();}catch(e){}}
     let items=menuProducts.filter(p=>p&&matchesSearch(p,q)&&passesFilter(p));
     if(activeCategory!=='All Items')items=items.filter(p=>customerProductCategory(p)===activeCategory);
     if(!items.length){if(!window.cngProductsLoaded){grid.innerHTML='';return;}grid.innerHTML=`<p style="color:#8b93a1;grid-column:1/-1;text-align:center;padding:28px 8px;">${isArabic?'لا توجد أصناف مطابقة':'No matching items found.'}</p>`;return;}
@@ -5014,8 +5031,8 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
     }else productCards(items,grid);
     try{renderHomeRecs();}catch(e){}
   }
-  window.cngSetMenuFilter=function(filter,btn){menuFilter=filter;document.querySelectorAll('.cng-menu-filter').forEach(b=>b.classList.toggle('active',b===btn));enhancedRenderMenu();};
-  window.cngClearMenuSearch=function(){const i=document.getElementById('cngMenuSearch');if(i)i.value='';enhancedRenderMenu();};
+  window.cngSetMenuFilter=function(filter,btn){menuFilter=filter;try{sessionStorage.setItem('cng_last_menu_filter',filter);}catch(e){}document.querySelectorAll('.cng-menu-filter').forEach(b=>b.classList.toggle('active',b===btn));enhancedRenderMenu();};
+  window.cngClearMenuSearch=function(){const i=document.getElementById('cngMenuSearch');if(i)i.value='';try{sessionStorage.setItem('cng_last_search','');}catch(e){}enhancedRenderMenu();};
   window.cngToggleFavourite=function(encodedId,event){event?.stopPropagation();let id='';try{id=decodeURIComponent(String(encodedId))}catch(e){id=String(encodedId)}if(favourites.has(id))favourites.delete(id);else favourites.add(id);saveFavourites();enhancedRenderMenu();if(detailProductId===id)updateDetailFavourite();};
   function updateDetailFavourite(){const b=document.getElementById('cngDetailFav');if(b){b.innerHTML=cngIcon('heart');b.classList.toggle('active',favourites.has(detailProductId));}}
   window.cngOpenProductDetails=function(encodedId){
