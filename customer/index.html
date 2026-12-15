@@ -1102,7 +1102,7 @@ html.lang-ar .bottom-nav .nav-item span:last-child{direction:rtl!important;unico
           </div>
         </div>
         <div class="cng-trk-activity" id="cngTrackActivity" style="display:none"><span class="cng-trk-act-dot"></span><span class="cng-trk-act-text" id="cngTrackActivityText"></span></div>
-        <div class="cng-rejected-art" id="cngRejectedArt" aria-hidden="true" style="display:none"><span class="cng-rej-spark s1">✦</span><span class="cng-rej-spark s2">✦</span><svg viewBox="0 0 96 96" role="img"><defs><radialGradient id="cngRejFace" cx=".35" cy=".28" r=".85"><stop offset="0" stop-color="#fff7c2"/><stop offset=".55" stop-color="#ffd84d"/><stop offset="1" stop-color="#f2b705"/></radialGradient><linearGradient id="cngRejRing" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e8c766"/><stop offset=".5" stop-color="#a34a5e"/><stop offset="1" stop-color="#783344"/></linearGradient></defs><g class="cng-rej-head"><circle cx="46" cy="52" r="32" fill="url(#cngRejFace)" stroke="url(#cngRejRing)" stroke-width="3.5"/><ellipse cx="34" cy="34" rx="14" ry="7" fill="rgba(255,255,255,.55)" transform="rotate(-18 34 34)"/><path d="M25 43q7-6 13-2M54 41q6-4 13 2" fill="none" stroke="#7a4b00" stroke-width="3.4" stroke-linecap="round"/><g class="cng-rej-eyes"><ellipse cx="34" cy="51" rx="4.2" ry="6" fill="#4a2c00"/><ellipse cx="59" cy="51" rx="4.2" ry="6" fill="#4a2c00"/><circle cx="35.5" cy="48.5" r="1.4" fill="#fff"/><circle cx="60.5" cy="48.5" r="1.4" fill="#fff"/></g><ellipse cx="27" cy="63" rx="6" ry="3.6" fill="rgba(244,114,182,.38)"/><ellipse cx="66" cy="63" rx="6" ry="3.6" fill="rgba(244,114,182,.38)"/><path class="cng-rej-mouth" d="M35 74q11-10 22 0" fill="none" stroke="#7a4b00" stroke-width="4" stroke-linecap="round"/></g><path class="cng-rej-tear" d="M22 55c4 6 6 9 6 12a6 6 0 1 1-12 0c0-3 2-6 6-12Z" fill="#38bdf8" stroke="#0284c7" stroke-width="1.2"/><g class="cng-rej-x"><circle cx="76" cy="24" r="14" fill="#e11d48" stroke="#fff" stroke-width="3"/><path d="M70 18l12 12M82 18L70 30" stroke="#fff" stroke-width="4" stroke-linecap="round"/></g></svg></div>
+        <div class="cng-rejected-art" id="cngRejectedArt" aria-hidden="true" style="display:none"><span class="cng-rej-cross" aria-hidden="true"><svg viewBox="0 0 96 96"><circle cx="48" cy="48" r="34" fill="rgba(225,29,72,.10)" stroke="#e11d48" stroke-width="5"/><path d="M34 34l28 28M62 34L34 62" fill="none" stroke="#e11d48" stroke-width="8" stroke-linecap="round"/></svg></span><span class="cng-rej-spark s1">✦</span><span class="cng-rej-spark s2">✦</span><svg viewBox="0 0 96 96" role="img"><defs><radialGradient id="cngRejFace" cx=".35" cy=".28" r=".85"><stop offset="0" stop-color="#fff7c2"/><stop offset=".55" stop-color="#ffd84d"/><stop offset="1" stop-color="#f2b705"/></radialGradient><linearGradient id="cngRejRing" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e8c766"/><stop offset=".5" stop-color="#a34a5e"/><stop offset="1" stop-color="#783344"/></linearGradient></defs><g class="cng-rej-head"><circle cx="46" cy="52" r="32" fill="url(#cngRejFace)" stroke="url(#cngRejRing)" stroke-width="3.5"/><ellipse cx="34" cy="34" rx="14" ry="7" fill="rgba(255,255,255,.55)" transform="rotate(-18 34 34)"/><path d="M25 43q7-6 13-2M54 41q6-4 13 2" fill="none" stroke="#7a4b00" stroke-width="3.4" stroke-linecap="round"/><g class="cng-rej-eyes"><ellipse cx="34" cy="51" rx="4.2" ry="6" fill="#4a2c00"/><ellipse cx="59" cy="51" rx="4.2" ry="6" fill="#4a2c00"/><circle cx="35.5" cy="48.5" r="1.4" fill="#fff"/><circle cx="60.5" cy="48.5" r="1.4" fill="#fff"/></g><ellipse cx="27" cy="63" rx="6" ry="3.6" fill="rgba(244,114,182,.38)"/><ellipse cx="66" cy="63" rx="6" ry="3.6" fill="rgba(244,114,182,.38)"/><path class="cng-rej-mouth" d="M35 74q11-10 22 0" fill="none" stroke="#7a4b00" stroke-width="4" stroke-linecap="round"/></g><path class="cng-rej-tear" d="M22 55c4 6 6 9 6 12a6 6 0 1 1-12 0c0-3 2-6 6-12Z" fill="#38bdf8" stroke="#0284c7" stroke-width="1.2"/><g class="cng-rej-x"><circle cx="76" cy="24" r="14" fill="#e11d48" stroke="#fff" stroke-width="3"/><path d="M70 18l12 12M82 18L70 30" stroke="#fff" stroke-width="4" stroke-linecap="round"/></g></svg></div>
         <div class="cng-trk-title" id="cngTrackTitle">طلبك في الطريق</div>
         <div class="cng-trk-sub" id="cngTrackSub">قادم إليك مباشرة من Cup and Go</div>
         <div class="cng-trk-driver" id="cngTrackDriver" style="display:none">
@@ -3051,6 +3051,8 @@ var diff = targetTime - Date.now();
             window.__cngStatusPopup={orderId:o.id,kind:kind,order:o};
             var txt=cngRenderStatusPopup(o,kind);
             if(pop)pop.classList.add('show');
+            /* Sequence: tick draws first, then the 3D happy emoji pops. */
+            if(terminal&&pop){var _rb=pop.querySelector('.ready-box');if(_rb){_rb.classList.remove('cng-seq-rec');void _rb.offsetWidth;_rb.classList.add('cng-seq-rec');}}
             if(!already){playBeep();addNotification(txt[2]);}
             /* voice: cngAnnounceOrderStatuses speaks every status in Arabic */
             try{fetchOrderHistory();}catch(e){}
@@ -4809,23 +4811,32 @@ window.cngPickFlavour=function(key,btn){
       +'</div>';
   }
   window.cngPickDetailStars=function(n){cngDetailStars=n;const p=menuProducts.find(x=>keyOf(x)===detailProductId);if(p)cngRenderDetailReviews(p);};
+  window.cngRatingKeyOf=function(p){return cngRatingKey(p);};
+  window.cngMyRatingsGet=function(){return cngMyRatings();};
+  /* Shared save: item preview AND History review write the same
+     /menuRatings vote, so a History review appears in the preview. */
+  window.cngSubmitReviewForProduct=async function(p,stars,text){
+    if(typeof window.cngEnsureGuestReady==='function')await window.cngEnsureGuestReady();
+    const uid=(typeof cngCustomerUid!=='undefined'&&cngCustomerUid)||(firebase.auth().currentUser||{}).uid;
+    if(!uid)throw new Error('no-uid');
+    const key=cngRatingKey(p);
+    const name=String(localStorage.getItem('cng_name')||'').trim().slice(0,40);
+    const base={stars:stars,updatedAt:Date.now()};
+    const full=Object.assign({},base,text?{text:text}:{},name?{name:name}:{});
+    let textSaved=true;
+    try{await db.ref('/menuRatings/'+key+'/votes/'+uid).set(full);}
+    catch(e){textSaved=false;await db.ref('/menuRatings/'+key+'/votes/'+uid).set(base);}
+    const mine=cngMyRatings();mine[key]={stars:stars,text:textSaved?text:''};
+    localStorage.setItem('cng_my_ratings',JSON.stringify(mine));
+    return textSaved;
+  };
   window.cngSubmitDetailReview=async function(){
     const p=menuProducts.find(x=>keyOf(x)===detailProductId);if(!p)return;
     if(!cngDetailStars){showToast(isArabic?'اختر عدد النجوم أولاً':'Choose stars first');return;}
     const text=String((document.getElementById('cngReviewText')||{}).value||'').trim().slice(0,300);
-    const name=String(localStorage.getItem('cng_name')||'').trim().slice(0,40);
     const btn=document.getElementById('cngReviewSubmit');if(btn)btn.disabled=true;
     try{
-      if(typeof window.cngEnsureGuestReady==='function')await window.cngEnsureGuestReady();
-      const uid=(typeof cngCustomerUid!=='undefined'&&cngCustomerUid)||(firebase.auth().currentUser||{}).uid;
-      if(!uid)throw new Error('no-uid');
-      const key=cngRatingKey(p);
-      const base={stars:cngDetailStars,updatedAt:Date.now()};
-      const full=Object.assign({},base,text?{text:text}:{},name?{name:name}:{});
-      try{await db.ref('/menuRatings/'+key+'/votes/'+uid).set(full);}
-      catch(e){await db.ref('/menuRatings/'+key+'/votes/'+uid).set(base);}
-      const mine=cngMyRatings();mine[key]={stars:cngDetailStars,text:text};
-      localStorage.setItem('cng_my_ratings',JSON.stringify(mine));
+      await window.cngSubmitReviewForProduct(p,cngDetailStars,text);
       showToast(isArabic?'شكراً! تم حفظ تقييمك':'Thank you! Rating saved');
       cngRenderDetailReviews(p);
     }catch(e){showToast(isArabic?'تعذر حفظ التقييم، حاول مرة أخرى':'Could not save rating, try again');}
@@ -6524,6 +6535,7 @@ return {msg:tr('Please collect your order at the counter.','يرجى استلا�
         var msg;
         if(remaining>5*60000)msg=tr('Please wait — your order is being prepared (about '+cngHistWaitMin()+' minutes).','فضلاً انتظر — طلبك قيد التحضير (حوالي '+cngHistWaitMin()+' دقيقة).')+driver;
         else if(remaining>0)msg=isDel?tr('Your order will reach you very soon.','طلبك سيصلك قريباً جداً.')+driver:tr('Your order will be ready very soon.','سيكون طلبك جاهزاً قريباً جداً.');
+        else if(String(o.status||'new').toLowerCase()==='new')msg=tr('The shop has not confirmed your order yet — please contact the shop on WhatsApp.','لم يؤكد المتجر طلبك بعد — يرجى التواصل مع المتجر عبر واتساب.');
         else msg=isDel?tr('Your order should be ready — the shop will call you.','طلبك جاهز تقريباً — سيتصل بك المتجر.')+driver:tr('Your order should be ready — please check with the shop.','طلبك جاهز تقريباً — يرجى التواصل مع المتجر.');
         var pct=Math.min(100,Math.max(0,((total-Math.max(0,remaining))/total)*100));
         var clock=remaining>0?(Math.floor(remaining/60000).toString().padStart(2,'0')+':'+Math.floor((remaining%60000)/1000).toString().padStart(2,'0')):'00:00';
@@ -6721,6 +6733,47 @@ if(cngReceivedAsked(o))return;
         }catch(e){}
         return nm;
       }
+      /* Mohammed 2026-12-15: after Received, customer reviews from
+         History — per item, saved to the same item-preview reviews. */
+      function cngHistReviewHtml(o){
+        var items=Array.isArray(o.items)?o.items:[],seen={},out='';
+        items.forEach(function(it,idx){
+          var pp=null;
+          try{if(typeof menuProducts!=='undefined'&&menuProducts)pp=menuProducts.find(function(x){return String(x.id)===String(it.id);})||menuProducts.find(function(x){return String(x.name)===String(it.name)||String(x.nameAr)===String(it.name);});}catch(e){}
+          var prod=pp||{id:(it.id||it.name||('item'+idx)),name:it.name||''};
+          var rkey='';try{rkey=window.cngRatingKeyOf?window.cngRatingKeyOf(prod):'';}catch(e){}
+          if(!rkey||seen[rkey])return;seen[rkey]=1;
+          var mine=null;try{mine=(window.cngMyRatingsGet?window.cngMyRatingsGet():{})[rkey]||null;}catch(e){}
+          var stars=mine?Number(mine.stars)||0:0;
+          var elId='cngHistRev_'+String(o.id||o.timestamp||'').replace(/[^A-Za-z0-9]/g,'')+'_'+idx;
+          var starBtns=[1,2,3,4,5].map(function(n){return '<button type="button" aria-label="'+n+'" data-star="'+n+'" onclick="cngHistPickStars(\''+elId+'\','+n+')" style="background:none;border:0;cursor:pointer;font-size:28px;line-height:1;padding:2px;color:'+(n<=stars?'#f5a623':'#d8dce3')+'">★</button>';}).join('');
+          out+='<div id="'+elId+'" data-stars="'+stars+'" style="margin-top:10px;border-top:1px solid #f0e6e9;padding-top:10px">'
+            +'<b style="font-size:13px">'+esc(tr('Rate','قيّم'))+' · '+esc(histItemName(it))+'</b>'
+            +'<div dir="ltr" style="text-align:start">'+starBtns+'</div>'
+            +'<textarea id="'+elId+'_text" maxlength="300" rows="2" placeholder="'+esc(tr('Write your review (optional)','اكتب رأيك (اختياري)'))+'" style="width:100%;box-sizing:border-box;border:1.5px solid #eadde0;border-radius:12px;padding:10px;font-family:inherit;font-size:13px;resize:none">'+esc(mine&&mine.text?mine.text:'')+'</textarea>'
+            +'<button type="button" onclick="cngHistSubmitReview(\''+elId+'\',\''+encodeURIComponent(String(prod.id)).replace(/'/g,"%27")+'\',\''+encodeURIComponent(String(prod.name||'')).replace(/'/g,"%27")+'\')" style="width:100%;margin-top:8px;border:0;border-radius:12px;padding:11px;background:#783344;color:#fff;font-weight:900;font-family:inherit;cursor:pointer;min-height:42px">'+esc(tr('Send rating','إرسال التقييم'))+'</button></div>';
+        });
+        return out;
+      }
+      window.cngHistPickStars=function(elId,n){
+        var box=document.getElementById(elId);if(!box)return;
+        box.setAttribute('data-stars',String(n));
+        box.querySelectorAll('[data-star]').forEach(function(b){b.style.color=Number(b.getAttribute('data-star'))<=n?'#f5a623':'#d8dce3';});
+      };
+      window.cngHistSubmitReview=async function(elId,encId,encName){
+        var box=document.getElementById(elId);if(!box)return;
+        var stars=Number(box.getAttribute('data-stars')||0);
+        if(!stars){if(typeof showToast==='function')showToast(tr('Choose stars first','اختر عدد النجوم أولاً'));return;}
+        var text=String((document.getElementById(elId+'_text')||{}).value||'').trim().slice(0,300);
+        var prod={id:decodeURIComponent(encId),name:decodeURIComponent(encName||'')};
+        try{var pp=(typeof menuProducts!=='undefined'&&menuProducts)?menuProducts.find(function(x){return String(x.id)===String(prod.id);}):null;if(pp)prod=pp;}catch(e){}
+        var btn=box.querySelector('button[onclick^="cngHistSubmitReview"]');if(btn)btn.disabled=true;
+        try{
+          await window.cngSubmitReviewForProduct(prod,stars,text);
+          if(typeof showToast==='function')showToast(tr('Thank you! Rating saved','شكراً! تم حفظ تقييمك'));
+        }catch(e){if(typeof showToast==='function')showToast(tr('Could not save rating, try again','تعذر حفظ التقييم، حاول مرة أخرى'));}
+        finally{if(btn)btn.disabled=false;}
+      };
       function renderOrderHistoryList(orders,area){
         if(!area)return;
         if(!orders||!orders.length){
@@ -6778,6 +6831,7 @@ if(cngReceivedAsked(o))return;
             +timerHtml
             +'<div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px"><span style="font-size:11px;color:#7d8595">'+esc(statusTxt)+'</span><b>'+Number(o.total||0).toFixed(2)+' &#65020;</b></div>'
             +receivedHtml
+            +(isReceived?cngHistReviewHtml(o):'')
             +'<button type="button" onclick="cngReorderOrder(\''+key.replace(/'/g,"\\'")+'\')" style="width:100%;margin-top:10px;border:0;border-radius:12px;padding:11px;background:linear-gradient(135deg,#ff8a22,#ffad48);color:#fff;font-weight:800;font-family:inherit;cursor:pointer;min-height:42px">'+esc(tr('Order again','اطلب مجدداً'))+'</button>'
             +'</div>';
         });
@@ -7372,7 +7426,10 @@ if(cngReceivedAsked(o))return;
     frameEl.style.display='';
     frameEl.classList.toggle('cng-trk-delivered', state==='delivered');
     var titleEl=$('cngTrackTitle'), subEl=$('cngTrackSub');
-    var _rejArt=$('cngRejectedArt'); if(_rejArt) _rejArt.style.display=(state==='rejected'?'grid':'none');
+    var _rejArt=$('cngRejectedArt'); if(_rejArt){_rejArt.style.display=(state==='rejected'?'grid':'none');
+      /* Sequence: red cross draws first, then the 3D sad emoji pops. */
+      if(state==='rejected'&&window.__cngPrevTrackState!=='rejected'){_rejArt.classList.remove('cng-seq-rej');void _rejArt.offsetWidth;_rejArt.classList.add('cng-seq-rej');}}
+    window.__cngPrevTrackState=state;
     if(state==='rejected'){
       var _reason=(typeof window.cngRejectReason==='function')
         ?window.cngRejectReason(order):'';
@@ -8889,6 +8946,26 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
 @keyframes cngSadTear{0%{opacity:0;transform:translateY(-4px) scale(.65)}25%{opacity:1}75%{opacity:1;transform:translateY(13px) scale(1)}100%{opacity:0;transform:translateY(19px) scale(.8)}}
 @media (prefers-reduced-motion:reduce){.cng-sad-head,.cng-sad-eyes,.cng-sad-mouth,.cng-sad-tear{animation:none!important}}
 @media (prefers-reduced-motion:reduce){.cng-closed-art,.cng-closed-hour,.cng-closed-minute,.cng-closed-star,.cng-closed-zzz{animation:none!important}}
+
+/* Sequence popups (2026-12-15): tick/cross first, then 3D emoji.
+   Transform/opacity only — light on iPhone. */
+.ready-box{position:relative}
+.cng-seq-rec .ready-check{position:absolute;top:14px;left:50%;z-index:3;margin:0;animation:cngSeqMark 1.25s ease forwards}
+.cng-seq-rec .ready-check svg path{stroke-dasharray:30;stroke-dashoffset:30;animation:cngSeqDraw .55s .25s ease forwards}
+.cng-seq-rec .cng-happy-art{opacity:0;animation:cngSeqEmoji .7s 1.05s cubic-bezier(.2,1.6,.4,1) forwards,cngHapBounce 1.8s 1.8s ease-in-out infinite}
+.cng-rej-cross{position:absolute;inset:0;display:grid;place-items:center;z-index:3;pointer-events:none;opacity:0}
+.cng-rej-cross svg{width:96px;height:96px;overflow:visible;filter:drop-shadow(0 8px 12px rgba(225,29,72,.25))}
+.cng-seq-rej .cng-rej-cross{animation:cngSeqMark 1.25s ease forwards}
+.cng-seq-rej .cng-rej-cross svg path{stroke-dasharray:80;stroke-dashoffset:80;animation:cngSeqDraw .55s .25s ease forwards}
+.cng-seq-rej>svg{opacity:0;animation:cngSeqEmoji .7s 1.05s cubic-bezier(.2,1.6,.4,1) forwards}
+.cng-seq-rej .cng-rej-spark{opacity:0;animation:cngClosedTwinkle 1.8s 1.6s ease-in-out infinite}
+.cng-happy-art svg,.cng-rejected-art>svg{transform:perspective(420px) rotateY(-7deg) rotateX(3deg)}
+@keyframes cngSeqMark{0%{opacity:0;transform:translateX(-50%) scale(.55)}18%{opacity:1;transform:translateX(-50%) scale(1.08)}30%{transform:translateX(-50%) scale(1)}78%{opacity:1;transform:translateX(-50%) scale(1)}100%{opacity:0;transform:translateX(-50%) scale(.6) translateY(10px)}}
+.cng-seq-rej .cng-rej-cross{animation-name:cngSeqMarkC}
+@keyframes cngSeqMarkC{0%{opacity:0;transform:scale(.55)}18%{opacity:1;transform:scale(1.08)}30%{transform:scale(1)}78%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(.6) translateY(10px)}}
+@keyframes cngSeqDraw{to{stroke-dashoffset:0}}
+@keyframes cngSeqEmoji{0%{opacity:0;transform:perspective(420px) rotateY(38deg) rotateX(10deg) scale(.55) translateY(16px)}60%{opacity:1;transform:perspective(420px) rotateY(-10deg) rotateX(-3deg) scale(1.08) translateY(-4px)}100%{opacity:1;transform:perspective(420px) rotateY(-7deg) rotateX(3deg) scale(1) translateY(0)}}
+@media (prefers-reduced-motion:reduce){.cng-seq-rec .ready-check,.cng-seq-rej .cng-rej-cross{display:none!important}.cng-seq-rec .cng-happy-art,.cng-seq-rej>svg{opacity:1!important;animation:none!important}}
 </style>
 </body>
 </html>
