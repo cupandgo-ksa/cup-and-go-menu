@@ -15,9 +15,11 @@
    screen, so the new transparent icon never showed on his phone). */
 /* Cache bumped v25-timerstop -> v26-langaddr (2026-12-15, instant
    Delivery/Pickup language switch + full-address autofill fix).
-   Cache bumped v26-langaddr -> v27-waexpiry (2026-12-15, tracking
-   WhatsApp only after ETA expiry + driver name/tap-to-call card). */
-const CNG_SW_CACHE = 'cng-shell-v27-waexpiry';
+   Cache bumped v26-langaddr -> v28-tickanim (2026-12-15, tracking
+   WhatsApp only after ETA expiry + driver name/tap-to-call card).
+   Cache bumped v27-waexpiry -> v28-tickanim (2026-12-15, order tick
+   animation before tracking popup). */
+const CNG_SW_CACHE = 'cng-shell-v29-glasstick';
 const CNG_IMG_CACHE = 'cng-img-v21n';
 const CNG_SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './icon-512-maskable.png', './cag-logo-circle.png', './cag-badge-circle.png', './assistant-character.png'];
 const CNG_STATIC = ['manifest.json', 'icon-192.png', 'icon-512.png', 'icon-512-maskable.png', 'assistant-character.png'];

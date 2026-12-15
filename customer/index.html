@@ -2651,7 +2651,8 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
             // FIX BATCH 13.A — honest popup: never claim "Order Received!" when
             // the shop record does not have the order yet. FIX 13.H — live-location hint.
             try{const _st=document.getElementById('succTitle'),_sm=document.getElementById('succMsg'),_lh=document.getElementById('cngLiveLocHint'),_d=dict[isArabic?'ar':'en'];if(saved){if(_st)_st.innerText=_d.succTit;if(_sm)_sm.innerText=_d.succMsg;}else{if(_st)_st.innerText=_d.succTitUnsaved;if(_sm)_sm.innerText=_d.succMsgUnsaved;}if(_lh)_lh.innerText=_d.liveLocHint||'';}catch(e){}
-            startEtaTimer(adminWaitTimeMin, orderData.fulfillment, tNow); window.openModal('orderSuccessModal'); try{if(typeof window.cngTrackRefresh==='function')window.cngTrackRefresh();}catch(e){} addNotification(isArabic ? "تم استلام الطلب!" : "Order placed successfully!");
+            startEtaTimer(adminWaitTimeMin, orderData.fulfillment, tNow); try{if(typeof window.cngTrackRefresh==='function')window.cngTrackRefresh();}catch(e){} addNotification(isArabic ? "تم استلام الطلب!" : "Order placed successfully!");
+            if(saved&&typeof window.cngPlayOrderTick==='function'){window.cngPlayOrderTick(isArabic,function(){var _ts=null;try{_ts=(typeof window.cngTrackState==='function')?window.cngTrackState():null;}catch(e){} if(_ts&&_ts.state&&_ts.state!=='none'&&typeof window.cngOpenTrackModal==='function'){window.cngOpenTrackModal();}else{window.openModal('orderSuccessModal');}});}else{window.openModal('orderSuccessModal');}
             if(!saved&&typeof window.cngOpenWhatsAppOrder==='function') window.cngOpenWhatsAppOrder(orderData);
             if(!saved) showToast(isArabic?'تم إرسال طلبك عبر واتساب. تعذّر حفظ نسخة في سجل المتجر الآن، وستُحفظ فور عودة الاتصال.':'Your order was sent via WhatsApp. It could not be saved to the shop record yet — it will be saved as soon as the connection returns.');
             } finally {window.cngCheckoutBusy=false;const b=document.getElementById('btnPlaceOrder');if(b){b.disabled=false;b.innerHTML=cngIcon('receipt')+' '+dict[isArabic?'ar':'en'].confirm;}}
@@ -8245,6 +8246,77 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
     },400);
   }
   window.addEventListener('scroll',onScroll,{passive:true});
+})();
+</script>
+
+<!-- ORDER TICK ANIMATION (Mohammed 2026-12-15): beautiful tick first, then tracking popup -->
+<style id="cng-order-tick-css">
+#cngOrderTick{position:fixed;inset:0;z-index:99999;display:none;align-items:center;justify-content:center;background:rgba(38,19,23,.28);-webkit-backdrop-filter:blur(14px) saturate(160%);backdrop-filter:blur(14px) saturate(160%);opacity:0;transition:opacity .35s ease;padding:20px;box-sizing:border-box}
+#cngOrderTick.show{display:flex;opacity:1}
+#cngOrderTick .cng-tick-card{position:relative;overflow:hidden;background:linear-gradient(155deg,rgba(255,255,255,.72),rgba(255,244,246,.46) 55%,rgba(255,255,255,.34));-webkit-backdrop-filter:blur(24px) saturate(190%);backdrop-filter:blur(24px) saturate(190%);border:1px solid rgba(255,255,255,.75);outline:1px solid rgba(201,162,39,.38);border-radius:32px;padding:34px 42px 28px;text-align:center;box-shadow:0 24px 60px rgba(90,7,22,.32),inset 0 1px 0 rgba(255,255,255,.95),inset 0 -1px 0 rgba(255,255,255,.35);transform:scale(.92);transition:transform .35s cubic-bezier(.2,1.4,.4,1)}
+#cngOrderTick .cng-tick-card::before{content:"";position:absolute;inset:0;border-radius:inherit;background:linear-gradient(115deg,rgba(255,255,255,.55) 0%,rgba(255,255,255,.08) 38%,transparent 60%);pointer-events:none}
+#cngOrderTick.show .cng-tick-card{transform:scale(1)}
+.cng-tick-wrap{position:relative;width:132px;height:132px;margin:0 auto}
+.cng-tick-ring{position:absolute;inset:0;border-radius:50%;border:3px solid rgba(0,200,110,.55);opacity:0}
+#cngOrderTick.play .cng-tick-ring{animation:cngTickRing 1.1s ease-out .45s 2}
+#cngOrderTick.play .cng-tick-ring.r2{animation-delay:.75s}
+@keyframes cngTickRing{0%{transform:scale(.72);opacity:.9}100%{transform:scale(1.28);opacity:0}}
+.cng-tick-svg{width:132px;height:132px;overflow:visible}
+.cng-tick-circle{fill:rgba(0,200,110,.10);stroke:#00c86e;stroke-width:5;stroke-linecap:round;stroke-dasharray:302;stroke-dashoffset:302;transform:rotate(-90deg);transform-origin:50% 50%}
+#cngOrderTick.play .cng-tick-circle{animation:cngTickCircle .65s ease forwards}
+@keyframes cngTickCircle{to{stroke-dashoffset:0}}
+.cng-tick-mark{fill:none;stroke:#00a85c;stroke-width:8;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:80;stroke-dashoffset:80}
+#cngOrderTick.play .cng-tick-mark{animation:cngTickMark .45s ease .55s forwards}
+@keyframes cngTickMark{to{stroke-dashoffset:0}}
+.cng-tick-dot{position:absolute;left:50%;top:50%;width:9px;height:9px;border-radius:50%;opacity:0}
+#cngOrderTick.play .cng-tick-dot{animation:cngTickDot .8s ease-out .8s forwards}
+@keyframes cngTickDot{0%{transform:translate(-50%,-50%) scale(1);opacity:1}100%{transform:translate(calc(-50% + var(--dx)),calc(-50% + var(--dy))) scale(.4);opacity:0}}
+.cng-tick-title{margin-top:16px;font-size:22px;font-weight:900;color:#14532d;opacity:0;transform:translateY(8px)}
+.cng-tick-sub{margin-top:5px;font-size:13px;font-weight:700;color:#7a5a62;opacity:0;transform:translateY(8px)}
+#cngOrderTick.play .cng-tick-title{animation:cngTickText .45s ease .85s forwards}
+#cngOrderTick.play .cng-tick-sub{animation:cngTickText .45s ease 1s forwards}
+@keyframes cngTickText{to{opacity:1;transform:translateY(0)}}
+@media (prefers-reduced-motion:reduce){#cngOrderTick *{animation-duration:.01s!important;animation-delay:0s!important}}
+</style>
+<div id="cngOrderTick" class="notranslate" translate="no" role="status" aria-live="polite">
+  <div class="cng-tick-card">
+    <div class="cng-tick-wrap">
+      <span class="cng-tick-ring"></span><span class="cng-tick-ring r2"></span>
+      <svg class="cng-tick-svg" viewBox="0 0 110 110" aria-hidden="true"><circle class="cng-tick-circle" cx="55" cy="55" r="48"/><path class="cng-tick-mark" d="M34 57 L49 72 L78 40"/></svg>
+      <span class="cng-tick-dot" style="background:#00c86e;--dx:-62px;--dy:-48px"></span>
+      <span class="cng-tick-dot" style="background:#c9a227;--dx:62px;--dy:-44px"></span>
+      <span class="cng-tick-dot" style="background:#ff8a22;--dx:-66px;--dy:34px"></span>
+      <span class="cng-tick-dot" style="background:#783344;--dx:66px;--dy:38px"></span>
+      <span class="cng-tick-dot" style="background:#00c86e;--dx:0px;--dy:-72px"></span>
+      <span class="cng-tick-dot" style="background:#c9a227;--dx:-38px;--dy:64px"></span>
+      <span class="cng-tick-dot" style="background:#ff8a22;--dx:40px;--dy:62px"></span>
+    </div>
+    <div class="cng-tick-title" id="cngTickTitle">Order placed!</div>
+    <div class="cng-tick-sub" id="cngTickSub">Sent to the shop</div>
+  </div>
+</div>
+<script id="cng-order-tick-js">
+(function(){
+  var busy=false;
+  window.cngPlayOrderTick=function(ar,done){
+    var el=document.getElementById('cngOrderTick');
+    if(!el||busy){ if(typeof done==='function')done(); return; }
+    busy=true;
+    var t=document.getElementById('cngTickTitle'),u=document.getElementById('cngTickSub');
+    if(t)t.textContent=ar?'تم إرسال طلبك!':'Order placed!';
+    if(u)u.textContent=ar?'وصل الطلب إلى المتجر':'Sent to the shop';
+    el.classList.remove('play'); el.classList.add('show');
+    void el.offsetWidth;
+    el.classList.add('play');
+    var finished=false;
+    function finish(){
+      if(finished)return; finished=true;
+      el.classList.remove('show','play'); busy=false;
+      if(typeof done==='function')done();
+    }
+    el.onclick=finish;
+    setTimeout(finish,1950);
+  };
 })();
 </script>
 </body>
