@@ -50,10 +50,69 @@
       ar: 'منطقة التوصيل غير مشمولة' },
     { code: 'other', en: 'Other reason', ar: 'سبب آخر' }
   ];
+  /* Auto-reject reason for a blocked number (Mohammed 2026-12-15
+     15:30): label only, NOT in the manual reject picker. */
+  var BLOCKED_REASON = { code: 'blocked',
+    en: 'This number cannot order online. Please contact the shop.',
+    ar: 'لا يمكن لهذا الرقم الطلب إلكترونياً. يرجى التواصل مع المتجر.' };
   function rejectReasonLabel(code, lang) {
+    if (code === 'blocked')
+      return lang === 'ar' ? BLOCKED_REASON.ar : BLOCKED_REASON.en;
     var r = REJECT_REASONS.find(function (x) { return x.code === code; });
     if (!r) return '';
     return lang === 'ar' ? r.ar : r.en;
+  }
+  /* Saudi mobile canonical form 05xxxxxxxx ('' when not valid).
+     05.., 9665.., +9665.., 009665.. and Arabic-Indic digits all
+     fold to the same key, so a blocked number cannot slip past
+     by changing its format. */
+  function normPhone(v) {
+    var d = String(v == null ? '' : v)
+      .replace(/[\u0660-\u0669]/g, function (c) {
+        return String(c.charCodeAt(0) - 0x660); })
+      .replace(/[^0-9]/g, '');
+    if (/^009665\d{8}$/.test(d)) d = '0' + d.slice(5);
+    else if (/^9665\d{8}$/.test(d)) d = '0' + d.slice(3);
+    return /^05\d{8}$/.test(d) ? d : '';
+  }
+  /* Customer directory for the computer Customers list: name +
+     number only (no receipts), one row per number, newest first.
+     blocked = {phone05:{name,blocked:true,...}} map or null. */
+  function customerDirectory(orders, blocked) {
+    var by = {};
+    (orders || []).forEach(function (o) {
+      if (!o) return;
+      var ph = normPhone(o.customerPhone);
+      if (!ph) return;
+      var row = by[ph] || (by[ph] =
+        { phone: ph, name: '', orders: 0, lastTs: 0 });
+      row.orders++;
+      if ((o.ts || 0) >= row.lastTs) {
+        row.lastTs = o.ts || 0;
+        if (o.customerName) row.name = String(o.customerName).slice(0, 100);
+      }
+    });
+    Object.keys(blocked || {}).forEach(function (k) {
+      var ph = normPhone(k); if (!ph) return;
+      var b = blocked[k];
+      var row = by[ph] || (by[ph] =
+        { phone: ph, name: '', orders: 0, lastTs: 0 });
+      if (!row.name && b && b.name) row.name = String(b.name).slice(0, 100);
+    });
+    return Object.keys(by).map(function (k) {
+      var r = by[k];
+      r.blocked = isBlockedPhone(blocked, r.phone);
+      return r;
+    }).sort(function (a, b) {
+      if (a.blocked !== b.blocked) return a.blocked ? -1 : 1;
+      return b.lastTs - a.lastTs;
+    });
+  }
+  function isBlockedPhone(blocked, phone) {
+    var ph = normPhone(phone);
+    if (!ph || !blocked) return false;
+    var b = blocked[ph];
+    return !!(b && (b === true || b.blocked === true));
   }
   /* Allowed transitions. Reject (cancelled) only from new: after
      Accept a sale/invoice exists, so cancelling must go through
@@ -464,8 +523,9 @@
     if (to === 'completed') { p.completedAt = now; p.sentToDriver = true; }
     if (to === 'cancelled') {
       p.cancelledAt = now;
-      var rc = REJECT_REASONS.some(function (x) {
-        return x.code === reasonCode; }) ? reasonCode : 'other';
+      var rc = (reasonCode === 'blocked' || REJECT_REASONS.some(
+        function (x) { return x.code === reasonCode; }))
+        ? reasonCode : 'other';
       p.handledBy = (str(by, 55) || 'Cashier') + '|reject:' + rc;
     }
     return p;
@@ -489,7 +549,9 @@
     orderDay: orderDay, saleChannel: saleChannel,
     channelLabel: channelLabel, saleTypeLabel: saleTypeLabel,
     receiptSaleForOrder: receiptSaleForOrder,
-    REJECT_REASONS: REJECT_REASONS,
+    REJECT_REASONS: REJECT_REASONS, BLOCKED_REASON: BLOCKED_REASON,
+    normPhone: normPhone, customerDirectory: customerDirectory,
+    isBlockedPhone: isBlockedPhone,
     rejectReasonLabel: rejectReasonLabel,
     sortReceipts: sortReceipts, dayBreakdown: dayBreakdown,
     statusPatch: statusPatch, guardedStatusPatch: guardedStatusPatch };

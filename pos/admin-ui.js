@@ -1444,6 +1444,10 @@
   var ooReportMode = 'day';
   var ooDay = OO ? OO.dayKey(Date.now()) : '';
   var ooDeliveryOn = true, ooDeliveryMsg = '';
+  /* Customers + block list (Mohammed 2026-12-15 15:30): name +
+     number only, no receipts. Block/Unblock ADMIN ONLY here and
+     on the computer; cashier/driver never sees the buttons. */
+  var ooBlocked = {}, ooCustView = false, ooCustSearch = '';
   var ooMonth = ooDay.slice(0, 7);
   var ooReportTouched = false, ooReportViewKey = null;
   function ooT(en, arb) { return ui.getLang() === 'ar' ? arb : en; }
@@ -1482,11 +1486,13 @@
         full ? live.transport._get('customerOrderHistory', q)
           .catch(function () { return null; }) : Promise.resolve(null),
         live.transport._get('publicSettings/onlineDeliveryOn').catch(function () { return null; }),
-        live.transport._get('publicSettings/onlineDeliveryMessage').catch(function () { return null; })
+        live.transport._get('publicSettings/onlineDeliveryMessage').catch(function () { return null; }),
+        live.transport._get('publicSettings/blockedCustomers').catch(function () { return null; })
       ]);
     }).then(function (r) {
       if (r[2] !== null && r[2] !== undefined) ooDeliveryOn = r[2] !== false;
       if (typeof r[3] === 'string') ooDeliveryMsg = r[3];
+      if (r[4] && typeof r[4] === 'object') ooBlocked = r[4];
       ooMergeRaw(r[0]); ooMergeRaw(r[1]);
       return ooCache;
     }).catch(function () { return ooCache; });
@@ -1776,6 +1782,120 @@
     el.innerHTML = '<p class="muted">' + t('searching') + '</p>';
     ooFetch().then(draw);
   }
+  function ooSetBlocked(ph, name, block, redraw) {
+    if (!isAdmin()) {
+      msg(ooT('Admin only — blocking is done from Admin',
+        'للمدير فقط — الحظر يتم من المدير'), 'err'); return;
+    }
+    ph = OO.normPhone(ph);
+    if (!ph) {
+      msg(ooT('Enter a valid Saudi mobile number',
+        'أدخل رقم جوال سعودي صحيح'), 'err'); return;
+    }
+    var label = (name || ph) + ' • ' + ph;
+    ooConfirm(block
+      ? ooT('Block ' + label + '? This number will not be able to order online.',
+          'حظر ' + label + '؟ لن يتمكن هذا الرقم من الطلب إلكترونياً.')
+      : ooT('Unblock ' + label + '? This number can order online again.',
+          'إلغاء حظر ' + label + '؟ يمكن لهذا الرقم الطلب إلكترونياً مجدداً.'),
+      block ? ooT('Block', 'حظر') : ooT('Unblock', 'إلغاء الحظر'))
+    .then(function (ok) {
+      if (!ok) return;
+      var entry = { name: String(name || '').slice(0, 100),
+        blocked: true, at: Date.now(), by: ooUserName() };
+      var req = block
+        ? live.transport._db('PUT',
+            'publicSettings/blockedCustomers/' + ph, entry)
+        : live.transport._db('DELETE',
+            'publicSettings/blockedCustomers/' + ph);
+      req.then(function (r) {
+        if (!r.ok) throw new Error('write');
+        if (block) ooBlocked[ph] = entry; else delete ooBlocked[ph];
+        msg(block
+          ? ooT('Blocked — this number cannot order online',
+              'تم الحظر — لا يمكن لهذا الرقم الطلب إلكترونياً')
+          : ooT('Unblocked — this number can order again',
+              'تم إلغاء الحظر — يمكن لهذا الرقم الطلب مجدداً'), 'ok');
+        redraw();
+      }).catch(function () {
+        msg(ooT('Could not save — check internet (cloud rules update may be needed)',
+          'تعذر الحفظ — تحقق من الإنترنت'), 'err');
+      });
+    });
+  }
+  function ooCustomersHtml() {
+    var rows = OO.customerDirectory(ooCache, ooBlocked);
+    if (ooCustSearch) {
+      var q = ooCustSearch.toLowerCase();
+      rows = rows.filter(function (r) {
+        return (r.name + ' ' + r.phone).toLowerCase().indexOf(q) > -1;
+      });
+    }
+    var inp = 'flex:1;min-width:0;padding:12px;border:1.5px solid ' +
+      'rgba(201,162,75,.8);border-radius:12px;font-size:14px;background:#fff';
+    return '<div style="display:flex;gap:7px;margin-bottom:9px">' +
+      '<input id="ooCustSearch" value="' + esc(ooCustSearch) +
+      '" placeholder="' + ooT('Search name / phone', 'بحث بالاسم / الجوال') +
+      '" style="' + inp + '"></div>' +
+      '<div style="display:flex;gap:7px;margin-bottom:12px">' +
+      '<input id="ooBlkName" placeholder="' +
+      ooT('Customer name (optional)', 'اسم العميل (اختياري)') +
+      '" style="' + inp + '">' +
+      '<input id="ooBlkPhone" inputmode="tel" placeholder="05xxxxxxxx" style="' +
+      inp + '">' +
+      '<button type="button" class="admBtn small" id="ooBlkAdd" ' +
+      'style="flex:none;color:#b3261e;border-color:rgba(179,38,30,.5)">' +
+      ooT('Block number', 'حظر الرقم') + '</button></div>' +
+      (rows.length ? rows.map(function (r) {
+        return '<div style="display:flex;align-items:center;gap:10px;' +
+          'padding:11px 12px;margin-bottom:9px;border-radius:14px;' +
+          'background:' + (r.blocked ? '#fdf1f1' : 'rgba(255,255,255,.92)') +
+          ';border:1px solid rgba(201,162,75,.45);' +
+          'border-inline-start:5px solid ' +
+          (r.blocked ? '#b3261e' : '#c9a24b') + '">' +
+          '<div style="flex:1;min-width:0"><b style="display:block;' +
+          'white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' +
+          esc(r.name || ooT('Customer', 'عميل')) + '</b>' +
+          '<small style="color:#7a6a6e;font-weight:800" dir="ltr">' +
+          esc(r.phone) + '</small></div>' +
+          (r.blocked
+            ? '<span style="flex:none;background:#b3261e;color:#fff;' +
+              'border-radius:999px;padding:4px 11px;font-size:11px;' +
+              'font-weight:900">' + ooT('BLOCKED', 'محظور') + '</span>'
+            : '') +
+          '<button type="button" class="admBtn small" data-oo-blk="' +
+          esc(r.phone) + '" data-oo-blkname="' + esc(r.name || '') +
+          '" data-oo-blkto="' + (r.blocked ? '0' : '1') +
+          '" style="flex:none;color:' +
+          (r.blocked ? '#0a7a55' : '#b3261e') + '">' +
+          (r.blocked ? ooT('Unblock', 'إلغاء الحظر')
+                     : ooT('Block', 'حظر')) + '</button></div>';
+      }).join('')
+      : '<p class="muted">' + ooT(
+          'No customers yet. Online order customers (name + number only) will appear here.',
+          'لا عملاء بعد. سيظهر هنا عملاء الطلبات الإلكترونية (الاسم والرقم فقط).') +
+        '</p>');
+  }
+  function ooBindCustomers(el, redraw) {
+    var si = el.querySelector('#ooCustSearch');
+    if (si) si.oninput = function () {
+      ooCustSearch = this.value;
+      var pos = this.selectionStart; redraw();
+      var n = el.querySelector('#ooCustSearch');
+      if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) {} }
+    };
+    var add = el.querySelector('#ooBlkAdd');
+    if (add) add.onclick = function () {
+      ooSetBlocked(el.querySelector('#ooBlkPhone').value,
+        el.querySelector('#ooBlkName').value.trim(), true, redraw);
+    };
+    el.querySelectorAll('[data-oo-blk]').forEach(function (b) {
+      b.onclick = function () {
+        ooSetBlocked(b.dataset.ooBlk, b.dataset.ooBlkname,
+          b.dataset.ooBlkto === '1', redraw);
+      };
+    });
+  }
   function ooReportPage(el) {
     /* Default day = latest day with online orders (never a future
        business day): after Day Close the report keeps showing the
@@ -1835,6 +1955,18 @@
         (ooDeliveryOn ? ooT('ON', 'مفتوح')
           : ooT('OFF — closed message showing to customers', 'مغلق — تظهر رسالة الإغلاق للعملاء')) +
         '</b></p>' +
+        (isAdmin()
+          ? '<div class="admBtns one"><button class="admBtn" id="ooCustBtn" style="' +
+            (ooCustView ? 'background:#7a1226;color:#fff' : '') + '">' +
+            ooT('Customers', 'العملاء') +
+            (Object.keys(ooBlocked).filter(function (k) {
+              return OO.isBlockedPhone(ooBlocked, k); }).length
+              ? ' • ' + Object.keys(ooBlocked).filter(function (k) {
+                  return OO.isBlockedPhone(ooBlocked, k); }).length +
+                ' ' + ooT('blocked', 'محظور')
+              : '') + '</button></div>' +
+            (ooCustView ? ooCustomersHtml() : '')
+          : '') +
         '<div class="admBtns"><button class="admBtn" id="ooModeDay" style="' +
         (ooReportMode === 'day' ? 'background:#f7ecd2;color:#3a0d15' : '') + '">' +
         ooT('Daily', 'يومي') + '</button><button class="admBtn" id="ooModeMonth" style="' +
@@ -1868,6 +2000,9 @@
         ooT('Amount', 'المبلغ') + '</th></tr>' + itemRows + '</table>' +
         '<h3 style="margin-top:16px">' + ooT('All online invoices', 'كل الفواتير الإلكترونية') + '</h3>' +
         orderRows;
+      var cb = el.querySelector('#ooCustBtn');
+      if (cb) cb.onclick = function () { ooCustView = !ooCustView; draw(); };
+      if (ooCustView && isAdmin()) ooBindCustomers(el, draw);
       el.querySelector('#ooModeDay').onclick = function () { ooReportMode = 'day'; draw(); };
       el.querySelector('#ooModeMonth').onclick = function () { ooReportMode = 'month'; draw(); };
       function applySearch(silent) {
