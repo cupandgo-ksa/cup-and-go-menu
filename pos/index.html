@@ -13,7 +13,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Cup and Go POS">
 <meta name="format-detection" content="telephone=no">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://cup-and-go-pos-e0ad1-default-rtdb.firebaseio.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com https://accounts.google.com; frame-src https://accounts.google.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://drive.usercontent.google.com https://cup-and-go-pos-e0ad1-default-rtdb.firebaseio.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com https://accounts.google.com; frame-src https://accounts.google.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="../logo-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="../apple-touch-icon.png">
@@ -1176,8 +1176,11 @@ $('newOrderBtn').onclick=clearSaleToNewOrder;
 if($('netToggle'))$('netToggle').onclick=e=>{queue.online=!queue.online;e.target.textContent='Internet: '+(queue.online?'ON':'OFF');e.target.classList.toggle('off',!queue.online)};
 if($('printerToggle'))$('printerToggle').onclick=e=>{receiver.printerOnline=!receiver.printerOnline;e.target.textContent='Printer: '+(receiver.printerOnline?'ON':'OFF');e.target.classList.toggle('off',!receiver.printerOnline)};
 // Screenshot/demo states: ?screen=login|welcome|sale|payment|split|status|admin (prototype only)
-const params=new URLSearchParams(location.search);if(params.get('screen'))document.body.classList.add('demo');if(params.get('lang')==='ar')lang='ar';
-const demoScreen=params.get('screen');
+const params=new URLSearchParams(location.search);if(params.get('lang')==='ar')lang='ar';
+/* Demo/screenshot states are local-only (file/localhost): on the live
+   https PWA a ?screen= link must never skip pairing + PIN. */
+const demoAllowed=location.protocol==='file:'||location.hostname==='localhost'||location.hostname==='127.0.0.1';
+const demoScreen=demoAllowed?params.get('screen'):null;if(demoScreen)document.body.classList.add('demo');
 /* Intro first (like computer), then Pair/PIN. Tap skips. */
 (function(){var el=$('posIntro');if(!el)return;var done=false;
  function hideIntro(){if(done)return;done=true;el.classList.add('hide');setTimeout(()=>{el.style.display='none'},700)}

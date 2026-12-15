@@ -3767,6 +3767,17 @@ function removeFromCart(id) {
   updateCart();
 }
 
+/* Cart +/- buttons (updateCart) called changeQty, which was never
+   defined — the buttons were dead. Qty 0 removes the line, matching
+   the customer app's changeCartQty. */
+function changeQty(id, delta) {
+  let item = cart.find(x => String(x.id) === String(id));
+  if (!item) return;
+  item.qty = (Number(item.qty) || 0) + delta;
+  if (item.qty <= 0) cart = cart.filter(x => x !== item);
+  updateCart();
+}
+
 function updateCart() {
   let list = document.getElementById('cart-list');
   let sub = 0;

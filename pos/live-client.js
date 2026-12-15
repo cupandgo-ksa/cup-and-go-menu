@@ -357,6 +357,20 @@
     if (!order) return order;
     order.printChoice = choice;
     saveHistory(order);
+    /* The choice must also ride the queued outbox copy: chosen
+       while offline, it decides finality when the sale lands
+       (No Thanks + received = saved, never printed/waiting). */
+    if (client._saveOutbox) {
+      var changed = false;
+      var list = client.outbox().map(function (o) {
+        if (o.idempotencyKey === order.idempotencyKey &&
+            o.printChoice !== choice) {
+          o.printChoice = choice; changed = true;
+        }
+        return o;
+      });
+      if (changed) client._saveOutbox(list);
+    }
     if (choice === 'no' && order.status === 'received_by_shop')
       emitStatus(order, 'received_by_shop', order.invoice, '');
     return order;
@@ -500,8 +514,11 @@
         merged.status = prev.status;
         if (prev.invoice) merged.invoice = prev.invoice;
         if (prev.noPrintFinal) merged.noPrintFinal = true;
-      if (prev.printChoice) merged.printChoice = prev.printChoice;
       }
+      /* History print choice wins over a stale 'pending' outbox
+         copy even before the status is final. */
+      if (prev.printChoice && prev.printChoice !== 'pending')
+        merged.printChoice = prev.printChoice;
       byKey[o.idempotencyKey] = merged;
     });
     return Object.keys(byKey).map(function (k) { return byKey[k]; })
@@ -934,7 +951,12 @@
   /* Restore persistent session (pairing/login/outbox/catalog survive
      close + in-place update). Demo/screenshot states skip restore. */
   var params = new URLSearchParams(location.search);
-  if (!params.get('screen')) {
+  /* Local-only demo (file/localhost): on live https a ?screen=
+     link must not skip session restore / pairing / PIN. */
+  var demoSkip = !!params.get('screen') && (location.protocol === 'file:' ||
+      location.hostname === 'localhost' ||
+      location.hostname === '127.0.0.1');
+  if (!demoSkip) {
     var saved = savedSession();
     if (saved && window.CNG_UI && (cfg.transport !== 'firebase' || client.isPaired())) {
       client.session = { role: saved.role, name: saved.name, sectors: sectorsFor(saved.name, saved.role) };

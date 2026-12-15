@@ -205,17 +205,17 @@
       ' SAR\n---------------------------\nTotal Cash 💰 =     ' +
       fmt(d.totalCash) + ' SAR ✅';
   }
-  /* Computer small thermal print (72mm) of the daily report. */
+  /* Computer small thermal print (64mm safe width) of the daily report. */
   function thermalHTML(row, shopName) {
     const d = calc(row || {});
     const line = (label, v, bold) =>
       '<div style="display:flex;justify-content:space-between;gap:8px;' +
-      'padding:2px 0;font-size:13px;' + (bold ? 'font-weight:900;' : '') +
-      '"><span>' + esc(label) + '</span><b>' + money(v) + ' SAR</b></div>';
-    return '<div style="width:72mm;margin:0 auto;font-family:Arial,Helvetica,' +
+      'padding:2px 0;font-size:12px;' + (bold ? 'font-weight:900;' : '') +
+      '"><span style="min-width:0;">' + esc(label) + '</span><b style="white-space:nowrap;flex:none;">' + money(v) + ' SAR</b></div>';
+    return '<div style="width:64mm;max-width:64mm;box-sizing:border-box;padding:0 1.5mm;margin:0 auto;font-family:Arial,Helvetica,' +
       'sans-serif;color:#000;line-height:1.35;">' +
-      '<h3 style="text-align:center;margin:0;font-size:19px;font-weight:900;' +
-      'letter-spacing:2px;">' + esc(String(shopName || 'CUP AND GO').toUpperCase()) +
+      '<h3 style="text-align:center;margin:0;font-size:17px;font-weight:900;' +
+      'letter-spacing:1px;">' + esc(String(shopName || 'CUP AND GO').toUpperCase()) +
       '</h3><div style="text-align:center;font-size:13px;font-weight:900;">' +
       'Daily Owner Report</div><div style="text-align:center;font-size:12px;">' +
       esc((row && row.date) || '') + '</div>' +
@@ -228,10 +228,10 @@
       '<hr style="border:0;border-top:1px dashed #000;margin:4px 0;">' +
       line('More Today', d.more) + line('Cup Small', d.cupSmall) +
       line('Cup Big', d.cupBig) + line('Cup Plastic', d.plastic) +
-      '<div style="display:flex;justify-content:space-between;font-size:16px;' +
+      '<div style="display:flex;justify-content:space-between;gap:6px;font-size:14px;' +
       'font-weight:900;border:2px solid #000;outline:1px solid #000;' +
       'outline-offset:2px;padding:5px 7px;margin:8px 2px;">' +
-      '<span>Total Cash</span><span>' + money(d.totalCash) + ' SAR</span></div></div>';
+      '<span style="min-width:0;">Total Cash</span><span style="white-space:nowrap;flex:none;">' + money(d.totalCash) + ' SAR</span></div></div>';
   }
   function thermalMonthlyHTML(rows, month, shopName) {
     rows = monthRows(rows, month);
@@ -241,7 +241,7 @@
       'padding:2px 0;font-size:11.5px;' + (bold ? 'font-weight:900;' : '') +
       '"><span style="min-width:0;">' + esc(label) + '</span>' +
       '<b style="white-space:nowrap;flex:none;">' + money(v) + ' SAR</b></div>';
-    return '<div style="width:68mm;max-width:68mm;box-sizing:border-box;padding:0 2mm;margin:0 auto;font-family:Arial,Helvetica,' +
+    return '<div style="width:64mm;max-width:64mm;box-sizing:border-box;padding:0 1.5mm;margin:0 auto;font-family:Arial,Helvetica,' +
       'sans-serif;color:#000;line-height:1.35;">' +
       '<h3 style="text-align:center;margin:0;font-size:17px;font-weight:900;' +
       'letter-spacing:1px;">' + esc(String(shopName || 'CUP AND GO').toUpperCase()) +
@@ -338,7 +338,7 @@
       'border-bottom:1px dashed #e8ccd3;padding-bottom:5px;' +
       'color:#FF3B30;"><span>Total Expenses:</span><b id="' + prefix +
       '-exp-total">0.00</b></div>' +
-      '<div style="display:flex;justify-content:space-between;font-size:16px;' +
+      '<div style="display:flex;justify-content:space-between;gap:6px;font-size:14px;' +
       'color:#7a1226;margin-top:6px;font-weight:900;"><span>Total Cash:</span>' +
       '<b id="' + prefix + '-total-cash">0.00</b></div></div>' +
       '<h4 style="color:#7a1226;font-size:12px;margin:10px 0 4px;">' +
