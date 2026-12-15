@@ -29,7 +29,7 @@
    stays until ready; collected glass tick + View History only). */
 /* Cache bumped v31-pickupready -> v32-glasspopups (2026-12-15, ALL customer popups glassy frosted premium). */
 /* Cache bumped v33 -> v34-noetapopup-activity (2026-12-15, estimated-wait popup removed, animated cashier-activity line in tracking, pin labels readable). */
-const CNG_SW_CACHE = 'cng-shell-v38-sadnobg';
+const CNG_SW_CACHE = 'cng-shell-v39-rejhappyemoji';
 const CNG_IMG_CACHE = 'cng-img-v21n';
 const CNG_SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './icon-512-maskable.png', './cag-logo-circle.png', './cag-badge-circle.png', './assistant-character.png'];
 const CNG_STATIC = ['manifest.json', 'icon-192.png', 'icon-512.png', 'icon-512-maskable.png', 'assistant-character.png'];
