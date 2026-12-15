@@ -297,6 +297,10 @@
   function onLogout() {
     client.logout();
     storage.remove('cng_mobile_session');
+    try {
+      if (window.CupGoApp && CupGoApp.stopBackgroundPresence)
+        CupGoApp.stopBackgroundPresence();
+    } catch (e) {}
   }
   function savedSession() { return storage.load('cng_mobile_session', null); }
 
@@ -1142,12 +1146,39 @@
     /* Phone presence heartbeat (15s): computer pill shows Mobile
        online ONLY while this is fresh — never fake green. */
     var presenceBusy = false;
+    var bgPresenceKey = '';
+    /* Background presence (v1.0.89, Mohammed 2026-12-15 23:21):
+       leaving the app stopped this heartbeat, so the computer
+       showed Mobile offline. In the APK, hand config + staff
+       refresh token to the native foreground service once per
+       staff/token; it heartbeats + alerts while backgrounded.
+       PWA/browser has no service — foreground heartbeat only,
+       honestly (browser cannot run background). */
+    function startBackgroundPresence() {
+      try {
+        if (!window.CupGoApp || !CupGoApp.startBackgroundPresence) return;
+        var sess = transport.session;
+        if (!sess || !sess.refreshToken || !cfg.firebase) return;
+        var key = client.deviceId + '|' + (sess.uid || '') + '|' +
+          String(sess.refreshToken).slice(-12);
+        if (key === bgPresenceKey) return;
+        bgPresenceKey = key;
+        CupGoApp.startBackgroundPresence(JSON.stringify({
+          databaseURL: cfg.firebase.databaseURL,
+          apiKey: cfg.firebase.apiKey,
+          deviceId: client.deviceId,
+          staffId: (client.session && client.session.staffId) || '',
+          refreshToken: sess.refreshToken
+        }));
+      } catch (e) {}
+    }
     function sendPresence() {
       if (presenceBusy || cfg.transport !== 'firebase' ||
           !transport.setMobilePresence || document.hidden) return;
       if (!(client.session || savedSession())) return;
       presenceBusy = true;
       ensureStaffSession().then(function () {
+        startBackgroundPresence();
         return transport.setMobilePresence(client.deviceId);
       }).catch(function () {}).then(function () { presenceBusy = false; });
     }

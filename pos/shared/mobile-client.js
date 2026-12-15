@@ -263,8 +263,14 @@
       const cmd = Schema.makeCommand({ type: 'receipt.reprint',
         payload, deviceId: this.deviceId,
         actor: this.session, pinVerifiedAt: this.session.pinVerifiedAt || Date.now() });
-      const list = this.commandOutbox();
-      if (!list.some(c => c.commandKey === cmd.commandKey)) list.push(cmd);
+      /* One pending reprint per order: refresh auto-recovery used
+         to queue another command every cycle, and the computer
+         then printed them serially (2-minute delay, 2026-12-15). */
+      const list = this.commandOutbox().filter(c =>
+        !(c.type === 'receipt.reprint' && c.payload &&
+          ((idempotencyKey && c.payload.idempotencyKey === String(idempotencyKey)) ||
+           (invoice && Number(c.payload.invoice) === Number(invoice)))));
+      list.push(cmd);
       this.storage.save('cng_mobile_command_outbox', list);
       return cmd;
     }

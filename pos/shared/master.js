@@ -117,16 +117,35 @@
          that order first inside processCommand, so command-first is
          safe. Each command list is isolated: one failing list (slow
          node, denied query) never kills the print commands. */
+      /* Delay stack removed (Mohammed 2026-12-15 23:24: print came
+         after 2 minutes): every queued command used to run serially
+         in one poll — duplicate auto-queued reprints for the same
+         stuck orders, admin commands, a destructive confirm dialog —
+         each print attempt hanging up to 20s, so a fresh Print tap
+         waited minutes behind old work. Now: reprint commands FIRST
+         (newest tap first), duplicates for the same order in the
+         same poll resolve without printing again, and non-print
+         commands run in the background chain below, never in front
+         of a receipt. */
       const cmdSeen = new Set();
-      for (const f of fetched.slice(1)) {
-        const cmds = f.v || [];
-        for (const c of cmds || []) {
+      const allCmds = [];
+      for (const f of fetched.slice(1))
+        for (const c of f.v || []) {
           if (!c || !c.commandKey || cmdSeen.has(c.commandKey)) continue;
-          cmdSeen.add(c.commandKey);
-          try { results.commands.push(await this.processCommand(c.commandKey)); }
-          catch (e) { results.commands.push({ commandKey: c.commandKey, status: 'error',
-            errors: [String(e && e.message || e)] }); }
+          cmdSeen.add(c.commandKey); allCmds.push(c);
         }
+      const reprints = allCmds.filter(c => c.type === 'receipt.reprint')
+        .sort((a, b) => (b.ts || 0) - (a.ts || 0));
+      const otherCmds = allCmds.filter(c => c.type !== 'receipt.reprint');
+      const printSeen = new Set();
+      for (const c of reprints) {
+        const pk = (c.payload && (c.payload.idempotencyKey ||
+          ('inv:' + c.payload.invoice))) || c.commandKey;
+        const dup = printSeen.has(pk); printSeen.add(pk);
+        try { results.commands.push(
+          await this.processCommand(c.commandKey, { skipPrint: dup })); }
+        catch (e) { results.commands.push({ commandKey: c.commandKey, status: 'error',
+          errors: [String(e && e.message || e)] }); }
       }
       for (const o of queued) await run(o.idempotencyKey);
       // Crash recovery: orders claimed by this computer but not
@@ -136,11 +155,32 @@
         for (const o of claimed)
           if (o.claimedBy === this.computerId) await run(o.idempotencyKey);
       }
-      /* Backlog retries LAST and bounded: at most 2 per poll, so a
-         pile of old print-failed orders (20s printer hang each) can
-         never starve the next poll's print command. */
-      for (const u of this.unfinishedOrders().slice(0, 2)) await run(u.idempotencyKey);
-      await this._resyncAcks().catch(() => {});
+      /* Backlog retries + ack sweep + non-print commands run in a
+         guarded BACKGROUND chain, never awaited by the poll: the
+         tick finishes in seconds, so the next Print tap's stream
+         tick is never stuck behind old print-failed retries (each
+         up to 20s), 12 ack writes or an admin confirm dialog.
+         Claim CAS + processed index keep background vs foreground
+         from ever double-booking/double-printing. */
+      this._bgCmds = (this._bgCmds || []).concat(otherCmds);
+      if (!this._bgRunning) {
+        this._bgRunning = true;
+        this._bgPromise = (async () => {
+          try {
+            do {
+              this._bgAgain = false;
+              const cmds = this._bgCmds || []; this._bgCmds = [];
+              for (const c of cmds) {
+                try { await this.processCommand(c.commandKey); } catch (e) {}
+              }
+              for (const u of this.unfinishedOrders().slice(0, 2)) {
+                try { await this.processOrder(u.idempotencyKey); } catch (e) {}
+              }
+              await this._resyncAcks().catch(() => {});
+            } while (this._bgAgain);
+          } finally { this._bgRunning = false; }
+        })();
+      } else this._bgAgain = true;
       return results;
     }
 
@@ -283,7 +323,8 @@
           await this._writeStatusChain(key, { status: rec.status, invoice: rec.invoice },
             'received_by_shop');
           delete rec.ackPending;
-          const fresh = this.processed(); fresh[key] = rec;
+          const fresh = this.processed();
+          if (fresh[key]) delete fresh[key].ackPending; else fresh[key] = rec;
           this.storage.save(this.keys.processed, fresh);
         } catch (e) { /* ackPending stays; _resyncAcks retries next poll */ }
         if (sale && this.transport.publishReceipt)
@@ -294,11 +335,11 @@
          EVERY 4s poll forever, each attempt hanging up to 20s —
          tick/heartbeat starved, badge flickered online/offline,
          and new print commands queued behind it. Automatic
-         retries wait 45s between attempts after the first quick retry; a human tap
+         retries wait 10s between attempts after the first quick retry; a human tap
          (manual:true) always prints at once. */
       if (!(opts && opts.manual) && (rec.printAttempts || 0) >= 2 &&
           rec.lastPrintAttemptAt &&
-          Date.now() - rec.lastPrintAttemptAt < 45000 &&
+          Date.now() - rec.lastPrintAttemptAt < 10000 &&
           (rec.status === 'received_print_failed' ||
            rec.status === 'received_by_shop'))
         return Object.assign({ sale: sale || null, backoff: true }, rec);
@@ -307,7 +348,9 @@
       processed[key] = rec; this.storage.save(this.keys.processed, processed);
       const html = this._receiptHTMLSafe(order, sale);
       let ok = false;
-      try { ok = !!(await this.printer.print(html)); } catch (e) { ok = false; }
+      try { ok = !!(await this.printer.print(html,
+        { priority: !!(opts && opts.manual) || !!rec.printWanted, key })); }
+      catch (e) { ok = false; }
       if (ok) { rec.printCount += 1; rec.status = 'printed_inside';
         delete rec.noPrint; delete rec.printWanted; }
       else rec.status = 'received_print_failed';   // sale stays saved; retry same invoice
@@ -317,7 +360,8 @@
         await this._writeStatusChain(key, { status: rec.status, invoice: rec.invoice },
           'received_by_shop');
         delete rec.ackPending;
-        const fresh = this.processed(); fresh[key] = rec;
+        const fresh = this.processed();
+        if (fresh[key]) delete fresh[key].ackPending; else fresh[key] = rec;
         this.storage.save(this.keys.processed, fresh);
       } catch (e) { /* ackPending stays; _resyncAcks retries next poll */ }
       if (sale && this.transport.publishReceipt)
@@ -378,7 +422,8 @@
           { status: 'printed_inside', invoice: rec.invoice },
           'received_by_shop');
         delete rec.ackPending;
-        const fresh = this.processed(); fresh[key] = rec;
+        const fresh = this.processed();
+        if (fresh[key]) delete fresh[key].ackPending; else fresh[key] = rec;
         this.storage.save(this.keys.processed, fresh);
       } catch (e) { /* ackPending stays; _resyncAcks retries next poll */ }
     }
@@ -442,8 +487,8 @@
           await this._writeStatusChain(key,
             { status: rec.status, invoice: rec.invoice });
           if (rec.ackPending) {
-            delete rec.ackPending;
-            const fresh = this.processed(); fresh[key] = rec;
+            const fresh = this.processed();
+            if (fresh[key]) delete fresh[key].ackPending;
             this.storage.save(this.keys.processed, fresh);
           }
         } catch (e) { allOk = false; /* retry next poll */ }
@@ -451,7 +496,7 @@
       if (allOk) this._ackResyncDone = true;
     }
 
-    async processCommand(key) {
+    async processCommand(key, opts) {
       const applied = this._load(this.keys.appliedCommands, {});
       if (applied[key]) return Object.assign({ duplicate: true }, applied[key]);
       const claim = await this.transport.claimCommand(key, this.computerId);
@@ -522,9 +567,14 @@
             if (proc[rkey]) { proc[rkey].printWanted = true;
               this.storage.save(this.keys.processed, proc); }
           }
-          const printed = !!(await this.printer.print(
-            this._receiptHTMLSafe(order, sale)));
-          if (printed && rkey) await this._markPrinted(rkey, sale);
+          /* Duplicate reprint for the same order in the same poll:
+             resolve applied without a second serial print attempt. */
+          const printed = (opts && opts.skipPrint)
+            ? true
+            : !!(await this.printer.print(
+                this._receiptHTMLSafe(order, sale),
+                { priority: true, key: rkey }));
+          if (printed && rkey && !(opts && opts.skipPrint)) await this._markPrinted(rkey, sale);
           else if (rkey) {
             /* Print failed: move to print-failed so the computer
                itself auto-retries with backoff (phone may close);
@@ -542,7 +592,10 @@
                   invoice: proc[rkey].invoice }).catch(() => {});
             }
           }
-          result = { printed, invoice: sale ? sale.invoice : null,
+          result = { printed: (opts && opts.skipPrint)
+              ? !!((this.processed()[rkey] || {}).printCount > 0)
+              : printed,
+            invoice: sale ? sale.invoice : null,
             actorName: cmd.actorName,
             actorRole: cmd.actorRole || 'admin', deviceId: cmd.deviceId };
           if (this.audit) { try { this.audit(Object.assign(
