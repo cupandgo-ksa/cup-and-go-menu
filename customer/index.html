@@ -4783,7 +4783,7 @@ window.cngPickFlavour=function(key,btn){
   function cngRatingInfo(p){try{var node=cngMenuRatings[cngRatingKey(p)]||{},votes=node.votes||node,vals=Object.values(votes||{}).map(function(v){return Number(v&&typeof v==='object'?v.stars:v);}).filter(function(v){return v>=1&&v<=5;});var total=vals.reduce(function(a,b){return a+b;},0);return{count:vals.length,average:vals.length?total/vals.length:0};}catch(e){return{count:0,average:0};}}
   function cngRatingStars(avg){var r=Math.round(Number(avg)||0);return'★'.repeat(r)+'☆'.repeat(5-r);}
   function cngRatingRowHtml(p){var info=cngRatingInfo(p);if(!info.count)return'';return'<div class="cng-rating-row"><span class="cng-rating-stars">'+cngRatingStars(info.average)+'</span><span class="cng-rating-avg">'+info.average.toFixed(1)+' ('+info.count+')</span></div>';}
-  /* Rating + review inside the item preview (2026-12-15). Stored in
+  /* Ratings/reviews shown in item preview; rating input only in History (2026-12-15). Stored in
      Firebase /menuRatings (already live, no map, no extra cost):
      one vote per customer, stars 1-5, optional short review text.
      Review text needs rules file 13; until it is published the
@@ -4798,19 +4798,13 @@ window.cngPickFlavour=function(key,btn){
     const node=(cngMenuRatings[key]||{}),votes=node.votes||node;
     const reviews=Object.values(votes||{}).filter(v=>v&&typeof v==='object'&&String(v.text||'').trim())
       .sort((a,b)=>Number(b.updatedAt||0)-Number(a.updatedAt||0)).slice(0,5);
-    const starBtns=[1,2,3,4,5].map(n=>'<button type="button" aria-label="'+n+'" onclick="cngPickDetailStars('+n+')" style="background:none;border:0;cursor:pointer;font-size:30px;line-height:1;padding:2px;color:'+(n<=cngDetailStars?'#f5a623':'#d8dce3')+'">★</button>').join('');
     box.innerHTML='<div style="border-top:1px solid #f0e6e9;margin-top:12px;padding-top:12px">'
       +'<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b style="font-size:14px">'+(isArabic?'تقييم العملاء':'Customer rating')+'</b>'
       +(info.count?'<span style="font-size:12px;font-weight:800;color:#7d8595"><span style="color:#f5a623">'+cngRatingStars(info.average)+'</span> '+info.average.toFixed(1)+' · '+info.count+' '+(isArabic?'تقييم':'ratings')+'</span>'
                   :'<span style="font-size:12px;color:#7d8595">'+(isArabic?'لا توجد تقييمات بعد':'No ratings yet')+'</span>')+'</div>'
-      +'<div style="font-size:12px;color:#7d8595;margin-top:8px">'+(mine?(isArabic?'تقييمك:':'Your rating:'):(isArabic?'قيّم هذا الصنف:':'Rate this item:'))+'</div>'
-      +'<div dir="ltr" style="text-align:start">'+starBtns+'</div>'
-      +'<textarea id="cngReviewText" maxlength="300" rows="2" placeholder="'+(isArabic?'اكتب رأيك عن هذا الصنف (اختياري)':'Write your review (optional)')+'" style="width:100%;box-sizing:border-box;border:1.5px solid #eadde0;border-radius:12px;padding:10px;font-family:inherit;font-size:13px;resize:none">'+esc(mine&&mine.text?mine.text:'')+'</textarea>'
-      +'<button type="button" id="cngReviewSubmit" onclick="cngSubmitDetailReview()" style="width:100%;margin-top:8px;border:0;border-radius:12px;padding:12px;background:#783344;color:#fff;font-weight:900;font-family:inherit;cursor:pointer">'+(isArabic?'إرسال التقييم':'Send rating')+'</button>'
       +(reviews.length?'<div style="margin-top:12px;display:grid;gap:8px">'+reviews.map(r=>'<div style="background:#faf6f7;border-radius:12px;padding:10px"><div style="display:flex;justify-content:space-between;gap:8px"><b style="font-size:12px">'+esc(String(r.name||(isArabic?'عميل':'Customer')).slice(0,40))+'</b><span style="color:#f5a623;font-size:12px">'+cngRatingStars(r.stars)+'</span></div><div style="font-size:13px;line-height:1.6;margin-top:3px">'+esc(String(r.text).slice(0,300))+'</div></div>').join('')+'</div>':'')
       +'</div>';
   }
-  window.cngPickDetailStars=function(n){cngDetailStars=n;const p=menuProducts.find(x=>keyOf(x)===detailProductId);if(p)cngRenderDetailReviews(p);};
   window.cngRatingKeyOf=function(p){return cngRatingKey(p);};
   window.cngMyRatingsGet=function(){return cngMyRatings();};
   /* Shared save: item preview AND History review write the same
@@ -4829,18 +4823,6 @@ window.cngPickFlavour=function(key,btn){
     const mine=cngMyRatings();mine[key]={stars:stars,text:textSaved?text:''};
     localStorage.setItem('cng_my_ratings',JSON.stringify(mine));
     return textSaved;
-  };
-  window.cngSubmitDetailReview=async function(){
-    const p=menuProducts.find(x=>keyOf(x)===detailProductId);if(!p)return;
-    if(!cngDetailStars){showToast(isArabic?'اختر عدد النجوم أولاً':'Choose stars first');return;}
-    const text=String((document.getElementById('cngReviewText')||{}).value||'').trim().slice(0,300);
-    const btn=document.getElementById('cngReviewSubmit');if(btn)btn.disabled=true;
-    try{
-      await window.cngSubmitReviewForProduct(p,cngDetailStars,text);
-      showToast(isArabic?'شكراً! تم حفظ تقييمك':'Thank you! Rating saved');
-      cngRenderDetailReviews(p);
-    }catch(e){showToast(isArabic?'تعذر حفظ التقييم، حاول مرة أخرى':'Could not save rating, try again');}
-    finally{if(btn)btn.disabled=false;}
   };
   try{if(typeof db!=='undefined'&&db&&db.ref)db.ref('/menuRatings').on('value',function(snap){try{cngMenuRatings=(snap&&snap.val)?(snap.val()||{}):{};}catch(e){cngMenuRatings={};}try{if(document.getElementById('menuGrid'))enhancedRenderMenu();}catch(e){}try{var _dp=menuProducts.find(x=>keyOf(x)===detailProductId);var _dm=document.getElementById('cngProductDetailsModal');if(_dp&&_dm&&_dm.style.display&&_dm.style.display!=='none')cngRenderDetailReviews(_dp);}catch(e){}},function(){});}catch(e){}
   let detailProductId='';
