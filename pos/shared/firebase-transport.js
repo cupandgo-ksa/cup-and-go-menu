@@ -215,6 +215,73 @@
       if (!r.ok) throw new Error('GET ' + path + ' failed ' + r.status);
       return r.data;
     }
+    /* Live RTDB stream (REST Server-Sent Events): Firebase pushes
+       every change the moment it lands — no polling delay. Events:
+       {type:'put'|'patch', path, data} where path is relative to the
+       streamed node ('/' = whole node, '/<key>' = one record,
+       '/<key>/<field>' = one field). Reconnects by itself with a
+       fresh token (also before token expiry, so there is no gap);
+       returns a close() function. Callers keep a slow poll as the
+       safety net if streaming is unavailable. */
+    stream(path, query, onEvent) {
+      let closed = false, es = null, retry = 0, timer = null;
+      const schedule = ms => {
+        if (closed) return;
+        clearTimeout(timer);
+        timer = setTimeout(connect, ms);
+      };
+      const connect = async () => {
+        if (closed) return;
+        if (typeof EventSource === 'undefined') return;
+        let token;
+        try { token = await this._token(); }
+        catch (e) { schedule(2000); return; }
+        if (closed) return;
+        if (es) try { es.close(); } catch (e) {}
+        let url = this.databaseURL + '/' + path +
+          '.json?auth=' + encodeURIComponent(token);
+        if (query) Object.keys(query).forEach(k => {
+          url += '&' + k + '=' + encodeURIComponent(JSON.stringify(query[k]));
+        });
+        try { es = new EventSource(url); }
+        catch (e) { schedule(2000); return; }
+        ['put', 'patch'].forEach(type => {
+          es.addEventListener(type, e => {
+            retry = 0;
+            try {
+              const d = JSON.parse(e.data);
+              onEvent({ type, path: d.path || '/', data: d.data });
+            } catch (err) {}
+          });
+        });
+        es.addEventListener('auth_revoked', () => {
+          if (this.session) this.session.expiresAt = 0;
+          try { es.close(); } catch (e) {}
+          schedule(100);
+        });
+        es.addEventListener('cancel', () => {
+          try { es.close(); } catch (e) {}
+          schedule(3000);
+        });
+        es.onerror = () => {
+          if (closed) return;
+          try { es.close(); } catch (e) {}
+          schedule(Math.min(5000, 300 * Math.pow(2, retry++)));
+        };
+        /* Reconnect with a fresh token shortly before this one
+           expires, so the stream never drops on auth. */
+        if (this.session && this.session.expiresAt) {
+          const left = this.session.expiresAt - Date.now() - 60000;
+          if (left > 5000) schedule(left);
+        }
+      };
+      connect();
+      return () => {
+        closed = true;
+        clearTimeout(timer);
+        if (es) try { es.close(); } catch (e) {}
+      };
+    }
     /* Create-only write: duplicate key returns existing, never overwrites.
        Rules for own-record nodes (pairing requests, orders, commands,
        admin queue, security events) grant read only when data already
@@ -461,7 +528,7 @@
     }
     async getCatalog() { return this._catalogLocal(await this._get(P.catalog)); }
     /* Previous website-admin reports, read-only direct from same
-       Firebase (rules: active staff stock, active Admin owner).
+       Firebase (rules: active staff stock + owner (any role)).
        Lets phone/PWA show old reports without waiting for computer. */
     async getLegacyReports() {
       const one = async path => { try { return await this._get(path); }

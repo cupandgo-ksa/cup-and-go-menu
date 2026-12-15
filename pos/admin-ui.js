@@ -1439,7 +1439,7 @@
      Design matches the file background: white pinstripe glass,
      dark text, gold border — no maroon popup. */
   var OO = window.CNGOnlineOrders;
-  var ooCache = [], ooBusy = {}, ooSeen = {}, ooFilter = 'ready';
+  var ooCache = [], ooRaw = {}, ooBusy = {}, ooSeen = {}, ooFilter = 'ready';
   var ooPopupKey = null, ooPopupLater = {};
   var ooReportMode = 'day';
   var ooDay = OO ? OO.dayKey(Date.now()) : '';
@@ -1448,31 +1448,46 @@
   var ooReportTouched = false, ooReportViewKey = null;
   function ooT(en, arb) { return ui.getLang() === 'ar' ? arb : en; }
   function ooUserName() { var u = ui.getUser(); return (u && u.name) || 'Cashier'; }
-  function ooFetch() {
+  function ooRebuild() {
+    ooCache = Object.keys(ooRaw).map(function (k) {
+      return OO.normalize(k, ooRaw[k]);
+    }).filter(Boolean).sort(function (a, b) { return b.ts - a.ts; });
+    return ooCache;
+  }
+  function ooMergeRaw(map) {
+    var changed = false;
+    Object.keys(map || {}).forEach(function (k) {
+      if (!map[k] || typeof map[k] !== 'object') return;
+      if (JSON.stringify(ooRaw[k]) !== JSON.stringify(map[k])) {
+        ooRaw[k] = map[k]; changed = true;
+      }
+    });
+    if (changed) ooRebuild();
+    return changed;
+  }
+  /* days=40 full report fetch; days=3 light safety check. Merges
+     into ooRaw so a light fetch never drops older history. */
+  function ooFetch(days) {
     if (!OO || !live.transport || !live.transport._get)
       return Promise.resolve(ooCache);
+    var full = !days || days >= 40;
     var ready = live.ensureStaffSession
       ? live.ensureStaffSession().catch(function () { return false; })
       : Promise.resolve(true);
     return ready.then(function () {
-      var q = { orderBy: 'timestamp', startAt: Date.now() - 40 * 24 * 3600 * 1000 };
+      var q = { orderBy: 'timestamp',
+        startAt: Date.now() - (full ? 40 : days) * 24 * 3600 * 1000 };
       return Promise.all([
         live.transport._get('customerOrders', q).catch(function () { return null; }),
-        live.transport._get('customerOrderHistory', q).catch(function () { return null; }),
+        full ? live.transport._get('customerOrderHistory', q)
+          .catch(function () { return null; }) : Promise.resolve(null),
         live.transport._get('publicSettings/onlineDeliveryOn').catch(function () { return null; }),
         live.transport._get('publicSettings/onlineDeliveryMessage').catch(function () { return null; })
       ]);
     }).then(function (r) {
       if (r[2] !== null && r[2] !== undefined) ooDeliveryOn = r[2] !== false;
       if (typeof r[3] === 'string') ooDeliveryMsg = r[3];
-      var map = {};
-      [r[0], r[1]].forEach(function (m) {
-        Object.keys(m || {}).forEach(function (k) {
-          var o = OO.normalize(k, m[k]); if (o) map[k] = o;
-        });
-      });
-      ooCache = Object.keys(map).map(function (k) { return map[k]; })
-        .sort(function (a, b) { return b.ts - a.ts; });
+      ooMergeRaw(r[0]); ooMergeRaw(r[1]);
       return ooCache;
     }).catch(function () { return ooCache; });
   }
@@ -1987,57 +2002,104 @@
       ooPopupLater[o.key] = Date.now();
       ooPopupKey = null; back.remove();
     };
-    ooBind(back, function () { ooDriverPopup(null); ooAlertPoll(); });
+    ooBind(back, function () { ooDriverPopup(null); ooAlertRender(); });
   }
-  function ooAlertPoll() {
+  function ooAlertRender() {
     var u = ui.getUser();
     if (!OO || !u || u.role !== 'employee' ||
         document.body.classList.contains('authMode')) {
       ooPill.style.display = 'none'; ooDriverPopup(null); return;
     }
-    ooFetch().then(function (list) {
-      var ready = list.filter(function (o) {
-        return o.fulfillment !== 'pickup' && o.status === 'ready' &&
-          !o.sentToDriver && Date.now() - o.ts < 12 * 3600 * 1000;
-      });
-      if (!ready.length) {
-        ooPill.style.display = 'none'; ooDriverPopup(null); return;
-      }
-      ooPill.style.display = 'inline-flex';
-      ooPill.innerHTML = ooT('Ready for delivery', 'جاهز للتوصيل') +
-        ' <span style="background:#a31636;color:#fff;border-radius:999px;' +
-        'min-width:22px;height:22px;display:inline-flex;align-items:center;' +
-        'justify-content:center;font-size:12px;padding:0 6px">' + ready.length + '</span>';
-      var unseen = ready.filter(function (o) { return !ooSeen[o.key]; });
-      if (unseen.length) {
-        unseen.forEach(function (o) { ooSeen[o.key] = 1; });
-        try { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); } catch (e) {}
-        ooSpeakDriver(unseen[0]);
-        try {
-          var AC = window.AudioContext || window.webkitAudioContext;
-          if (AC) {
-            var ctx = ooAlertPoll._ctx || (ooAlertPoll._ctx = new AC());
-            [0, 0.28].forEach(function (off) {
-              var osc = ctx.createOscillator(), g = ctx.createGain();
-              osc.frequency.value = 1175;
-              g.gain.setValueAtTime(0.0001, ctx.currentTime + off);
-              g.gain.exponentialRampToValueAtTime(0.2, ctx.currentTime + off + 0.02);
-              g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + off + 0.22);
-              osc.connect(g); g.connect(ctx.destination);
-              osc.start(ctx.currentTime + off); osc.stop(ctx.currentTime + off + 0.24);
-            });
-          }
-        } catch (e) {}
-      }
-      var pop = OO.driverPopupOrder(ready.filter(function (o) {
-        return !(ooPopupLater[o.key] &&
-          Date.now() - ooPopupLater[o.key] < 10 * 60 * 1000);
-      }));
-      ooDriverPopup(pop);
+    var ready = ooCache.filter(function (o) {
+      return o.fulfillment !== 'pickup' && o.status === 'ready' &&
+        !o.sentToDriver && Date.now() - o.ts < 12 * 3600 * 1000;
     });
+    if (!ready.length) {
+      ooPill.style.display = 'none'; ooDriverPopup(null); return;
+    }
+    ooPill.style.display = 'inline-flex';
+    ooPill.innerHTML = ooT('Ready for delivery', 'جاهز للتوصيل') +
+      ' <span style="background:#a31636;color:#fff;border-radius:999px;' +
+      'min-width:22px;height:22px;display:inline-flex;align-items:center;' +
+      'justify-content:center;font-size:12px;padding:0 6px">' + ready.length + '</span>';
+    var unseen = ready.filter(function (o) { return !ooSeen[o.key]; });
+    if (unseen.length) {
+      unseen.forEach(function (o) { ooSeen[o.key] = 1; });
+      try { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); } catch (e) {}
+      ooSpeakDriver(unseen[0]);
+      try {
+        var AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) {
+          var ctx = ooAlertRender._ctx || (ooAlertRender._ctx = new AC());
+          [0, 0.28].forEach(function (off) {
+            var osc = ctx.createOscillator(), g = ctx.createGain();
+            osc.frequency.value = 1175;
+            g.gain.setValueAtTime(0.0001, ctx.currentTime + off);
+            g.gain.exponentialRampToValueAtTime(0.2, ctx.currentTime + off + 0.02);
+            g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + off + 0.22);
+            osc.connect(g); g.connect(ctx.destination);
+            osc.start(ctx.currentTime + off); osc.stop(ctx.currentTime + off + 0.24);
+          });
+        }
+      } catch (e) {}
+    }
+    var pop = OO.driverPopupOrder(ready.filter(function (o) {
+      return !(ooPopupLater[o.key] &&
+        Date.now() - ooPopupLater[o.key] < 10 * 60 * 1000);
+    }));
+    ooDriverPopup(pop);
   }
-  setInterval(ooAlertPoll, 8000);
-  setTimeout(ooAlertPoll, 3000);
+  /* INSTANT (Mohammed 2026-12-15 06:20): computer Ready must reach
+     this phone with no delay. Firebase SSE stream pushes the
+     change the moment it lands -> popup + male voice at once.
+     The old 8s poll of 40 days is now only a light 20s safety
+     check (3 days) in case the stream drops. */
+  var ooStreamClose = null;
+  function ooOnStreamEvent(ev) {
+    var parts = String(ev.path || '/').split('/').filter(Boolean);
+    var changed = false;
+    function one(k, raw) { var m = {}; m[k] = raw; return ooMergeRaw(m); }
+    if (!parts.length) {
+      if (ev.type === 'patch') {
+        Object.keys(ev.data || {}).forEach(function (k) {
+          changed = one(k, Object.assign({}, ooRaw[k] || {},
+            ev.data[k] || {})) || changed;
+        });
+      } else if (ev.data) changed = ooMergeRaw(ev.data);
+    } else if (parts.length === 1) {
+      if (ev.data && typeof ev.data === 'object') {
+        changed = one(parts[0], ev.type === 'patch'
+          ? Object.assign({}, ooRaw[parts[0]] || {}, ev.data) : ev.data);
+      }
+    } else {
+      var raw = Object.assign({}, ooRaw[parts[0]] || {});
+      raw[parts[1]] = ev.data;
+      changed = one(parts[0], raw);
+    }
+    if (changed) ooAlertRender();
+  }
+  function ooEnsureStream() {
+    if (ooStreamClose || !OO || !live.transport || !live.transport.stream)
+      return;
+    var start = function () {
+      if (ooStreamClose) return;
+      ooStreamClose = live.transport.stream('customerOrders',
+        { orderBy: 'timestamp', startAt: Date.now() - 3 * 24 * 3600 * 1000 },
+        ooOnStreamEvent);
+    };
+    if (live.ensureStaffSession)
+      live.ensureStaffSession().then(start).catch(start);
+    else start();
+  }
+  function ooAlertPoll() {
+    ooEnsureStream();
+    ooAlertRender();
+    ooFetch(3).then(ooAlertRender);
+  }
+  ooEnsureStream();
+  setInterval(ooEnsureStream, 5000);
+  setInterval(ooAlertPoll, 20000);
+  setTimeout(ooAlertPoll, 500);
 
   /* ---------- sector renderers ---------- */
   var RENDER = {
