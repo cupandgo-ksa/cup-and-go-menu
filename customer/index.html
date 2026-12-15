@@ -933,15 +933,15 @@ html.lang-ar .bottom-nav .nav-item span:last-child{direction:rtl!important;unico
    starts on-screen in Arabic (RTL page) too; each item keeps its own
    dir (rtl for Arabic text). Equal gaps: every item is followed by one
    identical separator with fixed margins, no per-item padding. */
-.cng-headline{margin:14px 12px 14px;min-height:66px;box-sizing:border-box;display:flex;align-items:center;gap:8px;padding:11px;border-radius:20px;background:#fff;border:1px solid #e7eaf0;box-shadow:0 8px 24px rgba(20,27,43,.07);overflow:hidden}
+.cng-headline{margin:14px 12px 14px;min-height:72px;box-sizing:border-box;display:flex;align-items:center;gap:9px;padding:12px;border-radius:20px;background:#fff;border:1px solid #e7eaf0;box-shadow:0 8px 24px rgba(20,27,43,.07);overflow:hidden}
 /* Equal 14px gaps above/below headline, same as other frames: banner 22px bottom margin off while headline shows. */
 #tab-home:has(>#cngHeadline:not([hidden]))>#sliderContainer{margin-bottom:0!important}
-.cng-headline-badge{flex:0 0 auto;font-size:17px;animation:cngHlPulse 1.6s ease-in-out infinite}
+.cng-headline-badge{flex:0 0 auto;font-size:23px;line-height:1;animation:cngHlPulse 1.6s ease-in-out infinite}
 .cng-headline-viewport{flex:1;overflow:hidden;direction:ltr;-webkit-mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent);mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent)}
-.cng-headline-track{display:flex;width:max-content;direction:ltr;white-space:nowrap;color:#5b2333;font-size:13.5px;font-weight:800;animation:cngHlScroll 28s linear infinite;will-change:transform}
+.cng-headline-track{display:flex;align-items:center;width:max-content;direction:ltr;white-space:nowrap;color:#5b2333;font-size:17.5px;line-height:1.3;font-weight:900;letter-spacing:.1px;animation:cngHlScroll 30s linear infinite;will-change:transform}
 .cng-headline:active .cng-headline-track{animation-play-state:paused}
 .cng-headline-track .cng-hl-item{display:inline-flex;align-items:center;gap:6px}
-.cng-headline-track .cng-hl-sep{margin:0 16px;color:#b8860b}
+.cng-headline-track .cng-hl-sep{margin:0 18px;color:#b8860b;font-size:15px}
 .cng-headline-track b{color:#b8860b}
 @keyframes cngHlScroll{from{transform:translateX(0)}to{transform:translateX(-50%)}}
 @keyframes cngHlPulse{0%,100%{transform:scale(1) rotate(-6deg)}50%{transform:scale(1.18) rotate(6deg)}}
