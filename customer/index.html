@@ -5621,9 +5621,9 @@ async function cngShortenUrl(u){
   };
   window.cngOnlineClosedMessage=function(){
     var m='';try{m=String((window.__latestCustomerSettings||{}).onlineDeliveryMessage||'').trim();}catch(e){}
-    if(m)return m;
-    return tr('Delivery is paused for a short time due to a technical issue. It will be back very soon — pickup from the shop is available.',
-              'التوصيل متوقف مؤقتاً بسبب مشكلة فنية، وسيعود قريباً جداً إن شاء الله. الاستلام من المتجر متاح الآن.');
+    if(m&&!/مشكلة|فنية|problem|technical/i.test(m))return m;
+    return tr('Delivery is temporarily unavailable right now. We will be back very soon — pickup from the shop is available.',
+              'التوصيل غير متاح مؤقتاً في الوقت الحالي، وسنعود لخدمتكم قريباً جداً إن شاء الله. الاستلام من المتجر متاح الآن.');
   };
   /* Delivery OFF glass popup: polite words so the customer happily
      comes back. Lines appear one by one (staggered fade/slide) so a
@@ -5636,16 +5636,16 @@ async function cngShortenUrl(u){
     set('cngDelOffBadge',tr('Delivery paused for a short time','التوصيل متوقف مؤقتاً'));
     set('cngDelOffTitle',tr('Sorry, dear customer 🙏','نعتذر منك عزيزنا العميل 🙏'));
     var lines=ar?[
-      'التوصيل متوقف مؤقتاً بسبب مشكلة فنية بسيطة.',
-      'نعمل على إصلاحها الآن، وسيعود التوصيل قريباً جداً إن شاء الله.',
+      'التوصيل غير متاح مؤقتاً في الوقت الحالي.',
+      'سنعود لخدمتكم بالتوصيل قريباً جداً إن شاء الله.',
       'شكراً لصبرك وتفهمك — وجودك معنا يسعدنا دائماً ❤️'
     ]:[
-      'Delivery is paused for a short time due to a small technical issue.',
-      'We are fixing it now, and delivery will be back very soon.',
+      'Delivery is temporarily unavailable right now.',
+      'We will be back with delivery very soon.',
       'Thank you for your patience — we are always happy to serve you ❤️'
     ];
     var custom='';try{custom=String((window.__latestCustomerSettings||{}).onlineDeliveryMessage||'').trim();}catch(e){}
-    if(custom)lines.splice(1,0,custom);
+    if(custom&&!/مشكلة|فنية|problem|technical/i.test(custom))lines.splice(1,0,custom);
     var box=document.getElementById('cngDelOffLines');
     if(box){
       box.innerHTML='';
