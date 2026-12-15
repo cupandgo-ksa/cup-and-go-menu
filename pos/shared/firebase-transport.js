@@ -361,6 +361,11 @@
       const r = await this._db('PUT', path, next, { ifMatch: cur.etag });
       if (r.status === 412) {
         const now = await this._get(path);
+        /* Own claim landed, response lost, retry 412: successful
+           claim by THIS computer — resume, never drop the print
+           command (live 2026-12-15). */
+        if (now && now.status === 'claimed' && now.claimedBy === computerId)
+          return { claimed: true, resumed: true, record: now };
         return { claimed: false, reason: now ? now.status : 'race', record: now };
       }
       if (!r.ok) throw new Error('claim ' + path + ' failed ' + r.status);
@@ -477,10 +482,16 @@
       return { duplicate: r.duplicate, command: this._commandLocal(r.record) };
     }
     async _listCommands(status) {
-      const [a, b] = await Promise.all([
-        this._listByStatus(P.adminCommands, status),
-        this._listByStatus(P.hardwareCommands, status)]);
-      return a.concat(b).map(c => this._commandLocal(c)).sort((x, y) => x.ts - y.ts);
+      /* Isolate per node: one slow/denied list never kills the
+         hardware print commands. Throw only when BOTH fail. */
+      const settled = await Promise.all([
+        this._listByStatus(P.adminCommands, status)
+          .then(v => ({ v }), e => ({ e })),
+        this._listByStatus(P.hardwareCommands, status)
+          .then(v => ({ v }), e => ({ e }))]);
+      if (settled.every(s => s.e)) throw settled[0].e;
+      return settled.flatMap(s => s.v || [])
+        .map(c => this._commandLocal(c)).sort((x, y) => x.ts - y.ts);
     }
     listQueuedCommands() { return this._listCommands('queued'); }
     listAwaitingCommands() { return this._listCommands('awaiting_computer_confirmation'); }
@@ -577,7 +588,20 @@
       if (!r.ok) throw new Error('setMobilePresence failed ' + r.status);
       return wire;
     }
-    async getMobilePresence() { return this._get(P.mobilePresence); }
+    async getMobilePresence(deviceIds) {
+      /* Rules 18 grants .read only at posMobilePresence/{deviceId},
+         NOT at the parent — a parent list read is permission-denied
+         (live 22:26: phone online, computer Mobile offline).
+         Read each paired device child instead. */
+      if (!Array.isArray(deviceIds) || !deviceIds.length)
+        return this._get(P.mobilePresence);
+      const out = {};
+      await Promise.all(deviceIds.map(async id => {
+        try { const r = await this._get(P.mobilePresence + '/' + id);
+          if (r) out[id] = r; } catch (e) { /* unknown, not offline */ }
+      }));
+      return out;
+    }
     async getComputerStatus() {
       if (!this.computerUid) throw new Error('computerUid config required (from pairing bundle)');
       return this._get(P.computerStatus + '/' + this.computerUid);

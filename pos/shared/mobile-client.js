@@ -175,7 +175,7 @@
           }
           return { status: rec.status, invoice: rec.invoice, error: rec.errorCode || rec.error || '' };
         }
-      } catch (e) { if (e.code !== 'offline') throw e; }
+      } catch (e) { cmd.error = String(e && e.message || e); }
       const local = this.outbox().find(o => o.idempotencyKey === key);
       return local ? { status: local.status, invoice: local.invoice } : { status: 'unknown', invoice: null };
     }
@@ -261,9 +261,14 @@
           results.push({ key: cmd.commandKey, type: cmd.type, status: cmd.status,
             result: sent.command.result });
         } catch (e) {
-          if (e.code !== 'offline') throw e;
+          /* Never throw away the whole flush (phone sat on
+             'Checking print status' forever): keep this command
+             queued with its reason, continue the rest, retry on
+             the next refresh. */
           cmd.status = 'queued_offline';
-          results.push({ key: cmd.commandKey, type: cmd.type, status: 'queued_offline' });
+          cmd.error = String(e && e.message || e);
+          results.push({ key: cmd.commandKey, type: cmd.type,
+            status: 'queued_offline', error: cmd.error });
         }
         const idx = list.findIndex(c => c.commandKey === cmd.commandKey);
         if (idx > -1) list[idx] = cmd;
@@ -282,7 +287,7 @@
             if (['applied', 'rejected'].indexOf(cmd.status) > -1)
               list = list.filter(c => c.commandKey !== cmd.commandKey);
           }
-        } catch (e) { if (e.code !== 'offline') throw e; }
+        } catch (e) { cmd.error = String(e && e.message || e); }
         const idx = list.findIndex(c => c.commandKey === cmd.commandKey);
         if (idx > -1) list[idx] = cmd;
         out.push({ key: cmd.commandKey, type: cmd.type, status: cmd.status, result: cmd.result });

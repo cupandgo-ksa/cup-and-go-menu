@@ -90,43 +90,46 @@
         catch (e) { results.orders.push({ idempotencyKey: key, status: 'error',
           errors: [String(e && e.message || e)] }); }
       };
-      /* New orders first (book + Received by shop), then commands
-         below: a phone Print tap must never wait behind a backlog
-         of old print-failed retries (each can hang 20s on the
-         printer dialog) — that starved the print command and the
-         phone sat on 'Received by shop' (live 2026-12-15). */
+      /* Print commands FIRST (live 2026-12-15 22:47: new mobile sale
+         Received + side toast, phone Print tap never printed): a
+         human Print tap must never wait behind queued/claimed orders,
+         backlog retries (each can hang 20s on the printer dialog) or
+         the ack sweep. A reprint for a not-yet-booked order books
+         that order first inside processCommand, so command-first is
+         safe. Each command list is isolated: one failing list (slow
+         node, denied query) never kills the print commands. */
+      const cmdLists = [
+        () => this.transport.listQueuedCommands(),
+        () => this.transport.listAwaitingCommands
+          ? this.transport.listAwaitingCommands() : [],
+        () => this.transport.listClaimedCommands
+          ? this.transport.listClaimedCommands()
+              .then(list => list.filter(c => c.claimedBy === this.computerId))
+          : []];
+      const cmdSeen = new Set();
+      for (const listFn of cmdLists) {
+        let cmds = [];
+        try { cmds = await listFn(); } catch (e) { cmds = []; }
+        for (const c of cmds || []) {
+          if (!c || !c.commandKey || cmdSeen.has(c.commandKey)) continue;
+          cmdSeen.add(c.commandKey);
+          try { results.commands.push(await this.processCommand(c.commandKey)); }
+          catch (e) { results.commands.push({ commandKey: c.commandKey, status: 'error',
+            errors: [String(e && e.message || e)] }); }
+        }
+      }
       for (const o of queued) await run(o.idempotencyKey);
-      // Crash recovery: orders/commands claimed by this computer but not
+      // Crash recovery: orders claimed by this computer but not
       // finished (printer/power cut) resume; processed index prevents doubles.
       if (this.transport.listClaimedOrders) {
         const claimed = await this.transport.listClaimedOrders().catch(() => []);
         for (const o of claimed)
           if (o.claimedBy === this.computerId) await run(o.idempotencyKey);
       }
-      /* Ack re-sync: an order can print inside while the printed_inside
-         status write-back fails (internet drop at that second). Remote
-         then stays received_by_shop — in neither queued nor claimed
-         list — so the phone showed Sending/queued forever and Retry
-         (create-only duplicate) never healed it. Re-write the ack for
-         pending records every poll, plus one legacy sweep of recent
-         printed records after each computer start/update. No reprint,
-         no second sale: status write only. */
-      let cmds = [];
-      try {
-        cmds = await this.transport.listQueuedCommands();
-        if (this.transport.listAwaitingCommands)
-          cmds = cmds.concat(await this.transport.listAwaitingCommands());
-        if (this.transport.listClaimedCommands)
-          cmds = cmds.concat((await this.transport.listClaimedCommands())
-            .filter(c => c.claimedBy === this.computerId));
-      } catch (e) { if (e.code !== 'offline') throw e; }
-      for (const c of cmds) {
-        try { results.commands.push(await this.processCommand(c.commandKey)); }
-        catch (e) { results.commands.push({ commandKey: c.commandKey, status: 'error',
-          errors: [String(e && e.message || e)] }); }
-      }
-      /* Backlog retries LAST, after new orders + print commands. */
-      for (const u of this.unfinishedOrders()) await run(u.idempotencyKey);
+      /* Backlog retries LAST and bounded: at most 2 per poll, so a
+         pile of old print-failed orders (20s printer hang each) can
+         never starve the next poll's print command. */
+      for (const u of this.unfinishedOrders().slice(0, 2)) await run(u.idempotencyKey);
       await this._resyncAcks().catch(() => {});
       return results;
     }
@@ -142,7 +145,7 @@
              orders alike print straight inside. */
           return this.releaseHeldOrder(key, { acceptPaidTotal: true });
         }
-        if (rec.noPrint) {
+        if (rec.noPrint && !rec.printWanted) {
           /* Auto-print tick OFF when this order booked: sale is saved,
              no inside print was wanted. A duplicate/resubmit (phone
              auto-refresh, Retry) must NEVER print it later — only an
@@ -242,7 +245,11 @@
       const rec = processed[key] || { status: 'received_by_shop', invoice: sale ? sale.invoice : null, printCount: 0 };
       if (rec.printCount > 0) { rec.status = 'printed_inside'; return rec; }
       const holdPrint = !!(order && order.note === 'cng:hold-print');
-      if (!(opts && opts.manual) && (holdPrint || !this._autoPrintOn())) {
+      /* A human Print tap (reprint command) sets printWanted: from
+         then on automatic retries print even with the auto-print
+         tick OFF / hold-print note, until it actually prints. */
+      if (!(opts && opts.manual) && !rec.printWanted &&
+          (holdPrint || !this._autoPrintOn())) {
         /* Mobile receipt animation: the sale is submitted/saved at
            once with a hold-print flag; it prints inside ONLY when
            staff tap Print on the phone (manual reprint command).
@@ -287,10 +294,11 @@
       rec.lastPrintAttemptAt = Date.now();
       rec.printAttempts = (rec.printAttempts || 0) + 1;
       processed[key] = rec; this.storage.save(this.keys.processed, processed);
-      const html = this.receiptHTML(order, sale, this.getSettings());
+      const html = this._receiptHTMLSafe(order, sale);
       let ok = false;
       try { ok = !!(await this.printer.print(html)); } catch (e) { ok = false; }
-      if (ok) { rec.printCount += 1; rec.status = 'printed_inside'; delete rec.noPrint; }
+      if (ok) { rec.printCount += 1; rec.status = 'printed_inside';
+        delete rec.noPrint; delete rec.printWanted; }
       else rec.status = 'received_print_failed';   // sale stays saved; retry same invoice
       rec.ackPending = true;
       processed[key] = rec; this.storage.save(this.keys.processed, processed);
@@ -303,6 +311,33 @@
       if (sale && this.transport.publishReceipt)
         await this.transport.publishReceipt(sale).catch(() => {});
       return Object.assign({ sale: sale || null, receiptHTML: html }, rec);
+    }
+    /* Exact receipt template first; if it ever throws for one sale,
+       a plain fallback receipt still prints (invoice/items/total)
+       instead of the command dying rejected and no paper coming
+       out. Selling never stops, print or no print. */
+    _receiptHTMLSafe(order, sale) {
+      try { return this.receiptHTML(order, sale, this.getSettings()); }
+      catch (e) {
+        const s = sale || order || {};
+        const esc = x => String(x == null ? '' : x)
+          .replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
+            '>': '&gt;', '"': '&quot;' }[c]));
+        const rows = (s.items || []).map(i =>
+          '<div style="display:flex;justify-content:space-between"><span>' +
+          esc(i.name) + ' x' + esc(i.qty) + '</span><b>' +
+          (Math.round((i.price || 0) * (i.qty || 0) * 100) / 100).toFixed(2) +
+          '</b></div>').join('');
+        return '<div style="font-family:Arial,sans-serif;width:72mm;color:#000">' +
+          '<h2 style="text-align:center;margin:4px 0">CUP AND GO</h2>' +
+          (s.invoice ? '<div style="text-align:center">Invoice #' +
+            esc(s.invoice) + '</div>' : '') + rows +
+          '<div style="display:flex;justify-content:space-between;' +
+          'border-top:1px dashed #000;margin-top:6px;padding-top:6px">' +
+          '<b>TOTAL</b><b>SAR ' +
+          (Math.round((s.total || 0) * 100) / 100).toFixed(2) +
+          '</b></div><div style="text-align:center">THANK YOU</div></div>';
+      }
     }
     /* Retry print after printer failure: same invoice, no second sale. */
     async retryPrint(key, opts) {
@@ -323,6 +358,7 @@
       rec.printCount = (rec.printCount || 0) + 1;
       rec.status = 'printed_inside';
       delete rec.noPrint;
+      delete rec.printWanted;
       rec.ackPending = true;
       processed[key] = rec; this.storage.save(this.keys.processed, processed);
       try {
@@ -364,7 +400,14 @@
       const pending = keys.filter(k => processed[k].ackPending);
       const legacy = this._ackResyncDone ? []
         : keys.filter(k => processed[k].status === 'printed_inside').slice(-100);
-      const targets = [...new Set(pending.concat(legacy))];
+      /* Bounded per poll: the legacy sweep rewrote up to 100 acks
+         (200 requests on weak internet) and, if any one failed,
+         repeated the whole sweep EVERY poll — the tick never
+         finished and print commands starved (live 2026-12-15).
+         Legacy runs once per start; ackPending records keep
+         retrying, at most 12 writes per poll. */
+      const targets = [...new Set(pending.concat(legacy))].slice(0, 12);
+      if (legacy.length) this._ackResyncDone = true;
       let allOk = true;
       for (const key of targets) {
         const rec = this.processed()[key];
@@ -440,10 +483,44 @@
           let order = sale;
           if (!order && rkey && this.transport.getOrder)
             order = await this.transport.getOrder(rkey, 'computer').catch(() => null);
+          /* Commands run before queued orders now: if this sale is
+             not booked yet, book it first (same invoice path), then
+             print — never reject a Print tap as invoice-not-found. */
+          if (!sale && rkey && order &&
+              (order.status === 'queued' || order.status === 'claimed')) {
+            await this.processOrder(rkey).catch(() => {});
+            sale = this.sales().find(s => s.idempotencyKey === rkey) || sale;
+            if (sale) order = sale;
+          }
           if (!order) throw new Error('invoice-not-found');
+          /* Human Print tap: remember print is wanted so automatic
+             retries keep trying (tick off / hold-print included)
+             until paper actually comes out. */
+          if (rkey) {
+            const proc = this.processed();
+            if (proc[rkey]) { proc[rkey].printWanted = true;
+              this.storage.save(this.keys.processed, proc); }
+          }
           const printed = !!(await this.printer.print(
-            this.receiptHTML(order, sale, this.getSettings())));
+            this._receiptHTMLSafe(order, sale)));
           if (printed && rkey) await this._markPrinted(rkey, sale);
+          else if (rkey) {
+            /* Print failed: move to print-failed so the computer
+               itself auto-retries with backoff (phone may close);
+               sale stays saved, same invoice, no duplicate. */
+            const proc = this.processed();
+            if (proc[rkey] && !(proc[rkey].printCount > 0)) {
+              proc[rkey].status = 'received_print_failed';
+              proc[rkey].printWanted = true;
+              delete proc[rkey].noPrint;
+              proc[rkey].printAttempts = (proc[rkey].printAttempts || 0) + 1;
+              proc[rkey].lastPrintAttemptAt = Date.now();
+              this.storage.save(this.keys.processed, proc);
+              await this._writeStatusChain(rkey,
+                { status: 'received_print_failed',
+                  invoice: proc[rkey].invoice }).catch(() => {});
+            }
+          }
           result = { printed, invoice: sale ? sale.invoice : null,
             actorName: cmd.actorName,
             actorRole: cmd.actorRole || 'admin', deviceId: cmd.deviceId };
@@ -458,7 +535,12 @@
       const rec = { status: 'applied', result: result == null ? 'ok' : result };
       applied[key] = rec; this.storage.save(this.keys.appliedCommands, applied);
       await this._writeCommand(key, rec);
-      await this.publishCatalog().catch(() => {});  // phone sees the change
+      /* Catalog publish is background work: time-box it so a slow
+         publish can never block the tick / next print command.
+         The listener background chain republishes on change. */
+      await Promise.race([
+        this.publishCatalog().catch(() => {}),
+        new Promise(r => setTimeout(r, 5000))]);
       return rec;
     }
     async _writeCommand(key, patch) {
@@ -598,7 +680,7 @@
     unfinishedOrders() {
       const processed = this.processed();
       return Object.keys(processed)
-        .filter(k => !processed[k].noPrint &&
+        .filter(k => (!processed[k].noPrint || processed[k].printWanted) &&
           (['held_for_admin', 'received_print_failed'].includes(processed[k].status) ||
           (processed[k].status === 'received_by_shop' && !(processed[k].printCount > 0))))
         .map(k => ({ idempotencyKey: k, status: processed[k].status, invoice: processed[k].invoice }));
