@@ -1018,6 +1018,24 @@ html.lang-ar .bottom-nav .nav-item span:last-child{direction:rtl!important;unico
         </div>
     </div>
 
+    <!-- DELIVERY OFF POPUP (2026-12-15): online delivery toggle OFF.
+         Polite temporary-closed message, lines animate one by one,
+         pickup stays available. Glass-lite: card blur only. -->
+    <div class="modal notranslate" id="cngDeliveryOffModal" translate="no" onclick="closeModalOverlay(event, 'cngDeliveryOffModal')">
+        <div class="modal-box cng-deloff-box" onclick="event.stopPropagation()" style="text-align:center; padding:26px 20px;">
+            <button type="button" class="cng-modal-close" onclick="closeModal('cngDeliveryOffModal')" aria-label="Close">✕</button>
+            <div class="cng-deloff-art" aria-hidden="true"><span class="cng-deloff-emoji">🛵</span><span class="cng-deloff-zzz">💤</span><span class="cng-closed-star s1">✦</span><span class="cng-closed-star s2">✦</span></div>
+            <div id="cngDelOffBadge" class="cng-deloff-badge"></div>
+            <h2 id="cngDelOffTitle" style="margin:8px 0 10px; padding:0 34px; font-weight:900; font-size:19px; color:#783344;"></h2>
+            <div id="cngDelOffLines" class="cng-deloff-lines" aria-live="polite"></div>
+            <div id="cngDelOffPickup" class="cng-deloff-pickup"></div>
+            <div style="display:flex; gap:10px; margin-top:18px;">
+                <button type="button" id="cngDelOffPickupBtn" onclick="window.cngDelOffChoosePickup&&window.cngDelOffChoosePickup()" style="flex:1.2; border:0; border-radius:14px; padding:13px 8px; background:linear-gradient(135deg,#783344,#a34a5e); color:#fff; font-weight:900; font-family:inherit; font-size:13px; cursor:pointer; min-height:48px; box-shadow:0 10px 24px rgba(120,51,68,.28);"></button>
+                <button type="button" id="cngDelOffOkBtn" onclick="closeModal('cngDeliveryOffModal')" style="flex:1; border:1px solid rgba(120,51,68,.22); border-radius:14px; padding:13px 8px; background:rgba(255,255,255,.72); color:#783344; font-weight:900; font-family:inherit; font-size:13px; cursor:pointer; min-height:48px;"></button>
+            </div>
+        </div>
+    </div>
+
     <!-- FIX 19G — iPhone install steps (Safari has no install prompt): Share → Add to Home Screen. -->
     <div class="modal notranslate" id="cngInstallIosModal" translate="no" onclick="closeModalOverlay(event, 'cngInstallIosModal')">
         <div class="modal-box" onclick="event.stopPropagation()" style="text-align:center; padding: 26px 20px;">
@@ -2627,7 +2645,8 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
               await appDialog(isArabic?'التوصيل غير متاح الآن. يمكنك الاستلام من المتجر.':'Delivery is not available right now. Pickup from the shop is available.',{icon:cngIcon('warn')});return;
             }
             if(typeof window.cngOnlineDeliveryOn==='function'&&!window.cngOnlineDeliveryOn()&&(typeof window.cngCurrentFulfillment!=='function'||window.cngCurrentFulfillment()!=='pickup')){
-              await appDialog(window.cngOnlineClosedMessage(),{icon:cngIcon('warn')});return;
+              if(typeof window.cngShowDeliveryOffPopup==='function')window.cngShowDeliveryOffPopup();
+              else await appDialog(window.cngOnlineClosedMessage(),{icon:cngIcon('warn')});return;
             }
             if(window.cngCheckoutBusy)return;window.cngCheckoutBusy=true;
             try {
@@ -5213,7 +5232,7 @@ function cngApplyFulfillmentChoice(){
  try{if(typeof window.cngApplyDeliveryHours==='function')window.cngApplyDeliveryHours();}catch(e){}
 }
 window.cngApplyFulfillmentChoice=cngApplyFulfillmentChoice;
-document.getElementById('coChooseDelivery').onclick=function(){window.cngFulfillmentChoice='delivery';cngApplyFulfillmentChoice();};
+document.getElementById('coChooseDelivery').onclick=function(){window.cngFulfillmentChoice='delivery';cngApplyFulfillmentChoice();try{if(typeof window.cngOnlineDeliveryOn==='function'&&!window.cngOnlineDeliveryOn()&&typeof window.cngShowDeliveryOffPopup==='function')window.cngShowDeliveryOffPopup();}catch(e){}};
 document.getElementById('coChoosePickup').onclick=function(){window.cngFulfillmentChoice='pickup';cngApplyFulfillmentChoice();};
  function valid(p){return !!p&&typeof p.lat==='number'&&Number.isFinite(p.lat)&&Math.abs(p.lat)<=90&&typeof p.lng==='number'&&Number.isFinite(p.lng)&&Math.abs(p.lng)<=180;}
  function mapURL(p){return valid(p)?'https://www.google.com/maps?q='+p.lat.toFixed(6)+','+p.lng.toFixed(6):'';}
@@ -5603,8 +5622,51 @@ async function cngShortenUrl(u){
   window.cngOnlineClosedMessage=function(){
     var m='';try{m=String((window.__latestCustomerSettings||{}).onlineDeliveryMessage||'').trim();}catch(e){}
     if(m)return m;
-    return tr('Online delivery is closed right now. Please try again later.',
-              'التوصيل الإلكتروني مغلق الآن. يرجى المحاولة لاحقاً.');
+    return tr('Delivery is paused for a short time due to a technical issue. It will be back very soon — pickup from the shop is available.',
+              'التوصيل متوقف مؤقتاً بسبب مشكلة فنية، وسيعود قريباً جداً إن شاء الله. الاستلام من المتجر متاح الآن.');
+  };
+  /* Delivery OFF glass popup: polite words so the customer happily
+     comes back. Lines appear one by one (staggered fade/slide) so a
+     longer message never crowds the card. Custom admin message, when
+     set, is shown as its own line. Pickup button switches checkout
+     to pickup and closes. */
+  window.cngShowDeliveryOffPopup=function(){
+    var ar=(typeof isArabic!=='undefined')?isArabic:true;
+    function set(id,t){var e=document.getElementById(id);if(e)e.textContent=t;}
+    set('cngDelOffBadge',tr('Delivery paused for a short time','التوصيل متوقف مؤقتاً'));
+    set('cngDelOffTitle',tr('Sorry, dear customer 🙏','نعتذر منك عزيزنا العميل 🙏'));
+    var lines=ar?[
+      'التوصيل متوقف مؤقتاً بسبب مشكلة فنية بسيطة.',
+      'نعمل على إصلاحها الآن، وسيعود التوصيل قريباً جداً إن شاء الله.',
+      'شكراً لصبرك وتفهمك — وجودك معنا يسعدنا دائماً ❤️'
+    ]:[
+      'Delivery is paused for a short time due to a small technical issue.',
+      'We are fixing it now, and delivery will be back very soon.',
+      'Thank you for your patience — we are always happy to serve you ❤️'
+    ];
+    var custom='';try{custom=String((window.__latestCustomerSettings||{}).onlineDeliveryMessage||'').trim();}catch(e){}
+    if(custom)lines.splice(1,0,custom);
+    var box=document.getElementById('cngDelOffLines');
+    if(box){
+      box.innerHTML='';
+      lines.forEach(function(t,i){
+        var d=document.createElement('p');
+        d.className='cng-deloff-line';
+        d.style.animationDelay=(0.25+i*0.85)+'s';
+        d.textContent=t;
+        box.appendChild(d);
+      });
+    }
+    set('cngDelOffPickup',tr('🏪 Pickup from the shop is available now','🏪 الاستلام من المتجر متاح الآن'));
+    set('cngDelOffPickupBtn',tr('Pickup from shop','استلام من المتجر'));
+    set('cngDelOffOkBtn',tr('Okay','حسناً'));
+    if(typeof window.openModal==='function')window.openModal('cngDeliveryOffModal');
+  };
+  window.cngDelOffChoosePickup=function(){
+    window.cngFulfillmentChoice='pickup';
+    try{if(typeof window.cngApplyFulfillmentChoice==='function')window.cngApplyFulfillmentChoice();}catch(e){}
+    try{if(typeof window.cngApplyDeliveryHours==='function')window.cngApplyDeliveryHours();}catch(e){}
+    if(typeof window.closeModal==='function')window.closeModal('cngDeliveryOffModal');
   };
   window.cngApplyDeliveryHours=function(){
     var on=true;
@@ -9003,7 +9065,22 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
  document.addEventListener('DOMContentLoaded',function(){window.cngRenderHeadline();});
  try{var _at=applyTranslations;applyTranslations=function(){var v=_at.apply(this,arguments);try{window.cngRenderHeadline();}catch(e){}return v;};}catch(e){}
 })();
-</script></body>
+</script><style id="cng-delivery-off-css">
+/* Delivery OFF popup: glass card (modal-box blur from glass-lite),
+   no background box behind emoji, lines one by one. Transform/opacity
+   only — light on iPhone. */
+#cngDeliveryOffModal .modal-box{border-radius:24px!important}
+.cng-deloff-art{position:relative;width:104px;height:88px;margin:0 auto 4px;display:grid;place-items:center;background:none;border:none;outline:none;box-shadow:none;animation:cngClosedFloat 3.2s ease-in-out infinite}
+.cng-deloff-emoji{font-size:58px;line-height:1;filter:drop-shadow(0 8px 12px rgba(120,51,68,.22))}
+.cng-deloff-zzz{position:absolute;top:2px;inset-inline-end:8px;font-size:24px;animation:cngClosedZ 2.4s ease-in-out infinite}
+.cng-deloff-badge{display:inline-block;padding:5px 14px;border-radius:999px;background:rgba(120,51,68,.10);border:1px solid rgba(201,162,39,.45);color:#783344;font-size:11px;font-weight:900}
+.cng-deloff-lines{min-height:86px;display:flex;flex-direction:column;justify-content:center;gap:7px}
+.cng-deloff-line{margin:0;font-size:13px;line-height:1.75;font-weight:700;color:#4c3a40;opacity:0;transform:translateY(10px);animation:cngDelOffLine .65s ease forwards}
+.cng-deloff-pickup{margin-top:12px;padding:10px 12px;border-radius:14px;background:rgba(255,255,255,.66);border:1px solid rgba(255,255,255,.85);outline:1px solid rgba(201,162,39,.22);color:#34704c;font-size:12.5px;font-weight:900;opacity:0;transform:translateY(10px);animation:cngDelOffLine .65s 2.9s ease forwards}
+@keyframes cngDelOffLine{to{opacity:1;transform:translateY(0)}}
+@media (prefers-reduced-motion:reduce){.cng-deloff-art,.cng-deloff-zzz{animation:none!important}.cng-deloff-line,.cng-deloff-pickup{animation:none!important;opacity:1!important;transform:none!important}}
+</style>
+</body>
 </html>
 
 
