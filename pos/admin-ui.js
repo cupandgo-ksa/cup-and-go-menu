@@ -1606,8 +1606,9 @@
     if (!OO || !live.transport || !live.transport._get)
       return Promise.resolve(ooCache);
     var full = !days || days >= 40;
-    var ready = live.ensureStaffSession
-      ? live.ensureStaffSession().catch(function () { return false; })
+    var ready = (live.ensureDriverSession || live.ensureStaffSession)
+      ? (live.ensureDriverSession || live.ensureStaffSession)()
+          .catch(function () { return false; })
       : Promise.resolve(true);
     return ready.then(function () {
       var q = { orderBy: 'timestamp',
@@ -2507,7 +2508,7 @@
   var ooEarlySeen = {};
   try { ooEarlySeen = JSON.parse(
     localStorage.getItem('cngDriverEarlySeen') || '{}') || {}; } catch (e) {}
-  var ooEarlyPopupKey = null, ooEarlyLater = {};
+  var ooEarlyPopupKey = null, ooEarlyLater = {}, ooSpokeAt = {};
   function ooEarlyMark(key) {
     ooEarlySeen[key] = Date.now();
     var keys = Object.keys(ooEarlySeen);
@@ -2593,7 +2594,10 @@
     if (earlyNew.length) {
       earlyNew.forEach(function (o) { ooEarlyMark(o.key); });
       try { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); } catch (e) {}
-      if (!ready.length) ooSpeakDriver(earlyNew[0], true);
+      if (!ready.length) {
+        ooSpokeAt[earlyNew[0].key] = Date.now();
+        ooSpeakDriver(earlyNew[0], true);
+      }
     }
     if (!ready.length) {
       ooDriverPopup(null);
@@ -2602,6 +2606,14 @@
           Date.now() - ooEarlyLater[o.key] < 10 * 60 * 1000);
       })[0] || null;
       ooEarlyPopup(earlyPop);
+      /* Voice repeat: popup still unacknowledged after 90s (driver
+         may have missed the first voice in background) -> speak
+         again, voice only, no music. Stops on OK/Later/Ready. */
+      if (earlyPop && Date.now() - (ooSpokeAt[earlyPop.key] || 0) > 90000) {
+        ooSpokeAt[earlyPop.key] = Date.now();
+        try { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); } catch (e) {}
+        ooSpeakDriver(earlyPop, true);
+      }
       if (early.length) {
         ooPill.style.display = 'inline-flex';
         ooPillSet(ooT('New order — come to the shop',
@@ -2622,6 +2634,7 @@
     var unseen = ready.filter(function (o) { return !ooSeen[o.key]; });
     if (unseen.length) {
       unseen.forEach(function (o) { ooSeen[o.key] = 1; });
+      ooSpokeAt[unseen[0].key] = Date.now();
       try { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); } catch (e) {}
       ooSpeakDriver(unseen[0]);
       try {
@@ -2645,6 +2658,11 @@
         Date.now() - ooPopupLater[o.key] < 10 * 60 * 1000);
     }));
     ooDriverPopup(pop);
+    if (pop && Date.now() - (ooSpokeAt[pop.key] || 0) > 90000) {
+      ooSpokeAt[pop.key] = Date.now();
+      try { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); } catch (e) {}
+      ooSpeakDriver(pop);
+    }
   }
   /* INSTANT (Mohammed 2026-12-15 06:20): computer Ready must reach
      this phone with no delay. Firebase SSE stream pushes the
@@ -2684,8 +2702,9 @@
         { orderBy: 'timestamp', startAt: Date.now() - 3 * 24 * 3600 * 1000 },
         ooOnStreamEvent);
     };
-    if (live.ensureStaffSession)
-      live.ensureStaffSession().then(start).catch(start);
+    if (live.ensureDriverSession || live.ensureStaffSession)
+      (live.ensureDriverSession || live.ensureStaffSession)()
+        .then(start).catch(start);
     else start();
   }
   var ooBundleRefreshAt = 0;
@@ -3617,6 +3636,65 @@
         var s = (cat && cat.settings) || local().settings || {};
         return s.name || s.receiptName || 'CUP AND GO';
       }
+      /* Save reliability (Mohammed 2026-12-16: Dec 14-15 missing
+         from monthly print). A tapped Save only proved a LOCAL
+         save + queued command; the UI still said 'saved', Copy /
+         WhatsApp saved nothing at all, a rejected command was
+         dropped with no retry, and app-data clear wiped the only
+         pending copy. Now: Copy/WhatsApp/PDF save first (cashier),
+         the note says 'sending' until the shop computer confirms
+         (command applied or the date returns in the catalog),
+         pending dates resend automatically on sector open / login
+         / online (live-client flushAll), and a rejection keeps
+         the pending row for retry instead of vanishing. */
+      function catalogOwnerRows() {
+        var cat = live.client.cachedCatalog();
+        return OR.unpack(cat && cat.stock && cat.stock.ownerReports);
+      }
+      function ownerPending() {
+        var pend = local().ownerReport || {};
+        return pend.pendingDates || {};
+      }
+      function reconcileOwnerPending() {
+        var pendDates = ownerPending();
+        var dates = Object.keys(pendDates);
+        if (!dates.length) return;
+        var catRows = catalogOwnerRows();
+        var localRows = (local().ownerReport || {}).rows || [];
+        var changed = false;
+        dates.forEach(function (d) {
+          var catRow = catRows.find(function (r) { return r.date === d; });
+          var localRow = localRows.find(function (r) { return r.date === d; });
+          if (catRow && (!localRow || !localRow.updatedAt ||
+              !catRow.updatedAt || catRow.updatedAt >= localRow.updatedAt)) {
+            delete pendDates[d]; changed = true;
+          }
+        });
+        if (changed) {
+          var st = local();
+          st.ownerReport = st.ownerReport || {};
+          st.ownerReport.pendingDates = pendDates;
+          saveLocal(st);
+        }
+      }
+      function resendOwnerPending() {
+        if (admin) return;
+        reconcileOwnerPending();
+        var pend = local().ownerReport || {};
+        var rows = pend.rows || [];
+        Object.keys(pend.pendingDates || {}).forEach(function (d) {
+          var row = rows.find(function (r) { return r.date === d; });
+          if (!row) return;
+          var outbox = (live.client.commandOutbox
+            ? live.client.commandOutbox() : []) || [];
+          var already = outbox.some(function (c) {
+            return c.type === 'stock.add' && c.payload &&
+              c.payload.kind === 'owner-report' && c.payload.date === d;
+          });
+          if (!already) send('stock.add',
+            { kind: 'owner-report', date: d, report: row });
+        });
+      }
       el.insertAdjacentHTML('beforeend', OR.formHTML('admOwner', admin, { adminPdf: true }));
       function fieldEl(key) {
         return document.getElementById('admOwner-' + key);
@@ -3651,11 +3729,16 @@
         if (!admin) OR.FIELDS.forEach(function (k) {
           fieldEl(k).value = row && row[k] != null ? row[k] : '';
         });
-        document.getElementById('admOwner-note').textContent = row
-          ? 'Saved report loaded: ' + date
-          : 'No saved report for ' + date + (admin
-            ? '. Cashiers enter the daily report.'
-            : '. Enter figures and tap Save Daily.');
+        reconcileOwnerPending();
+        document.getElementById('admOwner-note').textContent =
+          ownerPending()[date]
+            ? ooT('Saved on this phone — sending to the shop computer…',
+                'تم الحفظ على هذا الهاتف — جارٍ الإرسال إلى كمبيوتر المحل…')
+            : row
+              ? 'Saved report loaded: ' + date
+              : 'No saved report for ' + date + (admin
+                ? '. Cashiers enter the daily report.'
+                : '. Enter figures and tap Save Daily.');
         var listEl = document.getElementById('admOwner-daily-list');
         if (listEl) {
           listEl.innerHTML = OR.dailyListHTML(ownerRows(), date);
@@ -3679,9 +3762,44 @@
       });
       dateEl.onchange = function () { loadDate(dateEl.value); };
       if (!admin) OR.FIELDS.forEach(function (k) { fieldEl(k).oninput = recalc; });
-      if (!admin) document.getElementById('admOwnerSave').onclick = function () {
+      function watchOwnerConfirm(date, cmd) {
+        var tries = 0;
+        (function check() {
+          reconcileOwnerPending();
+          if (!ownerPending()[date]) {
+            var note = document.getElementById('admOwner-note');
+            if (note && dateEl.value === date) note.textContent =
+              ooT('Saved report confirmed by shop computer: ',
+                'تم تأكيد التقرير من كمبيوتر المحل: ') + date;
+            msg(ooT('Daily report saved: ', 'تم حفظ التقرير اليومي: ') +
+              date, 'ok');
+            return;
+          }
+          var r = (cmd && live.commandResult)
+            ? live.commandResult(cmd.commandKey) : null;
+          if (r && r.status === 'rejected') {
+            var note2 = document.getElementById('admOwner-note');
+            if (note2 && dateEl.value === date) note2.textContent =
+              ooT('Saved on this phone — shop computer has not accepted it yet. It will retry automatically; do not clear app data.',
+                'تم الحفظ على هذا الهاتف — لم يقبله كمبيوتر المحل بعد. ستتم إعادة المحاولة تلقائياً؛ لا تمسح بيانات التطبيق.');
+            return; /* pending row kept; resend on open/login/online */
+          }
+          if (++tries > 20) return; /* pending stays visible + retries */
+          setTimeout(function () {
+            var p = live.refreshCommands ? live.refreshCommands()
+              : Promise.resolve();
+            p.then(function () {
+              return live.syncCatalog ? live.syncCatalog() : null;
+            }).then(check, check);
+          }, 3000);
+        })();
+      }
+      function saveDaily() {
         var date = dateEl.value || OR.todayRiyadh();
-        if (!OR.validDate(date)) { msg(ooT('Select Date first!', 'اختر التاريخ أولاً!'), 'err'); return; }
+        if (!OR.validDate(date)) {
+          msg(ooT('Select Date first!', 'اختر التاريخ أولاً!'), 'err');
+          return null;
+        }
         var old = ownerRows().find(function (r) { return r.date === date; });
         var now = Date.now();
         var user = ui.getUser() || {};
@@ -3690,12 +3808,32 @@
           updatedAt: now, timestamp: now, savedBy: user.name || '' }));
         saveLocalOwner(OR.upsert(ownerRows(), row), date);
         addAudit('owner-report.save', { date: date });
-        send('stock.add', { kind: 'owner-report', date: date, report: row });
-        document.getElementById('admOwner-note').textContent =
-          'Saved report: ' + date;
-        msg(ooT('Daily report saved: ', 'تم حفظ التقرير اليومي: ') + date, 'ok');
+        var cmd = send('stock.add',
+          { kind: 'owner-report', date: date, report: row });
+        var note = document.getElementById('admOwner-note');
+        if (note) note.textContent =
+          ooT('Saved on this phone — sending to the shop computer…',
+            'تم الحفظ على هذا الهاتف — جارٍ الإرسال إلى كمبيوتر المحل…');
+        watchOwnerConfirm(date, cmd);
+        return row;
+      }
+      if (!admin) document.getElementById('admOwnerSave').onclick = function () {
+        saveDaily();
       };
+      resendOwnerPending();
       function dailyRow() {
+        /* Copy / WhatsApp / PDF save first (cashier): a copied
+           report must never be the only copy (Dec 14-15). Admin
+           stays view-only and copies the saved row as before. */
+        if (!admin) {
+          var hasFigures = OR.FIELDS.some(function (k) {
+            return (parseFloat(fieldEl(k).value) || 0) !== 0;
+          });
+          if (hasFigures) {
+            var saved = saveDaily();
+            if (saved) return saved;
+          }
+        }
         return OR.normalize(Object.assign({}, formValues(),
           { date: dateEl.value || OR.todayRiyadh() }));
       }
@@ -3710,8 +3848,7 @@
       if (document.getElementById('admOwnerPdf')) document.getElementById('admOwnerPdf').onclick = function () {
         try {
           var date = dateEl.value || OR.todayRiyadh();
-          var row = OR.normalize(Object.assign({}, formValues(),
-            { date: date }));
+          var row = dailyRow(); /* cashier PDF also saves first */
           var bytes = OR.pdfBytes([row], date, false, shopName());
           var name = 'Owner-Daily-' + date + '.pdf';
           live.savePdfFile(name, bytes, false);

@@ -173,7 +173,46 @@
       refreshBundle().then(function () { refreshHeaderStatus(); });
       restoreHistory({ force: true });
       refreshHeaderStatus();
+      if (authRecoveryExtra) { try { authRecoveryExtra(); } catch (e) {} }
     }, wait);
+  }
+  var authRecoveryExtra = null;
+  /* Paired DEVICE account session (separate from staff account):
+     after data-clear/re-pair the staff account can be rate-locked
+     (TOO_MANY_ATTEMPTS) with no cached token on the phone, which
+     silently killed BOTH presence write and computer-status read
+     — computer said Mobile offline, phone said Shop computer
+     offline, both online + paired (live 2026-12-16 01:47).
+     The device account is not locked; Rules 19 lets it write its
+     own presence and read computer status, so status stays true
+     while staff sign-in waits out the lock. Cached/refresh-token
+     sign-in: no password POST loop. */
+  var deviceSessionWork = null;
+  function deviceSession() {
+    if (cfg.transport !== 'firebase' || !transport.signIn ||
+        !client.isPaired())
+      return Promise.reject(new Error('device-session-not-ready'));
+    if (deviceSessionWork) return deviceSessionWork;
+    var acct = secureStore.load('cng_mobile_device_account') || {};
+    if (!acct.email || !acct.password)
+      return Promise.reject(new Error('device-account-incomplete'));
+    var work = transport.signIn(acct.email, acct.password)
+      .then(function (r) { deviceSessionWork = null; return r; },
+        function (e) { deviceSessionWork = null; throw e; });
+    deviceSessionWork = work;
+    return work;
+  }
+  /* Driver popup session (live 2026-12-16 02:04: order reached
+     computer, driver phone got NO popup): customerOrders read was
+     staff-only, so while staff sign-in is rate-locked the phone
+     could not read/stream orders at all and the popup+voice never
+     fired. Rules 19 now lets the paired DEVICE account READ
+     customerOrders (status writes stay staff-only), so driver
+     alert fetch/stream falls back to the device session. */
+  function ensureDriverSession() {
+    return ensureStaffSession().catch(function () {
+      return deviceSession();
+    });
   }
   function refreshBundle() {
     if (cfg.transport !== 'firebase' || !transport.getBundle ||
@@ -976,6 +1015,58 @@
     });
   }
   function commandResult(key) { return lastCommandResults[key] || null; }
+  /* Owner Report pending resend (Mohammed 2026-12-16: Dec 14-15
+     missing). A saved-but-unconfirmed daily report lives in the
+     admin local store; if its command was rejected (device not
+     approved / auth lock) it used to vanish from the outbox and
+     never retry. On every login / online / flush, reconcile
+     against the catalog and re-queue any pending date that has
+     no command in flight. Cashier session only (Admin view-only).
+     Never deletes a row; catalog confirmation clears pending. */
+  function resendOwnerPending() {
+    try {
+      var sess = client.session || savedSession();
+      if (!sess || sess.role === 'admin') return;
+      var st = storage.load('cng_mobile_admin_local_v1', null) || {};
+      var pend = st.ownerReport || {};
+      var dates = Object.keys(pend.pendingDates || {});
+      if (!dates.length) return;
+      var cat = client.cachedCatalog();
+      var catRows = [];
+      try {
+        catRows = window.CNGOwnerReport
+          ? window.CNGOwnerReport.unpack(cat && cat.stock &&
+              cat.stock.ownerReports) : [];
+      } catch (e) {}
+      var rows = pend.rows || [];
+      var changed = false, queued = false;
+      dates.forEach(function (d) {
+        var catRow = catRows.find(function (r) { return r.date === d; });
+        var localRow = rows.find(function (r) { return r.date === d; });
+        if (catRow && (!localRow || !localRow.updatedAt ||
+            !catRow.updatedAt || catRow.updatedAt >= localRow.updatedAt)) {
+          delete pend.pendingDates[d]; changed = true; return;
+        }
+        if (!localRow) return;
+        var already = (client.commandOutbox() || []).some(function (c) {
+          return c.type === 'stock.add' && c.payload &&
+            c.payload.kind === 'owner-report' && c.payload.date === d;
+        });
+        if (!already) {
+          if (!client.session) client.session = {
+            role: sess.role, name: sess.name,
+            sectors: sectorsFor(sess.name, sess.role),
+            pinVerifiedAt: Date.now() };
+          client.queueStockAdd({ kind: 'owner-report', date: d,
+            report: localRow });
+          queued = true;
+        }
+      });
+      if (changed) { st.ownerReport = pend;
+        storage.save('cng_mobile_admin_local_v1', st); }
+      if (queued) flushCommands().then(function () { syncCatalog(); });
+    } catch (e) {}
+  }
   function flushAll() {
     var ready = (cfg.transport === 'firebase' && (client.session || savedSession()))
       ? ensureStaffSession().catch(function (e) {
@@ -984,7 +1075,8 @@
       : Promise.resolve(true);
     return ready.then(function () { return refreshStatuses(); })
       .catch(function () { return []; })
-      .then(function () { return flushCommands(); });
+      .then(function () { return flushCommands(); })
+      .then(function (rows) { resendOwnerPending(); return rows; });
   }
   function isOnline() {
     if (navigator && navigator.onLine === false) return false;
@@ -1113,12 +1205,14 @@
     var ar = window.CNG_UI && window.CNG_UI.getLang() === 'ar';
     var text = state === 'online' ? (ar ? 'كمبيوتر المحل متصل' : 'Shop computer online')
       : state === 'no-internet' ? (ar ? 'لا يوجد إنترنت' : 'No internet')
+      : state === 'wait' ? (ar ? 'يرجى الانتظار دقيقة…' : 'Please wait a minute…')
       : (ar ? 'كمبيوتر المحل غير متصل' : 'Shop computer offline');
     /* Same colours + 1.6s pulse ring as the computer Mobile pill. */
     var color = state === 'online' ? '#22b573'
-      : state === 'no-internet' ? '#e08a00' : '#d93a2b';
+      : (state === 'no-internet' || state === 'wait') ? '#e08a00' : '#d93a2b';
     var ring = state === 'online' ? 'rgba(34,181,115,.45)'
-      : state === 'no-internet' ? 'rgba(224,138,0,.45)' : 'rgba(217,58,43,.45)';
+      : (state === 'no-internet' || state === 'wait')
+        ? 'rgba(224,138,0,.45)' : 'rgba(217,58,43,.45)';
     headerStateNow = state;
     /* Change-only writes: same-value textContent/style writes every
        3s poll fed the language MutationObserver + repaint churn
@@ -1187,7 +1281,8 @@
         headerSessionWork = ensureStaffSession()
           .then(function () { return { ok: true }; })
           .catch(function (e) {
-            return { ok: false,
+            scheduleAuthRecovery(e);
+            return { ok: false, wait: isAuthWait(e),
               offline: !!(e && (e.code === 'offline' ||
                 /offline|timeout|network/i.test(String(e.message || e)))) };
           })
@@ -1196,10 +1291,23 @@
       if (headerSessionWork)
         return headerSessionWork.then(function (r) {
           if (r && r.ok) return refreshHeaderStatusNow();
-          headerStateGrace(r && r.offline ? 'no-internet' : 'offline');
-          return null;
+          /* Staff session failed (e.g. rate-locked after data
+             clear): the paired device account can still read the
+             computer heartbeat under Rules 19. Only if that also
+             fails do we show wait/no-internet — never a false
+             'Shop computer offline' for an auth lock. */
+          return deviceSession().then(function () {
+            return readComputerStatus();
+          }).catch(function () {
+            headerStateGrace(r && r.offline ? 'no-internet'
+              : r && r.wait ? 'wait' : 'offline');
+            return null;
+          });
         });
     }
+    return readComputerStatus();
+  }
+  function readComputerStatus() {
     var seq = ++headerSeq;
     var timed = Promise.race([client.computerStatus(),
       new Promise(function (_, rej) {
@@ -1244,6 +1352,7 @@
            The 60s throttle + auth backoff govern retries now. */
       }
       scheduleAuthRecovery(e);
+      if (isAuthWait(e)) { headerStateGrace('wait'); return null; }
       headerStateGrace(/computeruid|pairing|permission|unauthorized|not-signed-in|login required/.test(msg)
         ? 'offline' : 'no-internet');
       return null;
@@ -1409,16 +1518,43 @@
         }));
       } catch (e) {}
     }
+    var presenceDeviceFailAt = 0;
     function sendPresence() {
       if (presenceBusy || cfg.transport !== 'firebase' ||
           !transport.setMobilePresence || document.hidden) return;
-      if (!(client.session || savedSession())) return;
+      /* Paired phone is online even before PIN login, and even
+         while the staff account is rate-locked: presence must not
+         depend on staff sign-in alone (live 2026-12-16: paired +
+         online, computer still said Mobile offline). Staff path
+         first when logged in; device-account path (Rules 19) as
+         fallback / pre-login. */
+      if (!client.isPaired() && !(client.session || savedSession())) return;
       presenceBusy = true;
-      ensureStaffSession().then(function () {
-        startBackgroundPresence();
-        return transport.setMobilePresence(client.deviceId);
-      }).catch(function () {}).then(function () { presenceBusy = false; });
+      var staffId = (client.session && client.session.staffId) || '';
+      var viaDevice = function () {
+        if (Date.now() - presenceDeviceFailAt < 60000)
+          return Promise.reject(new Error('presence-device-throttled'));
+        return deviceSession().then(function () {
+          startBackgroundPresence();
+          return transport.setMobilePresence(client.deviceId, staffId);
+        }).catch(function (e) {
+          /* Pre-Rules-19 permission-denied: retry at most 1/min,
+             never an auth/PUT hammer. */
+          if (/permission/i.test(String(e && e.message || e)))
+            presenceDeviceFailAt = Date.now();
+          throw e;
+        });
+      };
+      var work = (client.session || savedSession())
+        ? ensureStaffSession().then(function () {
+            startBackgroundPresence();
+            return transport.setMobilePresence(client.deviceId, staffId);
+          }).catch(function () { return viaDevice(); })
+        : viaDevice();
+      work.catch(function () {})
+        .then(function () { presenceBusy = false; });
     }
+    authRecoveryExtra = sendPresence;
     sendPresence();
     setInterval(sendPresence, 5000);
     document.addEventListener('visibilitychange', function () {
@@ -1435,7 +1571,7 @@
 
   window.CNG_LIVE = {
     client: client, transport: transport, storage: storage, adapter: adapter,
-    config: cfg, loginWithPin: loginWithPin, verifyPin: verifyPin, refreshBundle: refreshBundle, ensureStaffSession: ensureStaffSession,
+    config: cfg, loginWithPin: loginWithPin, verifyPin: verifyPin, refreshBundle: refreshBundle, ensureStaffSession: ensureStaffSession, ensureDriverSession: ensureDriverSession,
     onLogin: onLogin, onLogout: onLogout, savedSession: savedSession,
     submitOrder: submitOrder, flushCurrent: flushCurrent, retry: retry,
     queuedOrders: queuedOrders, retryByKey: retryByKey, dismissByKey: dismissByKey, refreshStatuses: refreshStatuses,

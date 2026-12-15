@@ -801,9 +801,14 @@
       if (!r.ok) throw new Error('setComputerStatus failed ' + r.status);
       return wire;
     }
-    async setMobilePresence(deviceId) {
-      const id = this._requireIdentity();
-      const wire = { online: true, updatedAt: Date.now(), staffId: id.staffId || '' };
+    async setMobilePresence(deviceId, staffId) {
+      /* No identity requirement: after data-clear/re-pair the staff
+         account may be rate-locked with no cached token, yet the
+         paired DEVICE account session is valid — Rules 19 lets the
+         device account write its own presence, so the computer
+         pill tells the truth instead of false Mobile offline. */
+      const wire = { online: true, updatedAt: Date.now(),
+        staffId: staffId || (this.identity && this.identity.staffId) || '' };
       const r = await this._db('PUT', P.mobilePresence + '/' + deviceId, wire);
       if (!r.ok) throw new Error('setMobilePresence failed ' + r.status);
       return wire;
@@ -816,10 +821,16 @@
       if (!Array.isArray(deviceIds) || !deviceIds.length)
         return this._get(P.mobilePresence);
       const out = {};
+      let errors = 0, lastError = null;
       await Promise.all(deviceIds.map(async id => {
         try { const r = await this._get(P.mobilePresence + '/' + id);
-          if (r) out[id] = r; } catch (e) { /* unknown, not offline */ }
+          if (r) out[id] = r; } catch (e) { errors++; lastError = e; }
       }));
+      /* Every read failed (auth lock / permission / network): that
+         is UNKNOWN, never proof the phone is offline. Throw so the
+         caller keeps the last true pill / reconnecting instead of
+         false Mobile offline (live 2026-12-16, paired + online). */
+      if (errors && errors === deviceIds.length) throw lastError;
       return out;
     }
     async getComputerStatus() {
@@ -944,6 +955,17 @@
         deviceUid: device.deviceUid, staff });
       const r = await this._db('PUT', P.security + '/devices/' + device.deviceId, wire);
       if (!r.ok) throw new Error('approveDevice failed ' + r.status);
+      /* Rules 19 index: deviceUid -> deviceId/active, so the paired
+         device account itself may write presence + read computer
+         status while the staff account is rate-locked. Failure is
+         non-fatal here (older rules reject the path); the computer
+         backfills on every start until it lands. */
+      if (device.deviceUid) {
+        try {
+          await this._db('PUT', P.security + '/deviceUids/' + device.deviceUid,
+            { deviceId: device.deviceId, active: true, updatedAt: Date.now() });
+        } catch (e) { /* rules 19 not live yet */ }
+      }
       return wire;
     }
     async revokeDevice(deviceId) {
@@ -952,6 +974,12 @@
       const wire = Object.assign({}, cur, { active: false, revokedAt: Date.now() });
       const r = await this._db('PUT', P.security + '/devices/' + deviceId, wire);
       if (!r.ok) throw new Error('revokeDevice failed ' + r.status);
+      if (cur.deviceUid) {
+        try {
+          await this._db('PUT', P.security + '/deviceUids/' + cur.deviceUid,
+            { deviceId, active: false, updatedAt: Date.now() });
+        } catch (e) { /* rules 19 not live yet */ }
+      }
       await this._db('DELETE', P.deviceBundles + '/' + deviceId).catch(() => null);
       return wire;
     }
