@@ -19,7 +19,16 @@
    WhatsApp only after ETA expiry + driver name/tap-to-call card).
    Cache bumped v27-waexpiry -> v28-tickanim (2026-12-15, order tick
    animation before tracking popup). */
-const CNG_SW_CACHE = 'cng-shell-v29-glasstick';
+/* Cache bumped v29-glasstick -> v30-statusfix (2026-12-15, status popups:
+   counter text pickup-ready only, delivery driver-coming, delivered/
+   collected glass tick + View History, no timer after received).
+   Cache bumped v30-statusfix -> v31-pickupready (2026-12-15, pickup ready:
+   NO timer anywhere once ready — success/history stop+hide, tracking is
+   delivery-only — big order code to show at the counter in popup/success/
+   history, Arabic voice speaks collect-at-counter + code; preparing timer
+   stays until ready; collected glass tick + View History only). */
+/* Cache bumped v31-pickupready -> v32-glasspopups (2026-12-15, ALL customer popups glassy frosted premium). */
+const CNG_SW_CACHE = 'cng-shell-v32-glasspopups';
 const CNG_IMG_CACHE = 'cng-img-v21n';
 const CNG_SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './icon-512-maskable.png', './cag-logo-circle.png', './cag-badge-circle.png', './assistant-character.png'];
 const CNG_STATIC = ['manifest.json', 'icon-192.png', 'icon-512.png', 'icon-512-maskable.png', 'assistant-character.png'];

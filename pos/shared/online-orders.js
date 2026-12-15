@@ -2,12 +2,17 @@
    Pure logic only: normalize a Firebase /customerOrders record, status
    flow, build the master POS sale for an accepted order, and aggregate
    the Admin online report. No network, no DOM — unit tested.
-   Flow (Mohammed 2026-12-14): customer orders in the customer app ->
-   cashier popup -> Accept + Print (sale booked once on the shop
-   computer, exact receipt prints inside) -> Preparing -> Ready ->
-   Delivered. Reject only before Accept. Admin sees reports only.
-   Driver step (v1.4.63): after Ready the driver taps On the way,
-   then Received/Delivered. On the way is NOT a new Firebase status:
+   Flow (Mohammed 2026-12-15 03:31, supersedes 2026-12-14): the
+   order goes DIRECT to the shop computer. COMPUTER only: popup ->
+   Accept + Print (sale booked once, exact receipt prints inside)
+   / Reject (only before Accept) -> Preparing -> Ready. Pickup is
+   computer-only end to end: Accept -> Ready -> Collected at the
+   counter; pickup NEVER appears on mobile (no popup/list/button).
+   MOBILE is the driver only: a delivery order appears there only
+   once the computer taps Ready (popup + list), with On the way
+   only, then Delivered. No Accept/Reject/Ready/Collected button
+   ever exists on mobile. Admin sees reports only.
+   On the way is NOT a new Firebase status:
    it is sentToDriver=true (+ handledBy/statusAt, fields the live
    rules already allow staff to write), so no rules publish is
    needed; Received is the existing ready/preparing -> completed.
@@ -50,26 +55,87 @@
     if (!r) return '';
     return lang === 'ar' ? r.ar : r.en;
   }
-  /* Allowed cashier transitions. Reject (cancelled) only from new:
-     after Accept a sale/invoice exists, so cancelling must go through
-     the Admin Credit Note flow, never by deleting the order/sale. */
+  /* Allowed transitions. Reject (cancelled) only from new: after
+     Accept a sale/invoice exists, so cancelling must go through
+     the Admin Credit Note flow, never by deleting the order/sale.
+     Preparing can ONLY go to Ready (no early Collected/Delivered);
+     On the way only from Ready (computer Ready sends it to the
+     driver mobile). */
   var NEXT = {
     'new': ['preparing', 'cancelled'],
-    'preparing': ['ready', 'completed'],
+    'preparing': ['ready'],
     'ready': ['completed'],
     'completed': [],
     'cancelled': []
   };
-  function canTransition(from, to) {
-    if (to === 'on_the_way')
-      return normStatus(from) === 'preparing' || normStatus(from) === 'ready';
-    if (from === 'on_the_way') return normStatus(to) === 'completed';
-    return (NEXT[normStatus(from)] || []).indexOf(normStatus(to)) > -1;
+  /* Device guard (Mohammed 2026-12-15 03:31). ctx = {device:
+     'computer'|'mobile', fulfillment:'delivery'|'pickup',
+     sentToDriver:bool}. Without ctx this is the bare flow check;
+     WITH ctx the device split is enforced:
+       computer: Accept/Reject (new), Ready (preparing, delivery
+         AND pickup), Collected (ready pickup -> completed).
+         NEVER On the way, NEVER delivery Delivered.
+       mobile (driver): On the way (ready delivery, not yet sent),
+         Delivered (on the way -> completed). NEVER Accept/Reject/
+         Ready/Collected, and pickup is never a mobile order. */
+  function canTransition(from, to, ctx) {
+    var f = from === 'on_the_way' ? 'on_the_way' : normStatus(from);
+    var ok;
+    if (to === 'on_the_way') ok = f === 'ready';
+    else if (f === 'on_the_way') ok = normStatus(to) === 'completed';
+    else ok = (NEXT[f] || []).indexOf(normStatus(to)) > -1;
+    if (!ok || !ctx || !ctx.device) return ok;
+    var pickup = ctx.fulfillment === 'pickup';
+    if (ctx.device === 'computer') {
+      if (to === 'on_the_way') return false;
+      if (normStatus(to) === 'completed') return pickup && f === 'ready';
+      return true; /* preparing / cancelled / ready */
+    }
+    if (ctx.device === 'mobile') {
+      if (pickup) return false;
+      if (to === 'on_the_way') return f === 'ready' && !ctx.sentToDriver;
+      if (normStatus(to) === 'completed')
+        return f === 'on_the_way' ||
+          (f === 'ready' && !!ctx.sentToDriver);
+      return false; /* preparing / cancelled / ready: computer only */
+    }
+    return false;
   }
-  /* Driver has left with the order but it is not delivered yet. */
+  /* Action buttons one device may show for one order. Mobile
+     (driver) gets at most one: ontheway, then delivered. */
+  function allowedActions(o, device) {
+    if (!o) return [];
+    var ctx = { device: device, fulfillment: o.fulfillment,
+      sentToDriver: !!o.sentToDriver };
+    var from = displayStatus(o), out = [];
+    [['accept', 'preparing'], ['reject', 'cancelled'],
+     ['ready', 'ready'], ['ontheway', 'on_the_way'],
+     ['delivered', 'completed']].forEach(function (a) {
+      if (canTransition(from, a[1], ctx)) out.push(a[0]);
+    });
+    return out;
+  }
+  /* Driver-mobile visibility: ONLY delivery orders the computer
+     has made Ready (awaiting driver, or already on the way) and
+     delivered history. New/Preparing/Rejected and ALL pickup
+     orders are invisible on the mobile cashier/driver side.
+     (Mobile Admin Online Report is a records view and still
+     lists every order incl. pickup — View + Save, no controls.) */
+  function driverVisible(o) {
+    return !!(o && o.fulfillment !== 'pickup' &&
+      (o.status === 'ready' || o.status === 'completed'));
+  }
+  function driverPopupOrder(orders) {
+    return (orders || []).filter(function (o) {
+      return o && o.fulfillment !== 'pickup' &&
+        o.status === 'ready' && !o.sentToDriver;
+    }).sort(function (a, b) { return a.ts - b.ts; })[0] || null;
+  }
+  /* Driver has left with the order but it is not delivered yet.
+     Ready only: a legacy preparing+sentToDriver order goes back
+     through computer Ready before the driver can move it. */
   function isOnTheWay(o) {
-    return !!(o && o.sentToDriver &&
-      (o.status === 'preparing' || o.status === 'ready'));
+    return !!(o && o.sentToDriver && o.status === 'ready');
   }
   function displayStatus(o) {
     return isOnTheWay(o) ? 'on_the_way' : normStatus(o && o.status);
@@ -404,8 +470,19 @@
     }
     return p;
   }
+  /* statusPatch, but only when this device may make the move;
+     null = blocked (wrong device / wrong state / pickup on
+     mobile). UIs must write through this, never statusPatch. */
+  function guardedStatusPatch(o, to, by, now, reasonCode, device) {
+    if (!o || !canTransition(displayStatus(o), to, { device: device,
+      fulfillment: o.fulfillment, sentToDriver: !!o.sentToDriver }))
+      return null;
+    return statusPatch(o, to, by, now, reasonCode);
+  }
   return { round2: round2, STATUSES: STATUSES, normStatus: normStatus,
-    canTransition: canTransition, isOpen: isOpen, shortId: shortId,
+    canTransition: canTransition, allowedActions: allowedActions,
+    driverVisible: driverVisible, driverPopupOrder: driverPopupOrder,
+    isOpen: isOpen, shortId: shortId,
     isOnTheWay: isOnTheWay, displayStatus: displayStatus,
     normalize: normalize, cashDue: cashDue, buildSale: buildSale,
     dayKey: dayKey, aggregate: aggregate, filterRange: filterRange,
@@ -415,5 +492,5 @@
     REJECT_REASONS: REJECT_REASONS,
     rejectReasonLabel: rejectReasonLabel,
     sortReceipts: sortReceipts, dayBreakdown: dayBreakdown,
-    statusPatch: statusPatch };
+    statusPatch: statusPatch, guardedStatusPatch: guardedStatusPatch };
 });

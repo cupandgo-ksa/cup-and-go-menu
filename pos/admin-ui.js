@@ -1427,15 +1427,20 @@
     };
   }
 
-  /* ---------- Online Orders (Mohammed 2026-12-14) ----------
-     Keeta-like flow: customer app order -> cashier alert -> Accept
-     (shop computer books ONE sale + prints the exact receipt inside)
-     -> Preparing -> Ready -> Delivered. Working sector is CASHIER
-     only; Admin gets Online Report only, no action buttons.
+  /* ---------- Online Orders — DRIVER mobile (2026-12-15 03:31) --
+     The order goes direct to the shop COMPUTER: Accept/Reject and
+     Ready are computer-only buttons, NEVER on this phone. Pickup
+     is computer-only end to end (Accept -> Ready -> Collected at
+     the counter) and never appears here: no popup, no list, no
+     button. This phone is the driver: a delivery order appears
+     only after computer Ready (popup + Ready list) with On the
+     way only, then Delivered. Admin gets Online Report only
+     (records incl. pickup, View + Save, no controls/Print).
      Design matches the file background: white pinstripe glass,
      dark text, gold border — no maroon popup. */
   var OO = window.CNGOnlineOrders;
-  var ooCache = [], ooBusy = {}, ooSeen = {}, ooFilter = 'new';
+  var ooCache = [], ooBusy = {}, ooSeen = {}, ooFilter = 'ready';
+  var ooPopupKey = null, ooPopupLater = {};
   var ooReportMode = 'day';
   var ooDay = OO ? OO.dayKey(Date.now()) : '';
   var ooDeliveryOn = true, ooDeliveryMsg = '';
@@ -1602,24 +1607,13 @@
         esc(OO.rejectReasonLabel(o.rejectReason, ui.getLang())) + '</b>' : '') +
       '</div>';
     var btns = '';
-    /* Admin card: no buttons at all — View + Save only in the
-       Online Report receipt view (Mohammed 2026-12-15). */
-    if (!adminView) {
-      if (o.status === 'new')
-        btns = '<div class="admBtns"><button class="admBtn" data-oo="accept" data-k="' +
-          esc(o.key) + '" style="background:linear-gradient(135deg,#0a7a55,#065f43);color:#fff;border:0">' +
-          ooT('Accept + Print', 'قبول + طباعة') + '</button>' +
-          '<button class="admBtn danger" data-oo="reject" data-k="' + esc(o.key) + '">' +
-          ooT('Reject', 'رفض') + '</button></div>';
-      else if (o.status === 'preparing')
-        btns = '<div class="admBtns one"><button class="admBtn" data-oo="ready" data-k="' +
-          esc(o.key) + '" style="background:linear-gradient(135deg,#0a7a55,#065f43);color:#fff;border:0">' +
-          ooT('Ready', 'جاهز') + '</button></div>';
-      else if (o.status === 'ready' && o.fulfillment === 'pickup')
-        btns = '<div class="admBtns one"><button class="admBtn" data-oo="delivered" data-k="' +
-          esc(o.key) + '" style="background:linear-gradient(135deg,#0a7a55,#065f43);color:#fff;border:0">' +
-          ooT('Collected by customer', 'استلمها العميل') + '</button></div>';
-      else if (o.status === 'ready' && !o.sentToDriver)
+    /* Driver card (Mohammed 2026-12-15 03:31): On the way, then
+       Delivered — the ONLY two buttons mobile ever shows for an
+       online order. No Accept/Reject/Ready/Collected here; those
+       are shop-computer buttons. Pickup never reaches this card
+       (driverVisible filter), Admin card has no buttons at all. */
+    if (!adminView && OO.driverVisible(o)) {
+      if (o.status === 'ready' && !o.sentToDriver)
         btns = '<div class="admBtns one"><button class="admBtn" data-oo="ontheway" data-k="' +
           esc(o.key) + '" style="background:linear-gradient(135deg,#0a7a55,#065f43);color:#fff;border:0">' +
           ooT('On the way', 'في الطريق') + '</button></div>';
@@ -1651,66 +1645,26 @@
       '<b style="font-size:20px;flex:none;white-space:nowrap">SAR ' + o.total.toFixed(2) + '</b></div>' +
       btns + '</div>';
   }
-  function ooOpenReject(o, redraw) {
-    var old = document.getElementById('ooRejectModal');
-    if (old) old.remove();
-    var back = document.createElement('div');
-    back.id = 'ooRejectModal';
-    back.style.cssText = 'position:fixed;inset:0;z-index:99999;display:flex;' +
-      'align-items:center;justify-content:center;background:rgba(58,13,21,.45);padding:18px';
-    back.innerHTML = '<div style="' + ooCardStyle + 'width:min(420px,94vw);margin:0">' +
-      '<b style="font-size:19px">' +
-      ooT('Reject this online order?', 'رفض هذا الطلب الإلكتروني؟') + '</b>' +
-      '<p style="color:#7a6a6e;font-weight:700;margin:6px 0 14px">' +
-      ooT('Choose the reason — the customer sees it at once.',
-          'اختر السبب — سيراه العميل فوراً.') + '</p>' +
-      OO.REJECT_REASONS.map(function (r) {
-        return '<button type="button" class="admBtn" data-reject-reason="' +
-          r.code + '" style="display:block;width:100%;margin:0 0 9px;text-align:start">' +
-          esc(ui.getLang() === 'ar' ? r.ar : r.en) + '</button>';
-      }).join('') +
-      '<button type="button" class="admBtn" data-reject-cancel="1" ' +
-      'style="display:block;width:100%">' + ooT('Cancel', 'إلغاء') +
-      '</button></div>';
-    document.body.appendChild(back);
-    back.onclick = function (e) { if (e.target === back) back.remove(); };
-    back.querySelector('[data-reject-cancel]').onclick = function () { back.remove(); };
-    back.querySelectorAll('[data-reject-reason]').forEach(function (btn) {
-      btn.onclick = function () {
-        back.remove();
-        if (ooBusy[o.key]) return;
-        ooBusy[o.key] = 1;
-        ooPatch(o, OO.statusPatch(o, 'cancelled', ooUserName(), null,
-          btn.dataset.rejectReason), o.status)
-          .then(function () {
-            msg(ooT('Rejected — customer sees the reason',
-                    'تم الرفض — العميل يرى السبب'), 'ok');
-            return ooFetch();
-          })
-          .catch(function () {
-            msg(ooT('Could not save — check internet',
-                    'تعذر الحفظ — تحقق من الإنترنت'), 'err');
-          })
-          .then(function () { delete ooBusy[o.key]; redraw(); });
-      };
-    });
-  }
   function ooBind(root, redraw) {
     root.querySelectorAll('[data-oo]').forEach(function (b) {
       b.onclick = function () {
         var o = ooCache.find(function (x) { return x.key === b.dataset.k; });
         if (!o || ooBusy[o.key]) return;
-        var to = { accept: 'preparing', reject: 'cancelled',
-          ready: 'ready', ontheway: 'on_the_way',
+        /* Driver moves only. Anything else (a stale card, pickup,
+           Accept/Reject/Ready) is blocked here even if rendered. */
+        var to = { ontheway: 'on_the_way',
           delivered: 'completed' }[b.dataset.oo];
-        if (to === 'cancelled') { ooOpenReject(o, redraw); return; }
+        var patch = to && OO.guardedStatusPatch(o, to, ooUserName(),
+          null, null, 'mobile');
+        if (!patch) { redraw(); return; }
         ooBusy[o.key] = 1; b.disabled = true;
-        ooPatch(o, OO.statusPatch(o, to, ooUserName()), o.status)
+        ooPatch(o, patch, o.status)
           .then(function () {
-            msg(to === 'preparing'
-              ? ooT('Accepted — shop computer will book + print inside',
-                    'تم القبول — كمبيوتر المحل سيحجز ويطبع بالداخل')
-              : ooT('Done', 'تم'), 'ok');
+            if (ooPopupKey === o.key) ooPopupKey = null;
+            msg(to === 'on_the_way'
+              ? ooT('On the way — customer sees it live',
+                    'في الطريق — العميل يرى ذلك مباشرة')
+              : ooT('Delivered — thank you', 'تم التوصيل — شكراً'), 'ok');
             return ooFetch();
           })
           .catch(function () {
@@ -1722,10 +1676,10 @@
   }
   function ooCashierPage(el) {
     function draw() {
-      /* No Open chip (Mohammed 2026-12-15): New/Preparing/Ready/
-         On the way/History only, in serial order. */
-      var chips = [['new', ooT('New', 'جديد')],
-        ['preparing', ooT('Preparing', 'قيد التحضير')], ['ready', ooT('Ready', 'جاهز')],
+      /* Driver chips only (Mohammed 2026-12-15 03:31): Ready /
+         On the way / History. No New/Preparing — those live on
+         the shop computer until Ready sends the order here. */
+      var chips = [['ready', ooT('Ready', 'جاهز')],
         ['on_the_way', ooT('On the way', 'في الطريق')],
         ['all', ooT('History', 'السجل')]].map(function (c) {
         return '<button class="admBtn small" data-oof="' + c[0] + '" style="width:100%;padding:11px 4px;font-size:13px;white-space:nowrap;' +
@@ -1733,11 +1687,14 @@
             ? 'background:#f7ecd2;border-color:rgba(201,162,75,.9);color:#3a0d15'
             : 'background:#fff') + '">' + c[1] + '</button>';
       }).join('');
+      /* Pickup NEVER on mobile (no list either): driverVisible
+         keeps only Ready/On-the-way delivery + delivered history.
+         History = delivered delivery orders only. */
       var list = ooCache.filter(function (o) {
-        if (ooFilter === 'open') return OO.isOpen(o);
-        if (ooFilter === 'all') return true;
+        if (!OO.driverVisible(o)) return false;
+        if (ooFilter === 'all') return o.status === 'completed';
         if (ooFilter === 'on_the_way') return OO.isOnTheWay(o);
-        return o.status === ooFilter;
+        return o.status === 'ready' && !o.sentToDriver;
       });
       el.innerHTML = '<div class="admMsg" id="admMsg"></div>' +
         '<div style="' + ooCardStyle + 'display:flex;align-items:center;justify-content:space-between;gap:12px">' +
@@ -1760,8 +1717,8 @@
         '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-bottom:12px">' +
         chips + '</div>' +
         (list.length ? list.map(function (o) { return ooCard(o, false); }).join('')
-          : '<p class="muted">' + ooT('No online orders here yet.',
-              'لا توجد طلبات إلكترونية هنا بعد.') + '</p>');
+          : '<p class="muted">' + ooT('Nothing here yet. A delivery order appears here when the shop computer taps Ready.',
+              'لا شيء هنا بعد. يظهر طلب التوصيل هنا عندما يضغط كمبيوتر المحل جاهز.') + '</p>');
       el.querySelectorAll('[data-oof]').forEach(function (b) {
         b.onclick = function () { ooFilter = b.dataset.oof; draw(); };
       });
@@ -1857,8 +1814,8 @@
           ooT('View', 'عرض') + '</button></div>';
       }).join('') || '<p class="muted">' + t('noData') + '</p>';
       el.innerHTML = '<div class="admMsg" id="admMsg"></div>' +
-        '<p class="muted">' + ooT('Report only — orders are accepted and printed from the cashier side.',
-          'تقرير فقط — قبول وطباعة الطلبات من جهة الكاشير.') + '<br><b>' +
+        '<p class="muted">' + ooT('Report only — orders are accepted, printed and made Ready on the shop computer.',
+          'تقرير فقط — قبول وطباعة وتجهيز الطلبات على كمبيوتر المحل.') + '<br><b>' +
         ooT('Online delivery', 'التوصيل الإلكتروني') + ': ' +
         (ooDeliveryOn ? ooT('ON', 'مفتوح')
           : ooT('OFF — closed message showing to customers', 'مغلق — تظهر رسالة الإغلاق للعملاء')) +
@@ -1930,8 +1887,11 @@
     el.innerHTML = '<p class="muted">' + t('searching') + '</p>';
     ooFetch().then(draw);
   }
-  /* Cashier alert pill: white pinstripe like the file background,
-     never a maroon popup; tap opens Online Orders. */
+  /* Driver alert (Mohammed 2026-12-15 03:31): computer Ready on
+     a DELIVERY order -> popup on this phone with the order card
+     (details / location / call) and On the way only. New and
+     Preparing orders never alert here; pickup never alerts here.
+     Later hides the popup, the pill stays until On the way. */
   var ooPill = document.createElement('button');
   ooPill.id = 'ooPill';
   ooPill.style.cssText = 'position:fixed;inset-inline-end:14px;bottom:96px;z-index:80;' +
@@ -1940,30 +1900,63 @@
     'color:#3a0d15;border:1.5px solid rgba(201,162,75,.9);font-weight:900;font-size:14px;' +
     'padding:13px 18px;box-shadow:0 14px 36px rgba(58,13,21,.25)';
   ooPill.onclick = function () {
+    ooFilter = 'ready';
     ui.sectorTitle(ooT('Online Orders', 'الطلبات الإلكترونية'),
-      ooT('Accept + Print • Ready • Delivered', 'قبول + طباعة • جاهز • تم التوصيل'));
+      ooT('Ready • On the way • Delivered', 'جاهز • في الطريق • تم التوصيل'));
     document.getElementById('cartBar').style.display = 'none';
     ui.show('sectorScreen');
     if (window.CNG_ADMIN) window.CNG_ADMIN.open('online-orders');
   };
   document.body.appendChild(ooPill);
+  function ooDriverPopup(o) {
+    var old = document.getElementById('ooDriverPopup');
+    if (!o) { if (old) old.remove(); ooPopupKey = null; return; }
+    if (ooPopupKey === o.key && old) return;
+    ooPopupKey = o.key;
+    if (old) old.remove();
+    var back = document.createElement('div');
+    back.id = 'ooDriverPopup';
+    back.style.cssText = 'position:fixed;inset:0;z-index:99998;display:flex;' +
+      'align-items:center;justify-content:center;background:rgba(58,13,21,.45);' +
+      'padding:16px;overflow:auto';
+    back.innerHTML = '<div style="width:min(460px,96vw)">' +
+      '<div style="' + ooCardStyle + 'margin:0 0 10px;text-align:center">' +
+      '<b style="font-size:19px">' +
+      ooT('Ready for delivery', 'جاهز للتوصيل') + '</b><br>' +
+      '<small style="color:#7a6a6e;font-weight:700">' +
+      ooT('Tap On the way when you leave with the order.',
+          'اضغط في الطريق عند مغادرتك بالطلب.') + '</small></div>' +
+      ooCard(o, false) +
+      '<button type="button" class="admBtn" data-oo-later="1" ' +
+      'style="display:block;width:100%">' + ooT('Later', 'لاحقاً') +
+      '</button></div>';
+    document.body.appendChild(back);
+    back.querySelector('[data-oo-later]').onclick = function () {
+      ooPopupLater[o.key] = Date.now();
+      ooPopupKey = null; back.remove();
+    };
+    ooBind(back, function () { ooDriverPopup(null); ooAlertPoll(); });
+  }
   function ooAlertPoll() {
     var u = ui.getUser();
     if (!OO || !u || u.role !== 'employee' ||
         document.body.classList.contains('authMode')) {
-      ooPill.style.display = 'none'; return;
+      ooPill.style.display = 'none'; ooDriverPopup(null); return;
     }
     ooFetch().then(function (list) {
-      var fresh = list.filter(function (o) {
-        return o.status === 'new' && Date.now() - o.ts < 12 * 3600 * 1000;
+      var ready = list.filter(function (o) {
+        return o.fulfillment !== 'pickup' && o.status === 'ready' &&
+          !o.sentToDriver && Date.now() - o.ts < 12 * 3600 * 1000;
       });
-      if (!fresh.length) { ooPill.style.display = 'none'; return; }
+      if (!ready.length) {
+        ooPill.style.display = 'none'; ooDriverPopup(null); return;
+      }
       ooPill.style.display = 'inline-flex';
-      ooPill.innerHTML = ooT('New online order', 'طلب إلكتروني جديد') +
+      ooPill.innerHTML = ooT('Ready for delivery', 'جاهز للتوصيل') +
         ' <span style="background:#a31636;color:#fff;border-radius:999px;' +
         'min-width:22px;height:22px;display:inline-flex;align-items:center;' +
-        'justify-content:center;font-size:12px;padding:0 6px">' + fresh.length + '</span>';
-      var unseen = fresh.filter(function (o) { return !ooSeen[o.key]; });
+        'justify-content:center;font-size:12px;padding:0 6px">' + ready.length + '</span>';
+      var unseen = ready.filter(function (o) { return !ooSeen[o.key]; });
       if (unseen.length) {
         unseen.forEach(function (o) { ooSeen[o.key] = 1; });
         try { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); } catch (e) {}
@@ -1971,7 +1964,7 @@
           if ('speechSynthesis' in window) {
             var u0 = unseen[0];
             var say = new SpeechSynthesisUtterance(
-              (u0.fulfillment === 'pickup' ? 'New pickup order. ' : 'New online order. ') +
+              'Order ready for delivery. ' +
               'Order number ' + String(u0.key || '').slice(-6) + '. ' +
               (u0.items || []).map(function (i) { return i.qty + ' ' + i.name; }).join(', ') + '.');
             say.lang = 'en-US'; say.rate = 0.95; say.volume = 1;
@@ -1997,6 +1990,11 @@
           }
         } catch (e) {}
       }
+      var pop = OO.driverPopupOrder(ready.filter(function (o) {
+        return !(ooPopupLater[o.key] &&
+          Date.now() - ooPopupLater[o.key] < 10 * 60 * 1000);
+      }));
+      ooDriverPopup(pop);
     });
   }
   setInterval(ooAlertPoll, 8000);

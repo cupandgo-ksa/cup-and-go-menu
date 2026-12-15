@@ -1072,6 +1072,10 @@ html.lang-ar .bottom-nav .nav-item span:last-child{direction:rtl!important;unico
                 <div id="cngEtaMsg" style="font-size:11px;color:var(--text);margin:10px 0 2px;line-height:1.55;font-weight:700;"></div>
                 <div style="height:6px;border-radius:99px;background:rgba(90,7,22,.12);overflow:hidden;margin-top:8px;"><i id="cngEtaBar" style="display:block;height:100%;width:0%;background:linear-gradient(90deg,#ff8a22,#ffad48);border-radius:99px;"></i></div>
             </div>
+            <div id="succOrderCodeWrap" style="display:none;margin:14px 0 4px;padding:14px 10px;border:2px dashed rgba(22,168,102,.55);border-radius:16px;background:rgba(22,168,102,.07);">
+                <div id="succOrderCodeLbl" style="font-size:11px;font-weight:800;color:#68717d;">Show this number at the counter</div>
+                <div id="succOrderCode" dir="ltr" style="font-size:42px;font-weight:900;letter-spacing:3px;color:#0e7a4a;line-height:1.15;">#------</div>
+            </div>
             <div id="cngLiveLocHint" style="font-size:11px;color:var(--muted);line-height:1.6;margin-top:12px;"></div>
             <button class="btn-confirm-add" onclick="cngViewHistoryNow()" id="btnTrackNow">View Order History</button>
             <button class="btn-confirm-add" id="cngTrackOpenBtn" onclick="cngOpenTrackModal()" style="display:none;margin-top:10px;">تتبع</button>
@@ -1182,10 +1186,16 @@ html.lang-ar .bottom-nav .nav-item span:last-child{direction:rtl!important;unico
     <!-- READY NOTIFICATION POPUP -->
     <div class="ready-popup notranslate" id="readyPopup" translate="no">
         <div class="ready-box">
-            <div class="ready-bell"><svg viewBox="0 0 24 24" fill="none" stroke="#00E676" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="cng-ico" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg></div>
+            <div class="ready-check" id="readyCheckIcon" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="#00a85c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg></div>
+            <div class="ready-bell" id="readyBellIcon"><svg viewBox="0 0 24 24" fill="none" stroke="#00E676" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="cng-ico" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg></div>
             <h2 style="color:#00E676; font-weight:900; margin:0; font-size:24px;" id="lblReadyAlert">Order Ready!</h2>
             <p style="color:rgba(255,255,255,0.9); font-size:13px; margin:10px 0 25px;" id="lblReadySub">Your order is on its way — the driver will call you when he arrives.</p>
+            <div id="readyOrderCodeWrap" style="display:none;margin:0 0 18px;padding:12px 10px;border:2px dashed rgba(22,168,102,.55);border-radius:16px;background:rgba(255,255,255,.55);">
+                <div id="readyOrderCodeLbl" style="font-size:11px;font-weight:800;color:#68717d;">Show this number at the counter</div>
+                <div id="readyOrderCode" dir="ltr" style="font-size:44px;font-weight:900;letter-spacing:3px;color:#0e7a4a;line-height:1.15;">#------</div>
+            </div>
             <button style="background:#00E676; color:#000; padding:12px 30px; border:none; border-radius:12px; font-weight:900; font-size:15px; width:100%; cursor:pointer; box-shadow: 0 5px 15px rgba(0,230,118,0.4);" id="btnReadyOk" onclick="closeReadyPopup()">Got it!</button>
+            <button style="display:none;background:#00E676; color:#000; padding:12px 30px; border:none; border-radius:12px; font-weight:900; font-size:15px; width:100%; cursor:pointer; box-shadow: 0 5px 15px rgba(0,230,118,0.4);" id="btnReadyHistory" onclick="cngReadyViewHistory()">View History</button>
         </div>
     </div>
 
@@ -1803,8 +1813,8 @@ const db={ref:cngCustomerRef};
         let launchAdTimer = null; let pendingDialogResolver = null;
 
         const dict = {
-            en: { shopName: "Cup And Go", allItems: "All Items", addBtn: "+ Add", pref: "Quick Preferences", note: "Special Instructions", phNote: "e.g. Extra hot...", orderTitle: "Your Order", phName: "Your Name", phPhone: "Mobile Number", phCar: "Car Number (Optional)", cancel: "Cancel", confirm: "Order Now", myOrders: "My Orders", history: "History", phTrack: "Mobile Number", prep: "Preparing...", comp: "Completed", notifTit: "Notifications", navHome: "Tap", navCart: "Cart", navAbout: "About", lblQr: "Cup And Go Full Menu", subQr: "Coffee, V60, matcha, hibiscus & desserts", readyTit: "Order Ready!", readySub: "Please collect your order at the counter.", aboutDesc: "Welcome to Cup And Go, where passion meets coffee. We serve the finest blends and freshly baked desserts tailored just for you.", succTit: "Order Received!", succMsg: "Your order was sent to the cashier. Waiting for confirmation.", succTitUnsaved: "Order sent via WhatsApp!", succMsgUnsaved: "It could not be saved to the shop record yet — it will reach the shop as soon as the connection returns. Your order was sent via WhatsApp.", liveLocHint: "In WhatsApp, tap Attach \u2192 Location \u2192 Share live location so the driver can follow you.", lblEta: "Estimated Wait Time", lblMin: "Minutes", btnTrackNow: "View Order History", tagIce: "Extra Ice", tagHot: "Hot", tagCold: "Cold", addFinal: "Add to Cart - ", promoTit: "Welcome", promoDesc: "Thank you for visiting Cup & Go. Enjoy the finest coffee and freshly prepared desserts, specially made for you.", btnPromoCont: "Continue", toastWelcome: "Welcome to Cup And Go!", exploreMenu:"Explore Menu", tapCategory:"Choose a category", bestSeller:"★ BEST SELLER", popular:"★ POPULAR", skipIntro:"Skip Intro" },
-            ar: { shopName: "كوب آند جو", allItems: "جميع الأصناف", addBtn: "+ إضافة", pref: "خيارات سريعة", note: "ملاحظات خاصة", phNote: "مثال: ساخن جداً...", orderTitle: "طلبك", phName: "الاسم", phPhone: "رقم الجوال", phCar: "رقم السيارة (اختياري)", cancel: "إلغاء", confirm: "اطلب الآن", myOrders: "طلباتي", history: "السجل", phTrack: "رقم الجوال", prep: "جاري التحضير...", comp: "مكتمل", notifTit: "الإشعارات", navHome: "اضغط", navCart: "السلة", navAbout: "حول", lblQr: "قائمة كوب آند جو الكاملة", subQr: "قهوة، V60، ماتشا، كركديه وحلويات", readyTit: "طلبك جاهز!", readySub: "يرجى استلام طلبك من الكاونتر.", aboutDesc: "مرحباً بك في كوب آند جو، حيث يلتقي الشغف بالقهوة. نقدم لك أفضل الخلطات والحلويات الطازجة المخبوزة خصيصاً لك.", succTit: "تم استلام الطلب!", succMsg: "تم إرسال طلبك إلى الكاشير. بانتظار التأكيد.", succTitUnsaved: "تم إرسال الطلب عبر واتساب!", succMsgUnsaved: "تعذّر حفظ نسخة في سجل المتجر الآن، وستصل نسختك للمتجر فور عودة الاتصال. طلبك أُرسل عبر واتساب.", liveLocHint: "في واتساب، اضغط إرفاق ← الموقع ← مشاركة الموقع المباشر ليتمكن السائق من متابعتك.", lblEta: "الوقت المقدر للانتظار", lblMin: "دقائق", btnTrackNow: "سجل الطلبات", tagIce: "زيادة ثلج", tagHot: "ساخن", tagCold: "بارد", addFinal: "أضف إلى السلة - ", promoTit: "أهلاً وسهلاً بكم", promoDesc: "شكراً لزيارتكم كوب آند جو. استمتعوا بأجود أنواع القهوة والحلويات الطازجة المُعدّة خصيصاً لكم.", btnPromoCont: "متابعة", toastWelcome: "أهلاً بك في كوب آند جو!", exploreMenu:"عرض القائمة", tapCategory:"اختر القسم", bestSeller:"الأكثر مبيعاً ★", popular:"الأكثر طلباً ★", skipIntro:"تخطي المقدمة" }
+            en: { shopName: "Cup And Go", allItems: "All Items", addBtn: "+ Add", pref: "Quick Preferences", note: "Special Instructions", phNote: "e.g. Extra hot...", orderTitle: "Your Order", phName: "Your Name", phPhone: "Mobile Number", phCar: "Car Number (Optional)", cancel: "Cancel", confirm: "Order Now", myOrders: "My Orders", history: "History", phTrack: "Mobile Number", prep: "Preparing...", comp: "Completed", notifTit: "Notifications", navHome: "Tap", navCart: "Cart", navAbout: "About", lblQr: "Cup And Go Full Menu", subQr: "Coffee, V60, matcha, hibiscus & desserts", readyTit: "Order Ready!", readySub: "Your order is coming to you.", aboutDesc: "Welcome to Cup And Go, where passion meets coffee. We serve the finest blends and freshly baked desserts tailored just for you.", succTit: "Order Received!", succMsg: "Your order was sent to the cashier. Waiting for confirmation.", succTitUnsaved: "Order sent via WhatsApp!", succMsgUnsaved: "It could not be saved to the shop record yet — it will reach the shop as soon as the connection returns. Your order was sent via WhatsApp.", liveLocHint: "In WhatsApp, tap Attach \u2192 Location \u2192 Share live location so the driver can follow you.", lblEta: "Estimated Wait Time", lblMin: "Minutes", btnTrackNow: "View Order History", tagIce: "Extra Ice", tagHot: "Hot", tagCold: "Cold", addFinal: "Add to Cart - ", promoTit: "Welcome", promoDesc: "Thank you for visiting Cup & Go. Enjoy the finest coffee and freshly prepared desserts, specially made for you.", btnPromoCont: "Continue", toastWelcome: "Welcome to Cup And Go!", exploreMenu:"Explore Menu", tapCategory:"Choose a category", bestSeller:"★ BEST SELLER", popular:"★ POPULAR", skipIntro:"Skip Intro" },
+            ar: { shopName: "كوب آند جو", allItems: "جميع الأصناف", addBtn: "+ إضافة", pref: "خيارات سريعة", note: "ملاحظات خاصة", phNote: "مثال: ساخن جداً...", orderTitle: "طلبك", phName: "الاسم", phPhone: "رقم الجوال", phCar: "رقم السيارة (اختياري)", cancel: "إلغاء", confirm: "اطلب الآن", myOrders: "طلباتي", history: "السجل", phTrack: "رقم الجوال", prep: "جاري التحضير...", comp: "مكتمل", notifTit: "الإشعارات", navHome: "اضغط", navCart: "السلة", navAbout: "حول", lblQr: "قائمة كوب آند جو الكاملة", subQr: "قهوة، V60، ماتشا، كركديه وحلويات", readyTit: "طلبك جاهز!", readySub: "طلبك قادم إليك.", aboutDesc: "مرحباً بك في كوب آند جو، حيث يلتقي الشغف بالقهوة. نقدم لك أفضل الخلطات والحلويات الطازجة المخبوزة خصيصاً لك.", succTit: "تم استلام الطلب!", succMsg: "تم إرسال طلبك إلى الكاشير. بانتظار التأكيد.", succTitUnsaved: "تم إرسال الطلب عبر واتساب!", succMsgUnsaved: "تعذّر حفظ نسخة في سجل المتجر الآن، وستصل نسختك للمتجر فور عودة الاتصال. طلبك أُرسل عبر واتساب.", liveLocHint: "في واتساب، اضغط إرفاق ← الموقع ← مشاركة الموقع المباشر ليتمكن السائق من متابعتك.", lblEta: "الوقت المقدر للانتظار", lblMin: "دقائق", btnTrackNow: "سجل الطلبات", tagIce: "زيادة ثلج", tagHot: "ساخن", tagCold: "بارد", addFinal: "أضف إلى السلة - ", promoTit: "أهلاً وسهلاً بكم", promoDesc: "شكراً لزيارتكم كوب آند جو. استمتعوا بأجود أنواع القهوة والحلويات الطازجة المُعدّة خصيصاً لكم.", btnPromoCont: "متابعة", toastWelcome: "أهلاً بك في كوب آند جو!", exploreMenu:"عرض القائمة", tapCategory:"اختر القسم", bestSeller:"الأكثر مبيعاً ★", popular:"الأكثر طلباً ★", skipIntro:"تخطي المقدمة" }
         };
 
         function playBeep() { try { let ctx = new (window.AudioContext || window.webkitAudioContext)(); let osc = ctx.createOscillator(); osc.type = 'sine'; osc.frequency.value = 800; osc.connect(ctx.destination); osc.start(); osc.stop(ctx.currentTime + 0.3); } catch(e) {} }
@@ -1833,7 +1843,7 @@ const db={ref:cngCustomerRef};
             var st=String((o&&o.status)||'new').toLowerCase();
             if(st==='cancelled')return 'cancelled';
             if(st==='completed'||o.receivedByCustomer)return 'completed';
-            if(o.sentToDriver)return 'ontheway';
+            if(o.sentToDriver&&String(o.fulfillment||'').toLowerCase()!=='pickup')return 'ontheway';
             if(st==='ready')return 'ready';
             if(st==='preparing'||st==='accepted'||st==='active'||st==='processing'||st==='pending')return 'preparing';
             return 'new';
@@ -1842,8 +1852,11 @@ const db={ref:cngCustomerRef};
             var pick=String(o.fulfillment||'').toLowerCase()==='pickup';
             if(state==='new')return 'تم إرسال طلبك إلى الكاشير. بانتظار تأكيد الكاشير.';
             if(state==='preparing')return 'تم تأكيد طلبك. جاري تحضير طلبك الآن.';
-            if(state==='ready')return pick?'طلبك جاهز للاستلام من المتجر. تفضل بالاستلام.'
-                                          :'طلبك جاهز. سيخرج السائق قريباً.';
+            if(state==='ready'){
+              if(!pick)return 'طلبك جاهز. سيخرج السائق قريباً.';
+              var _code=String(o.id||'');_code=_code.length>6?_code.slice(-6):_code;
+              return 'طلبك جاهز للاستلام من المتجر. تفضل باستلامه من الكاونتر. رقم طلبك: '+_code.split('').join(' ')+'. أظهر هذا الرقم عند الكاونتر.';
+            }
             if(state==='ontheway')return 'طلبك في الطريق. سيتصل بك السائق عند وصوله.';
             if(state==='completed')return pick?'تم استلام طلبك. شكراً لك، ونتمنى لك يوماً سعيداً.'
                                               :'تم توصيل طلبك. شكراً لك، ونتمنى لك يوماً سعيداً.';
@@ -2662,12 +2675,73 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
             var isDel=String(fulfillment||'')==='delivery';
             var driver=isDel?(isArabic?' سيتصل بك السائق عند وصوله.':' The driver will call you when he arrives.'):'';
             if(remainingMs>5*60000)return (isArabic?('فضلاً انتظر — طلبك قيد التحضير (حوالي '+waitMin+' دقيقة).'):('Please wait — your order is being prepared (about '+waitMin+' minutes).'))+driver;
-            if(remainingMs>0)return (isArabic?'طلبك سيصلك قريباً جداً.':'Your order will reach you very soon.')+driver;
-            return (isArabic?'طلبك جاهز تقريباً — سيتصل بك المتجر.':'Your order should be ready — the shop will call you.')+driver;
+            if(remainingMs>0)return isDel?((isArabic?'طلبك سيصلك قريباً جداً.':'Your order will reach you very soon.')+driver)
+                                           :(isArabic?'سيكون طلبك جاهزاً قريباً جداً.':'Your order will be ready very soon.');
+            return isDel?((isArabic?'طلبك جاهز تقريباً — سيتصل بك المتجر.':'Your order should be ready — the shop will call you.')+driver)
+                         :(isArabic?'طلبك جاهز تقريباً — يرجى التواصل مع المتجر.':'Your order should be ready — please check with the shop.');
         }
-        window.cngStopEtaTimer=function(){clearInterval(etaInterval);var _tb=document.getElementById('cngTimerBox');if(_tb)_tb.style.display='none';var _st=document.getElementById('succTitle');if(_st)_st.innerText=isArabic?'✓ تم الاستلام':'✓ Received';var _sm=document.getElementById('succMsg');if(_sm)_sm.innerText=isArabic?'تم توصيل طلبك. شكراً لك!':'Your order was delivered. Thank you!';};
+        /* Received (delivered/collected): NO timer anywhere after this —
+           interval cleared AND the timer box hidden. Pickup says collected,
+           delivery says delivered; neither says counter. Order-scoped so an
+           older order finishing never kills a newer order's timer. */
+        /* Order code shown at the counter: last 6 digits of the order id —
+           the same #number History / WhatsApp already use for this order. */
+        window.cngOrderCode=function(id){var n=String(id==null?'':id);return n.length>6?n.slice(-6):n;};
+        /* Success-popup end states (pickup ready / collected / delivered)
+           are remembered so a language toggle re-renders them in the new
+           language instead of reverting to the generic placed text. */
+        window.cngRefreshSuccessState=function(){
+            var st=window.__cngSuccessState;if(!st)return false;
+            var _tb=document.getElementById('cngTimerBox');if(_tb)_tb.style.display='none';
+            var _wrap=document.getElementById('succOrderCodeWrap');
+            var _t=document.getElementById('succTitle'),_m=document.getElementById('succMsg');
+            if(st.kind==='pickupReady'){
+                if(_t)_t.innerText=isArabic?'طلبك جاهز!':'Order Ready!';
+                if(_m)_m.innerText=isArabic?'يرجى استلام طلبك من الكاونتر.':'Please collect your order at the counter.';
+                var _lbl=document.getElementById('succOrderCodeLbl');
+                if(_lbl)_lbl.innerText=isArabic?'أظهر هذا الرقم عند الكاونتر':'Show this number at the counter';
+                var _code=document.getElementById('succOrderCode');
+                if(_code)_code.innerText='#'+window.cngOrderCode(st.orderId);
+                if(_wrap)_wrap.style.display='';
+            }else{
+                if(_wrap)_wrap.style.display='none';
+                if(_t)_t.innerText=isArabic?'✓ تم الاستلام':'✓ Order Received';
+                if(_m)_m.innerText=st.kind==='collected'
+                    ?(isArabic?'استلمت طلبك. شكراً لك!':'You collected your order. Thank you!')
+                    :(isArabic?'تم توصيل طلبك. شكراً لك!':'Your order was delivered. Thank you!');
+            }
+            return true;
+        };
+        window.cngStopEtaTimer=function(fulfillment,orderId){
+            try{var _lo=window.cngLastPlacedOrder;
+                if(orderId!=null&&_lo&&_lo.id!=null&&String(_lo.id)!==String(orderId))return;
+                if(!fulfillment&&_lo)fulfillment=_lo.fulfillment;}catch(e){}
+            clearInterval(etaInterval);etaInterval=null;
+            var _pick=String(fulfillment||'').toLowerCase()==='pickup';
+            window.__cngSuccessState={kind:_pick?'collected':'delivered',orderId:orderId};
+            window.cngRefreshSuccessState();
+        };
+        /* Pickup READY (Mohammed 2026-12-15): NO timer anywhere once ready.
+           The preparing timer runs until this moment, then stops and hides
+           in the success popup (here), History (cngHistPickupReady) and
+           tracking (pickup never enters the delivery tracking frame).
+           Success popup switches to ready + collect at counter + the big
+           order code to show at the counter. Order-scoped: an older order
+           becoming ready never kills a newer order's preparing timer. */
+        window.cngPickupReadyStopTimer=function(orderId){
+            try{var _lo=window.cngLastPlacedOrder;
+                if(_lo&&_lo.id!=null&&String(_lo.id)===String(orderId)){
+                    _lo.status='ready';
+                    clearInterval(etaInterval);etaInterval=null;
+                    window.__cngSuccessState={kind:'pickupReady',orderId:orderId};
+                    window.cngRefreshSuccessState();
+                }}catch(e){}
+            try{if(typeof window.cngHistPickupReady==='function')window.cngHistPickupReady(orderId);}catch(e){}
+        };
         function startEtaTimer(minutes,fulfillment,startTs) {
-            clearInterval(etaInterval);var _tb0=document.getElementById('cngTimerBox');if(_tb0)_tb0.style.display='';
+            clearInterval(etaInterval);window.__cngSuccessState=null;
+            var _cw0=document.getElementById('succOrderCodeWrap');if(_cw0)_cw0.style.display='none';
+            var _tb0=document.getElementById('cngTimerBox');if(_tb0)_tb0.style.display='';
             var waitMin=Math.max(1,parseInt(minutes)||15); var total=waitMin*60000;
             var targetTime = (Number(startTs)||Date.now()) + total;
             var ful=fulfillment||'delivery';
@@ -2675,7 +2749,8 @@ var tick=function(){
 var _lo=window.cngLastPlacedOrder;
 try{var _ls=JSON.parse(localStorage.getItem('cng_last_order')||'null');if(_ls&&_lo&&String(_ls.id)===String(_lo.id)&&(String(_ls.status||'').toLowerCase()==='completed'||_ls.receivedByCustomer)){_lo.status='completed';_lo.receivedByCustomer=true;}}catch(e){}
 var _done=_lo&&(String(_lo.status||'').toLowerCase()==='completed'||_lo.receivedByCustomer);
-if(_done){clearInterval(etaInterval);var _tb=document.getElementById('cngTimerBox');if(_tb)_tb.style.display='none';var _st=document.getElementById('succTitle');if(_st)_st.innerText=isArabic?'✓ تم الاستلام':'✓ Received';var _sm=document.getElementById('succMsg');if(_sm)_sm.innerText=isArabic?'تم توصيل طلبك. شكراً لك!':'Your order was delivered. Thank you!';return;}
+if(_done){window.cngStopEtaTimer(ful,_lo&&_lo.id);return;}
+if(_lo&&String(ful||'').toLowerCase()==='pickup'&&String(_lo.status||'').toLowerCase()==='ready'){window.cngPickupReadyStopTimer(_lo.id);return;}
 var diff = targetTime - Date.now();
                 var el=document.getElementById('etaTimer');
                 if(el)el.innerText = diff<=0?"00:00":(Math.floor(diff/60000).toString().padStart(2,'0')+':'+Math.floor((diff%60000)/1000).toString().padStart(2,'0'));
@@ -2733,13 +2808,26 @@ var diff = targetTime - Date.now();
                             statusTxt = isArabic ? 'جاري التحضير...' : 'Preparing...';
                             statusSub = isArabic ? 'أكد الكاشير الطلب ويجري تحضيره الآن' : 'Cashier accepted your order · Now preparing';
                             colorTxt = '#ff3b30'; stagePct = 66; stageNo = 2;
-                        } else if(isReady && o.sentToDriver){
+                        } else if(st === 'completed' || o.receivedByCustomer){
+                            var _pickDone = String(o.fulfillment||'').toLowerCase() === 'pickup';
+                            statusTxt = _pickDone ? (isArabic ? 'تم الاستلام' : 'Collected') : (isArabic ? 'تم التوصيل' : 'Delivered');
+                            statusSub = isArabic ? 'شكراً لك!' : 'Thank you!';
+                            colorTxt = '#00E676'; stagePct = 100; stageNo = 3;
+                        } else if(st === 'cancelled'){
+                            statusTxt = isArabic ? 'تم رفض طلبك' : 'Your order was rejected';
+                            statusSub = (typeof window.cngRejectReason==='function') ? window.cngRejectReason(o) : '';
+                            colorTxt = '#ff3b30'; stagePct = 33; stageNo = 1;
+                        } else if(isReady && o.sentToDriver && String(o.fulfillment||'').toLowerCase() !== 'pickup'){
                             statusTxt = isArabic ? 'طلبك في الطريق' : 'Your order is on its way';
                             statusSub = isArabic ? 'سيتصل بك السائق عند وصوله' : 'The driver will call you when he arrives';
                             colorTxt = '#ff3b30'; stagePct = 100; stageNo = 3;
+                        } else if(isReady && String(o.fulfillment||'').toLowerCase() === 'pickup'){
+                            statusTxt = isArabic ? 'طلبك جاهز' : 'Order Ready!';
+                            statusSub = isArabic ? 'يرجى استلام طلبك من الكاونتر.' : 'Please collect your order at the counter.';
+                            colorTxt = '#ff3b30'; stagePct = 66; stageNo = 2;
                         } else if(isReady){
                             statusTxt = isArabic ? 'طلبك جاهز' : 'Your order is ready';
-                            statusSub = isArabic ? 'سيخرج السائق قريباً' : 'The driver will leave soon';
+                            statusSub = isArabic ? 'سيخرج السائق قريباً — طلبك قادم إليك' : 'The driver will leave soon — your order is coming to you';
                             colorTxt = '#ff3b30'; stagePct = 66; stageNo = 2;
                         } else {
                             statusTxt = tPrep; statusSub = ''; colorTxt = '#ff3b30'; stagePct = 66; stageNo = 2;
@@ -2791,7 +2879,16 @@ var diff = targetTime - Date.now();
                 let held = snap.val() || []; if(!Array.isArray(held)) held = Object.values(held);
                 if(typeof window.cngAnnounceOrderStatuses==='function')
                   window.cngAnnounceOrderStatuses(held.filter(o => cngOrderBelongsToThisCustomer(o,myPhone)));
-                held.filter(o => cngOrderBelongsToThisCustomer(o,myPhone) && o.sentToDriver && String(o.status||'').toLowerCase() !== 'completed' && String(o.status||'').toLowerCase() !== 'cancelled').forEach(o => triggerReadyPopup(o.id));
+                /* Status popups (2026-12-15): pickup-ready ONLY says collect
+                   at the counter; delivery ready/on-the-way says the driver
+                   is coming; delivered/collected says received + thank you.
+                   Newest order first, one popup per snapshot — an order
+                   already open in the popup always updates in place, so a
+                   delivery finishing while the on-the-way popup is open can
+                   never keep showing the old text. */
+                held.filter(o => cngOrderBelongsToThisCustomer(o,myPhone))
+                    .sort((a,b)=>Number(b.timestamp||b.id||0)-Number(a.timestamp||a.id||0))
+                    .some(o => triggerStatusPopup(o));
                 held.filter(o => cngOrderBelongsToThisCustomer(o,myPhone) && String(o.status||'').toLowerCase() === 'cancelled' && cngRejectReason(o)).forEach(o => triggerRejectNotification(o));
             });
         }
@@ -2811,6 +2908,9 @@ var diff = targetTime - Date.now();
             if(notifiedList.includes(o.id)) return;
             notifiedList.push(o.id);
             localStorage.setItem('cng_reject_notified', JSON.stringify(notifiedList));
+            try{if(window.__cngStatusPopup&&String(window.__cngStatusPopup.orderId)===String(o.id))closeReadyPopup();}catch(e){}
+            var _rts=Number(o.statusAt||o.timestamp||o.id||0);
+            if(_rts&&Date.now()-_rts>2*3600*1000){return;}
             var reason=cngRejectReason(o);
             var msg=isArabic?('تم رفض طلبك #'+o.id+(reason?(' — '+reason):''))
                             :('Your order #'+o.id+' was rejected'+(reason?(' — '+reason):''));
@@ -2820,14 +2920,125 @@ var diff = targetTime - Date.now();
             addNotification(msg);
             try{if(typeof window.cngTrackRefresh==='function')window.cngTrackRefresh();}catch(e){}
         }
-        function triggerReadyPopup(orderId) {
-            let notifiedList = JSON.parse(localStorage.getItem('cng_notified') || '[]'); if(notifiedList.includes(orderId)) return;
-            document.getElementById('readyPopup').classList.add('show'); playBeep();
-            /* voice: cngAnnounceOrderStatuses speaks on-the-way */
-            notifiedList.push(orderId); localStorage.setItem('cng_notified', JSON.stringify(notifiedList));
-            addNotification(isArabic ? `طلبك #${orderId} جاهز!` : `Order #${orderId} is Ready!`); fetchOrderHistory();
+        /* ---- Central order-status popup (glass, same card as the order
+           tick). Kinds: pickupReady (counter text, pickup ONLY),
+           deliveryReady + onway (driver coming, NEVER counter),
+           delivered + collected (received + thank you, tick icon,
+           View History button only, no WhatsApp, timers stopped). ---- */
+        function cngStatusPopupKind(o){
+            if(!o||o.id==null)return null;
+            var st=String(o.status||'new').toLowerCase();
+            var pick=String(o.fulfillment||'').toLowerCase()==='pickup';
+            if(st==='cancelled')return null;
+            if(st==='completed'||o.receivedByCustomer)return pick?'collected':'delivered';
+            if(pick)return st==='ready'?'pickupReady':null;
+            if(o.sentToDriver)return 'onway';
+            if(st==='ready')return 'deliveryReady';
+            return null;
         }
-        window.closeReadyPopup = function() { document.getElementById('readyPopup').classList.remove('show'); }
+        function cngStatusPopupText(o,kind){
+            var id=o.id;
+            var drvName='',drvPhone='';
+            try{var _s=window.__latestCustomerSettings||{};
+                drvName=String(o.driverName||_s.driverName||'').trim();
+                drvPhone=String(o.driverPhone||o.driverWhatsApp||_s.driverWhatsApp||_s.driverPhone||'').trim();}catch(e){}
+            var drvEn=(drvName?(' Driver: '+drvName+'.'):'')+(drvPhone?(' '+drvPhone):'');
+            var drvAr=(drvName?(' السائق: '+drvName+'.'):'')+(drvPhone?(' '+drvPhone):'');
+            var T={
+              pickupReady:{en:['Order Ready!','Please collect your order at the counter.','Order #'+window.cngOrderCode(id)+' is ready for pickup!'],
+                           ar:['طلبك جاهز!','يرجى استلام طلبك من الكاونتر.','طلبك #'+window.cngOrderCode(id)+' جاهز للاستلام!']},
+              deliveryReady:{en:['Your order is ready','The driver will leave soon — your order is coming to you.','Order #'+id+' is ready — the driver will leave soon.'],
+                             ar:['طلبك جاهز','سيخرج السائق قريباً — طلبك قادم إليك.','طلبك #'+id+' جاهز — سيخرج السائق قريباً.']},
+              onway:{en:['Your order is on its way','The driver is coming to you and will call you when he arrives.'+drvEn,'Order #'+id+' is on its way — the driver is coming.'],
+                     ar:['طلبك في الطريق','السائق قادم إليك وسيتصل بك عند وصوله.'+drvAr,'طلبك #'+id+' في الطريق — السائق قادم إليك.']},
+              delivered:{en:['Order Received','Your order was delivered. Thank you!','Order #'+id+' was delivered. Thank you!'],
+                         ar:['تم الاستلام','تم توصيل طلبك. شكراً لك!','تم توصيل طلبك #'+id+'. شكراً لك!']},
+              collected:{en:['Order Received','You collected your order. Thank you!','Order #'+id+' was collected. Thank you!'],
+                         ar:['تم الاستلام','استلمت طلبك. شكراً لك!','تم استلام طلبك #'+id+'. شكراً لك!']}
+            };
+            return (T[kind]||T.deliveryReady)[isArabic?'ar':'en'];
+        }
+        function cngRenderStatusPopup(o,kind){
+            var txt=cngStatusPopupText(o,kind);
+            var terminal=(kind==='delivered'||kind==='collected');
+            var title=document.getElementById('lblReadyAlert');if(title)title.innerText=txt[0];
+            var sub=document.getElementById('lblReadySub');if(sub)sub.innerText=txt[1];
+            var bell=document.getElementById('readyBellIcon');if(bell)bell.style.display=terminal?'none':'';
+            var check=document.getElementById('readyCheckIcon');if(check)check.style.display=terminal?'':'none';
+            var ok=document.getElementById('btnReadyOk');
+            if(ok){ok.style.display=terminal?'none':'';ok.innerText=isArabic?'حسناً!':'Got it!';}
+            var hist=document.getElementById('btnReadyHistory');
+            if(hist){hist.style.display=terminal?'':'none';hist.innerText=isArabic?'سجل الطلبات':'View History';}
+            var codeWrap=document.getElementById('readyOrderCodeWrap');
+            if(codeWrap){
+                if(kind==='pickupReady'){
+                    var codeLbl=document.getElementById('readyOrderCodeLbl');
+                    if(codeLbl)codeLbl.innerText=isArabic?'أظهر هذا الرقم عند الكاونتر':'Show this number at the counter';
+                    var codeEl=document.getElementById('readyOrderCode');
+                    if(codeEl)codeEl.innerText='#'+window.cngOrderCode(o.id);
+                    codeWrap.style.display='';
+                }else codeWrap.style.display='none';
+            }
+            return txt;
+        }
+        window.cngRefreshStatusPopupText=function(){
+            var cur=window.__cngStatusPopup;
+            var pop=document.getElementById('readyPopup');
+            if(cur&&pop&&pop.classList.contains('show')){cngRenderStatusPopup(cur.order,cur.kind);return true;}
+            return false;
+        };
+        function triggerStatusPopup(o){
+            var kind=cngStatusPopupKind(o);
+            if(!kind)return false;
+            var terminal=(kind==='delivered'||kind==='collected');
+            var key=String(o.id)+':'+kind;
+            var list=[];try{list=JSON.parse(localStorage.getItem('cng_status_notified')||'[]');if(!Array.isArray(list))list=[];}catch(e){list=[];}
+            var legacy=[];try{legacy=JSON.parse(localStorage.getItem('cng_notified')||'[]');if(!Array.isArray(legacy))legacy=[];}catch(e){legacy=[];}
+            var earlier=list.some(function(k){return String(k).indexOf(String(o.id)+':')===0;})||legacy.includes(o.id);
+            var open=window.__cngStatusPopup;
+            var pop=document.getElementById('readyPopup');
+            var openSame=!!(open&&pop&&pop.classList.contains('show')&&String(open.orderId)===String(o.id));
+            if(terminal){try{if(typeof window.cngStopEtaTimer==='function')window.cngStopEtaTimer(o.fulfillment,o.id);}catch(e){}}
+            if(kind==='pickupReady'){try{if(typeof window.cngPickupReadyStopTimer==='function')window.cngPickupReadyStopTimer(o.id);}catch(e){}}
+            if(list.includes(key)&&!(openSame&&open.kind!==kind))return false;
+            /* Legacy on-the-way popup already shown before this fix: do not
+               show it again after the update, but remember it so the
+               delivered popup still follows. */
+            if(kind==='onway'&&legacy.includes(o.id)&&!openSame){
+                if(!list.includes(key)){list.push(key);try{localStorage.setItem('cng_status_notified',JSON.stringify(list.slice(-60)));}catch(e){}}
+                return false;
+            }
+            /* Freshness: a first-seen status pops only while the order is
+               fresh (terminal: ended recently, or an earlier stage of this
+               same order was already announced). An open popup for this
+               order always updates in place. */
+            var now=Date.now(),ts=Number(o.timestamp||o.id||0);
+            var endTs=Number(o.completedAt||o.receivedAt||o.statusAt||0);
+            var fresh=openSame||earlier||(terminal
+                ?((endTs&&now-endTs<30*60*1000)||(ts&&now-ts<2*3600*1000))
+                :(ts&&now-ts<2*3600*1000));
+            if(!fresh)return false;
+            var already=list.includes(key);
+            if(!already){list.push(key);try{localStorage.setItem('cng_status_notified',JSON.stringify(list.slice(-60)));}catch(e){}}
+            window.__cngStatusPopup={orderId:o.id,kind:kind,order:o};
+            var txt=cngRenderStatusPopup(o,kind);
+            if(pop)pop.classList.add('show');
+            if(!already){playBeep();addNotification(txt[2]);}
+            /* voice: cngAnnounceOrderStatuses speaks every status in Arabic */
+            try{fetchOrderHistory();}catch(e){}
+            return true;
+        }
+        window.cngTriggerStatusPopup=triggerStatusPopup;
+        function closeReadyPopup(){
+            var pop=document.getElementById('readyPopup');
+            if(pop)pop.classList.remove('show');
+            window.__cngStatusPopup=null;
+        }
+        window.closeReadyPopup = closeReadyPopup;
+        window.cngReadyViewHistory=function(){
+            closeReadyPopup();
+            try{if(typeof window.openOrderHistoryModal==='function')window.openOrderHistoryModal();}catch(e){}
+        };
 
         // Completed Order Notification (NEW)
         function listenForCompletedNotification() {
@@ -2840,11 +3051,18 @@ var diff = targetTime - Date.now();
                     let completedNotified = JSON.parse(localStorage.getItem('cng_completed_notified') || '[]');
                     if(!completedNotified.includes(o.id)) {
                         completedNotified.push(o.id); localStorage.setItem('cng_completed_notified', JSON.stringify(completedNotified));
-                        showToast(isArabic ? "تم اكتمال طلبك! شكراً لك." : "Order Completed! Thank you.");
-                        addNotification(isArabic ? `طلبك #${o.id} مكتمل بنجاح!` : `Order #${o.id} is Completed!`);
-                        playBeep();
-                        /* voice: cngAnnounceOrderStatuses speaks delivered */
-                        fetchOrderHistory(); 
+                        /* Glass tick popup: Order Received / تم الاستلام,
+                           View History only — never counter, never WhatsApp.
+                           Shared dedup with the /customerOrders listener, so
+                           whichever fires first wins and it shows once. */
+                        var _pickDone=String(o.fulfillment||'').toLowerCase()==='pickup';
+                        try{if(typeof window.cngStopEtaTimer==='function')window.cngStopEtaTimer(o.fulfillment,o.id);}catch(e){}
+                        var _shown=false;
+                        try{_shown=triggerStatusPopup(Object.assign({},o,{status:'completed'}));}catch(e){}
+                        if(_shown)showToast(_pickDone?(isArabic?"تم الاستلام! شكراً لك.":"Order Received! Thank you.")
+                                                     :(isArabic?"تم توصيل طلبك! شكراً لك.":"Order delivered! Thank you."));
+                        /* voice: cngAnnounceOrderStatuses speaks delivered/collected */
+                        fetchOrderHistory();
                     }
                 }
             });
@@ -2863,7 +3081,7 @@ var diff = targetTime - Date.now();
                the async callback, so it stayed stale Arabic whenever the read lagged. */
             document.getElementById('shopName').innerText = t.shopName;
             if(!isArabic) { db.ref('/publicSettings/shopName').once('value', s => { var v=s&&s.val(); if(v && !isArabic) document.getElementById('shopName').innerText = v; }); }
-            const setText=(id,v)=>{const e=document.getElementById(id);if(e)e.innerText=v}; const setPH=(id,v)=>{const e=document.getElementById(id);if(e)e.placeholder=v}; document.getElementById('lblPreferences') && (document.getElementById('lblPreferences').innerText=t.pref); document.getElementById('lblSpecialNote') && (document.getElementById('lblSpecialNote').innerText=t.note); setPH('sheetSpecialNote',t.phNote); if(document.getElementById('btnAddFinal')) document.getElementById('btnAddFinal').innerHTML = `${t.addFinal || (isArabic ? 'أضف إلى السلة - ' : 'Add to Cart - ')}<span id="sheetTotalPrice">${document.getElementById('sheetTotalPrice')?.innerText||'0.00'}</span> SR`; document.getElementById('lblYourOrder').innerText = t.orderTitle; document.getElementById('custName').placeholder = t.phName; document.getElementById('custPhone').placeholder = t.phPhone; document.getElementById('btnPlaceOrder').innerHTML = cngIcon('receipt')+' '+t.confirm; setText('lblMyOrders',t.myOrders); setText('lblHistory',t.history); setPH('trackPhone',t.phTrack); document.getElementById('lblNotif').innerText = t.notifTit; document.getElementById('navHome').innerText = t.navHome; setText('navCart',t.navCart); document.getElementById('navAbout').innerText = t.navAbout;   document.getElementById('aboutDesc').innerText = t.aboutDesc; document.getElementById('promoTitle').innerText = t.promoTit; document.getElementById('promoDesc').innerText = t.promoDesc; document.getElementById('succTitle').innerText = t.succTit; document.getElementById('succMsg').innerText = t.succMsg; document.getElementById('lblEta').innerText = t.lblEta; document.getElementById('lblMin').innerText = t.lblMin; document.getElementById('btnTrackNow').innerText = t.btnTrackNow; document.getElementById('btnPromoCont').innerText = t.btnPromoCont; setText('exploreMenuLabel',t.exploreMenu); setText('tapCategoryLabel',t.tapCategory); setText('lblReadyAlert',t.readyTit); setText('lblReadySub',t.readySub);
+            const setText=(id,v)=>{const e=document.getElementById(id);if(e)e.innerText=v}; const setPH=(id,v)=>{const e=document.getElementById(id);if(e)e.placeholder=v}; document.getElementById('lblPreferences') && (document.getElementById('lblPreferences').innerText=t.pref); document.getElementById('lblSpecialNote') && (document.getElementById('lblSpecialNote').innerText=t.note); setPH('sheetSpecialNote',t.phNote); if(document.getElementById('btnAddFinal')) document.getElementById('btnAddFinal').innerHTML = `${t.addFinal || (isArabic ? 'أضف إلى السلة - ' : 'Add to Cart - ')}<span id="sheetTotalPrice">${document.getElementById('sheetTotalPrice')?.innerText||'0.00'}</span> SR`; document.getElementById('lblYourOrder').innerText = t.orderTitle; document.getElementById('custName').placeholder = t.phName; document.getElementById('custPhone').placeholder = t.phPhone; document.getElementById('btnPlaceOrder').innerHTML = cngIcon('receipt')+' '+t.confirm; setText('lblMyOrders',t.myOrders); setText('lblHistory',t.history); setPH('trackPhone',t.phTrack); document.getElementById('lblNotif').innerText = t.notifTit; document.getElementById('navHome').innerText = t.navHome; setText('navCart',t.navCart); document.getElementById('navAbout').innerText = t.navAbout;   document.getElementById('aboutDesc').innerText = t.aboutDesc; document.getElementById('promoTitle').innerText = t.promoTit; document.getElementById('promoDesc').innerText = t.promoDesc; document.getElementById('succTitle').innerText = t.succTit; document.getElementById('succMsg').innerText = t.succMsg; document.getElementById('lblEta').innerText = t.lblEta; document.getElementById('lblMin').innerText = t.lblMin; document.getElementById('btnTrackNow').innerText = t.btnTrackNow; document.getElementById('btnPromoCont').innerText = t.btnPromoCont; setText('exploreMenuLabel',t.exploreMenu); setText('tapCategoryLabel',t.tapCategory); try{if(typeof window.cngRefreshSuccessState==='function')window.cngRefreshSuccessState();}catch(e){} if(!(typeof window.cngRefreshStatusPopupText==='function'&&window.cngRefreshStatusPopupText())){setText('lblReadyAlert',t.readyTit); setText('lblReadySub',t.readySub);}
             document.getElementById('tagIce').innerText = t.tagIce; document.getElementById('tagHot').innerHTML = cngIcon('flame')+' '+t.tagHot; document.getElementById('tagCold').innerHTML = cngIcon('snowflake')+' '+t.tagCold;
             
             if(sliderImages && sliderImages.length > 1) { let track = document.getElementById('sliderTrack'); track.style.transform = `translateX(${currentSlide * 100 * (isArabic?1:-1)}%)`; }
@@ -2943,7 +3161,7 @@ html.lang-ar .profile-page-wrap{text-align:right!important}html.lang-ar .profile
   window.saveCustomerProfile=function(){const n=(document.getElementById('profileNameInput')?.value||'').trim(),p=(document.getElementById('profilePhoneInput')?.value||'').trim();if(!n||!p){appDialog(isArabic?'الاسم ورقم الجوال مطلوبان':'Name and mobile number are required',{icon:cngIcon('warn')});return;}localStorage.setItem('cng_name',n);localStorage.setItem('cng_phone',p);const tp=document.getElementById('trackPhone');if(tp)tp.value=p;renderCustomerProfile();toggleProfileEdit(false);listenForReadyNotification();listenForCompletedNotification();showToast(isArabic?'تم حفظ الملف الشخصي':'Profile saved');};
   function polishTranslations(){
     v5Text('navMenu','Menu','القائمة');v5Text('navAbout','Profile','الملف');v5Text('checkoutPrivacyNote','Your mobile details are removed from shop records after the order is completed or cancelled.','يتم حذف رقم الجوال من سجلات المتجر بعد اكتمال الطلب أو إلغائه.');v5Text('cartTotalLabel','TOTAL AMOUNT','المبلغ الإجمالي');
-    v5Text('profileEyebrow','CUSTOMER PROFILE','ملف العميل');v5Text('cngSocialTitle','Find us here','تابعنا هنا');v5Text('cngSocialSub','Follow us for offers — and tag us in your order photos!','تابعنا لعروضنا — وشاركنا صور طلبك!');v5Text('profileDetailsTitle','Your details','بياناتك');v5Text('profileDetailsSub','Saved for faster checkout & order tracking','محفوظة للدفع السريع وتتبع الطلب');v5Text('profileEditBtn','Edit','تعديل');v5Text('lblEditProfile','Edit','تعديل');v5Text('profileNameLabel','Name','الاسم');v5Text('profilePhoneLabel','Mobile','الجوال');v5Text('profileCancelBtn','Cancel','إلغاء');v5Text('profileSaveBtn','Save profile','حفظ الملف');v5Text('profileTrackBtn','Tracking','تتبع');v5Text('profileWhatsappBtn','WhatsApp','واتساب');v5Text('profileHistoryBtn','Order History','سجل الطلبات');v5Text('lblOrderHistory','Order History','سجل الطلبات');v5Text('profileAboutTitle','About Cup And Go','عن كوب آند جو');v5Text('devBadge','Developed by Mohammed Ashik','تطوير محمد أشيك');v5Text('cngCustomerFooter','© Cup And Go · Saudi Arabia','© كوب أند جو · المملكة العربية السعودية');v5Text('btnReadyOk','Got it!','حسناً!');var _st=document.getElementById('menuIntroStory');if(_st)_st.dir=isArabic?'rtl':'ltr';var _stt=document.getElementById('menuIntroStoryTitle');if(_stt)_stt.textContent=isArabic?'القهوة تبدأ من بذرة صغيرة.':'Coffee starts with a small seed.';var _stl=document.getElementById('menuIntroStoryLine');if(_stl)_stl.textContent=isArabic?'ثم تتحول إلى كوب · نرافقك في كل وقت.':'Then it is made into a cup · Accompanying you all the time.';var _sto=document.getElementById('menuIntroOrigin');if(_sto)_sto.textContent=isArabic?'من كوب أند جو · منذ ٢٠٢٥ · المملكة العربية السعودية':'From Cup And Go · Since 2025 · Saudi Arabia.';var _sdv=document.getElementById('menuIntroDeveloper');if(_sdv)_sdv.textContent=isArabic?'تطوير Mohammed Ashik':'Developed by Mohammed Ashik';try{updateGreeting(new Date().getHours());}catch(e){}
+    v5Text('profileEyebrow','CUSTOMER PROFILE','ملف العميل');v5Text('cngSocialTitle','Find us here','تابعنا هنا');v5Text('cngSocialSub','Follow us for offers — and tag us in your order photos!','تابعنا لعروضنا — وشاركنا صور طلبك!');v5Text('profileDetailsTitle','Your details','بياناتك');v5Text('profileDetailsSub','Saved for faster checkout & order tracking','محفوظة للدفع السريع وتتبع الطلب');v5Text('profileEditBtn','Edit','تعديل');v5Text('lblEditProfile','Edit','تعديل');v5Text('profileNameLabel','Name','الاسم');v5Text('profilePhoneLabel','Mobile','الجوال');v5Text('profileCancelBtn','Cancel','إلغاء');v5Text('profileSaveBtn','Save profile','حفظ الملف');v5Text('profileTrackBtn','Tracking','تتبع');v5Text('profileWhatsappBtn','WhatsApp','واتساب');v5Text('profileHistoryBtn','Order History','سجل الطلبات');v5Text('lblOrderHistory','Order History','سجل الطلبات');v5Text('profileAboutTitle','About Cup And Go','عن كوب آند جو');v5Text('devBadge','Developed by Mohammed Ashik','تطوير محمد أشيك');v5Text('cngCustomerFooter','© Cup And Go · Saudi Arabia','© كوب أند جو · المملكة العربية السعودية');v5Text('btnReadyOk','Got it!','حسناً!');v5Text('btnReadyHistory','View History','سجل الطلبات');var _st=document.getElementById('menuIntroStory');if(_st)_st.dir=isArabic?'rtl':'ltr';var _stt=document.getElementById('menuIntroStoryTitle');if(_stt)_stt.textContent=isArabic?'القهوة تبدأ من بذرة صغيرة.':'Coffee starts with a small seed.';var _stl=document.getElementById('menuIntroStoryLine');if(_stl)_stl.textContent=isArabic?'ثم تتحول إلى كوب · نرافقك في كل وقت.':'Then it is made into a cup · Accompanying you all the time.';var _sto=document.getElementById('menuIntroOrigin');if(_sto)_sto.textContent=isArabic?'من كوب أند جو · منذ ٢٠٢٥ · المملكة العربية السعودية':'From Cup And Go · Since 2025 · Saudi Arabia.';var _sdv=document.getElementById('menuIntroDeveloper');if(_sdv)_sdv.textContent=isArabic?'تطوير Mohammed Ashik':'Developed by Mohammed Ashik';try{updateGreeting(new Date().getHours());}catch(e){}
     const ni=document.getElementById('profileNameInput'),pi=document.getElementById('profilePhoneInput');if(ni)ni.placeholder=isArabic?'الاسم':'Your name';if(pi)pi.placeholder=isArabic?'رقم الجوال':'Mobile number';
     const empty=document.querySelector('#notifArea>p');if(empty&&myNotifications.length===0)empty.textContent=isArabic?'لا توجد إشعارات حالياً':'No notifications yet';
     renderCustomerProfile();
@@ -3502,20 +3720,23 @@ html.lang-ar .profile-page-wrap{text-align:right!important}html.lang-ar .profile
 }
 #orderSuccessModal #etaTimer{color:#171c28!important;text-shadow:none!important}
 
-/* Ready popup: same clean visual language */
+/* Status popup: SAME frosted glass card as the order tick popup */
 .ready-popup{
-  background:rgba(17,24,39,.38)!important;
-  -webkit-backdrop-filter: blur(13px)!important;backdrop-filter:blur(13px)!important;
-  -webkit-backdrop-filter:blur(13px)!important;
+  background:rgba(38,19,23,.28)!important;
+  -webkit-backdrop-filter:blur(14px) saturate(160%)!important;backdrop-filter:blur(14px) saturate(160%)!important;
 }
 .ready-box{
   width:min(320px,calc(100vw - 40px))!important;
-  padding:25px 19px!important;
-  border-radius:23px!important;
-  background:#fff!important;
-  border:1px solid #e3e8ed!important;
-  box-shadow:0 22px 60px rgba(17,24,39,.22)!important;
+  padding:28px 22px!important;
+  border-radius:32px!important;
+  background:linear-gradient(155deg,rgba(255,255,255,.72),rgba(255,244,246,.46) 55%,rgba(255,255,255,.34))!important;
+  -webkit-backdrop-filter:blur(24px) saturate(190%)!important;backdrop-filter:blur(24px) saturate(190%)!important;
+  border:1px solid rgba(255,255,255,.75)!important;
+  outline:1px solid rgba(201,162,39,.38)!important;
+  box-shadow:0 24px 60px rgba(90,7,22,.32),inset 0 1px 0 rgba(255,255,255,.95),inset 0 -1px 0 rgba(255,255,255,.35)!important;
 }
+.ready-check{width:84px;height:84px;margin:0 auto 14px;border-radius:50%;border:3px solid rgba(0,200,110,.55);background:rgba(0,200,110,.10);display:flex;align-items:center;justify-content:center}
+.ready-check svg{width:44px;height:44px}
 .ready-bell{font-size:50px!important;margin-bottom:12px!important}
 #lblReadyAlert{color:#16a866!important}
 #lblReadySub{color:#68717d!important}
@@ -6263,14 +6484,19 @@ var ts=Number(o.timestamp||o.id||0);if(!ts)return null;
 /* Driver tapped Received/Delivered before the 15 min ended: the
    timer stops at once and the customer sees Received. */
 if(String(o.status||'').toLowerCase()==='completed'||o.receivedByCustomer)
-return {msg:tr('✓ Received — thank you!','✓ تم الاستلام — شكراً لك!'),pct:100,clock:'00:00',done:true};
+return {msg:String(o.fulfillment||'').toLowerCase()==='pickup'?tr('✓ Collected — thank you!','✓ تم الاستلام — شكراً لك!'):tr('✓ Delivered — thank you!','✓ تم التوصيل — شكراً لك!'),pct:100,clock:'00:00',done:true};
+/* Pickup READY: NO timer anywhere once ready — History shows the big
+   order code to give at the counter instead of a countdown. clock:''
+   also keeps the ETA-expiry "not collected yet?" popup from firing. */
+if(String(o.fulfillment||'').toLowerCase()==='pickup'&&String(o.status||'').toLowerCase()==='ready')
+return {msg:tr('Please collect your order at the counter.','يرجى استلام طلبك من الكاونتر.'),pct:100,clock:'',pickupReady:true};
         var total=cngHistWaitMin()*60000,readyAt=ts+total,remaining=readyAt-Date.now();
         var isDel=String(o.fulfillment||'')==='delivery';
         var driver=isDel?tr(' The driver will call you when he arrives.',' سيتصل بك السائق عند وصوله.'):'';
         var msg;
         if(remaining>5*60000)msg=tr('Please wait — your order is being prepared (about '+cngHistWaitMin()+' minutes).','فضلاً انتظر — طلبك قيد التحضير (حوالي '+cngHistWaitMin()+' دقيقة).')+driver;
-        else if(remaining>0)msg=tr('Your order will reach you very soon.','طلبك سيصلك قريباً جداً.')+driver;
-        else msg=tr('Your order should be ready — the shop will call you.','طلبك جاهز تقريباً — سيتصل بك المتجر.')+driver;
+        else if(remaining>0)msg=isDel?tr('Your order will reach you very soon.','طلبك سيصلك قريباً جداً.')+driver:tr('Your order will be ready very soon.','سيكون طلبك جاهزاً قريباً جداً.');
+        else msg=isDel?tr('Your order should be ready — the shop will call you.','طلبك جاهز تقريباً — سيتصل بك المتجر.')+driver:tr('Your order should be ready — please check with the shop.','طلبك جاهز تقريباً — يرجى التواصل مع المتجر.');
         var pct=Math.min(100,Math.max(0,((total-Math.max(0,remaining))/total)*100));
         var clock=remaining>0?(Math.floor(remaining/60000).toString().padStart(2,'0')+':'+Math.floor((remaining%60000)/1000).toString().padStart(2,'0')):'00:00';
         return {msg:msg,pct:pct,clock:clock};
@@ -6325,7 +6551,7 @@ return {msg:tr('✓ Received — thank you!','✓ تم الاستلام — شك
         var short=num.length>6?num.slice(-6):num;
         var CNG_WA_SVG='<svg viewBox="0 0 448 512" fill="currentColor" style="width:18px;height:18px;flex:0 0 auto"><path d="M380.9 97.1C339 55.1 283.2 32 223.9 32c-122.4 0-222 99.6-222 222 0 39.1 10.2 77.3 29.6 111L0 480l117.7-30.9c32.4 17.7 68.9 27 106.1 27h.1c122.3 0 224.1-99.6 224.1-222 0-59.3-25.2-115-67.1-157zm-157 341.6c-33.2 0-65.7-8.9-94-25.7l-6.7-4-69.8 18.3L72 359.2l-4.4-7c-18.5-29.4-28.2-63.3-28.2-98.2 0-101.7 82.8-184.5 184.6-184.5 49.3 0 95.6 19.2 130.4 54.1 34.8 34.9 56.2 81.2 56.1 130.5 0 101.8-84.9 184.6-186.6 184.6zm101.2-138.2c-5.5-2.8-32.8-16.2-37.9-18-5.1-1.9-8.8-2.8-12.5 2.8-3.7 5.6-14.3 18-17.6 21.8-3.2 3.7-6.5 4.2-12 1.4-32.6-16.3-54-29.1-75.5-66-5.7-9.8 5.7-9.1 16.3-30.3 1.8-3.7.9-6.9-.5-9.7-1.4-2.8-12.5-30.1-17.1-41.2-4.5-10.8-9.1-9.3-12.5-9.5-3.2-.2-6.9-.2-10.6-.2-3.7 0-9.7 1.4-14.8 6.9-5.1 5.6-19.4 19-19.4 46.3 0 27.3 19.9 53.7 22.6 57.4 2.8 3.7 39.1 59.7 94.8 83.8 35.2 15.2 49 16.5 66.6 13.9 10.7-1.6 32.8-13.4 37.4-26.4 4.6-13 4.6-24.1 3.2-26.4-1.3-2.5-5-3.9-10.5-6z"/></svg>';
 var CNG_CHECK_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="width:17px;height:17px;flex:0 0 auto"><path d="M4 12.5l5 5L20 6.5"/></svg>';
-        var t=document.getElementById('cngReceivedTitle');if(t)t.innerText=tr('Order not received yet?','لم يصلك طلبك بعد؟');
+        var _pickR=String(o.fulfillment||'').toLowerCase()==='pickup';var t=document.getElementById('cngReceivedTitle');if(t)t.innerText=_pickR?tr('Order not collected yet?','لم تستلم طلبك بعد؟'):tr('Order not received yet?','لم يصلك طلبك بعد؟');
         var b=document.getElementById('cngReceivedBody');
         if(b)b.innerHTML=esc(tr('Order #','رقم الطلب #'))+esc(short)+'<br>'+esc(tr('Message the shop on WhatsApp — your order number is included.','راسل المتجر على واتساب — رقم طلبك مرفق في الرسالة.'));
         var m=document.getElementById('cngReceivedMsg');if(m)m.innerHTML=CNG_WA_SVG+' '+tr('WhatsApp','واتساب');
@@ -6336,7 +6562,7 @@ var CNG_CHECK_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
             var p=cngWaPhone(st.shopWhatsApp||st.ownerPhone);
             if(!p){if(typeof showToast==='function')showToast(tr('The shop has not added its WhatsApp number yet','لم يضف المتجر رقم واتساب بعد'));return;}
             /* FIX BATCH 7.5 — the shop cannot read Arabic: the message is always English. */
-            var text='I have not received my order yet — Order #'+short;
+            var text=(_pickR?'I have not collected my order yet — Order #':'I have not received my order yet — Order #')+short;
             window.open('https://wa.me/'+p+'?text='+encodeURIComponent(text),'_blank','noopener');
           }catch(e){}
           try{if(typeof window.closeModal==='function')window.closeModal('cngReceivedModal');}catch(e){}
@@ -6352,6 +6578,7 @@ var CNG_CHECK_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
           try{var _rm=document.getElementById('cngReceiptModal');if(_rm&&getComputedStyle(_rm).display!=='none'&&!_rm.classList.contains('modal-suspended'))return;}catch(e){}
           var stt=String(o.status||'new').toLowerCase();
 if(o.receivedByCustomer||stt==='completed'||stt==='cancelled')return;
+if(stt==='ready'&&String(o.fulfillment||'').toLowerCase()==='pickup')return; /* ready: collect at counter, no timer popup */
 if(stt!=='new'&&stt!=='preparing'&&stt!=='ready')return;
 /* WhatsApp contact only after the set ETA expires + not delivered:
    never show this popup early, whoever calls it (and do not mark it
@@ -6367,6 +6594,35 @@ if(cngReceivedAsked(o))return;
           cngShowReceivedPopup(o);
         }catch(e){}
       };
+      function cngHistCodeHtml(o){
+        var num=String((o&&o.id)||'');var code=num.length>6?num.slice(-6):num;
+        return '<div class="cng-pickup-code" style="margin-top:8px;padding:12px 10px;border:2px dashed rgba(22,168,102,.55);border-radius:14px;background:rgba(22,168,102,.07);text-align:center">'
+          +'<div style="font-size:11px;font-weight:800;color:#68717d">'+esc(tr('Order ready — please collect at the counter. Show this number:','طلبك جاهز — يرجى الاستلام من الكاونتر. أظهر هذا الرقم:'))+'</div>'
+          +'<div dir="ltr" style="font-size:36px;font-weight:900;letter-spacing:3px;color:#0e7a4a;line-height:1.2">#'+esc(code)+'</div></div>';
+      }
+      /* Pickup became ready while History is open: swap its timer box for
+         the big counter code at once (no timer once ready). */
+      window.cngHistPickupReady=function(orderId){
+        try{
+          if(window.cngOrderHistoryList)Object.keys(window.cngOrderHistoryList).forEach(function(k){
+            var o=window.cngOrderHistoryList[k];
+            if(o&&String(o.id)===String(orderId))o.status='ready';
+          });
+          if(Array.isArray(window.cngOrderHistoryOrders))window.cngOrderHistoryOrders.forEach(function(o){
+            if(o&&String(o.id)===String(orderId))o.status='ready';
+          });
+          var area=document.getElementById('orderHistoryArea');if(!area)return;
+          area.querySelectorAll('.cng-live-timer').forEach(function(box){
+            var k=box.getAttribute('data-cng-order-key')||'';
+            if(k.slice(k.lastIndexOf('_')+1)===String(orderId)){
+              var holder=document.createElement('div');
+              holder.innerHTML=cngHistCodeHtml({id:orderId});
+              box.replaceWith(holder.firstChild);
+            }
+          });
+          if(!area.querySelector('.cng-live-timer')&&window.__cngHistoryTimer){clearInterval(window.__cngHistoryTimer);window.__cngHistoryTimer=null;}
+        }catch(e){}
+      };
       function cngHistTickTimers(){
         try{
           var area=document.getElementById('orderHistoryArea');if(!area)return;
@@ -6374,6 +6630,10 @@ if(cngReceivedAsked(o))return;
           boxes.forEach(function(box){
             var ts=Number(box.getAttribute('data-cng-order-ts')||0);if(!ts)return;
             var _k0=box.getAttribute('data-cng-order-key')||'';var _ord0=_k0?(window.cngOrderHistoryList||{})[_k0]:null;var st=cngHistTimerState({timestamp:ts,fulfillment:box.getAttribute('data-cng-fulfillment')||'delivery',status:_ord0?_ord0.status:'',receivedByCustomer:_ord0?_ord0.receivedByCustomer:false});if(!st)return;
+            /* Received: NO timer in History either — remove the box now. */
+            if(st.done){box.remove();return;}
+            /* Pickup ready: swap countdown for the big counter code. */
+            if(st.pickupReady){var _h=document.createElement('div');_h.innerHTML=cngHistCodeHtml(_ord0||{id:(_k0.slice(_k0.lastIndexOf('_')+1))});box.replaceWith(_h.firstChild);return;}
             var m=box.querySelector('.cng-live-msg');if(m)m.textContent=st.msg;
             var c=box.querySelector('.cng-live-clock');if(c)c.textContent=st.clock;
             var b=box.querySelector('.cng-live-bar i');if(b)b.style.width=st.pct+'%';
@@ -6386,6 +6646,7 @@ if(cngReceivedAsked(o))return;
               }
             }catch(e){}
           });
+          if(!area.querySelector('.cng-live-timer')&&window.__cngHistoryTimer){clearInterval(window.__cngHistoryTimer);window.__cngHistoryTimer=null;}
         }catch(e){}
       }
       function cngHistStartTimers(){
@@ -6458,12 +6719,21 @@ if(cngReceivedAsked(o))return;
           });
           var st=String(o.status||'new').toLowerCase();
           var _rej=(typeof window.cngRejectReason==='function')?window.cngRejectReason(o):'';
-          var statusTxt=(o.sentToDriver&&st!=='completed'&&st!=='cancelled')?tr('On the way','في الطريق'):st==='ready'?tr('Ready','جاهز'):st==='completed'?tr('Completed','مكتمل'):st==='cancelled'?(tr('Rejected','مرفوض')+(_rej?(' — '+_rej):'')):tr('Preparing','قيد التحضير');
+          var _pickH=String(o.fulfillment||'').toLowerCase()==='pickup';
+          var statusTxt=st==='cancelled'?(tr('Rejected','مرفوض')+(_rej?(' — '+_rej):''))
+            :st==='completed'||o.receivedByCustomer?(_pickH?tr('Collected','تم الاستلام'):tr('Delivered','تم التوصيل'))
+            :o.sentToDriver&&!_pickH?tr('On the way','في الطريق')
+            :st==='ready'?(_pickH?tr('Ready for pickup','جاهز للاستلام'):tr('Ready — driver leaving soon','جاهز — سيخرج السائق قريباً'))
+            :st==='new'?tr('Waiting for cashier','بانتظار تأكيد الكاشير')
+            :tr('Preparing','قيد التحضير');
           var isReceived=!!o.receivedByCustomer||st==='completed';
           var timerHtml='';
-          if(!isReceived&&(st==='new'||st==='preparing'||st==='ready'||st==='completed')&&Number(o.timestamp||o.id||0)>0){
+          if(!isReceived&&st!=='cancelled'&&_pickH&&st==='ready'){
+            timerHtml=cngHistCodeHtml(o); /* ready: big counter code, NO timer */
+          }else if(!isReceived&&st!=='cancelled'&&(st==='new'||st==='preparing'||st==='accepted'||st==='active'||st==='processing'||st==='ready')&&Number(o.timestamp||o.id||0)>0){
+            /* preparing (incl. accepted) keeps its timer until ready */
             var tst=cngHistTimerState(o);
-            if(tst)timerHtml='<div class="cng-live-timer" data-cng-order-key="'+key+'" data-cng-order-ts="'+Number(o.timestamp||o.id)+'" data-cng-fulfillment="'+esc(String(o.fulfillment||'delivery'))+'"><div class="cng-live-msg">'+esc(tst.msg)+'</div><div class="cng-live-row"><span class="cng-live-clock">'+esc(tst.clock)+'</span><div class="cng-live-bar"><i style="width:'+Math.round(tst.pct)+'%"></i></div></div></div>';
+            if(tst&&!tst.pickupReady)timerHtml='<div class="cng-live-timer" data-cng-order-key="'+key+'" data-cng-order-ts="'+Number(o.timestamp||o.id)+'" data-cng-fulfillment="'+esc(String(o.fulfillment||'delivery'))+'"><div class="cng-live-msg">'+esc(tst.msg)+'</div><div class="cng-live-row"><span class="cng-live-clock">'+esc(tst.clock)+'</span><div class="cng-live-bar"><i style="width:'+Math.round(tst.pct)+'%"></i></div></div></div>';
           }
           /* Receipt/Received actions live under the live tracking frame now, NOT in
              History: history shows past orders only (a received order keeps its
@@ -6499,6 +6769,14 @@ if(cngReceivedAsked(o))return;
           if(expired)setTimeout(function(){try{if(typeof window.cngMaybeShowReceivedPopup==='function')window.cngMaybeShowReceivedPopup(expired);else cngShowReceivedPopup(expired);}catch(e){}},400);
         }catch(e){}
       }
+      try{new MutationObserver(function(){
+        try{
+          var m=document.getElementById('orderHistoryModal'),area=document.getElementById('orderHistoryArea');
+          if(m&&area&&Array.isArray(window.cngOrderHistoryOrders)&&window.cngOrderHistoryOrders.length
+             &&getComputedStyle(m).display!=='none'&&!m.classList.contains('modal-suspended'))
+            renderOrderHistoryList(window.cngOrderHistoryOrders,area);
+        }catch(e){}
+      }).observe(document.documentElement,{attributes:true,attributeFilter:['lang','dir']});}catch(e){}
       window.openOrderHistoryModal=function(){
         var area=document.getElementById('orderHistoryArea');
         var title=document.getElementById('lblOrderHistory');
@@ -6728,6 +7006,8 @@ if(cngReceivedAsked(o))return;
   var JOURNEY_MS = 15 * 60 * 1000;
   var STR = {
     ar: { live:'مباشر', timerLbl:'منذ الإرسال',
+      titleNew:'بانتظار تأكيد الكاشير', subNew:'تم إرسال طلبك إلى الكاشير',
+      titleReady:'طلبك جاهز', subReady:'سيخرج السائق قريباً — طلبك قادم إليك',
       titlePreparing:'جاري تحضير طلبك', subPreparing:'سيتم إرسال السائق قريباً',
       titleOnWay:'طلبك في الطريق', titleDelivered:'تم التوصيل', subDelivered:'شكراً لك — بالعافية',
       driverLbl:'اسم السائق:', reassure:'سيتصل بك السائق عند وصوله',
@@ -6735,6 +7015,8 @@ if(cngReceivedAsked(o))return;
       pinShop:'Cup and Go', pinHome:'منزلك',
       prepTitle:'جاري تحضير طلبك', prepSub:'سيتم إرسال السائق قريباً', trackBtn:'تتبع', prompt:'إذا لم يصلك طلبك بعد، تواصل معنا على واتساب وسنعرف رقم طلبك مباشرة.', promptRejected:'تواصل معنا على واتساب وسنعرف رقم طلبك مباشرة.', waBtn:'WhatsApp' },
     en: { live:'LIVE', timerLbl:'Since sent',
+      titleNew:'Waiting for cashier confirmation', subNew:'Your order was sent to the cashier',
+      titleReady:'Your order is ready', subReady:'The driver will leave soon — your order is coming to you',
       titlePreparing:'Preparing your order', subPreparing:'Driver will be sent soon',
       titleOnWay:'Your order is coming', titleDelivered:'Delivered', subDelivered:'Thank you — enjoy!',
       driverLbl:'Driver Name:', reassure:'Driver will call when he arrives',
@@ -6805,7 +7087,8 @@ if(cngReceivedAsked(o))return;
     active.sort(function(a,b){ return Number(b.timestamp||b.id||0)-Number(a.timestamp||a.id||0); });
     if(active.length){
       var o=active[0];
-      return {order:o, state:o.sentToDriver?'ontheway':'preparing'};
+      var _st=String(o.status||'new').toLowerCase();
+      return {order:o, state:o.sentToDriver?'ontheway':_st==='ready'?'ready':_st==='new'?'new':'preparing'};
     }
     /* Rejected with a reason: show it live in the tracking frame
        (newest order, last 12h) instead of silently hiding. */
@@ -6887,7 +7170,7 @@ if(cngReceivedAsked(o))return;
   }
   function waContactVisible(){
     if(curState==='rejected') return true;
-    if(curState!=='preparing'&&curState!=='ontheway') return false;
+    if(curState!=='new'&&curState!=='preparing'&&curState!=='ready'&&curState!=='ontheway') return false;
     var st=String((curOrder&&curOrder.status)||'').toLowerCase();
     if(st==='completed'||st==='cancelled'||(curOrder&&curOrder.receivedByCustomer)) return false;
     return etaExpired(curOrder);
@@ -6924,10 +7207,12 @@ if(cngReceivedAsked(o))return;
   }
   function renderSteps(state){
     var map={
+      new:['cng-trk-step cng-trk-done','cng-trk-step cng-trk-muted','cng-trk-step cng-trk-muted'],
+      ready:['cng-trk-step cng-trk-done','cng-trk-step cng-trk-active','cng-trk-step cng-trk-muted'],
       preparing:['cng-trk-step cng-trk-done','cng-trk-step cng-trk-muted','cng-trk-step cng-trk-muted'],
       ontheway:['cng-trk-step cng-trk-done','cng-trk-step cng-trk-active','cng-trk-step cng-trk-muted'],
       delivered:['cng-trk-step cng-trk-done','cng-trk-step cng-trk-done','cng-trk-step cng-trk-done']};
-    var dots={preparing:['✓','2','3'],ontheway:['✓','2','3'],delivered:['✓','✓','✓']};
+    var dots={new:['✓','2','3'],preparing:['✓','2','3'],ready:['✓','2','3'],ontheway:['✓','2','3'],delivered:['✓','✓','✓']};
     var cls=map[state]||map.preparing, d=dots[state]||dots.preparing;
     for(var i=1;i<=3;i++){
       var st=$('cngTrackStep'+i); if(!st) continue;
@@ -6958,7 +7243,7 @@ if(cngReceivedAsked(o))return;
     }catch(e){}
   }
   function updateTimerAndBike(){
-    if(curState==='preparing'){
+    if(curState==='new'||curState==='preparing'||curState==='ready'){
       /* Driver not sent yet: timer reads 00:00 (nothing elapsed) and the
          bike stays parked at the shop pin. */
       var timerEl=$('cngTrackTimer');
@@ -6981,7 +7266,7 @@ if(cngReceivedAsked(o))return;
       if(curState==='ontheway'||curState==='delivered') renderDriver();
       /* ETA expiry must reveal the WhatsApp button with no reload,
          in preparing as well as on the way. */
-      if(curState==='preparing'||curState==='ontheway') updateWaActions();
+      if(curState==='new'||curState==='preparing'||curState==='ready'||curState==='ontheway') updateWaActions();
     },1000);
   }
   function stopTick(){ if(tickTimer){ clearInterval(tickTimer); tickTimer=null; } }
@@ -7028,12 +7313,12 @@ if(cngReceivedAsked(o))return;
       positionBike(0);
       return;
     }
-    if(state==='preparing'){
-      if(titleEl) titleEl.textContent=t.prepTitle;
-      if(subEl) subEl.textContent=t.prepSub;
+    if(state==='new'||state==='preparing'||state==='ready'){
+      if(titleEl) titleEl.textContent=state==='new'?t.titleNew:state==='ready'?t.titleReady:t.prepTitle;
+      if(subEl) subEl.textContent=state==='new'?t.subNew:state==='ready'?t.subReady:t.prepSub;
       updateWaActions(); /* no WhatsApp before the set ETA expires */
       var dr=$('cngTrackDriver'); if(dr) dr.style.display='none';
-      renderSteps('preparing');
+      renderSteps(state);
       stopRotation();
       updateTimerAndBike();
       startTick(); /* tick reveals WhatsApp at ETA expiry, no reload */
@@ -7067,12 +7352,23 @@ if(cngReceivedAsked(o))return;
     try{
       fbOrders.forEach(function(o){
         var st=String((o&&o.status)||'').toLowerCase();
+        /* Pickup READY: sync local copies + stop/hide every timer at once
+           (success + History). Tracking itself is delivery-only
+           (pickActive), so a pickup order never shows a tracking timer. */
+        if(o&&o.id!=null&&st==='ready'&&String(o.fulfillment||'').toLowerCase()==='pickup'){
+          try{if(typeof window.cngPickupReadyStopTimer==='function')window.cngPickupReadyStopTimer(o.id);}catch(e){}
+          try{var _l2=JSON.parse(localStorage.getItem('cng_last_order')||'null');
+            if(_l2&&String(_l2.id)===String(o.id)&&String(_l2.status||'').toLowerCase()!=='completed'){_l2.status='ready';localStorage.setItem('cng_last_order',JSON.stringify(_l2));}}catch(e){}
+          try{var _m2=JSON.parse(localStorage.getItem('cng_my_orders')||'[]')||[];var _c2=false;
+            _m2.forEach(function(x){if(x&&String(x.id)===String(o.id)&&String(x.status||'').toLowerCase()!=='completed'&&String(x.status||'').toLowerCase()!=='ready'){x.status='ready';_c2=true;}});
+            if(_c2)localStorage.setItem('cng_my_orders',JSON.stringify(_m2));}catch(e){}
+        }
         if(!o||o.id==null||(st!=='completed'&&st!=='cancelled'))return;
         var done=(st==='completed');
         if(window.cngLastPlacedOrder&&String(window.cngLastPlacedOrder.id)===String(o.id)){
           window.cngLastPlacedOrder.status=st;
           if(done){window.cngLastPlacedOrder.receivedByCustomer=true;
-            if(typeof window.cngStopEtaTimer==='function')window.cngStopEtaTimer();}
+            if(typeof window.cngStopEtaTimer==='function')window.cngStopEtaTimer(o.fulfillment,o.id);}
         }
         try{var last=JSON.parse(localStorage.getItem('cng_last_order')||'null');
           if(last&&String(last.id)===String(o.id)){last.status=st;if(done)last.receivedByCustomer=true;
@@ -7096,7 +7392,7 @@ if(cngReceivedAsked(o))return;
   }catch(e){}
   try{
     window.addEventListener('resize',function(){
-      if(curState==='preparing'||curState==='ontheway'||curState==='delivered') updateTimerAndBike();
+      if(curState==='new'||curState==='preparing'||curState==='ready'||curState==='ontheway'||curState==='delivered') updateTimerAndBike();
     });
   }catch(e){}
   /* ---------- Tracking button (order-success popup) + Received / WhatsApp actions ---------- */
@@ -8319,6 +8615,127 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
   };
 })();
 </script>
+<style id="cng-glass-popups-v32">
+/* ===== v32 GLASS POPUPS — every customer popup frosted premium iPhone
+   style: welcome, success, tracking, history, status/ready, tick,
+   reject/ETA-expiry (ready-box), flavor/item sheet + product details,
+   cart/checkout surfaces, promo popup, dialog, chat, assistant,
+   install, closed, received, receipt, notifications, map, toast.
+   Translucent gradient + sheen, backdrop blur+saturate (-webkit too),
+   glass border, subtle gold outline, large radius. Dark ink text on
+   light glass keeps contrast; RTL untouched (logical props only). */
+.modal,.ready-popup,#cngOrderTick,.cng-customer-popup-backdrop,
+.bottom-sheet-overlay,.co-map-dialog,.cng-assistant-overlay{
+  background:rgba(38,19,23,.34)!important;
+  -webkit-backdrop-filter:blur(14px) saturate(160%)!important;
+  backdrop-filter:blur(14px) saturate(160%)!important;
+}
+.modal .modal-box,#welcomePromoModal .modal-box,#cngClosedModal .modal-box,
+#cngInstallIosModal .modal-box,#cngInstallAndroidModal .modal-box,
+#hdProductImageModal .modal-box,#orderSuccessModal .modal-box,
+#cngTrackModal .modal-box,#cngReceivedModal .modal-box,
+#notifModal .modal-box,#orderHistoryModal .modal-box,
+#cngReceiptModal .modal-box,#cngProductDetailsModal .modal-box,
+#cngCustomerChatModal .modal-box,#ordersModal .modal-box,
+#myOrdersModal .modal-box,#cngAccount .modal-box,
+#appDialogModal .app-dialog-card,.ready-box,#cngOrderTick .cng-tick-card,
+.cng-customer-popup-card,.co-map-box,.cng-assistant-panel,
+.bottom-sheet,.welcome-toast,.cng-install-banner,.cng-saudi-greeting{
+  background:
+    linear-gradient(115deg,rgba(255,255,255,.55) 0%,rgba(255,255,255,.08) 38%,transparent 62%),
+    linear-gradient(155deg,rgba(255,255,255,.74),rgba(255,244,246,.52) 55%,rgba(255,250,240,.60))!important;
+  -webkit-backdrop-filter:blur(24px) saturate(190%)!important;
+  backdrop-filter:blur(24px) saturate(190%)!important;
+  border:1px solid rgba(255,255,255,.78)!important;
+  outline:1px solid rgba(201,162,39,.34)!important;
+  box-shadow:0 24px 60px rgba(90,7,22,.28),inset 0 1px 0 rgba(255,255,255,.95),inset 0 -1px 0 rgba(255,255,255,.35)!important;
+  color:#24181b!important;
+}
+.modal .modal-box,#appDialogModal .app-dialog-card,.ready-box,
+#cngOrderTick .cng-tick-card,.cng-customer-popup-card,.co-map-box{
+  border-radius:30px!important;
+}
+#cngReceivedModal .modal-box,#cngClosedModal .modal-box{border-radius:24px!important}
+.bottom-sheet{border-radius:30px 30px 0 0!important;border-bottom:0!important}
+.welcome-toast{border-radius:999px!important}
+.cng-assistant-panel{border-radius:28px!important}
+.cng-install-banner{border-radius:22px!important}
+/* inner surfaces inside popups: lighter glass, still readable */
+.modal .order-card,.modal .timer-box,.modal .cng-trk-frame,
+.cng-flavour-box,.cng-size-box,.cng-picktwo-box,
+.checkout-note-card,.co-delivery,.premium-cart-row,.cart-total-summary,
+.co-my-orders,.co-share-panel,.co-account-bar{
+  background:
+    linear-gradient(115deg,rgba(255,255,255,.45) 0%,rgba(255,255,255,.06) 40%,transparent 65%),
+    linear-gradient(150deg,rgba(255,255,255,.66),rgba(255,246,244,.46))!important;
+  -webkit-backdrop-filter:blur(16px) saturate(150%)!important;
+  backdrop-filter:blur(16px) saturate(150%)!important;
+  border:1px solid rgba(255,255,255,.72)!important;
+  outline:1px solid rgba(201,162,39,.20)!important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 10px 26px rgba(72,48,40,.10)!important;
+  color:#24181b!important;
+}
+.modal .input-field,.modal textarea,.modal select,.checkout-note-input,
+.co-delivery textarea,.cngChatField,#cngChatInput,.cng-assistant-input,
+.note-input{
+  background:rgba(255,255,255,.62)!important;
+  -webkit-backdrop-filter:blur(12px) saturate(140%)!important;
+  backdrop-filter:blur(12px) saturate(140%)!important;
+  border:1px solid rgba(255,255,255,.75)!important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.85)!important;
+  color:#24181b!important;
+}
+.modal .close-sheet-btn,.modal .cng-modal-close,.cng-customer-popup-close,
+.cngChatClose,.cng-feature-close{
+  background:rgba(255,255,255,.58)!important;
+  -webkit-backdrop-filter:blur(14px) saturate(160%)!important;
+  backdrop-filter:blur(14px) saturate(160%)!important;
+  border:1px solid rgba(255,255,255,.78)!important;
+  outline:1px solid rgba(201,162,39,.28)!important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 6px 16px rgba(90,7,22,.14)!important;
+  color:#3a2229!important;
+}
+/* chat / assistant interiors show the glass through */
+.cngChatHead,#cngChatComposer,.cng-assistant-quick,.cng-assistant-form{
+  background:rgba(255,255,255,.42)!important;
+  -webkit-backdrop-filter:blur(16px) saturate(150%)!important;
+  backdrop-filter:blur(16px) saturate(150%)!important;
+}
+#cngChatMessages,.cng-assistant-log{background:transparent!important}
+.cng-assistant-head{
+  background:linear-gradient(145deg,rgba(66,4,14,.82),rgba(29,0,5,.78))!important;
+  -webkit-backdrop-filter:blur(18px) saturate(150%)!important;
+  backdrop-filter:blur(18px) saturate(150%)!important;
+}
+/* promo popup media stays true; title strip is glass */
+.cng-customer-popup-title{
+  background:rgba(255,255,255,.55)!important;
+  -webkit-backdrop-filter:blur(14px) saturate(150%)!important;
+  backdrop-filter:blur(14px) saturate(150%)!important;
+  color:#24181b!important;
+}
+/* contrast on light glass: deepen pale gold/grey popup text */
+#welcomePromoModal #promoTitle{color:#8a6410!important}
+#welcomePromoModal #promoDesc,#orderSuccessModal #succMsg,#lblReadySub{color:#4c3a40!important}
+.modal .modal-box p,.modal .modal-box small{color:#4c3a40}
+/* no backdrop-filter (old browser) or reduced transparency: near-opaque */
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  .modal .modal-box,#appDialogModal .app-dialog-card,.ready-box,
+  #cngOrderTick .cng-tick-card,.cng-customer-popup-card,.co-map-box,
+  .cng-assistant-panel,.bottom-sheet,.welcome-toast,
+  .cng-install-banner,.cng-saudi-greeting{
+    background:linear-gradient(155deg,rgba(255,255,255,.97),rgba(255,246,244,.95))!important;
+  }
+}
+@media (prefers-reduced-transparency:reduce){
+  .modal .modal-box,#appDialogModal .app-dialog-card,.ready-box,
+  #cngOrderTick .cng-tick-card,.cng-customer-popup-card,.co-map-box,
+  .cng-assistant-panel,.bottom-sheet,.welcome-toast{
+    background:rgba(255,252,249,.98)!important;
+    -webkit-backdrop-filter:none!important;backdrop-filter:none!important;
+  }
+}
+</style>
 </body>
 </html>
 

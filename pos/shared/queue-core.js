@@ -260,7 +260,8 @@
     const d = new Date(s.ts);
     const fmt = x => x.toLocaleDateString('en-GB') + ' ' + x.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
     const isDelivery = (s.mode === 'delivery' || s.payment === 'Delivery');
-    const payLabel = isDelivery ? 'DELIVERY' : String(s.payment || 'Cash').toUpperCase();
+    const isOnline = !!(s.onlineOrderKey || s.source === 'Online Order');
+    const payLabel = (isDelivery && !isOnline) ? 'DELIVERY' : String(s.payment || 'Cash').toUpperCase();
     const paid = order.paid !== false && s.paid !== false;
     /* Approved rows: typed cash above total, cash note, or split tendered
        above the cash part. Exact cash / card / delivery / unpaid: none.
@@ -293,9 +294,16 @@
       + (isCredit && origInv != null ? '<div class="r"><span>Original Invoice الفاتورة الأصلية <b>' + esc(origInv) + '</b></span><span></span></div>' : '')
       + (isCredit && s.reason ? '<div class="r"><span>Reason السبب</span><span>' + esc(s.reason) + '</span></div>' : '')
       + ((sale && sale.ticketNo) ? '<div class="r"><span>Ticket No رقم التذكرة <b>' + sale.ticketNo + '</b></span><span></span></div>' : '')
+      /* Online order lines, same as computer receipt (Mohammed
+         2026-12-15: mobile View must open the real receipt). */
+      + (isOnline ? '<div class="r"><span><b>ONLINE ORDER طلب أونلاين #' + esc(String(s.onlineOrderId || '').slice(-6)) + '</b></span><span><b>' + payLabel + '</b></span></div>'
+        + (s.customerName ? '<div class="r"><span>Customer العميل: <b>' + esc(s.customerName) + '</b></span><span>' + esc(s.customerPhone || '') + '</span></div>' : '')
+        + (s.deliveryAddress ? '<div>Address العنوان: ' + esc(s.deliveryAddress) + '</div>' : '')
+        + (s.customerNote ? '<div>Note ملاحظة: ' + esc(s.customerNote) + '</div>' : '') : '')
       + '<div class="r"><span>Cashier الكاشير <b>' + esc(s.cashier) + '</b></span><span>' + (isDelivery ? 'Delivery' : 'Shop') + '</span></div><hr>'
       + '<table class="ritems"><tr><th>Name الاسم</th><th>Price السعر</th><th>Qty الكمية</th><th>Amount المبلغ</th></tr>' + rows + '</table>'
       + (s.discount ? '<div class="r"><span>Discount الخصم</span><span>-' + money(Math.abs(s.discount)) + '</span></div>' : '')
+      + (s.deliveryCharge ? '<div class="r"><span>Delivery Charge رسوم التوصيل</span><span>' + money(s.deliveryCharge) + '</span></div>' : '')
       + '<div class="r"><span>Taxable الخاضع للضريبة ' + money(dispTotal / vatDiv) + '</span><span>VAT ضريبة القيمة المضافة ' + vatRate + '% ' + money(dispVat) + '</span></div>'
       + '<div class="r big"><span>TOTAL DUE الإجمالي المستحق</span><span>SAR ' + money(dispTotal) + '</span></div>'
       + payLine
@@ -373,10 +381,12 @@
      Live: PINs are verified against the computer-synced verifier (never plain
      text in the app, never sent as the online credential). Admin PIN = full
      Admin; each employee PIN = that employee only, selling access only. */
-  /* Online orders (Mohammed 2026-12-14): the working sector lives in
-     CASHIER only (popup, Accept + Print, Ready, Delivered). Admin gets
-     'online-report' only — how many orders, how much money, invoices —
-     never Accept/Reject/status controls. */
+  /* Online orders (Mohammed 2026-12-15 03:31): order goes direct to
+     the shop computer — Accept/Reject/Ready and pickup Collected are
+     computer-only, pickup never appears on mobile. The mobile
+     employee sector is the DRIVER only: Ready delivery orders with
+     On the way, then Delivered. Admin gets 'online-report' only —
+     how many orders, how much money, invoices — never controls. */
   const ADMIN_SECTORS = ['sale','receipts','print-status','hold','today-count','daily-report','monthly-report','yearly-report','online-report','stock-report','owner-report','more-reports','close-day','products','customers','expenses','users','settings','backup-restore','update','language','logout','close'];
   /* All cashiers get the Stock option to view + ADD stock and the
      separate Owner Report sector to enter/save the daily figures
