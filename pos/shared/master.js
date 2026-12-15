@@ -68,9 +68,28 @@
        duplicates no-ops even if status write-back failed last time. */
     async pollOnce() {
       const results = { orders: [], commands: [] };
-      let queued;
-      try { queued = await this.transport.listQueuedOrders(); }
-      catch (e) { if (e.code === 'offline') { this.online = false; return results; } throw e; }
+      /* Instant happy path (Mohammed 2026-12-15 23:09: print used
+         to be instant, now slow): fetch queued orders + every
+         command list IN PARALLEL — the old serial chain put 4-5
+         network round trips before a Print tap could print. */
+      const cmdLists = [
+        () => this.transport.listQueuedCommands(),
+        () => this.transport.listAwaitingCommands
+          ? this.transport.listAwaitingCommands() : [],
+        () => this.transport.listClaimedCommands
+          ? this.transport.listClaimedCommands()
+              .then(list => list.filter(c => c.claimedBy === this.computerId))
+          : []];
+      const fetched = await Promise.all([
+        this.transport.listQueuedOrders()
+          .then(v => ({ v }), e => ({ e })),
+        ...cmdLists.map(fn => Promise.resolve().then(fn)
+          .then(v => ({ v }), e => ({ e })))]);
+      if (fetched[0].e) {
+        if (fetched[0].e.code === 'offline') { this.online = false; return results; }
+        throw fetched[0].e;
+      }
+      const queued = fetched[0].v;
       this.online = true;
       /* Legacy held orders auto-release on the next poll (no Admin
          permission hold): they book today at master prices/VAT and
@@ -98,18 +117,9 @@
          that order first inside processCommand, so command-first is
          safe. Each command list is isolated: one failing list (slow
          node, denied query) never kills the print commands. */
-      const cmdLists = [
-        () => this.transport.listQueuedCommands(),
-        () => this.transport.listAwaitingCommands
-          ? this.transport.listAwaitingCommands() : [],
-        () => this.transport.listClaimedCommands
-          ? this.transport.listClaimedCommands()
-              .then(list => list.filter(c => c.claimedBy === this.computerId))
-          : []];
       const cmdSeen = new Set();
-      for (const listFn of cmdLists) {
-        let cmds = [];
-        try { cmds = await listFn(); } catch (e) { cmds = []; }
+      for (const f of fetched.slice(1)) {
+        const cmds = f.v || [];
         for (const c of cmds || []) {
           if (!c || !c.commandKey || cmdSeen.has(c.commandKey)) continue;
           cmdSeen.add(c.commandKey);
@@ -270,13 +280,14 @@
         rec.ackPending = true;
         processed[key] = rec; this.storage.save(this.keys.processed, processed);
         try {
-          await this._writeStatusChain(key, { status: rec.status, invoice: rec.invoice });
+          await this._writeStatusChain(key, { status: rec.status, invoice: rec.invoice },
+            'received_by_shop');
           delete rec.ackPending;
           const fresh = this.processed(); fresh[key] = rec;
           this.storage.save(this.keys.processed, fresh);
         } catch (e) { /* ackPending stays; _resyncAcks retries next poll */ }
         if (sale && this.transport.publishReceipt)
-          await this.transport.publishReceipt(sale).catch(() => {});
+          this.transport.publishReceipt(sale).catch(() => {});
         return Object.assign({ sale: sale || null }, rec);
       }
       /* Auto-retry backoff: a print-failed order was retried on
@@ -303,13 +314,14 @@
       rec.ackPending = true;
       processed[key] = rec; this.storage.save(this.keys.processed, processed);
       try {
-        await this._writeStatusChain(key, { status: rec.status, invoice: rec.invoice });
+        await this._writeStatusChain(key, { status: rec.status, invoice: rec.invoice },
+          'received_by_shop');
         delete rec.ackPending;
         const fresh = this.processed(); fresh[key] = rec;
         this.storage.save(this.keys.processed, fresh);
       } catch (e) { /* ackPending stays; _resyncAcks retries next poll */ }
       if (sale && this.transport.publishReceipt)
-        await this.transport.publishReceipt(sale).catch(() => {});
+        this.transport.publishReceipt(sale).catch(() => {});
       return Object.assign({ sale: sale || null, receiptHTML: html }, rec);
     }
     /* Exact receipt template first; if it ever throws for one sale,
@@ -363,7 +375,8 @@
       processed[key] = rec; this.storage.save(this.keys.processed, processed);
       try {
         await this._writeStatusChain(key,
-          { status: 'printed_inside', invoice: rec.invoice });
+          { status: 'printed_inside', invoice: rec.invoice },
+          'received_by_shop');
         delete rec.ackPending;
         const fresh = this.processed(); fresh[key] = rec;
         this.storage.save(this.keys.processed, fresh);
@@ -378,7 +391,15 @@
        (queued->claimed->received_by_shop->printed_inside). If the
        received write-back was lost, a direct printed_inside write is
        permission-denied forever — walk the chain instead. */
-    async _writeStatusChain(key, patch) {
+    async _writeStatusChain(key, patch, knownStatus) {
+      /* Happy path: caller just wrote received_by_shop itself, so
+         the ack goes straight out — no extra GET round trip before
+         the phone sees Printed inside. Denied (stale knowledge)
+         falls back to the full chain walk below. */
+      if (knownStatus) {
+        try { return await this.transport.writeOrderStatus(key, patch); }
+        catch (e) { if (e.code === 'offline') throw e; }
+      }
       let remote = null;
       try { remote = this.transport.getOrder
         ? await this.transport.getOrder(key, 'computer') : null; } catch (e) {}
@@ -538,9 +559,11 @@
       /* Catalog publish is background work: time-box it so a slow
          publish can never block the tick / next print command.
          The listener background chain republishes on change. */
-      await Promise.race([
-        this.publishCatalog().catch(() => {}),
-        new Promise(r => setTimeout(r, 5000))]);
+      if (['receipt.reprint', 'printer.test', 'drawer.open']
+          .indexOf(cmd.type) < 0)
+        await Promise.race([
+          this.publishCatalog().catch(() => {}),
+          new Promise(r => setTimeout(r, 5000))]);
       return rec;
     }
     async _writeCommand(key, patch) {

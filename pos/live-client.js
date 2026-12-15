@@ -345,6 +345,7 @@
     return !!localAdmin.settings && localAdmin.settings.autoPrint === false;
   }
   function isFinalStatus(status, order) {
+    if (order && order.printStatusDismissed) return true;
     if (status === 'printed_inside' || status === 'rejected') return true;
     if (order && order.noPrintFinal) return true;
     /* Receipt animation: No Thanks + received = final saved-no-print.
@@ -435,6 +436,13 @@
   function pollOrder(order) {
     return client.orderStatus(order.idempotencyKey).then(function (r) {
       if (r && r.status && r.status !== 'unknown') emitStatus(order, r.status, r.invoice, r.error || r.errorCode || '');
+      else if (r && r.status === 'unknown' &&
+          !client.outbox().some(function (o) { return o.idempotencyKey === order.idempotencyKey; })) {
+        /* Server ack gone + outbox copy gone = sale already finished
+           in the shop (printed/received, ack swept). Auto-clear the
+           stale Print-status entry; history/sale/report untouched. */
+        dismissEntry(order);
+      }
       return r;
     }).catch(function (e) {
       /* Never silent: a denied/failed status read shows its exact
@@ -444,6 +452,31 @@
           String((e && e.message) || e));
       return null;
     });
+  }
+  /* Instant status push: stream THIS order's record; the moment
+     the computer writes received/printed the phone shows it —
+     no 4s poll wait (Mohammed 2026-12-15 23:09). Poll below
+     stays as safety net at a fast cadence while pending. */
+  var orderStreams = {};
+  function watchOrder(order) {
+    if (!order || cfg.transport !== 'firebase' || !transport.stream)
+      return;
+    var key = order.idempotencyKey;
+    if (!key || orderStreams[key]) return;
+    try {
+      orderStreams[key] = transport.stream('posOrders/' + key, null,
+        function (ev) {
+          var d = ev && ev.data;
+          if (!d || typeof d !== 'object') return;
+          if (ev.path && ev.path !== '/') { pollOrder(order); return; }
+          if (d.status) emitStatus(order, d.status, d.invoice,
+            d.errorCode || '');
+          if (isFinalStatus(order.status, order)) {
+            try { orderStreams[key](); } catch (e) {}
+            delete orderStreams[key];
+          }
+        });
+    } catch (e) {}
   }
   /* Refresh EVERY not-yet-printed order, not just the current one:
      resubmit duplicates (create-only, never a second sale), then read
@@ -497,8 +530,9 @@
     return work;
   }
   function flushCurrent(order) {
+    watchOrder(order);
     return ensureStaffSession().then(function () {
-      return client.flushOrders();
+      return client.flushOrders(order.idempotencyKey);
     }).then(function (results) {
       var r = results.find(function (x) { return x.key === order.idempotencyKey; });
       if (r) emitStatus(order, r.status, r.invoice, r.error);
@@ -510,13 +544,13 @@
       pollTimer = setInterval(function () {
         tries += 1;
         var pending = queuedOrders();
-        if (!pending.length || tries > 90) {
+        if (!pending.length || tries > 240) {
           clearInterval(pollTimer); pollTimer = null;
           if (pending.length) refreshStatuses();
           return;
         }
         pending.forEach(function (o) { pollOrder(o); });
-      }, 4000);
+      }, 800);
       return results;
     }).catch(function (e) {
       emitStatus(order, 'queued_offline', null,
@@ -559,6 +593,51 @@
     if (window.CNG_UI && window.CNG_UI.setCurrentOrder) window.CNG_UI.setCurrentOrder(order);
     return retry(order);
   }
+  /* Safe Dismiss/Clear for a stuck Print-status entry (Mohammed
+     2026-12-15 23:07): clears ONLY the phone tracking entry — the
+     sale, invoice and report in the shop are never cancelled.
+     First tap checks the shop: received/printed/invoice/server
+     record/ack-gone clears at once. A sale never confirmed in the
+     shop is kept safe and needs an explicit second (force) tap;
+     even then history keeps the sale record on the phone. */
+  function dismissEntry(order) {
+    var list = history();
+    var rec = list.find(function (o) { return o.idempotencyKey === order.idempotencyKey; });
+    if (rec) { rec.printStatusDismissed = true; storage.save('cng_mobile_history', list); }
+    order.printStatusDismissed = true;
+    if (client._saveOutbox)
+      client._saveOutbox(client.outbox().filter(function (o) {
+        return o.idempotencyKey !== order.idempotencyKey;
+      }));
+    if (window.CNG_UI && window.CNG_UI.getOrder &&
+        window.CNG_UI.getOrder() &&
+        window.CNG_UI.getOrder().idempotencyKey === order.idempotencyKey &&
+        window.CNG_UI.liveStatus)
+      window.CNG_UI.liveStatus(order.status || 'received_by_shop', order.invoice, '');
+  }
+  function dismissByKey(key, force) {
+    var order = queuedOrders().find(function (o) { return o.idempotencyKey === key; })
+      || history().find(function (o) { return o.idempotencyKey === key; });
+    if (!order) return Promise.resolve({ ok: true, cleared: true });
+    var inOutbox = client.outbox().some(function (o) { return o.idempotencyKey === key; });
+    var confirmed = !!order.invoice ||
+      ['claimed','received_by_shop','held_for_admin','received_print_failed','printed_inside','rejected'].indexOf(order.status) > -1;
+    if (confirmed || !inOutbox || force) {
+      dismissEntry(order);
+      return Promise.resolve({ ok: true, cleared: true });
+    }
+    return ensureStaffSession().catch(function () { return false; })
+      .then(function () { return client.orderStatus(key); })
+      .then(function (r) {
+        if (r && r.status && r.status !== 'unknown' &&
+            r.status !== 'queued_offline') {
+          emitStatus(order, r.status, r.invoice, r.error || '');
+          dismissEntry(order);
+          return { ok: true, cleared: true };
+        }
+        return { ok: false, reason: 'not-confirmed-in-shop' };
+      }).catch(function () { return { ok: false, reason: 'not-confirmed-in-shop' }; });
+  }
   function retry(order) {
     /* Same idempotency key: resubmit is a duplicate on the computer,
        never a second sale/invoice. Print-failed orders retry print of
@@ -591,7 +670,7 @@
               return resolve(reprint(order));
             }
             tries += 1;
-            setTimeout(function () { pollOrder(order).then(wait, wait); }, 2000);
+            setTimeout(function () { pollOrder(order).then(wait, wait); }, 500);
           })();
         });
       });
@@ -609,12 +688,13 @@
          key rides along so an unpaid / no-print slip (no invoice)
          prints too. */
       var cmd = client.queueReprint(order.invoice, order.idempotencyKey);
+      watchOrder(order);
       /* Printed-inside ack: keep polling the command + order status
          until the computer answers (applied+printed / printed:false
          / rejected), up to ~2 min. One flush + one status read was
          not enough — the computer polls commands on its own tick, so
          the phone sat on 'Checking print status' after it printed. */
-      return flushCommands().then(function () {
+      return flushCommands(cmd.commandKey, true).then(function () {
         return new Promise(function (resolve) {
           var tries = 0;
           function check() {
@@ -641,10 +721,10 @@
             }
             tries += 1;
             setTimeout(function () {
-              flushCommands().then(function () {
+              flushCommands(cmd.commandKey).then(function () {
                 return pollOrder(order);
               }).then(check, check);
-            }, 2500);
+            }, 600);
           }
           check();
         });
@@ -673,9 +753,18 @@
     return cmd;
   }
   var lastCommandResults = {};
-  function flushCommands() {
-    return client.flushCommands()
-      .then(function () { return client.refreshCommandStatuses(); })
+  function flushCommands(priorityKey, skipRefresh) {
+    return client.flushCommands(priorityKey)
+      .then(function (rows) {
+        /* Submit result already carries status; the extra refresh
+           round trip only delays the Print-tap answer. */
+        if (skipRefresh) {
+          (rows || []).forEach(function (r) {
+            lastCommandResults[r.key] = r; });
+          return rows;
+        }
+        return client.refreshCommandStatuses();
+      })
       .then(function (rows) {
         (rows || []).forEach(function (r) { lastCommandResults[r.key] = r; });
         return rows;
@@ -1076,7 +1165,7 @@
     config: cfg, loginWithPin: loginWithPin, verifyPin: verifyPin, refreshBundle: refreshBundle, ensureStaffSession: ensureStaffSession,
     onLogin: onLogin, onLogout: onLogout, savedSession: savedSession,
     submitOrder: submitOrder, flushCurrent: flushCurrent, retry: retry,
-    queuedOrders: queuedOrders, retryByKey: retryByKey, refreshStatuses: refreshStatuses,
+    queuedOrders: queuedOrders, retryByKey: retryByKey, dismissByKey: dismissByKey, refreshStatuses: refreshStatuses,
     reprint: reprint, history: history, saveHistory: saveHistory,
     queueCommand: queueCommand, flushCommands: flushCommands, flushAll: flushAll,
     refreshCommands: refreshCommands, commandResult: commandResult,

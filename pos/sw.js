@@ -14,7 +14,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'cng-pos-pwa-v1.0.86-printfix';
+var CACHE_VERSION = 'cng-pos-pwa-v1.0.88-instantprint';
 
 var APP_SHELL = [
   './',

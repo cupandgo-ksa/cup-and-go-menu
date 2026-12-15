@@ -140,10 +140,12 @@
     }
     /* Flush queued orders; offline keeps them queued with visible status.
        Returns per-order {key, status, invoice} as last known. */
-    async flushOrders() {
+    async flushOrders(priorityKey) {
       const results = [];
       let list = this.outbox();
-      for (const order of [...list]) {
+      const ordered = [...list].sort((a, b) =>
+        (b.idempotencyKey === priorityKey) - (a.idempotencyKey === priorityKey));
+      for (const order of ordered) {
         order.attempts = (order.attempts || 0) + 1;
         try {
           const sent = await this.transport.submitOrder(order);
@@ -152,6 +154,24 @@
             list = list.filter(o => o.idempotencyKey !== order.idempotencyKey);
           results.push({ key: order.idempotencyKey, status: order.status, invoice: order.invoice, duplicate: sent.duplicate, error: sent.order.errorCode || '' });
         } catch (e) {
+          /* Submit failed but the shop may already HAVE this sale
+             (received/printed, ack swept — live 2026-12-15 Print
+             status (3) stuck 'No internet' while online): read the
+             real record back and adopt it instead of stale offline. */
+          let rec = null;
+          try { rec = await this.transport.getOrder(order.idempotencyKey, 'phone'); } catch (e2) {}
+          if (rec && rec.status) {
+            order.status = rec.status; order.invoice = rec.invoice;
+            order.error = rec.errorCode || rec.error || '';
+            if (this.isFinalOrder(order.status))
+              list = list.filter(o => o.idempotencyKey !== order.idempotencyKey);
+            results.push({ key: order.idempotencyKey, status: order.status,
+              invoice: order.invoice, duplicate: true, error: order.error });
+            const idx2 = list.findIndex(o => o.idempotencyKey === order.idempotencyKey);
+            if (idx2 > -1) list[idx2] = order;
+            this._saveOutbox(list);
+            continue;
+          }
           /* Keep queued + surface the EXACT error (permission/identity/
              rules) instead of hiding it as generic offline. */
           order.status = 'queued_offline';
@@ -175,7 +195,7 @@
           }
           return { status: rec.status, invoice: rec.invoice, error: rec.errorCode || rec.error || '' };
         }
-      } catch (e) { cmd.error = String(e && e.message || e); }
+      } catch (e) { /* read failed: fall through to local/unknown */ }
       const local = this.outbox().find(o => o.idempotencyKey === key);
       return local ? { status: local.status, invoice: local.invoice } : { status: 'unknown', invoice: null };
     }
@@ -248,10 +268,12 @@
       this.storage.save('cng_mobile_command_outbox', list);
       return cmd;
     }
-    async flushCommands() {
+    async flushCommands(priorityKey) {
       const results = [];
       let list = this.commandOutbox();
-      for (const cmd of [...list]) {
+      const ordered = [...list].sort((a, b) =>
+        (b.commandKey === priorityKey) - (a.commandKey === priorityKey));
+      for (const cmd of ordered) {
         cmd.attempts = (cmd.attempts || 0) + 1;
         try {
           const sent = await this.transport.submitCommand(cmd);

@@ -25,7 +25,7 @@
   var L = {
     en: { save: 'Save', add: 'Add', edit: 'Edit', del: 'Delete', back: 'Back',
       queued: 'Sent to shop computer — waiting to apply', queuedPrint: 'Queued — will print inside', searching: 'Searching…', sendFailed: 'Could not send to shop computer — check internet and try again', waiting: 'Waiting…', sendingBtn: 'Sending…', sentBtn: '✓ Sent', printedBtn: '✓ Printed', failedBtn: '✗ Failed — tap again', retry: 'Retry',
-      noInternet: 'No internet — will retry automatically', received: 'Received by shop',
+      noInternet: 'No internet — will retry automatically', retrying: 'Retrying — will send automatically', dismiss: 'Clear', dismissConfirm: 'Tap again to clear', clearedBtn: '✓ Cleared', sendingBtn: 'Sending…', received: 'Received by shop',
       printed: 'Printed inside', printedOk: '✓ Printed inside successfully', savedNoPrint: '✓ Saved in shop — auto-print off', printFailed: 'Print failed — retry', rejected: 'Order rejected', localOnly: 'Saved on this phone only',
       phoneOnly: 'Phone orders only — shop totals appear after computer sync',
       noData: 'No data yet', total: 'Total', orders: 'Orders', download: 'Download CSV', saveDownload: 'Save / Download', savePdf: 'Save', saveAll: 'Save All', savedPdf: 'Saved to Downloads', share: 'Share',
@@ -37,7 +37,7 @@
       newPin: 'New PIN (4 digits, optional)', qty: 'Quantity', vendor: 'Vendor / note' },
     ar: { save: 'حفظ', add: 'إضافة', edit: 'تعديل', del: 'حذف', back: 'رجوع',
       queued: 'أُرسل إلى كمبيوتر المحل — بانتظار التطبيق', queuedPrint: 'في الانتظار — ستُطبع بالداخل', searching: 'جارٍ البحث…', sendFailed: 'تعذر الإرسال إلى كمبيوتر المحل — تحقق من الإنترنت وحاول مجدداً', waiting: 'جارٍ الانتظار…', sendingBtn: 'جارٍ الإرسال…', sentBtn: '✓ أُرسل', printedBtn: '✓ طُبع', failedBtn: '✗ فشل — اضغط مجدداً', retry: 'إعادة المحاولة',
-      noInternet: 'لا يوجد إنترنت — ستتم إعادة المحاولة تلقائياً', received: 'استلمه المحل',
+      noInternet: 'لا يوجد إنترنت — ستتم إعادة المحاولة تلقائياً', retrying: 'جارٍ إعادة المحاولة — سيُرسل تلقائياً', dismiss: 'مسح', dismissConfirm: 'اضغط مجدداً للمسح', clearedBtn: '✓ تم المسح', sendingBtn: 'جارٍ الإرسال…', received: 'استلمه المحل',
       printed: 'طُبع بالداخل', printedOk: '✓ طُبع بالداخل بنجاح', savedNoPrint: '✓ حُفظ في المحل — الطباعة التلقائية متوقفة', printFailed: 'فشلت الطباعة — حاول مجدداً', rejected: 'رُفض الطلب', localOnly: 'حُفظ في هذا الهاتف فقط',
       phoneOnly: 'طلبات الهاتف فقط — تظهر مجاميع المحل بعد المزامنة',
       noData: 'لا توجد بيانات بعد', total: 'المجموع', orders: 'طلبات', download: 'تنزيل CSV', saveDownload: 'حفظ / تنزيل', savePdf: 'حفظ', saveAll: 'حفظ الكل', savedPdf: 'حُفظ في التنزيلات', share: 'مشاركة',
@@ -98,7 +98,10 @@
       return t('savedNoPrint');
     if (status === 'received_print_failed') return t('printFailed');
     if (status === 'rejected') return t('rejected');
-    if (status === 'queued_offline' || offline) return t('noInternet');
+    if (status === 'queued_offline' || offline) {
+      var online = !(live.isOnline && !live.isOnline());
+      return online ? t('retrying') : t('noInternet');
+    }
     if (status === 'received_by_shop' || status === 'claimed' || status === 'held_for_admin') return t('received');
     return t('waiting');
   }
@@ -2614,12 +2617,31 @@
           return '<div class="admRow"><div class="admGrow"><b>' + money(o.total) +
             ' · ' + esc(o.payment) + '</b><small>' + esc(statusLabel(o)) +
             '</small></div>' +
-            '<button class="admBtn small" data-retry="' + esc(o.idempotencyKey) + '">' + t('retry') + '</button></div>';
+            '<button class="admBtn small" data-retry="' + esc(o.idempotencyKey) + '">' + t('retry') + '</button>' +
+            '<button class="admBtn small" data-dismiss="' + esc(o.idempotencyKey) + '">' + t('dismiss') + '</button></div>';
         }).join('') : '<p class="muted">' + t('noData') + '</p>';
         el.querySelectorAll('[data-retry]').forEach(function (b) {
           b.onclick = function () {
             btnFeedback(b, function () { return live.retryByKey(b.dataset.retry); })
               .then(function () { setTimeout(draw, 2700); });
+          };
+        });
+        el.querySelectorAll('[data-dismiss]').forEach(function (b) {
+          b.onclick = function () {
+            if (!live.dismissByKey || b.dataset.busy) return;
+            var force = b.dataset.confirm === '1'; var orig = b.innerHTML;
+            b.dataset.busy = '1'; b.disabled = true;
+            b.innerHTML = t('sendingBtn');
+            live.dismissByKey(b.dataset.dismiss, force).then(function (r) {
+              delete b.dataset.busy; b.disabled = false;
+              if (r && r.ok) { b.innerHTML = t('clearedBtn'); setTimeout(draw, 900); }
+              else {
+                b.dataset.confirm = '1'; b.innerHTML = t('dismissConfirm');
+                setTimeout(function () {
+                  if (b.isConnected) { b.innerHTML = orig; delete b.dataset.confirm; }
+                }, 6000);
+              }
+            }, function () { delete b.dataset.busy; b.disabled = false; b.innerHTML = orig; });
           };
         });
       }

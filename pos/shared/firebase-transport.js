@@ -116,7 +116,7 @@
     async _fetch(url, opts, timeoutMs) {
       opts = opts || {};
       const limit = timeoutMs || this.timeoutMs;
-      let timer = null;
+      let timer = null, raceTimer = null;
       if (typeof AbortController !== 'undefined' && !opts.signal) {
         const ctl = new AbortController();
         opts = Object.assign({}, opts, { signal: ctl.signal });
@@ -125,19 +125,44 @@
       try {
         return await Promise.race([
           this.fetchFn(url, opts),
-          new Promise((_, rej) => setTimeout(() => {
-            const e = new Error('request-timeout-' + limit + 'ms');
-            e.code = 'timeout'; rej(e);
-          }, limit + 2000))
+          new Promise((_, rej) => {
+            raceTimer = setTimeout(() => {
+              const e = new Error('request-timeout-' + limit + 'ms');
+              e.code = 'timeout'; rej(e);
+            }, limit + 2000);
+          })
         ]);
-      } finally { if (timer) clearTimeout(timer); }
+      } finally {
+        if (timer) clearTimeout(timer);
+        if (raceTimer) clearTimeout(raceTimer);
+      }
+    }
+    /* One slow/aborted request on weak shop internet must not declare
+       the computer offline (live 2026-12-15 22:16: update downloaded
+       fine, yet panel said waiting for internet / signal aborted).
+       Retry ONCE after a short pause with a longer timeout; only a
+       second failure is offline. All RTDB writes here are idempotent
+       PUT/PATCH/DELETE or create-only, and auth POSTs are safe to
+       repeat, so the retry can never duplicate a sale/print. */
+    async _fetchRetry(url, opts, timeoutMs) {
+      const limit = timeoutMs || this.timeoutMs;
+      try {
+        return await this._fetch(url, opts, limit);
+      } catch (e) {
+        const msg = String(e && e.message || e);
+        if (!/abort|timeout|network|fetch|socket|ECONN|ETIMEDOUT/i.test(msg) &&
+            !(e && (e.code === 'timeout' || e.name === 'AbortError')))
+          throw e;
+        await new Promise(r => setTimeout(r, 700));
+        return this._fetch(url, opts, Math.max(limit * 2, 20000));
+      }
     }
 
     /* ---------- Auth (Identity Toolkit REST) ---------- */
     async _authPost(url, body) {
       let res;
       try {
-        res = await this._fetch(url + '?key=' + encodeURIComponent(this.apiKey), {
+        res = await this._fetchRetry(url + '?key=' + encodeURIComponent(this.apiKey), {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(body)
         });
@@ -222,7 +247,7 @@
       if (opts.ifMatch) headers['if-match'] = opts.ifMatch;
       let res;
       try {
-        res = await this._fetch(url, { method, headers,
+        res = await this._fetchRetry(url, { method, headers,
           body: body === undefined ? undefined : JSON.stringify(body) },
           opts.timeoutMs);
       } catch (e) { throw new OfflineError(this.side, e); }
@@ -320,22 +345,16 @@
        because the record already exists (retry after a lost response),
        it is readable now, so return it as the duplicate. */
     async _createOnly(path, record) {
-      let cur = null;
-      let unreadable = false;
-      try {
-        cur = await this._db('GET', path, undefined, { etag: true });
-      } catch (e) {
-        if (!(e instanceof PermissionError)) throw e;
-        unreadable = true;  // nonexistent own record: unreadable until created
-      }
-      if (cur && cur.data !== null && cur.data !== undefined)
-        return { duplicate: true, record: cur.data };
+      /* PUT first (instant happy path): create rules require
+         !data.exists(), so an unconditional PUT can never
+         overwrite; the old GET-then-PUT cost an extra round trip
+         on every order/Print tap. Existing record -> denied ->
+         read it back as the duplicate. */
       let r;
       try {
-        r = await this._db('PUT', path, record,
-          unreadable ? undefined : { ifMatch: (cur && cur.etag) || 'null_etag' });
+        r = await this._db('PUT', path, record);
       } catch (e) {
-        if (unreadable && e instanceof PermissionError) {
+        if (e instanceof PermissionError) {
           const existing = await this._get(path).catch(() => null);
           if (existing !== null && existing !== undefined)
             return { duplicate: true, record: existing };
@@ -361,9 +380,11 @@
       const r = await this._db('PUT', path, next, { ifMatch: cur.etag });
       if (r.status === 412) {
         const now = await this._get(path);
-        /* Own claim landed, response lost, retry 412: successful
-           claim by THIS computer — resume, never drop the print
-           command (live 2026-12-15). */
+        /* Our own claim landed but its response was lost and the
+           transport retry re-sent the conditional PUT (412): that
+           is a successful claim by THIS computer, not a race loss.
+           Returning claimed:false left the print command claimed
+           but never executed (live 2026-12-15). Resume it now. */
         if (now && now.status === 'claimed' && now.claimedBy === computerId)
           return { claimed: true, resumed: true, record: now };
         return { claimed: false, reason: now ? now.status : 'race', record: now };
@@ -372,9 +393,14 @@
       return { claimed: true, record: next };
     }
     async _patch(path, patch) {
-      const r = await this._db('PATCH', path, stripNulls(patch));
+      /* No read-back GET: it doubled every status/command ack
+         round trip (phone sat on Checking after paper was out).
+         Callers only read the fields they just wrote. */
+      const clean = stripNulls(patch);
+      const r = await this._db('PATCH', path, clean);
       if (!r.ok) throw new Error('PATCH ' + path + ' failed ' + r.status);
-      return this._get(path);
+      return (r.data && typeof r.data === 'object')
+        ? Object.assign({}, clean, r.data) : clean;
     }
     async _listByStatus(node, status) {
       const data = await this._get(node, { orderBy: 'status', equalTo: status });
@@ -413,6 +439,10 @@
     async _commandWire(cmd) {
       const id = this._requireIdentity();
       const hardware = Schema.HARDWARE.indexOf(cmd.type) > -1;
+      this._cmdNode = this._cmdNode || {};
+      this._cmdNode[cmd.commandKey] =
+        Schema.HARDWARE.indexOf(cmd.type) > -1
+          ? P.hardwareCommands : P.adminCommands;
       const wire = stripNulls({
         schema: 1, idempotencyKey: cmd.commandKey,
         type: Schema.WIRE_COMMAND_TYPE[cmd.type], destructive: !!cmd.destructive,
@@ -482,8 +512,9 @@
       return { duplicate: r.duplicate, command: this._commandLocal(r.record) };
     }
     async _listCommands(status) {
-      /* Isolate per node: one slow/denied list never kills the
-         hardware print commands. Throw only when BOTH fail. */
+      /* Isolate per node: one slow/denied list must never kill the
+         hardware print commands from the other node. Throw only
+         when BOTH fail (offline), so the caller can back off. */
       const settled = await Promise.all([
         this._listByStatus(P.adminCommands, status)
           .then(v => ({ v }), e => ({ e })),
@@ -497,10 +528,19 @@
     listAwaitingCommands() { return this._listCommands('awaiting_computer_confirmation'); }
     listClaimedCommands() { return this._listCommands('claimed'); }
     async _findCommand(key) {
-      for (const node of [P.adminCommands, P.hardwareCommands]) {
-        const rec = await this._get(node + '/' + key);
-        if (rec) return { node, rec };
+      this._cmdNode = this._cmdNode || {};
+      const known = this._cmdNode[key];
+      if (known) {
+        const rec = await this._get(known + '/' + key).catch(() => null);
+        if (rec) return { node: known, rec };
       }
+      const [adm, hw] = await Promise.all([
+        this._get(P.adminCommands + '/' + key).catch(() => null),
+        this._get(P.hardwareCommands + '/' + key).catch(() => null)]);
+      if (hw) { this._cmdNode[key] = P.hardwareCommands;
+        return { node: P.hardwareCommands, rec: hw }; }
+      if (adm) { this._cmdNode[key] = P.adminCommands;
+        return { node: P.adminCommands, rec: adm }; }
       return { node: null, rec: null };
     }
     async getCommand(key) {
@@ -522,7 +562,14 @@
         command: this._commandLocal(r.record) };
     }
     async writeCommandStatus(key, patch) {
-      const { node, rec } = await this._findCommand(key);
+      /* Known node (claimed/submitted this session): patch at
+         once, no find-GET before the ack. */
+      this._cmdNode = this._cmdNode || {};
+      let node = this._cmdNode[key], rec = node ? { status: 'claimed' } : null;
+      if (!node) {
+        const found = await this._findCommand(key);
+        node = found.node; rec = found.rec;
+      }
       if (!rec) throw new Error('Unknown command ' + key);
       const hardware = node === P.hardwareCommands;
       let status = patch.status;
