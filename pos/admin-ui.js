@@ -1091,8 +1091,8 @@
   function saveReceiptPdf(order, share) {
     try {
       var ch = OO ? OO.saleChannel(order) : 'shop';
-      var chTxt = ch === 'online' ? 'ONLINE' : ch === 'pickup' ? 'PICKUP'
-        : ch === 'delivery' ? 'DELIVERY' : 'SHOP';
+      var chTxt = ch === 'rejected' ? 'REJECTED' : ch === 'pickup' ? 'PICKUP'
+        : (ch === 'delivery' || ch === 'online') ? 'ONLINE' : 'SHOP';
       var lines = [
         { center: 'CUP AND GO', size: 42, bold: true, spacing: 6 },
         { center: 'Al Muhammadiyah, Hafar Al-Batin, Saudi Arabia', size: 24 },
@@ -2128,29 +2128,34 @@
     },
     'receipts': function (el) {
       el.insertAdjacentHTML('beforeend',
-        field(t('search'), 'admReceiptSearch', '', 'search', 'placeholder="Invoice / item / cashier"') +
+        field(t('search'), 'admReceiptSearch', '', 'search', 'placeholder="Order number"') +
         (isAdmin() ? '<div class="admBtns one"><button class="admBtn" id="admOldSearch">' +
           'Search History — بحث في السجل</button></div>' : '') +
         '<div id="admReceiptList"></div>');
       function draw(list) {
         /* Date serial order: newest date first, highest invoice first. */
         list = OO ? OO.sortReceipts(list) : list;
+        /* Clean row (Mohammed 2026-12-15 06:38): order number,
+           bill amount, type badge and View/Save only — no date,
+           cashier, payment or printed-status clutter. Type is
+           ONLINE / PICKUP / REJECTED / SHOP. */
         document.getElementById('admReceiptList').innerHTML = list.length ? list.map(function (o, i) {
           var ch = OO ? OO.saleChannel(o) : 'shop';
-          var chTxt = ch === 'online' ? 'ONLINE' : ch === 'pickup' ? 'PICKUP' : ch === 'delivery' ? 'DELIVERY' : 'SHOP';
-          var chBg = ch === 'online' ? '#0a7a55' : ch === 'pickup' ? '#1d6fb8' : ch === 'delivery' ? '#8a6a14' : '#e8dde0';
+          var chTxt = ch === 'rejected' ? 'REJECTED' : ch === 'pickup' ? 'PICKUP'
+            : (ch === 'delivery' || ch === 'online') ? 'ONLINE' : 'SHOP';
+          var chBg = ch === 'rejected' ? '#b3261e' : ch === 'pickup' ? '#1d6fb8'
+            : (ch === 'delivery' || ch === 'online') ? '#0a7a55' : '#e8dde0';
           var chFg = ch === 'shop' ? '#3a0d15' : '#fff';
-          return '<div class="admRow"><div class="admGrow"><b>#' + esc(o.invoice || '—') + ' · ' + money(o.total) +
+          var num = o.invoice || (OO && o.key ? OO.shortId(o) : '—');
+          return '<div class="admRow"><div class="admGrow"><b>#' + esc(num) + ' · ' + money(o.total) +
             ' <span style="background:' + chBg + ';color:' + chFg + ';border-radius:999px;' +
-            'padding:2px 9px;font-size:11px;font-weight:900">' + chTxt + '</span>' +
-            (o.paid === false ? ' · NOT PAID' : '') +
-            (o.type === 'credit-note' ? ' · CREDIT NOTE إشعار دائن' : '') +
-            '' + '</b><small>' +
-            esc(new Date(o.ts).toLocaleString()) + ' · ' + esc(o.payment) + ' · ' + esc(o.cashier) +
-            (o.status ? ' · ' + esc(statusLabel(o)) : '') + '</small></div>' +
-            '<button class="admBtn small" data-view="' + i + '">' + t('view') + '</button></div>';
+            'padding:2px 9px;font-size:11px;font-weight:900">' + chTxt + '</span></b></div>' +
+            '<button class="admBtn small" data-view="' + i + '">' + t('view') + '</button>' +
+            '<button class="admBtn small" data-save="' + i + '">' + t('savePdf') + '</button></div>';
         }).join('') : '<p class="muted">' + t('noData') + '</p>';
         document.getElementById('admReceiptList').onclick = function (e) {
+          var sv = e.target.closest('[data-save]');
+          if (sv) { saveReceiptPdf(list[Number(sv.dataset.save)]); return; }
           var b = e.target.closest('[data-view]');
           if (!b) return;
           var order = list[Number(b.dataset.view)];
