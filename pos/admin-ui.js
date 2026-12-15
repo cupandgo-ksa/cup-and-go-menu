@@ -1539,7 +1539,10 @@
   }
   /* Receipt view for one online order (Mohammed 2026-12-15): View
      opens the same receipt shape as Receipts/computer — not a card
-     under the list. Rejected = NOT PAID, no invoice/QR. */
+     under the list. Rejected = NOT PAID, no invoice/QR.
+     Mobile Admin = View only; inside, Save / Download only —
+     no Print inside, no Share (Mohammed 2026-12-15). Printing
+     stays on the cashier side / shop computer. */
   function ooOpenReceipt(o) {
     var rejected = OO.displayStatus(o) === 'cancelled';
     var sale = OO.buildSale(o, { ts: o.acceptedAt || o.ts,
@@ -1559,30 +1562,10 @@
               o.rejectReason, ui.getLang())) : '') + '</p>' : '') +
           '<div class="receiptWrap">' +
           Q.receiptHTML(order, sale, live.receiptSettings()) + '</div>' +
-          '<div class="admBtns"><button class="admBtn primary" ' +
-          'id="ooReceiptSave">' + t('saveDownload') + '</button>' +
-          '<button class="admBtn" id="ooReceiptShare">' + t('share') +
-          '</button></div>' +
-          (o.invoice && !rejected
-            ? '<div class="admBtns one"><button class="admBtn primary" ' +
-              'id="ooReceiptPrint">' +
-              ooT('Print inside', 'طباعة بالداخل') + '</button></div>'
-            : ''));
+          '<div class="admBtns one"><button class="admBtn primary" ' +
+          'id="ooReceiptSave">' + t('saveDownload') + '</button></div>');
         el2.querySelector('#ooReceiptSave').onclick = function () {
           saveReceiptPdf(order); };
-        el2.querySelector('#ooReceiptShare').onclick = function () {
-          saveReceiptPdf(order, true); };
-        var pb = el2.querySelector('#ooReceiptPrint');
-        if (pb) pb.onclick = function () {
-          pb.disabled = true;
-          live.reprint({ invoice: o.invoice }).then(function (r) {
-            msg(r && r.ok ? ooT('Printed inside', 'تمت الطباعة بالداخل')
-              : ooT('Print failed', 'فشلت الطباعة'),
-              r && r.ok ? 'ok' : 'err');
-          }).catch(function () {
-            msg(ooT('Print failed', 'فشلت الطباعة'), 'err');
-          }).then(function () { pb.disabled = false; });
-        };
       });
   }
   function ooPay(o) {
@@ -1619,10 +1602,8 @@
         esc(OO.rejectReasonLabel(o.rejectReason, ui.getLang())) + '</b>' : '') +
       '</div>';
     var btns = '';
-    if (adminView && o.invoice)
-      btns = '<div class="admBtns one"><button class="admBtn primary" ' +
-        'data-oo-print="' + esc(o.key) + '">' +
-        ooT('Print inside', 'طباعة بالداخل') + '</button></div>';
+    /* Admin card: no buttons at all — View + Save only in the
+       Online Report receipt view (Mohammed 2026-12-15). */
     if (!adminView) {
       if (o.status === 'new')
         btns = '<div class="admBtns"><button class="admBtn" data-oo="accept" data-k="' +
@@ -1938,20 +1919,6 @@
       el.querySelector('#ooReportInput').onchange = function () { applySearch(false); };
       el.querySelector('#ooReportInput').oninput = function () { applySearch(true); };
       el.querySelector('#ooReportView').onclick = function () { applySearch(false); };
-      el.querySelectorAll('[data-oo-print]').forEach(function (b) {
-        b.onclick = function () {
-          var o = ooCache.find(function (x) {
-            return x.key === b.dataset.ooPrint; });
-          if (!o || !o.invoice) return;
-          b.disabled = true;
-          live.reprint({ invoice: o.invoice }).then(function (r) {
-            msg(r && r.ok ? ooT('Printed inside', 'تمت الطباعة بالداخل')
-              : ooT('Print failed', 'فشلت الطباعة'), r && r.ok ? 'ok' : 'err');
-          }).catch(function () {
-            msg(ooT('Print failed', 'فشلت الطباعة'), 'err');
-          }).then(function () { b.disabled = false; });
-        };
-      });
       el.querySelectorAll('[data-oo-view]').forEach(function (b) {
         b.onclick = function () {
           var o = ooCache.find(function (x) {
@@ -2178,12 +2145,19 @@
               '<div class="admMsg on" id="admReceiptStatus"></div>' +
               (isOld ? '<p class="muted">Old / imported history — view only on phone. Reprint on the shop computer.</p>' : '') +
               '<div class="receiptWrap">' + receiptHtml + '</div>' +
-              '<div class="admBtns"><button class="admBtn primary" id="admReceiptSave">' +
-              t('saveDownload') + '</button>' +
-              '<button class="admBtn" id="admReceiptShare">' + t('share') +
-              '</button></div>' +
-              (isOld ? '' :
-              '<div class="admBtns one"><button class="admBtn primary" id="admReprint">' + t('reprint') + '</button></div>') +
+              /* Mobile Admin/history: View, inside Save only —
+                 no Print/Reprint inside, no Share (Mohammed
+                 2026-12-15). Cashier Receipts reprint-inside is
+                 a separate cashier feature and stays. */
+              (isAdmin()
+                ? '<div class="admBtns one"><button class="admBtn primary" id="admReceiptSave">' +
+                  t('saveDownload') + '</button></div>'
+                : '<div class="admBtns"><button class="admBtn primary" id="admReceiptSave">' +
+                  t('saveDownload') + '</button>' +
+                  '<button class="admBtn" id="admReceiptShare">' + t('share') +
+                  '</button></div>' +
+                  (isOld ? '' :
+                  '<div class="admBtns one"><button class="admBtn primary" id="admReprint">' + t('reprint') + '</button></div>')) +
               (canCredit
                 ? '<div class="admBtns one"><button class="admBtn danger" id="admCreditNote">' +
                   'Credit Note / Refund إشعار دائن</button></div>'

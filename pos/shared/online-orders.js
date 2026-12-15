@@ -269,19 +269,74 @@
       return (!fromDay || d >= fromDay) && (!toDay || d <= toDay);
     });
   }
-  /* Receipt channel: ONLINE (customer app) vs DELIVERY (manual
-     delivery sale) vs SHOP (counter). Online sales are booked with
-     mode 'delivery' + source 'Online Order' + onlineOrderKey. */
-  function saleChannel(sale) {
-    if (!sale) return 'shop';
-    /* Pickup order keeps its own PICKUP label in receipts/reports
-       (Mohammed 2026-12-15: original status where it came from). */
-    if (sale.fulfillment === 'pickup') return 'pickup';
-    if (sale.onlineOrderKey || sale.source === 'Online Order')
-      return 'online';
+  /* Receipt/report type (Mohammed 2026-12-15): pickup = PICKUP,
+     delivery (online or manual) = DELIVERY, rejected = REJECTED,
+     counter = SHOP. No ONLINE type label any more. `order` is the
+     linked online order when known. Existing booked sales that
+     predate the fulfillment field are derived, never rewritten:
+     an online sale was booked mode 'shop' only for pickup and
+     mode 'delivery' only for delivery, so mode tells the type. */
+  function saleChannel(sale, order) {
+    sale = sale || {}; order = order || {};
+    if (sale.rejected || sale.status === 'rejected' ||
+        sale.status === 'cancelled' || order.status === 'cancelled')
+      return 'rejected';
+    var ff = String(sale.fulfillment || order.fulfillment || '')
+      .toLowerCase();
+    if (ff === 'pickup') return 'pickup';
+    if (ff === 'delivery') return 'delivery';
+    var online = !!(sale.onlineOrderKey ||
+      sale.source === 'Online Order' || order.key);
+    if (online) return sale.mode === 'shop' ? 'pickup' : 'delivery';
     if (sale.mode === 'delivery' || sale.payment === 'Delivery')
       return 'delivery';
     return 'shop';
+  }
+  var CHANNEL_LABELS = {
+    pickup: { en: 'PICKUP', ar: 'استلام من المتجر' },
+    delivery: { en: 'DELIVERY', ar: 'توصيل' },
+    rejected: { en: 'REJECTED', ar: 'مرفوض' },
+    shop: { en: 'SHOP', ar: 'محل' }
+  };
+  function channelLabel(channel, lang) {
+    var l = CHANNEL_LABELS[channel] || CHANNEL_LABELS.shop;
+    return lang === 'ar' ? l.ar : l.en;
+  }
+  /* Type label for one sale and/or its linked online order. */
+  function saleTypeLabel(sale, order, lang) {
+    return channelLabel(saleChannel(sale, order), lang);
+  }
+  /* Sale-shaped record for View/Print of one online order.
+     Booked sale: returned as a copy with fulfillment backfilled
+     from the order when an older record lacks it (the stored
+     record is never mutated here). No booked sale (rejected or
+     still waiting): built from the order with NO invoice/ticket
+     fabricated and paid=false, so the receipt shape shows
+     REJECTED / NOT PAID and it can never enter sales totals —
+     it is a view/print copy only, never pushed into sales. */
+  function receiptSaleForOrder(o, sale, opts) {
+    opts = opts || {};
+    if (sale) {
+      var copy = Object.assign({}, sale);
+      if (!copy.fulfillment && o && o.fulfillment)
+        copy.fulfillment = o.fulfillment;
+      if (copy.paid === undefined) copy.paid = true;
+      return copy;
+    }
+    if (!o) return null;
+    var rejected = normStatus(o.status) === 'cancelled';
+    var built = buildSale(o, { ts: (o && (o.acceptedAt || o.ts)) ||
+        opts.ts, cashier: opts.cashier || (o && o.handledBy) ||
+        'Online', vatRate: opts.vatRate });
+    built.invoice = (o && o.invoice) || null;
+    built.ticketNo = (o && o.ticketNo) || null;
+    built.date = opts.date || dayKey(o && o.ts);
+    built.paid = !rejected && !!built.invoice;
+    built.rejected = rejected;
+    built.status = normStatus(o.status);
+    built.rejectReason = (o && o.rejectReason) || '';
+    if (!built.paid) { built.showBalance = false; built.change = 0; }
+    return built;
   }
   /* Receipts list order: newest date first, then highest invoice
      serial first (then newest time). */
@@ -319,7 +374,9 @@
         r.deliveryTotal = round2(r.deliveryTotal + total);
       } else {
         r.shopInvoices++; r.shop = round2(r.shop + total);
-        if (s.fulfillment === 'pickup')
+        /* Legacy online pickup sales may lack fulfillment; they
+           were booked mode 'shop' + online link (see saleChannel). */
+        if (saleChannel(s) === 'pickup')
           r.pickup = round2(r.pickup + total);
       }
     });
@@ -353,6 +410,8 @@
     normalize: normalize, cashDue: cashDue, buildSale: buildSale,
     dayKey: dayKey, aggregate: aggregate, filterRange: filterRange,
     orderDay: orderDay, saleChannel: saleChannel,
+    channelLabel: channelLabel, saleTypeLabel: saleTypeLabel,
+    receiptSaleForOrder: receiptSaleForOrder,
     REJECT_REASONS: REJECT_REASONS,
     rejectReasonLabel: rejectReasonLabel,
     sortReceipts: sortReceipts, dayBreakdown: dayBreakdown,

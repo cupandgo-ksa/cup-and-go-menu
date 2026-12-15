@@ -1102,7 +1102,7 @@ html.lang-ar .bottom-nav .nav-item span:last-child{direction:rtl!important;unico
         <div class="cng-trk-driver" id="cngTrackDriver" style="display:none">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
           <span id="cngTrackDriverLbl">اسم السائق:</span>&nbsp;<b id="cngTrackDriverName"></b>
-          <span class="cng-trk-driver-phone" dir="ltr" id="cngTrackDriverPhoneWrap"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg><span id="cngTrackDriverPhone"></span></span>
+          <a class="cng-trk-driver-phone" dir="ltr" id="cngTrackDriverPhoneWrap" href="#" aria-label="Call driver"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg><span id="cngTrackDriverPhone"></span></a>
         </div>
         <div class="cng-trk-map" id="cngTrackMap">
           <svg class="cng-trk-map-svg" viewBox="0 0 330 120" preserveAspectRatio="none" aria-hidden="true">
@@ -1156,7 +1156,7 @@ html.lang-ar .bottom-nav .nav-item span:last-child{direction:rtl!important;unico
           <div class="cng-trk-step cng-trk-muted" id="cngTrackStep3"><div class="cng-trk-dot">3</div><div class="cng-trk-s-label" id="cngTrackStep3Lbl">تم التوصيل</div></div>
         </div>
       </div>
-      <!-- WHATSAPP action only below the live frame, on-the-way only. No customer Received button: driver taps Delivered. -->
+      <!-- WHATSAPP action below the live frame ONLY after the set ETA (admin waitTime from order time) expires and the order is not delivered (rejected: contact shop). No customer Received button: driver taps Delivered. -->
       <div class="cng-trk-actions" id="cngTrackActions" style="display:none">
         <p class="cng-trk-prompt" id="cngTrackPrompt"></p>
         <div class="cng-trk-btnrow">
@@ -1257,7 +1257,7 @@ html.lang-ar .bottom-nav .nav-item span:last-child{direction:rtl!important;unico
     .cng-trk-driver{display:flex;align-items:center;gap:8px;margin-top:10px;padding:8px 12px;border-radius:10px;background:rgba(120,51,68,.07);border:1px solid rgba(120,51,68,.15);color:#5e2836;font-size:13px;font-weight:800;position:relative;white-space:nowrap;overflow:hidden;}
     .cng-trk-driver svg{flex:0 0 auto;color:#b98a1e;}
     .cng-trk-driver b{color:#b98a1e;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 1 auto;}
-    .cng-trk-driver-phone{margin-inline-start:auto;display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:700;opacity:.85;direction:ltr;unicode-bidi:isolate;white-space:nowrap;flex:0 0 auto;}
+    .cng-trk-driver-phone{margin-inline-start:auto;display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:700;opacity:.85;direction:ltr;unicode-bidi:isolate;white-space:nowrap;flex:0 0 auto;color:inherit;text-decoration:none;cursor:pointer;}
     .cng-trk-driver-phone svg{width:12px;height:12px;}
     .cng-trk-map{position:relative;height:120px;margin-top:12px;}
     .cng-trk-map-svg{position:absolute;inset:0;width:100%;height:100%;display:block;}
@@ -1294,7 +1294,7 @@ html.lang-ar .bottom-nav .nav-item span:last-child{direction:rtl!important;unico
     #cngTrackModal .modal-box{width:min(400px,calc(100vw - 24px))!important;max-width:400px!important;height:auto!important;max-height:calc(100dvh - 24px)!important;padding:20px 14px 16px!important;overflow-y:auto!important;display:block!important;}
     #cngTrackModal .modal-box{position:relative!important}
     #cngTrackModal .cng-modal-close{position:absolute!important;top:12px!important;inset-inline-end:12px!important;width:32px!important;height:32px!important;border-radius:50%!important;border:1px solid #e5e7eb!important;background:#fff!important;color:#6b7280!important;font-size:15px!important;line-height:1!important;cursor:pointer!important;z-index:2!important;display:flex!important;align-items:center!important;justify-content:center!important}
-    /* WhatsApp action below the live frame (on-the-way only). */
+    /* WhatsApp action below the live frame (only after ETA expiry + not delivered; rejected: contact shop). */
     .cng-trk-actions{margin-top:12px;}
     .cng-trk-prompt{font-size:12px;line-height:1.7;color:#5e2836;margin:0 0 10px;text-align:center;font-weight:600;}
     .cng-trk-btnrow{display:flex;gap:8px;}
@@ -4934,6 +4934,7 @@ if('serviceWorker' in navigator && location.protocol==='https:'){
  const delivery=document.createElement('section');delivery.className='co-delivery';delivery.innerHTML='<h4 id="coFulfillmentTitle"></h4><div id="coFulfillmentChoice" role="radiogroup" style="display:flex;gap:8px;margin:10px 0"><button type="button" id="coChooseDelivery" style="flex:1;padding:12px;border-radius:12px;border:1.5px solid rgba(201,162,75,.8);background:#783344;color:#fff;font-weight:900;font-family:inherit;cursor:pointer"></button><button type="button" id="coChoosePickup" style="flex:1;padding:12px;border-radius:12px;border:1.5px solid rgba(201,162,75,.8);background:#fff;color:#783344;font-weight:900;font-family:inherit;cursor:pointer"></button></div><p id="coPickupNote" hidden style="font-size:12px;color:#34704c;line-height:1.6;margin:0 0 8px"></p><p id="cngDeliveryOffNote" hidden style="font-size:11px;color:#b3261e;line-height:1.6;margin:8px 0 0"></p><div id="coDeliveryFields"><div class="co-location-actions"><button type="button" id="coUseGPS"></button><button type="button" id="coPickMap"></button><button type="button" id="coClearLocation"></button></div><div class="co-location-status" id="coLocationStatus" role="status"></div><a id="coLocationPreview" class="co-location-preview" target="_blank" rel="noopener noreferrer" hidden></a><label for="coDeliveryAddress" id="coAddressLabel"></label><textarea id="coDeliveryAddress" maxlength="500" rows="2"></textarea><small id="coLocationConsent" class="co-location-status"></small></div><p class="co-location-status" id="coDeliveryTerms"></p></section>';document.getElementById('cngPaymentCard').before(delivery);
  let selected=null,gpsBusy=false,map=null,marker=null,mapDraft=null,leafletPromise=null;
  const address=document.getElementById('coDeliveryAddress'),status=document.getElementById('coLocationStatus');
+ let revGeoTimer=null,revGeoAutoAddr='',revGeoManual=false,revGeoSeq=0;
 /* Pickup (2026-12-15): customer chooses Delivery or Pickup from the
    shop. Pickup = no location, no delivery charge, works even while
    online delivery is OFF. Default stays Delivery. */
@@ -4980,7 +4981,7 @@ document.getElementById('coChoosePickup').onclick=function(){window.cngFulfillme
   function cngNoteRadius(){if(!valid(selected))return true;var rc=null;try{rc=window.cngDeliveryRadiusCheck(selected);}catch(e){}if(rc&&!rc.ok){status.textContent=rc.message;return false;}return true;}
  window.cngDeliveryDetails=function(){if(window.cngFulfillmentChoice==='pickup')return{fulfillment:'pickup',deliveryAddress:''};if(typeof window.cngIsDeliveryOn==='function'&&!window.cngIsDeliveryOn())throw Error(tr('Delivery is not available right now.','التوصيل غير متاح الآن.'));const text=address.value.trim();if(!valid(selected)&&!text)throw Error(tr('Choose a delivery location or enter your address.','اختر موقع التوصيل أو أدخل عنوانك.'));var _loc=valid(selected)?{lat:selected.lat,lng:selected.lng}:null;if(!_loc){try{var _sv=cngReadSavedLocation();if(_sv&&valid(_sv))_loc={lat:_sv.lat,lng:_sv.lng};}catch(e){}}if(_loc){var _rc=null;try{_rc=window.cngDeliveryRadiusCheck?window.cngDeliveryRadiusCheck(_loc):null;}catch(e){}if(_rc&&!_rc.ok)throw Error(_rc.message);}const result={fulfillment:'delivery',deliveryAddress:text};if(_loc)result.deliveryLocation={lat:_loc.lat,lng:_loc.lng};return result;};
  function locationView(){const preview=document.getElementById('coLocationPreview');preview.hidden=!valid(selected);if(valid(selected)){preview.href=mapURL(selected);var _a=address.value.trim();var _t=_a||tr('View selected location','عرض الموقع المحدد');preview.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="cng-ico" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg><span style="flex:1;min-width:0"><b style="display:block;font-size:12px;color:#342c30;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+String(_t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;')+'</b><small style="display:block;font-size:11px;color:#783344;font-weight:700;margin-top:2px">'+tr('View on map','عرض على الخريطة')+'</small></span><span aria-hidden="true" style="font-size:16px;color:#783344;flex:0 0 auto">\u2197</span>';status.textContent=tr('Location selected. Check the pin before confirming.','تم تحديد الموقع. تأكد من النقطة قبل تأكيد الطلب.');}else status.textContent=tr('Choose a pin, use your current location, or type your address.','حدد نقطة على الخريطة أو استخدم موقعك الحالي أو اكتب عنوانك.');try{cngNoteRadius();}catch(e){}}
- function cngAttachSavedLocation(){if(valid(selected))return false;var sv=null;try{sv=cngReadSavedLocation();}catch(e){}if(!sv)return false;selected={lat:sv.lat,lng:sv.lng};if(sv.address&&!address.value.trim())address.value=sv.address;locationView();status.textContent=tr('Your saved location is attached. Tap \u201cShare my location\u201d to update it.','تم إرفاق موقعك المحفوظ. اضغط \u00abمشاركة موقعي\u00bb لتحديثه.');try{cngNoteRadius();}catch(e){}return true;}
+ function cngAttachSavedLocation(){if(valid(selected))return false;var sv=null;try{sv=cngReadSavedLocation();}catch(e){}if(!sv)return false;selected={lat:sv.lat,lng:sv.lng};if(sv.address&&!address.value.trim()){address.value=sv.address;revGeoAutoAddr=sv.address;revGeoManual=false;}locationView();status.textContent=tr('Your saved location is attached. Tap \u201cShare my location\u201d to update it.','تم إرفاق موقعك المحفوظ. اضغط \u00abمشاركة موقعي\u00bb لتحديثه.');try{cngNoteRadius();}catch(e){}return true;}
   try{cngAttachSavedLocation();}catch(e){}
   try{var _cngCartNav=document.querySelector('.nav-item[data-tab="cart"]');if(_cngCartNav)_cngCartNav.addEventListener('click',function(){try{cngAttachSavedLocation();}catch(e){}});}catch(e){}
  document.getElementById('coClearLocation').onclick=()=>{selected=null;locationView();};
@@ -4994,11 +4995,56 @@ document.getElementById('coChoosePickup').onclick=function(){window.cngFulfillme
     (see locationView). Only the Nominatim reverse-geocode helper remains:
     it fills the address from GPS coordinates (graceful fallback to manual
     typing). The "Choose on map" picker still uses Leaflet + OSM tiles. */
- let revGeoTimer=null,revGeoAutoAddr='';
- function reverseGeocode(lat,lng){if(revGeoTimer)clearTimeout(revGeoTimer);revGeoTimer=setTimeout(async function(){try{var c=new AbortController();var t=setTimeout(function(){try{c.abort();}catch(e){}},5000);var r=await fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat='+lat.toFixed(6)+'&lon='+lng.toFixed(6)+'&zoom=18&addressdetails=1&accept-language=en',{signal:c.signal});clearTimeout(t);if(!r.ok)return;var j=await r.json().catch(function(){return null;});var name=j&&j.display_name||'';if(!name)return;var cur=address.value.trim();if(cur===''||cur===revGeoAutoAddr){address.value=name;revGeoAutoAddr=name;try{locationView();}catch(e){}try{cngSaveLocation(lat,lng,name,window.cngHousePhotoUrl||null);}catch(e){}}}catch(e){/* graceful fallback: address stays for the customer to type */}},600);}
+ /* revGeo* state is declared above (before the saved-location attach).
+    Full-address autofill: addressdetails=1 was already requested but only
+    display_name was used, which can collapse to just the city (e.g. "Hafar
+    Al Bathen"). Build the address from the detailed components (building/
+    house, road, district, city, region, postcode, country) and keep
+    whichever of built/display_name carries more detail. Fill only when the
+    field is empty or still holds a previous auto/saved address - text the
+    customer typed or edited by hand is never overwritten. */
+ function cngFullAddress(j){
+  var a=(j&&j.address)||{},parts=[];
+  function add(v){v=String(v||'').trim();if(!v)return;var k=v.toLowerCase();if(parts.some(function(p){return p.toLowerCase()===k;}))return;parts.push(v);}
+  add(a.house_number);add(a.building);
+  add(a.road||a.pedestrian||a.footway||a.path);
+  add(a.neighbourhood||a.quarter);
+  add(a.suburb||a.district||a.city_district||a.residential);
+  add(a.city||a.town||a.village||a.municipality||a.hamlet||a.county);
+  add(a.state||a.region||a.state_district);
+  add(a.postcode);add(a.country);
+  var built=parts.join(', '),disp=String((j&&j.display_name)||'').trim();
+  if(!built)return disp;
+  if(!disp)return built;
+  var bp=built.split(',').length,dp=disp.split(',').length;
+  return (dp>bp||(dp===bp&&disp.length>built.length))?disp:built;
+ }
+ function reverseGeocode(lat,lng){
+  if(revGeoTimer)clearTimeout(revGeoTimer);
+  var seq=++revGeoSeq;
+  revGeoTimer=setTimeout(async function(){
+   try{
+    var c=new AbortController();
+    var t=setTimeout(function(){try{c.abort();}catch(e){}},8000);
+    var r=await fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat='+lat.toFixed(6)+'&lon='+lng.toFixed(6)+'&zoom=18&addressdetails=1&accept-language=en',{signal:c.signal});
+    clearTimeout(t);
+    if(!r.ok||seq!==revGeoSeq)return;
+    var j=await r.json().catch(function(){return null;});
+    if(seq!==revGeoSeq)return;
+    var name=cngFullAddress(j);
+    if(!name)return;
+    var cur=address.value.trim();
+    if(!revGeoManual&&(cur===''||cur===revGeoAutoAddr)){
+     address.value=name;revGeoAutoAddr=name;revGeoManual=false;
+     try{locationView();}catch(e){}
+     try{cngSaveLocation(lat,lng,name,window.cngHousePhotoUrl||null);}catch(e){}
+    }
+   }catch(e){/* graceful fallback: address stays for the customer to type */}
+  },600);
+ }
  document.getElementById('coPickMap').onclick=async e=>{mapReturnFocus=e.currentTarget;picker.hidden=false;document.getElementById('coMapClose').focus();mapDraft=valid(selected)?{...selected}:null;document.getElementById('coMapConfirm').disabled=!mapDraft;try{await loadLeaflet();if(picker.hidden)return;if(!map){map=L.map('coMapCanvas',{zoomControl:true});L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',updateWhenIdle:true}).addTo(map);map.on('click',ev=>{mapDraft={lat:ev.latlng.lat,lng:((ev.latlng.lng+180)%360+360)%360-180};showPin(mapDraft);document.getElementById('coMapConfirm').disabled=false;});}map.invalidateSize();map.setView(mapDraft?[mapDraft.lat,mapDraft.lng]:[24.7136,46.6753],mapDraft?16:5);if(marker){map.removeLayer(marker);marker=null;}if(mapDraft)showPin(mapDraft);}catch(err){document.getElementById('coMapCaption').textContent=tr('Map could not load. Close and enter your address.','تعذر تحميل الخريطة. أغلقها واكتب عنوانك.');}};
  function showPin(p){if(marker)marker.setLatLng([p.lat,p.lng]);else marker=L.circleMarker([p.lat,p.lng],{radius:9,color:'#783344',weight:3,fillColor:'#fff',fillOpacity:1}).addTo(map);}
- document.getElementById('coMapConfirm').onclick=()=>{if(!valid(mapDraft))return;selected={...mapDraft};locationView();try{cngNoteRadius();}catch(e){}try{cngSaveLocation(selected.lat,selected.lng,address.value.trim(),window.cngHousePhotoUrl||null);}catch(e){}closeMap();};
+ document.getElementById('coMapConfirm').onclick=()=>{if(!valid(mapDraft))return;selected={...mapDraft};locationView();try{cngNoteRadius();}catch(e){}try{reverseGeocode(selected.lat,selected.lng);}catch(e){}try{cngSaveLocation(selected.lat,selected.lng,address.value.trim(),window.cngHousePhotoUrl||null);}catch(e){}closeMap();};
  /* Share panel removed: checkout opens WhatsApp directly with the full order. */
  function currentOrder(){let o=window.cngLastPlacedOrder;try{o=o||JSON.parse(localStorage.getItem('cng_last_order')||'null')}catch(e){}return o&&String(o.customerDeviceId||'')===String(cngGetCustomerDeviceId())?o:null;}
  function phone(raw){const p=String(raw||'').replace(/[٠-٩]/g,x=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(x))).replace(/\D/g,'');return /^05\d{8}$/.test(p)?'966'+p.slice(1):/^9665\d{8}$/.test(p)?p:'';}
@@ -5071,11 +5117,11 @@ async function cngShortenUrl(u){
  window.cngUpdateWhatsAppConfirmButton=function(){};
  const oldConfirm=document.getElementById('cngWhatsAppConfirmBtn');if(oldConfirm)oldConfirm.remove();
  function language(){
-  const labels={coFulfillmentTitle:tr('Home delivery','توصيل للمنزل'),coUseGPS:tr('Share my location','مشاركة موقعي'),coPickMap:tr('Choose on map','اختيار من الخريطة'),coClearLocation:tr('Clear pin','مسح الموقع'),coAddressLabel:tr('Address / building / apartment','العنوان / المبنى / الشقة'),coLocationConsent:tr('Confirming shares your delivery location with the shop for your driver.','عند التأكيد يُرسل موقع التوصيل للمتجر ليشاركه مع السائق.'),coDeliveryTerms:tr('Delivery availability and any fee are confirmed by the shop.','المتجر يؤكد توفر التوصيل وأي رسوم قبل التنفيذ.'),coMapTitle:tr('Choose your delivery location','حدد موقع التوصيل'),coMapCaption:tr('Tap the map to place your pin, then confirm.','اضغط على الخريطة لتحديد موقعك ثم أكد.'),coMapConfirm:tr('Confirm this location','تأكيد هذا الموقع'),coCashNoteTitle:tr('Which cash notes will you pay with?','ما فئة النقد التي ستدفع بها؟'),coCashNoteHint:tr('So the shop knows what change to bring.','ليعرف المتجر ما الصرف الذي يحضره.'),coCashNoteExact:tr('Exact amount','المبلغ بالضبط'),checkoutNoteTitle:tr('Order Note','ملاحظة الطلب'),cngPaymentTitle:tr('Payment Method','طريقة الدفع'),cngPayCash:tr('Cash','نقداً'),cngPayCard:tr('Card','بطاقة'),cngInstallCardTitle:tr('Install our app','ثبّت تطبيقنا'),cngInstallCardSub:tr('Add Cup And Go to your home screen','أضف كوب أند جو إلى شاشتك الرئيسية'),cngInstallBtnTxt:tr('Install app','تثبيت التطبيق'),cngInstallBannerTitle:tr('Install Cup And Go','ثبّت كوب أند جو'),cngInstallBannerSub:tr('One tap — order faster from your home screen','بضغطة واحدة — اطلب أسرع من شاشتك الرئيسية'),cngInstallBannerBtnTxt:tr('Install','تثبيت'),cngInstallIosTitle:tr('Install Cup And Go on your iPhone','ثبّت كوب أند جو على آيفونك'),cngInstallIosWorksOn:tr('Works on','يعمل على'),cngInstallIosStep1T:tr('Tap the Share button','اضغط زر المشاركة'),cngInstallIosStep1:tr('In Safari, tap the Share icon (the square with an arrow) at the bottom.','في سفاري، اضغط أيقونة المشاركة (مربع مع سهم) في الأسفل.'),cngInstallIosStep2T:tr('Add to Home Screen','إضافة إلى الشاشة الرئيسية'),cngInstallIosStep2:tr('Scroll down and tap "Add to Home Screen".','مرّر للأسفل واضغط "إضافة إلى الشاشة الرئيسية".'),cngInstallIosStep3T:tr('Tap Add','اضغط "إضافة"'),cngInstallIosStep3:tr('Tap "Add" at the top right — the app appears on your home screen.','اضغط "إضافة" في الأعلى — وسيظهر التطبيق على شاشتك الرئيسية.'),cngInstallIosClose:tr('Got it','حسناً')};Object.entries(labels).forEach(([id,text])=>{const el=document.getElementById(id); if(!el) return; if(id==='coUseGPS'){ el.innerHTML=cngIcon('pin')+' '+text; } else if(id==='coCashNoteTitle'){ el.innerHTML=cngIcon('cash')+' '+text; } else el.textContent=text;});address.placeholder=tr('Street, building, floor, delivery instructions…','الشارع، المبنى، الدور، تعليمات التوصيل…');var __coNote=document.getElementById('checkoutOrderNote');if(__coNote)__coNote.placeholder=tr('e.g. Less ice, no sugar, call when ready...','مثال: ثلج أقل، بدون سكر، اتصل بي عند التجهيز...');locationView();}
+  const labels={coUseGPS:tr('Share my location','مشاركة موقعي'),coPickMap:tr('Choose on map','اختيار من الخريطة'),coClearLocation:tr('Clear pin','مسح الموقع'),coAddressLabel:tr('Address / building / apartment','العنوان / المبنى / الشقة'),coLocationConsent:tr('Confirming shares your delivery location with the shop for your driver.','عند التأكيد يُرسل موقع التوصيل للمتجر ليشاركه مع السائق.'),coDeliveryTerms:tr('Delivery availability and any fee are confirmed by the shop.','المتجر يؤكد توفر التوصيل وأي رسوم قبل التنفيذ.'),coMapTitle:tr('Choose your delivery location','حدد موقع التوصيل'),coMapCaption:tr('Tap the map to place your pin, then confirm.','اضغط على الخريطة لتحديد موقعك ثم أكد.'),coMapConfirm:tr('Confirm this location','تأكيد هذا الموقع'),coCashNoteTitle:tr('Which cash notes will you pay with?','ما فئة النقد التي ستدفع بها؟'),coCashNoteHint:tr('So the shop knows what change to bring.','ليعرف المتجر ما الصرف الذي يحضره.'),coCashNoteExact:tr('Exact amount','المبلغ بالضبط'),checkoutNoteTitle:tr('Order Note','ملاحظة الطلب'),cngPaymentTitle:tr('Payment Method','طريقة الدفع'),cngPayCash:tr('Cash','نقداً'),cngPayCard:tr('Card','بطاقة'),cngInstallCardTitle:tr('Install our app','ثبّت تطبيقنا'),cngInstallCardSub:tr('Add Cup And Go to your home screen','أضف كوب أند جو إلى شاشتك الرئيسية'),cngInstallBtnTxt:tr('Install app','تثبيت التطبيق'),cngInstallBannerTitle:tr('Install Cup And Go','ثبّت كوب أند جو'),cngInstallBannerSub:tr('One tap — order faster from your home screen','بضغطة واحدة — اطلب أسرع من شاشتك الرئيسية'),cngInstallBannerBtnTxt:tr('Install','تثبيت'),cngInstallIosTitle:tr('Install Cup And Go on your iPhone','ثبّت كوب أند جو على آيفونك'),cngInstallIosWorksOn:tr('Works on','يعمل على'),cngInstallIosStep1T:tr('Tap the Share button','اضغط زر المشاركة'),cngInstallIosStep1:tr('In Safari, tap the Share icon (the square with an arrow) at the bottom.','في سفاري، اضغط أيقونة المشاركة (مربع مع سهم) في الأسفل.'),cngInstallIosStep2T:tr('Add to Home Screen','إضافة إلى الشاشة الرئيسية'),cngInstallIosStep2:tr('Scroll down and tap "Add to Home Screen".','مرّر للأسفل واضغط "إضافة إلى الشاشة الرئيسية".'),cngInstallIosStep3T:tr('Tap Add','اضغط "إضافة"'),cngInstallIosStep3:tr('Tap "Add" at the top right — the app appears on your home screen.','اضغط "إضافة" في الأعلى — وسيظهر التطبيق على شاشتك الرئيسية.'),cngInstallIosClose:tr('Got it','حسناً')};Object.entries(labels).forEach(([id,text])=>{const el=document.getElementById(id); if(!el) return; if(id==='coUseGPS'){ el.innerHTML=cngIcon('pin')+' '+text; } else if(id==='coCashNoteTitle'){ el.innerHTML=cngIcon('cash')+' '+text; } else el.textContent=text;});address.placeholder=tr('Street, building, floor, delivery instructions…','الشارع، المبنى، الدور، تعليمات التوصيل…');var __coNote=document.getElementById('checkoutOrderNote');if(__coNote)__coNote.placeholder=tr('e.g. Less ice, no sugar, call when ready...','مثال: ثلج أقل، بدون سكر، اتصل بي عند التجهيز...');locationView();/* Instant language switch: the Delivery/Pickup buttons, heading and pickup note are rendered only by cngApplyFulfillmentChoice(), which the toggle never called, so they stayed in the old language until some later render. Re-run it synchronously here (selected state preserved). */try{cngApplyFulfillmentChoice();}catch(e){}}
  const oldTranslations=applyTranslations;applyTranslations=function(...args){const value=oldTranslations.apply(this,args);language();return value;};
  // Cash-note section: show only when Cash is the chosen payment method.
  document.querySelectorAll('input[name="checkoutPaymentMethod"]').forEach(r=>r.addEventListener('change',()=>{const w=document.getElementById('coCashNoteWrap');if(w)w.hidden=document.querySelector('input[name="checkoutPaymentMethod"]:checked')?.value!=='Cash';}));
- address.addEventListener('input',()=>{try{locationView();}catch(e){}});
+ address.addEventListener('input',()=>{var _v=address.value.trim();revGeoManual=_v!==''&&_v!==revGeoAutoAddr;try{locationView();}catch(e){}});
  language();try{cngApplyFulfillmentChoice();}catch(e){}try{if(typeof window.cngApplyDeliveryHours==='function')window.cngApplyDeliveryHours();}catch(e){}
 })();
 </script>
@@ -6306,6 +6352,11 @@ var CNG_CHECK_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
           var stt=String(o.status||'new').toLowerCase();
 if(o.receivedByCustomer||stt==='completed'||stt==='cancelled')return;
 if(stt!=='new'&&stt!=='preparing'&&stt!=='ready')return;
+/* WhatsApp contact only after the set ETA expires + not delivered:
+   never show this popup early, whoever calls it (and do not mark it
+   asked, so it still appears once the time is really over). */
+var _tst=null;try{_tst=cngHistTimerState(o);}catch(e){}
+if(!_tst||_tst.done||_tst.clock!=='00:00')return;
 if(cngReceivedAsked(o))return;
           /* FIX BATCH 7.3 — one popup at a time: if a received-popup is already
              open (e.g. another order expired in the same tick), leave this
@@ -6439,7 +6490,8 @@ if(cngReceivedAsked(o))return;
           orders.forEach(function(o){
             if(expired)return;
             var stt=String(o.status||'new').toLowerCase();
-            if(stt!=='new'&&stt!=='preparing'&&stt!=='ready'&&stt!=='completed')return;
+            if(o.receivedByCustomer||stt==='completed'||stt==='cancelled')return;
+            if(stt!=='new'&&stt!=='preparing'&&stt!=='ready')return;
             var tst2=cngHistTimerState(o);
             if(tst2&&tst2.clock==='00:00'&&!cngReceivedAsked(o))expired=o;
           });
@@ -6680,14 +6732,14 @@ if(cngReceivedAsked(o))return;
       driverLbl:'اسم السائق:', reassure:'سيتصل بك السائق عند وصوله',
       step1:'تم الاستلام', step2:'في الطريق', step3:'تم التوصيل',
       pinShop:'Cup and Go', pinHome:'منزلك',
-      prepTitle:'جاري تحضير طلبك', prepSub:'سيتم إرسال السائق قريباً', trackBtn:'تتبع', prompt:'إذا لم يصلك طلبك بعد، تواصل معنا على واتساب وسنعرف رقم طلبك مباشرة.', waBtn:'WhatsApp' },
+      prepTitle:'جاري تحضير طلبك', prepSub:'سيتم إرسال السائق قريباً', trackBtn:'تتبع', prompt:'إذا لم يصلك طلبك بعد، تواصل معنا على واتساب وسنعرف رقم طلبك مباشرة.', promptRejected:'تواصل معنا على واتساب وسنعرف رقم طلبك مباشرة.', waBtn:'WhatsApp' },
     en: { live:'LIVE', timerLbl:'Since sent',
       titlePreparing:'Preparing your order', subPreparing:'Driver will be sent soon',
       titleOnWay:'Your order is coming', titleDelivered:'Delivered', subDelivered:'Thank you — enjoy!',
       driverLbl:'Driver Name:', reassure:'Driver will call when he arrives',
       step1:'Received', step2:'On the way', step3:'Delivered',
       pinShop:'Cup and Go', pinHome:'Your home',
-      prepTitle:'Preparing your order', prepSub:'The driver will be sent soon', trackBtn:'Tracking', prompt:'If your order has not arrived yet, contact us on WhatsApp — your order number is included.', waBtn:'WhatsApp' }
+      prepTitle:'Preparing your order', prepSub:'The driver will be sent soon', trackBtn:'Tracking', prompt:'If your order has not arrived yet, contact us on WhatsApp — your order number is included.', promptRejected:'Contact us on WhatsApp — your order number is included.', waBtn:'WhatsApp' }
   };
   var ROTATE_SUBS = {
     ar: ['قادم إليك مباشرة من Cup and Go','سيتصل بك السائق عند وصوله','شكراً لانتظارك'],
@@ -6805,21 +6857,68 @@ if(cngReceivedAsked(o))return;
     set('cngTrackStep3Lbl',t.step3);
     set('cngTrackPinShop',t.pinShop);
     set('cngTrackPinHome',t.pinHome);
-    set('cngTrackPrompt',t.prompt);
+    set('cngTrackPrompt',curState==='rejected'?t.promptRejected:t.prompt);
     set('cngTrackWaLbl',t.waBtn);
     set('cngTrackOpenBtn',t.trackBtn);
   }
+  /* ---------- WhatsApp contact gating (Mohammed 2026-12-15) ----------
+     The WhatsApp button in tracking appears ONLY when the set delivery
+     time (admin waitTime, e.g. 15 min, counted from the order time —
+     the same anchor as the success-popup / history / received-popup
+     timers) has expired AND the order is not delivered. Before expiry
+     there is no WhatsApp button in the tracking frame in any state
+     (preparing or on the way). Delivered/completed orders never show
+     it (pickActive already excludes them). A rejected order is
+     terminal, so the contact button shows at once for it. The 1s tick
+     re-checks this, so the button appears at expiry with no reload,
+     and opening the app after expiry shows it immediately. */
+  function etaWaitMin(){
+    var w=0;
+    try{ w=parseInt((window.__latestCustomerSettings||{}).waitTime)||0; }catch(e){}
+    if(!w){ try{ if(typeof adminWaitTimeMin!=='undefined') w=parseInt(adminWaitTimeMin)||0; }catch(e){} }
+    return Math.max(1,w||15);
+  }
+  function etaExpired(o){
+    if(!o) return false;
+    var ts=Number(o.timestamp||o.id||0);
+    if(!ts) return false;
+    return Date.now()>=ts+etaWaitMin()*60000;
+  }
+  function waContactVisible(){
+    if(curState==='rejected') return true;
+    if(curState!=='preparing'&&curState!=='ontheway') return false;
+    var st=String((curOrder&&curOrder.status)||'').toLowerCase();
+    if(st==='completed'||st==='cancelled'||(curOrder&&curOrder.receivedByCustomer)) return false;
+    return etaExpired(curOrder);
+  }
+  function updateWaActions(){
+    if(actionsEl) actionsEl.style.display=waContactVisible()?'':'none';
+  }
+  /* Driver card (on the way): name + tap-to-call number, like before.
+     Source: the order record first (driverName/driverPhone/
+     driverWhatsApp if a future POS writes them), else the admin-set
+     /publicSettings driverName + driverWhatsApp (website admin ->
+     Delivery settings). Empty fields hide gracefully — never a fake
+     number. */
   function renderDriver(){
     var s={}; try{ s=window.__latestCustomerSettings||{}; }catch(e){}
-    var name=String(s.driverName||'').trim();
-    var phone=String(s.driverWhatsApp||'').trim();
+    var o=curOrder||{};
+    var name=String(o.driverName||s.driverName||'').trim();
+    var phone=String(o.driverPhone||o.driverWhatsApp||s.driverWhatsApp||s.driverPhone||'').trim();
     var row=$('cngTrackDriver');
     if(!row) return;
     if(!name&&!phone){ row.style.display='none'; return; }
     row.style.display='';
-    var n=$('cngTrackDriverName'); if(n) n.textContent=name;
+    var lbl=$('cngTrackDriverLbl'); if(lbl) lbl.style.display=name?'':'none';
+    var n=$('cngTrackDriverName'); if(n){ n.textContent=name; n.style.display=name?'':'none'; }
     var wrap=$('cngTrackDriverPhoneWrap');
-    if(wrap) wrap.style.display=phone?'':'none';
+    if(wrap){
+      wrap.style.display=phone?'':'none';
+      var dd=phone.replace(/[\u0660-\u0669]/g,function(x){return String('\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669'.indexOf(x));}).replace(/\D/g,'');
+      var tel=/^05\d{8}$/.test(dd)?'+966'+dd.slice(1):(/^9665\d{8}$/.test(dd)?'+'+dd:(dd?'+'+dd:''));
+      if(tel) wrap.setAttribute('href','tel:'+tel); else wrap.removeAttribute('href');
+      wrap.setAttribute('aria-label',isAr()?'اتصال بالسائق':'Call driver');
+    }
     var p=$('cngTrackDriverPhone'); if(p) p.textContent=fmtPhone(phone);
   }
   function renderSteps(state){
@@ -6879,6 +6978,9 @@ if(cngReceivedAsked(o))return;
     tickTimer=setInterval(function(){
       if(curState==='ontheway') updateTimerAndBike();
       if(curState==='ontheway'||curState==='delivered') renderDriver();
+      /* ETA expiry must reveal the WhatsApp button with no reload,
+         in preparing as well as on the way. */
+      if(curState==='preparing'||curState==='ontheway') updateWaActions();
     },1000);
   }
   function stopTick(){ if(tickTimer){ clearInterval(tickTimer); tickTimer=null; } }
@@ -6917,7 +7019,7 @@ if(cngReceivedAsked(o))return;
       if(titleEl) titleEl.textContent=isAr()?'تم رفض طلبك':'Your order was rejected';
       if(subEl) subEl.textContent=_reason||
         (isAr()?'عذراً، لا يمكننا تنفيذ هذا الطلب':'Sorry, we cannot take this order');
-      if(actionsEl) actionsEl.style.display='none';
+      updateWaActions(); /* rejected: WhatsApp contact shows at once */
       var _dr=$('cngTrackDriver'); if(_dr) _dr.style.display='none';
       renderSteps('preparing');
       stopRotation(); stopTick();
@@ -6928,14 +7030,15 @@ if(cngReceivedAsked(o))return;
     if(state==='preparing'){
       if(titleEl) titleEl.textContent=t.prepTitle;
       if(subEl) subEl.textContent=t.prepSub;
-      if(actionsEl) actionsEl.style.display='none';
+      updateWaActions(); /* no WhatsApp before the set ETA expires */
       var dr=$('cngTrackDriver'); if(dr) dr.style.display='none';
       renderSteps('preparing');
-      stopRotation(); stopTick();
+      stopRotation();
       updateTimerAndBike();
+      startTick(); /* tick reveals WhatsApp at ETA expiry, no reload */
       return;
     }
-    if(actionsEl) actionsEl.style.display=(state==='ontheway')?'':'none';
+    updateWaActions(); /* on the way: WhatsApp only after ETA expiry; delivered: never */
     if(state==='ontheway'){
       if(titleEl) titleEl.textContent=t.titleOnWay;
       startRotation();
@@ -7012,7 +7115,8 @@ if(cngReceivedAsked(o))return;
     if(!pp){ try{ if(typeof showToast==='function') showToast(isAr()?'لم يضف المتجر رقم واتساب بعد':'The shop has not added its WhatsApp number yet'); }catch(e){} return; }
     var num=String(curOrder.id||curOrder.timestamp||'');
     var short=num.length>6?num.slice(-6):num;
-    window.open('https://wa.me/'+pp+'?text='+encodeURIComponent('I have not received my order yet — Order #'+short),'_blank','noopener');
+    var _txt=(curState==='rejected'?'My order was rejected — Order #'+short+', please help.':'I have not received my order yet — Order #'+short);
+    window.open('https://wa.me/'+pp+'?text='+encodeURIComponent(_txt),'_blank','noopener');
   }
   try{ var _wb2=$('cngTrackWaBtn'); if(_wb2) _wb2.onclick=function(){ trackMessageShop(); }; }catch(e){}
   /* read-only handle for probes / debugging */
