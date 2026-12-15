@@ -2870,7 +2870,7 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
                the ready popup comes when ready.
                Unsaved/WhatsApp fallback: toast + WhatsApp, no popup. */
             if(saved&&typeof window.cngPlayOrderTick==='function'){
-              window.cngPlayOrderTick(isArabic,{tracking:orderData.fulfillment==='delivery'});
+              window.cngPlayOrderTick(isArabic,{tracking:orderData.fulfillment==='delivery',orderId:orderData.id});
             }else if(saved){
               try{ if(typeof window.openModal==='function')window.openModal('orderSuccessModal'); }catch(e){}
             }
@@ -7974,12 +7974,11 @@ if(cngReceivedAsked(o))return;
     done=true;
     try{ window.cngLastPlacedOrder=o; }catch(e){}
     try{ if(typeof startEtaTimer==='function') startEtaTimer(waitMin, o.fulfillment, ts); }catch(e){}
-    /* Mohammed 2026-12-15 17:49: on return show the order popup with
-       its Tracking button — tracking itself opens only on tap. */
+    /* Mohammed 2026-12-16: order-placed popup shows ONCE only, at
+       order time — refresh/return must NEVER replay it. Restore
+       only refreshes tracking state (Profile Tracking / History);
+       no popup is opened here. */
     try{ if(typeof window.cngTrackRefresh==='function') window.cngTrackRefresh(); }catch(e){}
-    try{ var _ar=false; try{_ar=!!isArabic;}catch(e2){}
-      if(typeof window.cngPlayOrderTick==='function')
-        window.cngPlayOrderTick(_ar,{tracking:true}); }catch(e){}
   }
   window.cngRestoreSuccessModal=function(){ if(!done) restore(); };
   var startedAt=Date.now();
@@ -9115,6 +9114,21 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
   window.cngPlayOrderTick=function(ar,opts){
     var el=document.getElementById('cngOrderTick');
     if(!el)return;
+    /* Mohammed 2026-12-16: order-placed popup ONCE, only at the
+       moment the order is placed — never again on refresh/return.
+       Per-order shown marker is written BEFORE display, so even a
+       refresh while it is open cannot replay it. A new order has a
+       new id and shows normally. */
+    var oid=opts&&opts.orderId!=null?String(opts.orderId):'';
+    if(oid){
+      try{
+        var seen=JSON.parse(localStorage.getItem('cng_order_tick_seen')||'[]');
+        if(!Array.isArray(seen))seen=[];
+        if(seen.indexOf(oid)!==-1)return;
+        seen.push(oid); if(seen.length>20)seen=seen.slice(-20);
+        localStorage.setItem('cng_order_tick_seen',JSON.stringify(seen));
+      }catch(e){}
+    }
     if(busy&&el.classList.contains('show'))return; /* replay-safe: a stuck busy flag must never eat the animation */
     busy=true;
     var canTrack=!!(opts&&opts.tracking===true); /* Mohammed 2026-12-15 17:56: Tracking button ONLY after a home-delivery order is placed — never before, never for pickup */
@@ -9998,6 +10012,43 @@ body.cng-pop-open .led-text{animation-play-state:paused!important}
   setTimeout(sweep,600);
 })();
 </script>
+<style id="cng-round-close-x">
+/* Mohammed 2026-12-16: every popup close X is ROUND, tucked in the
+   top side corner, matching the site glass/maroon-gold design —
+   never a square browser-default button (blocked popup had none). */
+.modal .modal-box,.bottom-sheet,.cng-customer-popup-card,.co-map-box{position:relative!important}
+.modal .cng-modal-close,.modal .close-sheet-btn,.cng-customer-popup-close,
+.cng-feature-close,.hd-product-image-close,.cngChatClose,
+.cng-assistant-close,#coMapClose{
+  position:absolute!important;top:12px!important;inset-inline-end:12px!important;
+  inset-inline-start:auto!important;
+  width:34px!important;height:34px!important;min-width:34px!important;
+  padding:0!important;border-radius:50%!important;
+  display:flex!important;align-items:center!important;justify-content:center!important;
+  background:linear-gradient(155deg,rgba(255,255,255,.82),rgba(255,244,246,.55))!important;
+  border:1px solid rgba(255,255,255,.85)!important;
+  outline:1px solid rgba(201,162,39,.35)!important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.95),0 6px 16px rgba(90,7,22,.16)!important;
+  color:#783344!important;font-size:15px!important;font-weight:900!important;
+  line-height:1!important;cursor:pointer!important;z-index:5!important;
+  font-family:inherit!important;-webkit-tap-highlight-color:transparent;
+}
+.modal .cng-modal-close:active,.modal .close-sheet-btn:active,
+.cng-customer-popup-close:active,.cng-feature-close:active,
+.hd-product-image-close:active,.cngChatClose:active,
+.cng-assistant-close:active,#coMapClose:active{transform:scale(.92)}
+/* header-row closes (chat/assistant/map) stay in their row, still round */
+.cngChatClose,.cng-assistant-close,#coMapClose{position:static!important;flex:0 0 auto!important}
+.cng-assistant-close{background:rgba(255,255,255,.12)!important;color:#fff!important;
+  border-color:rgba(239,200,76,.45)!important;outline:none!important}
+/* small dismiss Xs: round too */
+.cng-install-x,#cngSaudiGreetingClose{
+  width:28px!important;height:28px!important;border-radius:50%!important;
+  display:inline-flex!important;align-items:center!important;justify-content:center!important;
+  background:rgba(120,51,68,.08)!important;color:#783344!important;
+  border:1px solid rgba(201,162,39,.30)!important;padding:0!important;
+  font-size:13px!important;font-weight:900!important;line-height:1!important;cursor:pointer!important}
+</style>
 </body>
 </html>
 

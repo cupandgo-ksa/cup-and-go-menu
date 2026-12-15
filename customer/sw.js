@@ -34,8 +34,12 @@
    Cache bumped v71-langfix -> v72-popup-smooth (2026-12-16, popup
    glitch/flicker fix, design unchanged: idempotent popup renders,
    queue observer filtered + frame-coalesced, open/close sequence
-   guards, fade-matched hides, one blur layer on extra-time popup). */
-const CNG_SW_CACHE = 'cng-shell-v72-popup-smooth';
+   guards, fade-matched hides, one blur layer on extra-time popup).
+   Cache bumped v72-popup-smooth -> v73-tick-once (2026-12-16,
+   order-placed popup once only at order time, never on refresh).
+   Cache bumped v73-tick-once -> v74-round-x (2026-12-16, every
+   popup close X round in the top side corner, glass maroon-gold). */
+const CNG_SW_CACHE = 'cng-shell-v74-round-x';
 const CNG_IMG_CACHE = 'cng-img-v21n';
 const CNG_SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './icon-512-maskable.png', './cag-logo-circle.png', './cag-badge-circle.png', './assistant-character.png'];
 const CNG_STATIC = ['manifest.json', 'icon-192.png', 'icon-512.png', 'icon-512-maskable.png', 'assistant-character.png'];
