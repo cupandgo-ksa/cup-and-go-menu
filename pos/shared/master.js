@@ -90,7 +90,11 @@
         catch (e) { results.orders.push({ idempotencyKey: key, status: 'error',
           errors: [String(e && e.message || e)] }); }
       };
-      for (const u of this.unfinishedOrders()) await run(u.idempotencyKey);
+      /* New orders first (book + Received by shop), then commands
+         below: a phone Print tap must never wait behind a backlog
+         of old print-failed retries (each can hang 20s on the
+         printer dialog) — that starved the print command and the
+         phone sat on 'Received by shop' (live 2026-12-15). */
       for (const o of queued) await run(o.idempotencyKey);
       // Crash recovery: orders/commands claimed by this computer but not
       // finished (printer/power cut) resume; processed index prevents doubles.
@@ -107,7 +111,6 @@
          pending records every poll, plus one legacy sweep of recent
          printed records after each computer start/update. No reprint,
          no second sale: status write only. */
-      await this._resyncAcks().catch(() => {});
       let cmds = [];
       try {
         cmds = await this.transport.listQueuedCommands();
@@ -122,6 +125,9 @@
         catch (e) { results.commands.push({ commandKey: c.commandKey, status: 'error',
           errors: [String(e && e.message || e)] }); }
       }
+      /* Backlog retries LAST, after new orders + print commands. */
+      for (const u of this.unfinishedOrders()) await run(u.idempotencyKey);
+      await this._resyncAcks().catch(() => {});
       return results;
     }
 
@@ -266,6 +272,21 @@
           await this.transport.publishReceipt(sale).catch(() => {});
         return Object.assign({ sale: sale || null }, rec);
       }
+      /* Auto-retry backoff: a print-failed order was retried on
+         EVERY 4s poll forever, each attempt hanging up to 20s —
+         tick/heartbeat starved, badge flickered online/offline,
+         and new print commands queued behind it. Automatic
+         retries wait 45s between attempts after the first quick retry; a human tap
+         (manual:true) always prints at once. */
+      if (!(opts && opts.manual) && (rec.printAttempts || 0) >= 2 &&
+          rec.lastPrintAttemptAt &&
+          Date.now() - rec.lastPrintAttemptAt < 45000 &&
+          (rec.status === 'received_print_failed' ||
+           rec.status === 'received_by_shop'))
+        return Object.assign({ sale: sale || null, backoff: true }, rec);
+      rec.lastPrintAttemptAt = Date.now();
+      rec.printAttempts = (rec.printAttempts || 0) + 1;
+      processed[key] = rec; this.storage.save(this.keys.processed, processed);
       const html = this.receiptHTML(order, sale, this.getSettings());
       let ok = false;
       try { ok = !!(await this.printer.print(html)); } catch (e) { ok = false; }

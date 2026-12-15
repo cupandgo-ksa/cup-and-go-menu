@@ -72,6 +72,29 @@
       this.side = config.side || 'phone';
       this.timeoutMs = config.timeoutMs || 10000;
     }
+    /* Rules cap resultCode at 60 chars. A JSON result like
+       {"printed":true,"invoice":12345,"actorName":"..."} was
+       truncated mid-string and never parsed on the phone, so the
+       reprint ack (printed:true) was invisible and the phone sat
+       on 'Received by shop' (live 2026-12-15). Encode the fields
+       the phone actually reads, compactly, and parse them back. */
+    static _encodeResultCode(result) {
+      if (typeof result === 'string') return result.slice(0, 60);
+      if (result && typeof result === 'object' &&
+          result.printed !== undefined) {
+        let out = 'printed=' + (result.printed ? '1' : '0');
+        if (result.invoice != null) out += ';invoice=' + result.invoice;
+        return out.slice(0, 60);
+      }
+      return String(JSON.stringify(result)).slice(0, 60);
+    }
+    static _parseResultCode(code) {
+      if (typeof code !== 'string') return code;
+      const m = code.match(/^printed=([01])(?:;invoice=(\d+))?$/);
+      if (m) return { printed: m[1] === '1',
+        invoice: m[2] ? Number(m[2]) : null };
+      try { return JSON.parse(code); } catch (e) { return code; }
+    }
     setIdentity(identity) { this.identity = identity; return this; }
     /* Live RTDB rules validate verifierVersion <= 100000, but computer
        verifiers historically carried Date.now() as version — every
@@ -409,7 +432,8 @@
       if (wire.status === 'awaiting_computer_confirmation') c.status = 'awaiting_computer_confirm';
       if (wire.status === 'done') c.status = 'applied';
       if (wire.status === 'failed') c.status = 'rejected';
-      c.result = wire.resultCode == null ? null : wire.resultCode;
+      c.result = wire.resultCode == null ? null
+        : FirebaseTransport._parseResultCode(wire.resultCode);
       return c;
     }
     _commandNodeForType(type) {
@@ -498,8 +522,7 @@
       if (status === 'applied' || status === 'done') wire.appliedAt = Date.now();
       if (status === 'confirmed') wire.confirmedBy = this._requireIdentity().uid;
       if (patch.result !== undefined)
-        wire.resultCode = String(typeof patch.result === 'string' ? patch.result
-          : JSON.stringify(patch.result)).slice(0, 60);
+        wire.resultCode = FirebaseTransport._encodeResultCode(patch.result);
       return this._commandLocal(await this._patch(node + '/' + key, wire));
     }
 

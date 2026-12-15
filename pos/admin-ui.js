@@ -2215,22 +2215,35 @@
     if (window.CNG_ADMIN) window.CNG_ADMIN.open('online-orders');
   };
   document.body.appendChild(ooPill);
-  /* Driver voice (Mohammed 2026-12-15 06:09): when the computer
-     presses Ready, a MALE English voice on the driver phone says in simple
-     clear words to take the order and give it to the customer
-     quickly (Bangladeshi driver must understand easily).
-     Pick a male English voice by name, never a female one. Primed on first tap so Android/iOS allows speech. */
-  var ooVoicePrimed = false;
-  document.addEventListener('pointerdown', function () {
-    if (ooVoicePrimed) return; ooVoicePrimed = true;
+  /* Driver voice (Mohammed 2026-12-15 06:09 + 18:20): a MALE
+     English voice on the driver phone, simple clear words.
+     APK: native Android TextToSpeech through CupGoApp.speakEnglish
+     (WebView speechSynthesis was silent on the real phone — that
+     was the bug). PWA/browser: speechSynthesis fallback, primed on
+     the first tap, cancel-then-speak delayed (same-tick cancel
+     drops the utterance on Android Chrome) and retried once if it
+     never starts. */
+  var ooVoicePrimed = false, ooUtterance = null;
+  function ooPrimeVoice() {
+    try {
+      if (window.CupGoApp && CupGoApp.primeSpeech) CupGoApp.primeSpeech();
+    } catch (e) {}
+    if (ooVoicePrimed) return;
     try {
       if ('speechSynthesis' in window) {
-        var warm = new SpeechSynthesisUtterance(' ');
-        warm.volume = 0; window.speechSynthesis.speak(warm);
         window.speechSynthesis.getVoices();
+        window.speechSynthesis.resume();
+        var warm = new SpeechSynthesisUtterance('Ready');
+        warm.lang = 'en-US'; warm.volume = 0; warm.rate = 1;
+        ooUtterance = warm;
+        window.speechSynthesis.speak(warm);
+        ooVoicePrimed = true;
       }
     } catch (e) {}
-  }, true);
+  }
+  document.addEventListener('pointerdown', ooPrimeVoice, true);
+  document.addEventListener('touchstart', ooPrimeVoice, true);
+  document.addEventListener('click', ooPrimeVoice, true);
   function ooMaleVoice() {
     var vs = (window.speechSynthesis.getVoices() || []).filter(function (v) {
       return /^en/i.test(v.lang || '');
@@ -2238,35 +2251,62 @@
     if (!vs.length) return null;
     var male = /(male|david|mark|daniel|alex|fred|thomas|george|james|brian|matthew|justin|christopher|eric|guy|microsoft david|microsoft mark|google uk english male)/i;
     var female = /(female|samantha|zira|aria|jenny|susan|karen|moira|fiona|tessa|veena|serena|allison|ava|catherine|joanna|salli|kendra|kimberly|amy|emma|nicole)/i;
-    return vs.filter(function (v) { return male.test(v.name || ''); })[0] ||
+    return vs.filter(function (v) {
+        return male.test(v.name || '') && !/female/i.test(v.name || ''); })[0] ||
       vs.filter(function (v) { return !female.test(v.name || ''); })[0] || vs[0];
   }
   function ooSpeakDriver(o, early) {
     try {
+      var text = early
+        ? 'New order. Order number ' + OO.shortId(o) +
+          '. Please come to the shop now. The shop is making it. ' +
+          'When it is ready, take it to the customer.'
+        : 'Order ready. Take the order. Go quickly. ' +
+          'Give it to the customer. Order number ' +
+          OO.shortId(o) + '. ' +
+          (o.items || []).map(function (i) {
+            return i.qty + ' ' + i.name; }).join(', ') +
+          '. Go now, please.';
+      /* APK first: native Android voice, no tap/autoplay gate. */
+      if (window.CupGoApp && CupGoApp.speakEnglish) {
+        CupGoApp.speakEnglish(text);
+        return;
+      }
       if (!('speechSynthesis' in window)) return;
-      var speakNow = function () {
-        var text = early
-          ? 'New order. Order number ' + OO.shortId(o) +
-            '. Please come to the shop now. The shop is making it. ' +
-            'When it is ready, take it to the customer.'
-          : 'Order ready. Take the order. Go quickly. ' +
-            'Give it to the customer. Order number ' +
-            OO.shortId(o) + '. ' +
-            (o.items || []).map(function (i) {
-              return i.qty + ' ' + i.name; }).join(', ') +
-            '. Go now, please.';
+      var attempt = function (retry) {
         var say = new SpeechSynthesisUtterance(text);
         say.lang = 'en-US'; say.rate = 0.9; say.pitch = 0.95; say.volume = 1;
         var mv = ooMaleVoice();
         if (mv) say.voice = mv;
-        window.speechSynthesis.cancel();
+        var started = false;
+        say.onstart = function () { started = true; };
+        say.onerror = function () {
+          if (!retry) setTimeout(function () { attempt(true); }, 250);
+        };
+        ooUtterance = say; /* keep alive: GC eats queued utterances */
+        try { window.speechSynthesis.resume(); } catch (e) {}
         window.speechSynthesis.speak(say);
+        setTimeout(function () {
+          if (!started && !retry &&
+              !window.speechSynthesis.speaking &&
+              !window.speechSynthesis.pending) attempt(true);
+        }, 1100);
+      };
+      var speakNow = function () {
+        if (window.speechSynthesis.speaking ||
+            window.speechSynthesis.pending) {
+          window.speechSynthesis.cancel();
+          setTimeout(function () { attempt(false); }, 180);
+        } else attempt(false);
       };
       if ((window.speechSynthesis.getVoices() || []).length) speakNow();
       else {
         var done = false;
         var go = function () { if (!done) { done = true; speakNow(); } };
-        window.speechSynthesis.onvoiceschanged = go;
+        if (window.speechSynthesis.addEventListener)
+          window.speechSynthesis.addEventListener('voiceschanged', go,
+            { once: true });
+        else window.speechSynthesis.onvoiceschanged = go;
         setTimeout(go, 700);
       }
     } catch (e) {}

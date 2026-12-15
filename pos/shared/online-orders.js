@@ -308,6 +308,7 @@
       completedAt: Number(raw.completedAt) || 0,
       cancelledAt: Number(raw.cancelledAt) || 0,
       sentToDriver: !!raw.sentToDriver,
+      extraMinutes: Math.max(0, Math.min(60, Math.floor(Number(raw.extraMinutes) || 0))),
       statusAt: Number(raw.statusAt) || 0,
       source: str(raw.source, 24)
     };

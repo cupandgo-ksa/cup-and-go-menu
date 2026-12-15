@@ -767,7 +767,8 @@
      offline. Phone cannot reach server = amber No internet. A failed
      read never leaves a stale green behind. ---------- */
   var lastHeartbeatAt = null, lastHeartbeatSeenLocal = 0;
-  var headerSeq = 0;
+  var headerSeq = 0, headerWork = null, headerStateNow = '';
+  var lastFreshOnlineAt = 0;
   function headerState(state) {
     var pill = document.getElementById('shopStatusText');
     var dot = document.querySelector('.statusline .dot');
@@ -781,6 +782,7 @@
       : state === 'no-internet' ? '#e08a00' : '#d93a2b';
     var ring = state === 'online' ? 'rgba(34,181,115,.45)'
       : state === 'no-internet' ? 'rgba(224,138,0,.45)' : 'rgba(217,58,43,.45)';
+    headerStateNow = state;
     pill.textContent = text;
     if (dot) {
       dot.style.background = color;
@@ -788,7 +790,25 @@
     }
   }
   var headerSessionWork = null, headerSessionTriedAt = 0;
+  /* Anti-flicker (Mohammed 2026-12-15: online/offline/online):
+     one slow/failed poll on weak shop internet must not flip the
+     pill. If a fresh heartbeat was seen moments ago, keep showing
+     online through a short grace; only a sustained silence
+     (no fresh heartbeat for ~27s incl. freshness window) turns it offline/no-internet.
+     navigator offline is real and shows at once. */
+  function headerStateGrace(state) {
+    if (state !== 'online' && headerStateNow === 'online' &&
+        Date.now() - lastFreshOnlineAt < 12000) return;
+    headerState(state);
+  }
   function refreshHeaderStatus() {
+    if (headerWork) return headerWork;   // no overlapping polls
+    var work = refreshHeaderStatusNow();
+    headerWork = work.then(function (r) { headerWork = null; return r; },
+      function (e) { headerWork = null; throw e; });
+    return headerWork;
+  }
+  function refreshHeaderStatusNow() {
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       headerState('no-internet');
       return Promise.resolve(null);
@@ -815,8 +835,8 @@
       }
       if (headerSessionWork)
         return headerSessionWork.then(function (r) {
-          if (r && r.ok) return refreshHeaderStatus();
-          headerState(r && r.offline ? 'no-internet' : 'offline');
+          if (r && r.ok) return refreshHeaderStatusNow();
+          headerStateGrace(r && r.offline ? 'no-internet' : 'offline');
           return null;
         });
     }
@@ -845,14 +865,15 @@
         ((now - upd) < 15000 && (now - upd) > -15000 ||
          (headerState._seenTwice &&
           (now - lastHeartbeatSeenLocal) < 15000)));
-      headerState(fresh ? 'online' : 'offline');
+      if (fresh) lastFreshOnlineAt = now;
+      if (fresh) headerState('online'); else headerStateGrace('offline');
       return s;
     }).catch(function (e) {
       if (seq !== headerSeq) return null;
       var msg = String((e && (e.code || e.message)) || e).toLowerCase();
       /* No pairing/computerUid yet = computer not reachable as paired:
          offline, not a fake online. Network failure = no internet. */
-      headerState(/computeruid|pairing|permission|unauthorized|not-signed-in|login required/.test(msg)
+      headerStateGrace(/computeruid|pairing|permission|unauthorized|not-signed-in|login required/.test(msg)
         ? 'offline' : 'no-internet');
       return null;
     });
