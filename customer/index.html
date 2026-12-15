@@ -1213,10 +1213,11 @@ html.lang-ar .bottom-nav .nav-item span:last-child{direction:rtl!important;unico
     <div class="modal notranslate" id="cngReceivedModal" translate="no" onclick="closeModalOverlay(event, 'cngReceivedModal')">
         <div class="modal-box" onclick="event.stopPropagation()" style="text-align:center; padding: 26px 20px;">
             <button type="button" class="cng-modal-close" onclick="closeModal('cngReceivedModal')" aria-label="Close">✕</button>
-            <div style="margin:0 0 6px;"><svg viewBox="0 0 24 24" fill="none" stroke="#783344" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:30px;height:30px"><path d="M4 9h16v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V9z"/><path d="M20 10h1.5a2.5 2.5 0 0 1 0 5H20"/><path d="M8 5.5c0-1 .8-1 .8-2M12 5.5c0-1 .8-1 .8-2"/></svg></div><h2 id="cngReceivedTitle" style="margin:0 0 8px; padding:0 40px; font-weight:900; font-size:19px; color:#783344;">هل استلمت طلبك؟</h2>
+            <div class="cng-sorry-art" id="cngSorryArt" aria-hidden="true"><svg viewBox="0 0 96 96" role="img"><defs><radialGradient id="cngSorryFace" cx=".35" cy=".28" r=".85"><stop offset="0" stop-color="#fff7c2"/><stop offset=".55" stop-color="#ffd84d"/><stop offset="1" stop-color="#f2b705"/></radialGradient></defs><g class="cng-sorry-head"><circle cx="48" cy="50" r="34" fill="url(#cngSorryFace)"/><ellipse cx="35" cy="31" rx="15" ry="7" fill="rgba(255,255,255,.55)" transform="rotate(-18 35 31)"/><path d="M27 40q7-6 13-2M56 38q6-4 13 2" fill="none" stroke="#7a4b00" stroke-width="3.2" stroke-linecap="round"/><circle cx="34" cy="50" r="3.4" fill="#4a2c00"/><circle cx="62" cy="50" r="3.4" fill="#4a2c00"/><ellipse cx="28" cy="61" rx="6.5" ry="4" fill="rgba(244,114,182,.4)"/><ellipse cx="68" cy="61" rx="6.5" ry="4" fill="rgba(244,114,182,.4)"/><path d="M36 71q12-10 24 0" fill="none" stroke="#7a2e00" stroke-width="4" stroke-linecap="round"/><path class="cng-sorry-tear" d="M66 55q5 7 0 11q-5-4 0-11Z" fill="#38bdf8"/></g></svg></div><h2 id="cngReceivedTitle" style="margin:0 0 8px; padding:0 40px; font-weight:900; font-size:19px; color:#783344;">هل استلمت طلبك؟</h2>
             <p id="cngReceivedBody" style="margin:0; font-size:12px; line-height:1.7; color:#676f7c;"></p>
             <div style="display:flex; gap:10px; margin-top:18px;">
-                <button type="button" id="cngReceivedMsg" style="flex:1; border:0; border-radius:12px; padding:13px 8px; background:#25D366; color:#fff; font-weight:800; font-family:inherit; font-size:13px; cursor:pointer; min-height:46px;">مراسلة</button>
+                <button type="button" id="cngReceivedMsg" style="flex:1; border:0; border-radius:12px; padding:13px 8px; background:#25D366; color:#fff; font-weight:800; font-family:inherit; font-size:13px; cursor:pointer; min-height:46px;">واتساب</button>
+                <button type="button" id="cngReceivedOk" onclick="closeModal('cngReceivedModal')">حسناً</button>
             </div>
         </div>
     </div>
@@ -6338,6 +6339,21 @@ div.header::after{content:"";position:absolute;left:7%;right:7%;bottom:-1px;heig
 .cng-live-bar{flex:1;height:7px;border-radius:99px;background:rgba(120,51,68,.13);overflow:hidden}
 .cng-live-bar i{display:block;height:100%;width:0%;background:linear-gradient(90deg,#783344,#c9a227);border-radius:99px;transition:width 1s linear}
 @media (prefers-reduced-motion:reduce){.cng-live-dot{animation:none}.cng-live-bar i{transition:none}}
+/* Sorry-for-delay popup (15-min expiry): original animated sad emoji,
+   no background box, lines arrive one by one, small premium buttons. */
+.cng-sorry-art{display:grid;place-items:center;margin:0 auto 4px}
+.cng-sorry-art svg{width:104px;height:104px;overflow:visible}
+.cng-sorry-head{transform-origin:50% 55%;animation:cngSorrySway 2.6s ease-in-out infinite}
+@keyframes cngSorrySway{0%,100%{transform:rotate(-3deg) translateY(0)}50%{transform:rotate(3deg) translateY(2px)}}
+.cng-sorry-tear{opacity:0;animation:cngSorryTear 2.6s ease-in infinite}
+@keyframes cngSorryTear{0%,55%{opacity:0;transform:translateY(0)}70%{opacity:1}100%{opacity:0;transform:translateY(14px)}}
+.cng-sorry-line{display:block;opacity:0;transform:translateY(8px)}
+.cng-sorry-in .cng-sorry-line{animation:cngSorryLine .55s ease forwards}
+.cng-sorry-in .cng-sorry-line.l2{animation-delay:.7s}
+.cng-sorry-in .cng-sorry-line.l3{animation-delay:1.4s}
+@keyframes cngSorryLine{to{opacity:1;transform:translateY(0)}}
+#cngReceivedOk{flex:0 0 auto;border:1px solid rgba(201,162,39,.45);border-radius:12px;padding:0 20px;min-height:46px;background:linear-gradient(145deg,rgba(255,255,255,.9),rgba(255,246,235,.75));color:#783344;font-weight:900;font-family:inherit;font-size:13px;cursor:pointer}
+@media (prefers-reduced-motion:reduce){.cng-sorry-head,.cng-sorry-tear{animation:none}.cng-sorry-line{opacity:1;transform:none;animation:none!important}}
 /* ===== FIX BATCH 6.11 — ratings + bestseller badge + customer footer (menu parity) ===== */
 .cng-rating-row{display:flex;align-items:center;gap:6px;margin-top:4px}
 .cng-rating-stars{color:#f5a623;font-size:12px;letter-spacing:1px}
@@ -6682,9 +6698,13 @@ return {label:tr('Order ready','طلبك جاهز'),msg:tr('Your order is ready 
         var short=num.length>6?num.slice(-6):num;
         var CNG_WA_SVG='<svg viewBox="0 0 448 512" fill="currentColor" style="width:18px;height:18px;flex:0 0 auto"><path d="M380.9 97.1C339 55.1 283.2 32 223.9 32c-122.4 0-222 99.6-222 222 0 39.1 10.2 77.3 29.6 111L0 480l117.7-30.9c32.4 17.7 68.9 27 106.1 27h.1c122.3 0 224.1-99.6 224.1-222 0-59.3-25.2-115-67.1-157zm-157 341.6c-33.2 0-65.7-8.9-94-25.7l-6.7-4-69.8 18.3L72 359.2l-4.4-7c-18.5-29.4-28.2-63.3-28.2-98.2 0-101.7 82.8-184.5 184.6-184.5 49.3 0 95.6 19.2 130.4 54.1 34.8 34.9 56.2 81.2 56.1 130.5 0 101.8-84.9 184.6-186.6 184.6zm101.2-138.2c-5.5-2.8-32.8-16.2-37.9-18-5.1-1.9-8.8-2.8-12.5 2.8-3.7 5.6-14.3 18-17.6 21.8-3.2 3.7-6.5 4.2-12 1.4-32.6-16.3-54-29.1-75.5-66-5.7-9.8 5.7-9.1 16.3-30.3 1.8-3.7.9-6.9-.5-9.7-1.4-2.8-12.5-30.1-17.1-41.2-4.5-10.8-9.1-9.3-12.5-9.5-3.2-.2-6.9-.2-10.6-.2-3.7 0-9.7 1.4-14.8 6.9-5.1 5.6-19.4 19-19.4 46.3 0 27.3 19.9 53.7 22.6 57.4 2.8 3.7 39.1 59.7 94.8 83.8 35.2 15.2 49 16.5 66.6 13.9 10.7-1.6 32.8-13.4 37.4-26.4 4.6-13 4.6-24.1 3.2-26.4-1.3-2.5-5-3.9-10.5-6z"/></svg>';
 var CNG_CHECK_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="width:17px;height:17px;flex:0 0 auto"><path d="M4 12.5l5 5L20 6.5"/></svg>';
-        var _pickR=String(o.fulfillment||'').toLowerCase()==='pickup';var t=document.getElementById('cngReceivedTitle');if(t)t.innerText=_pickR?tr('Order not collected yet?','لم تستلم طلبك بعد؟'):tr('Order not received yet?','لم يصلك طلبك بعد؟');
+        var _pickR=String(o.fulfillment||'').toLowerCase()==='pickup';var t=document.getElementById('cngReceivedTitle');if(t)t.innerText=_pickR?tr('Sorry for the wait 🙏','نعتذر عن الانتظار 🙏'):tr('Sorry for the delay 🙏','نعتذر عن التأخير 🙏');
         var b=document.getElementById('cngReceivedBody');
-        if(b)b.innerHTML=esc(tr('Order #','رقم الطلب #'))+esc(short)+'<br>'+esc(tr('Message the shop on WhatsApp — your order number is included.','راسل المتجر على واتساب — رقم طلبك مرفق في الرسالة.'));
+        if(b)b.innerHTML='<span class="cng-sorry-line l1">'+esc(tr('Your order is taking a little longer than '+cngHistWaitMin()+' minutes.','طلبك يستغرق وقتاً أطول قليلاً من '+cngHistWaitMin()+' دقيقة.'))+'</span>'
+          +'<span class="cng-sorry-line l2">'+esc(tr('Order #','رقم الطلب #'))+esc(short)+'</span>'
+          +'<span class="cng-sorry-line l3">'+esc(tr('Please message us on WhatsApp — we will help you right away.','فضلاً راسلنا على واتساب — سنساعدك فوراً.'))+'</span>';
+        var _ok=document.getElementById('cngReceivedOk');if(_ok)_ok.innerText=tr('OK','حسناً');
+        var _md=document.getElementById('cngReceivedModal');if(_md){_md.classList.remove('cng-sorry-in');void _md.offsetWidth;_md.classList.add('cng-sorry-in');}
         var m=document.getElementById('cngReceivedMsg');if(m)m.innerHTML=CNG_WA_SVG+' '+tr('WhatsApp','واتساب');
         var msgBtn=document.getElementById('cngReceivedMsg');
         if(msgBtn)msgBtn.onclick=function(){
