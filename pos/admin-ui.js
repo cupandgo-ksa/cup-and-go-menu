@@ -1448,6 +1448,11 @@
      number only, no receipts. Block/Unblock ADMIN ONLY here and
      on the computer; cashier/driver never sees the buttons. */
   var ooBlocked = {}, ooCustView = false, ooCustSearch = '';
+  /* Item ON/OFF (Mohammed 2026-12-15 16:29): cashier Online >
+     Items, same as computer. OFF = customer cannot order it
+     online; counter sale unaffected. publicSettings/itemOff. */
+  var ooItemOff = {}, ooItemsView = false, ooItemProducts = null,
+    ooItemSearch = '', ooItemBusy = {};
   var ooMonth = ooDay.slice(0, 7);
   var ooReportTouched = false, ooReportViewKey = null;
   function ooT(en, arb) { return ui.getLang() === 'ar' ? arb : en; }
@@ -1487,12 +1492,14 @@
           .catch(function () { return null; }) : Promise.resolve(null),
         live.transport._get('publicSettings/onlineDeliveryOn').catch(function () { return null; }),
         live.transport._get('publicSettings/onlineDeliveryMessage').catch(function () { return null; }),
-        live.transport._get('publicSettings/blockedCustomers').catch(function () { return null; })
+        live.transport._get('publicSettings/blockedCustomers').catch(function () { return null; }),
+        live.transport._get('publicSettings/itemOff').catch(function () { return null; })
       ]);
     }).then(function (r) {
       if (r[2] !== null && r[2] !== undefined) ooDeliveryOn = r[2] !== false;
       if (typeof r[3] === 'string') ooDeliveryMsg = r[3];
       if (r[4] && typeof r[4] === 'object') ooBlocked = r[4];
+      if (r[5] && typeof r[5] === 'object') ooItemOff = r[5];
       ooMergeRaw(r[0]); ooMergeRaw(r[1]);
       return ooCache;
     }).catch(function () { return ooCache; });
@@ -1695,6 +1702,101 @@
       };
     });
   }
+  function ooItemsHtml() {
+    if (!ooItemProducts)
+      return '<p class="muted">' + ooT('Loading items…', 'جارٍ تحميل الأصناف…') + '</p>';
+    var rows = OO.itemAvailabilityRows(ooItemProducts, ooItemOff);
+    if (ooItemSearch) {
+      var q = ooItemSearch.toLowerCase();
+      rows = rows.filter(function (r) {
+        return (r.name + ' ' + r.nameAr + ' ' + r.category)
+          .toLowerCase().indexOf(q) > -1; });
+    }
+    var inp = 'flex:1;min-width:0;padding:12px;border:1.5px solid ' +
+      'rgba(201,162,75,.8);border-radius:12px;font-size:14px;background:#fff';
+    return '<p class="muted"><b>' + ooT(
+      'Item finished? Turn it OFF — customer cannot order it online. Item back? Turn ON again. Counter sale is not affected.',
+      'نفد الصنف؟ أوقفه — لن يتمكن العميل من طلبه إلكترونياً. عاد الصنف؟ شغّله مجدداً. البيع من المحل لا يتأثر.') +
+      '</b></p>' +
+      '<div style="display:flex;gap:7px;margin-bottom:12px">' +
+      '<input id="ooItemSearch" value="' + esc(ooItemSearch) +
+      '" placeholder="' + ooT('Search item', 'ابحث عن صنف') +
+      '" style="' + inp + '"></div>' +
+      (rows.length ? rows.map(function (r) {
+        var on = !r.off;
+        return '<div style="display:flex;align-items:center;gap:10px;' +
+          'padding:11px 12px;margin-bottom:9px;border-radius:14px;' +
+          'background:' + (r.off ? '#fdf1f1' : 'rgba(255,255,255,.92)') +
+          ';border:1px solid rgba(201,162,75,.45);' +
+          'border-inline-start:5px solid ' +
+          (r.off ? '#b3261e' : '#0a7a55') + '">' +
+          '<div style="flex:1;min-width:0"><b style="display:block;' +
+          'white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' +
+          esc(ui.getLang() === 'ar' && r.nameAr ? r.nameAr : r.name) +
+          '</b><small style="color:#7a6a6e;font-weight:800">' +
+          esc(r.category) + ' • SAR ' + r.price.toFixed(2) +
+          (r.off ? ' • <span style="color:#b3261e">' +
+            ooT('OFF — not orderable', 'متوقف — لا يمكن طلبه') + '</span>' : '') +
+          '</small></div>' +
+          '<button type="button" role="switch" aria-checked="' + on +
+          '" data-oo-itemoff="' + esc(r.key) + '" data-oo-itemname="' +
+          esc(r.name) + '" ' + (ooItemBusy[r.key] ? 'disabled ' : '') +
+          'style="width:76px;height:40px;flex:none;border-radius:999px;' +
+          'border:1.5px solid rgba(201,162,75,.9);cursor:pointer;' +
+          'position:relative;background:' + (on ? '#0a7a55' : '#e8dde0') + '">' +
+          '<span style="position:absolute;top:3px;' +
+          (on ? 'inset-inline-end:4px' : 'inset-inline-start:4px') +
+          ';width:32px;height:32px;border-radius:50%;background:#fff;' +
+          'box-shadow:0 3px 10px rgba(58,13,21,.3);display:flex;' +
+          'align-items:center;justify-content:center;font-size:10px;' +
+          'font-weight:900;color:' + (on ? '#0a7a55' : '#8c2b2b') + '">' +
+          (on ? 'ON' : 'OFF') + '</span></button></div>';
+      }).join('')
+      : '<p class="muted">' + ooT('No items found.', 'لا توجد أصناف.') + '</p>');
+  }
+  function ooBindItems(el, redraw) {
+    var si = el.querySelector('#ooItemSearch');
+    if (si) si.oninput = function () {
+      ooItemSearch = this.value;
+      var pos = this.selectionStart; redraw();
+      var n = el.querySelector('#ooItemSearch');
+      if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) {} }
+    };
+    el.querySelectorAll('[data-oo-itemoff]').forEach(function (b) {
+      b.onclick = function () {
+        var key = b.dataset.ooItemoff, name = b.dataset.ooItemname;
+        if (ooItemBusy[key]) return;
+        var off = !OO.isItemOff(ooItemOff, key);
+        ooItemBusy[key] = 1; redraw();
+        var req = off
+          ? live.transport._db('PUT', 'publicSettings/itemOff/' + key,
+              { off: true, name: String(name || '').slice(0, 100),
+                at: Date.now(), by: ooUserName() })
+          : live.transport._db('DELETE', 'publicSettings/itemOff/' + key);
+        req.then(function (r) {
+          if (!r.ok) throw new Error('write');
+          if (off) ooItemOff[key] = { off: true, name: name };
+          else delete ooItemOff[key];
+          msg(off ? ooT('OFF — customer cannot order: ', 'متوقف — لا يمكن للعميل طلب: ') + name
+                  : ooT('ON — customer can order again: ', 'مفتوح — يمكن للعميل الطلب مجدداً: ') + name, 'ok');
+        }).catch(function () {
+          msg(ooT('Could not save — check internet (cloud rules update may be needed)',
+                  'تعذر الحفظ — تحقق من الإنترنت'), 'err');
+        }).then(function () { delete ooItemBusy[key]; redraw(); });
+      };
+    });
+  }
+  function ooLoadItems(redraw) {
+    if (ooItemProducts || !live.transport) return;
+    Promise.all([
+      live.transport._get('products').catch(function () { return null; }),
+      live.transport._get('publicSettings/itemOff').catch(function () { return null; })
+    ]).then(function (r) {
+      if (r[0] && typeof r[0] === 'object') ooItemProducts = r[0];
+      if (r[1] && typeof r[1] === 'object') ooItemOff = r[1];
+      redraw();
+    });
+  }
   function ooCashierPage(el) {
     function draw() {
       /* Driver chips only (Mohammed 2026-12-15 03:31): Ready /
@@ -1735,11 +1837,25 @@
         ooT('Closed message for customers (optional)', 'رسالة الإغلاق للعملاء (اختياري)') +
         '" style="flex:1;min-width:0;padding:12px;border:1.5px solid rgba(201,162,75,.8);border-radius:12px;font-size:14px;background:#fff">' +
         '<button class="admBtn small" id="ooMsgSave">' + ooT('Save', 'حفظ') + '</button></div>' +
-        '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-bottom:12px">' +
+        '<div class="admBtns one"><button class="admBtn" id="ooItemsBtn" style="' +
+        (ooItemsView ? 'background:#7a1226;color:#fff' : '') + '">' +
+        ooT('Items ON / OFF', 'تشغيل / إيقاف الأصناف') +
+        (OO.itemOffCount(ooItemOff)
+          ? ' • ' + OO.itemOffCount(ooItemOff) + ' OFF' : '') +
+        '</button></div>' +
+        (ooItemsView ? ooItemsHtml()
+        : '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-bottom:12px">' +
         chips + '</div>' +
         (list.length ? list.map(function (o) { return ooCard(o, false); }).join('')
           : '<p class="muted">' + ooT('Nothing here yet. A delivery order appears here when the shop computer taps Ready.',
-              'لا شيء هنا بعد. يظهر طلب التوصيل هنا عندما يضغط كمبيوتر المحل جاهز.') + '</p>');
+              'لا شيء هنا بعد. يظهر طلب التوصيل هنا عندما يضغط كمبيوتر المحل جاهز.') + '</p>'));
+      var ib = el.querySelector('#ooItemsBtn');
+      if (ib) ib.onclick = function () {
+        ooItemsView = !ooItemsView;
+        if (ooItemsView) ooItemProducts = null;
+        draw(); if (ooItemsView) ooLoadItems(draw);
+      };
+      if (ooItemsView) ooBindItems(el, draw);
       el.querySelectorAll('[data-oof]').forEach(function (b) {
         b.onclick = function () { ooFilter = b.dataset.oof; draw(); };
       });

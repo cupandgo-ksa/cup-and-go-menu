@@ -108,6 +108,41 @@
       return b.lastTs - a.lastTs;
     });
   }
+  /* Item ON/OFF for online ordering (Mohammed 2026-12-15 16:29):
+     cashier (computer + mobile Online) turns an item OFF when it
+     is finished; customer app then shows it sold out and cannot
+     order it. ON again = orderable. Stored in Firebase
+     publicSettings/itemOff/{productKey} = {off:true,name,at,by};
+     absent = ON. Shop counter sale is NOT affected. */
+  function isItemOff(offMap, key) {
+    if (!offMap || key == null) return false;
+    var v = offMap[String(key)];
+    return !!(v && (v === true || v.off === true));
+  }
+  function itemOffCount(offMap) {
+    return Object.keys(offMap || {}).filter(function (k) {
+      return isItemOff(offMap, k); }).length;
+  }
+  /* Rows for the cashier Items list from the website /products
+     node: key + name + Arabic name + price + category + off.
+     OFF items first so the cashier sees what is finished. */
+  function itemAvailabilityRows(products, offMap) {
+    return Object.keys(products || {}).map(function (k) {
+      var v = products[k] || {};
+      return { key: String(k), id: v.id,
+        name: str(v.name || v.nameEn || ('Item ' + k), 100),
+        nameAr: str(v.nameAr || '', 100),
+        price: round2(v.price), category: str(v.category || '', 60),
+        soldOut: v.soldOut === true || v.customerUnavailable === true,
+        off: isItemOff(offMap, k) };
+    }).filter(function (r) { return r.name; })
+      .sort(function (a, b) {
+        if (a.off !== b.off) return a.off ? -1 : 1;
+        var ka = Number(a.key), kb = Number(b.key);
+        if (isFinite(ka) && isFinite(kb)) return ka - kb;
+        return a.key < b.key ? -1 : 1;
+      });
+  }
   function isBlockedPhone(blocked, phone) {
     var ph = normPhone(phone);
     if (!ph || !blocked) return false;
@@ -552,6 +587,8 @@
     REJECT_REASONS: REJECT_REASONS, BLOCKED_REASON: BLOCKED_REASON,
     normPhone: normPhone, customerDirectory: customerDirectory,
     isBlockedPhone: isBlockedPhone,
+    isItemOff: isItemOff, itemOffCount: itemOffCount,
+    itemAvailabilityRows: itemAvailabilityRows,
     rejectReasonLabel: rejectReasonLabel,
     sortReceipts: sortReceipts, dayBreakdown: dayBreakdown,
     statusPatch: statusPatch, guardedStatusPatch: guardedStatusPatch };

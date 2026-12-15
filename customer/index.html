@@ -2223,6 +2223,14 @@ const db={ref:cngCustomerRef};
         db.ref('/publicSettings').on('value', snap => {
             let s = snap.val();
             window.__latestCustomerSettings = s || {};
+            /* Item ON/OFF (cashier POS, 2026-12-15): OFF item shows
+               sold out and cannot be ordered. Key = product key. */
+            var _io=(s&&s.itemOff&&typeof s.itemOff==='object')?s.itemOff:{};
+            if(JSON.stringify(_io)!==JSON.stringify(window.cngItemOff||{})){
+              window.cngItemOff=_io;
+              try{ if(typeof renderMenu==='function')renderMenu(); }catch(e){}
+              try{ if(typeof renderCategories==='function')renderCategories(); }catch(e){}
+            }
             if(s) {
                 if(s.shopLogo) { document.getElementById('shopLogo').src = s.shopLogo; }
                 if(!isArabic && s.shopName) { document.getElementById('shopName').innerText = s.shopName; }
@@ -2776,7 +2784,7 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
                 verifiedItems.push({id:String(item.id), name:String(_cngB20Off.name || _cngB20Off.nameAr || item.name || ''), price:Number(_cngB20OffPrice), qty:Number(item.qty), note:String(item.note||''), isOffer:true, offerKey:_cngB20OKey});
                 continue;
               }
-              const entry=Object.entries(cngCatalog).find(([key,p])=>p&&String(p.id)===String(item.id));/* FIX BATCH 11 — the expected price is size-aware: a Large Hot Chocolate is 13.75, not the catalog 10.00. */var _exp=Number(entry?entry[1].price:NaN);if(entry&&window.cngExpectedItemPrice){try{_exp=window.cngExpectedItemPrice(entry[1],item);}catch(e){}}if(!entry||Number(_exp)!==Number(item.price)||entry[1].soldOut===true||entry[1].customerUnavailable===true||!Number.isInteger(Number(item.qty))||Number(item.qty)<1||Number(item.qty)>99){showToast('An item changed. Refresh the menu and check your cart.');return;}verifiedItems.push({id:entry[1].id,productKey:entry[0],name:String(entry[1].name||item.name),price:Number(_exp),qty:Number(item.qty),note:String(item.note||''),...(item.flavour?{flavour:String(item.flavour)}:{}),...(item.size?{size:String(item.size)}:{})});
+              const entry=Object.entries(cngCatalog).find(([key,p])=>p&&String(p.id)===String(item.id));/* FIX BATCH 11 — the expected price is size-aware: a Large Hot Chocolate is 13.75, not the catalog 10.00. */var _exp=Number(entry?entry[1].price:NaN);if(entry&&window.cngExpectedItemPrice){try{_exp=window.cngExpectedItemPrice(entry[1],item);}catch(e){}}if(!entry||Number(_exp)!==Number(item.price)||entry[1].soldOut===true||entry[1].customerUnavailable===true||(window.cngItemOff&&window.cngItemOff[entry[0]]&&(window.cngItemOff[entry[0]]===true||window.cngItemOff[entry[0]].off===true))||!Number.isInteger(Number(item.qty))||Number(item.qty)<1||Number(item.qty)>99){showToast('An item changed. Refresh the menu and check your cart.');return;}verifiedItems.push({id:entry[1].id,productKey:entry[0],name:String(entry[1].name||item.name),price:Number(_exp),qty:Number(item.qty),note:String(item.note||''),...(item.flavour?{flavour:String(item.flavour)}:{}),...(item.size?{size:String(item.size)}:{})});
             }
             if(!verifiedItems.length)return;
             let btn = document.getElementById('btnPlaceOrder'); btn.innerText = "Processing..."; btn.disabled = true;
@@ -4909,7 +4917,12 @@ window.cngPickFlavour=function(key,btn){
 (function(){
   const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
   const keyOf=p=>String(p?.id??'');
-  const unavailable=p=>!!(p?.customerUnavailable||p?.soldOut);
+  const cngItemOffCheck=p=>{try{var m=window.cngItemOff||{};if(!p)return false;
+    var direct=m[String(p.id)];if(direct&&(direct===true||direct.off===true))return true;
+    if(typeof cngCatalog!=='undefined'&&cngCatalog){var kk=Object.keys(cngCatalog).find(function(key){var v=cngCatalog[key];return v&&String(v.id)===String(p.id);});
+      if(kk){var e=m[kk];return !!(e&&(e===true||e.off===true));}}return false;}catch(e){return false;}};
+  window.cngItemOffCheck=cngItemOffCheck;
+  const unavailable=p=>!!(p?.customerUnavailable||p?.soldOut||cngItemOffCheck(p));
   const displayName=p=>(typeof nameOf==='function'?nameOf(p):((isArabic&&p?.nameAr)?p.nameAr:(p?.name||p?.nameAr||'Item')));
   const displayDesc=p=>(typeof descOf==='function'?descOf(p):(isArabic?(p?.descriptionAr||p?.descriptionEn||p?.description||''):(p?.descriptionEn||p?.description||p?.descriptionAr||'')));
   let menuFilter='all';
@@ -8709,7 +8722,7 @@ div.header #shopName,div.header .shop-title{text-shadow:0 1px 8px rgba(0,0,0,.28
   function localName(p,code){var translated={};try{translated=arabicProductOf(p)||{}}catch(e){}var raw=String(p.name||'');if(code==='ar')return p.nameAr||(/[\u0600-\u06ff]/.test(raw)?raw:'')||translated.name||p.nameEn||raw||'صنف';return p.nameEn||(!/[\u0600-\u06ff]/.test(raw)?raw:'')||p.nameAr||translated.name||'Item'}
   function localDesc(p,code){var translated={};try{translated=arabicProductOf(p)||{}}catch(e){}var raw=String(p.description||'');if(code==='ar')return p.descriptionAr||(/[\u0600-\u06ff]/.test(raw)?raw:'')||translated.description||p.descriptionEn||'';return p.descriptionEn||(!/[\u0600-\u06ff]/.test(raw)?raw:'')||p.descriptionAr||''}
   function itemDescription(p,code){var desc=localDesc(p,code).trim();if(desc)return desc;var key=categoryKey(p),label=code==='ar'?({coffee:'خيار قهوة متوفر الآن',sweet:'خيار حلى متوفر الآن',coldDrink:'مشروب بارد متوفر الآن',coffeeBox:'بوكس قهوة مناسب للمشاركة',sweetBox:'بوكس حلويات مناسب للمشاركة',offer:'عرض خاص متوفر الآن'}[key]||'صنف متوفر الآن'):({coffee:'A coffee option available now',sweet:'A sweet option available now',coldDrink:'A cold drink available now',coffeeBox:'A coffee box made for sharing',sweetBox:'A sweets box made for sharing',offer:'A special offer available now'}[key]||'An item available now');return label+(code==='ar'?' بسعر '+money(p.price,code)+' ﷼.':' for '+money(p.price,code)+' SAR.')}
-  function productId(p){return String(p.id!=null?p.id:(p.name||p.nameEn||p.nameAr||''))}function availableProducts(){return (typeof menuProducts!=='undefined'&&Array.isArray(menuProducts)?menuProducts:[]).filter(function(p){return p&&!p.customerUnavailable&&!p.soldOut})}
+  function productId(p){return String(p.id!=null?p.id:(p.name||p.nameEn||p.nameAr||''))}function availableProducts(){return (typeof menuProducts!=='undefined'&&Array.isArray(menuProducts)?menuProducts:[]).filter(function(p){return p&&!p.customerUnavailable&&!p.soldOut&&!(window.cngItemOffCheck&&window.cngItemOffCheck(p))})}
   function latin(v){return String(v||'').replace(/[٠-٩]/g,function(d){return String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))}).replace(/[۰-۹]/g,function(d){return String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))}).replace(/[০-৯]/g,function(d){return String('০১২৩৪৫৬৭৮৯'.indexOf(d))})}
   function normalized(v){return latin(v).toLowerCase().replace(/[؟?!.,،:;()\[\]{}'"ـ_-]/g,' ').replace(/\s+/g,' ').trim()}
   function namedProduct(query,list,code){var q=normalized(query),hits=[];list.forEach(function(p){[localName(p,code),localName(p,code==='ar'?'en':'ar'),p.name,p.nameEn,p.nameAr].filter(Boolean).forEach(function(name){var n=normalized(name);if(n.length>=4&&q.indexOf(n)>=0)hits.push({p:p,length:n.length})})});hits.sort(function(a,b){return b.length-a.length});return hits.length?hits[0].p:null}
