@@ -24,7 +24,7 @@
 
   var L = {
     en: { save: 'Save', add: 'Add', edit: 'Edit', del: 'Delete', back: 'Back',
-      queued: 'Sent to shop computer — waiting to apply', queuedPrint: 'Queued — will print inside', searching: 'Searching…', sendFailed: 'Could not send to shop computer — check internet and try again', waiting: 'Waiting…',
+      queued: 'Sent to shop computer — waiting to apply', queuedPrint: 'Queued — will print inside', searching: 'Searching…', sendFailed: 'Could not send to shop computer — check internet and try again', waiting: 'Waiting…', sendingBtn: 'Sending…', sentBtn: '✓ Sent', printedBtn: '✓ Printed', failedBtn: '✗ Failed — tap again', retry: 'Retry',
       noInternet: 'No internet — will retry automatically', received: 'Received by shop',
       printed: 'Printed inside', printedOk: '✓ Printed inside successfully', savedNoPrint: '✓ Saved in shop — auto-print off', printFailed: 'Print failed — retry', rejected: 'Order rejected', localOnly: 'Saved on this phone only',
       phoneOnly: 'Phone orders only — shop totals appear after computer sync',
@@ -36,7 +36,7 @@
       amount: 'Amount', date: 'Date', phone: 'Phone', points: 'Points', role: 'Role', active: 'Active',
       newPin: 'New PIN (4 digits, optional)', qty: 'Quantity', vendor: 'Vendor / note' },
     ar: { save: 'حفظ', add: 'إضافة', edit: 'تعديل', del: 'حذف', back: 'رجوع',
-      queued: 'أُرسل إلى كمبيوتر المحل — بانتظار التطبيق', queuedPrint: 'في الانتظار — ستُطبع بالداخل', searching: 'جارٍ البحث…', sendFailed: 'تعذر الإرسال إلى كمبيوتر المحل — تحقق من الإنترنت وحاول مجدداً', waiting: 'جارٍ الانتظار…',
+      queued: 'أُرسل إلى كمبيوتر المحل — بانتظار التطبيق', queuedPrint: 'في الانتظار — ستُطبع بالداخل', searching: 'جارٍ البحث…', sendFailed: 'تعذر الإرسال إلى كمبيوتر المحل — تحقق من الإنترنت وحاول مجدداً', waiting: 'جارٍ الانتظار…', sendingBtn: 'جارٍ الإرسال…', sentBtn: '✓ أُرسل', printedBtn: '✓ طُبع', failedBtn: '✗ فشل — اضغط مجدداً', retry: 'إعادة المحاولة',
       noInternet: 'لا يوجد إنترنت — ستتم إعادة المحاولة تلقائياً', received: 'استلمه المحل',
       printed: 'طُبع بالداخل', printedOk: '✓ طُبع بالداخل بنجاح', savedNoPrint: '✓ حُفظ في المحل — الطباعة التلقائية متوقفة', printFailed: 'فشلت الطباعة — حاول مجدداً', rejected: 'رُفض الطلب', localOnly: 'حُفظ في هذا الهاتف فقط',
       phoneOnly: 'طلبات الهاتف فقط — تظهر مجاميع المحل بعد المزامنة',
@@ -55,6 +55,36 @@
     });
   }
   function money(n) { return 'SAR ' + Q.round2(n || 0).toFixed(2); }
+  /* Tap feedback: spinner + Sending… at once, disabled (no double-send),
+     then green tick or red reason on the button itself. */
+  function btnFeedback(btn, run) {
+    if (!btn || btn.disabled || btn.dataset.busy) return Promise.resolve(false);
+    var orig = btn.innerHTML; btn.dataset.busy = '1'; btn.disabled = true;
+    btn.style.background = ''; btn.style.color = '';
+    btn.innerHTML = '<span style="display:inline-block;width:14px;height:14px;border:3px solid rgba(120,51,68,.25);border-top-color:#783344;border-radius:50%;vertical-align:-2px;margin-inline-end:7px;animation:btnSpin .7s linear infinite"></span>' + t('sendingBtn');
+    if (!document.getElementById('btnSpinKf')) {
+      var st = document.createElement('style'); st.id = 'btnSpinKf';
+      st.textContent = '@keyframes btnSpin{to{transform:rotate(360deg)}}';
+      document.head.appendChild(st);
+    }
+    function done(ok, msg) {
+      btn.innerHTML = msg;
+      btn.style.background = ok ? '#0a7a55' : '#b3261e'; btn.style.color = '#fff';
+      setTimeout(function () {
+        if (!btn.isConnected) return;
+        btn.innerHTML = orig; btn.style.background = ''; btn.style.color = '';
+        delete btn.dataset.busy; btn.disabled = false;
+      }, 2600);
+    }
+    var out; try { out = run(); } catch (e) { done(false, t('failedBtn')); return Promise.resolve(false); }
+    return Promise.resolve(out).then(function (r) {
+      if (r && r.ok === false) done(false, t('failedBtn'));
+      else if (r && r.result && r.result.printed) done(true, t('printedBtn'));
+      else if (r && r.result && r.result.printed === false) done(false, t('failedBtn'));
+      else done(true, t('sentBtn'));
+      return r;
+    }, function () { done(false, t('failedBtn')); return false; });
+  }
   /* Clean friendly label only — raw status codes / technical error
      text never reach the screen; raw values stay stored for auto-heal. */
   function statusLabel(o) {
@@ -1439,7 +1469,7 @@
      Design matches the file background: white pinstripe glass,
      dark text, gold border — no maroon popup. */
   var OO = window.CNGOnlineOrders;
-  var ooCache = [], ooRaw = {}, ooBusy = {}, ooSeen = {}, ooFilter = 'ready';
+  var ooCache = [], ooRaw = {}, ooBusy = {}, ooSeen = {}, ooFilter = 'on_the_way';
   var ooPopupKey = null, ooPopupLater = {};
   var ooReportMode = 'day';
   var ooDay = OO ? OO.dayKey(Date.now()) : '';
@@ -1556,7 +1586,7 @@
   }
   function ooStatus(s) {
     return { new: ooT('NEW', 'جديد'), preparing: ooT('PREPARING', 'قيد التحضير'),
-      ready: ooT('READY', 'جاهز'), on_the_way: ooT('ON THE WAY', 'في الطريق'),
+      ready: ooT('ON THE WAY', 'في الطريق'), on_the_way: ooT('ON THE WAY', 'في الطريق'),
       completed: ooT('DELIVERED', 'تم التوصيل'),
       cancelled: ooT('REJECTED', 'مرفوض') }[s] || s;
   }
@@ -1831,9 +1861,8 @@
       /* Driver chips only (Mohammed 2026-12-15 03:31): Ready /
          On the way / History. No New/Preparing — those live on
          the shop computer until Ready sends the order here. */
-      var chips = [['ready', ooT('Ready', 'جاهز')],
-        ['on_the_way', ooT('On the way', 'في الطريق')],
-        ['all', ooT('History', 'السجل')]].map(function (c) {
+      var chips = [['on_the_way', ooT('On the way', 'في الطريق')],
+        ['all', ooT('Delivered', 'تم التوصيل')]].map(function (c) {
         return '<button class="admBtn small" data-oof="' + c[0] + '" style="width:100%;padding:11px 4px;font-size:13px;white-space:nowrap;' +
           (ooFilter === c[0]
             ? 'background:#f7ecd2;border-color:rgba(201,162,75,.9);color:#3a0d15'
@@ -1845,8 +1874,7 @@
       var list = ooCache.filter(function (o) {
         if (!OO.driverVisible(o)) return false;
         if (ooFilter === 'all') return o.status === 'completed';
-        if (ooFilter === 'on_the_way') return OO.isOnTheWay(o);
-        return o.status === 'ready' && !o.sentToDriver;
+        return (o.status === 'ready' && !o.sentToDriver) || OO.isOnTheWay(o);
       });
       el.innerHTML = '<div class="admMsg" id="admMsg"></div>' +
         '<div style="' + ooCardStyle + 'display:flex;align-items:center;justify-content:space-between;gap:12px">' +
@@ -1873,11 +1901,11 @@
           ? ' • ' + OO.itemOffCount(ooItemOff) + ' OFF' : '') +
         '</button></div>' +
         (ooItemsView ? ooItemsHtml()
-        : '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-bottom:12px">' +
+        : '<div style="display:grid;grid-template-columns:repeat(2,1fr);gap:7px;margin-bottom:12px">' +
         chips + '</div>' +
         (list.length ? list.map(function (o) { return ooCard(o, false); }).join('')
-          : '<p class="muted">' + ooT('Nothing here yet. A delivery order appears here when the shop computer taps Ready.',
-              'لا شيء هنا بعد. يظهر طلب التوصيل هنا عندما يضغط كمبيوتر المحل جاهز.') + '</p>'));
+          : '<p class="muted">' + ooT('Nothing here yet. A delivery order appears here from the shop.',
+              'لا شيء هنا بعد. يظهر طلب التوصيل هنا من المتجر.') + '</p>'));
       var ib = el.querySelector('#ooItemsBtn');
       if (ib) ib.onclick = function () {
         ooItemsView = !ooItemsView;
@@ -2201,15 +2229,30 @@
      Later hides the popup, the pill stays until On the way. */
   var ooPill = document.createElement('button');
   ooPill.id = 'ooPill';
+  /* Premium glass (Mohammed 2026-12-15 21:59): maroon-gold frosted
+     pill, sheen sweep + gentle pulse so the driver notices it. */
+  if (!document.getElementById('ooPillStyle')) {
+    var ooSt = document.createElement('style');
+    ooSt.id = 'ooPillStyle';
+    ooSt.textContent = '@keyframes ooPillIn{from{opacity:0;transform:translateY(16px) scale(.96)}' +
+      'to{opacity:1;transform:none}}' +
+      '@keyframes ooPillSheen{0%{background-position:180% 0}100%{background-position:-80% 0}}' +
+      '#ooPill{animation:ooPillIn .45s cubic-bezier(.2,.9,.3,1.2)}' +
+      '#ooPill:active{transform:scale(.97)}';
+    document.head.appendChild(ooSt);
+  }
   ooPill.style.cssText = 'position:fixed;inset-inline-end:14px;bottom:96px;z-index:80;' +
-    'display:none;align-items:center;gap:8px;cursor:pointer;border-radius:999px;' +
-    'background-color:#fff;background-image:repeating-linear-gradient(90deg,rgba(122,18,38,.045) 0 1px,transparent 1px 26px);' +
-    'color:#3a0d15;border:1.5px solid rgba(201,162,75,.9);font-weight:900;font-size:14px;' +
-    'padding:13px 18px;box-shadow:0 14px 36px rgba(58,13,21,.25)';
+    'display:none;align-items:center;gap:9px;cursor:pointer;border-radius:999px;' +
+    'background:linear-gradient(115deg,rgba(255,255,255,.28) 0%,transparent 42%),' +
+    'linear-gradient(145deg,rgba(110,26,46,.92),rgba(56,12,24,.90));' +
+    'backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);' +
+    'color:#fff7ea;border:1.5px solid rgba(211,168,63,.85);font-weight:900;font-size:14px;' +
+    'padding:14px 19px;box-shadow:0 18px 44px rgba(58,13,21,.42),' +
+    'inset 0 1px 0 rgba(255,255,255,.35)';
   ooPill.onclick = function () {
-    ooFilter = 'ready';
+    ooFilter = 'on_the_way';
     ui.sectorTitle(ooT('Online Orders', 'الطلبات الإلكترونية'),
-      ooT('Ready • On the way • Delivered', 'جاهز • في الطريق • تم التوصيل'));
+      ooT('On the way • Delivered', 'في الطريق • تم التوصيل'));
     document.getElementById('cartBar').style.display = 'none';
     ui.show('sectorScreen');
     if (window.CNG_ADMIN) window.CNG_ADMIN.open('online-orders');
@@ -2344,7 +2387,7 @@
     back.innerHTML = '<div style="width:min(460px,96vw)">' +
       '<div style="' + ooCardStyle + 'margin:0 0 10px;text-align:center">' +
       '<b style="font-size:19px">' +
-      ooT('Ready for delivery', 'جاهز للتوصيل') + '</b><br>' +
+      ooT('Order for delivery', 'طلب للتوصيل') + '</b><br>' +
       '<small style="color:#7a6a6e;font-weight:700">' +
       ooT('Tap On the way when you leave with the order.',
           'اضغط في الطريق عند مغادرتك بالطلب.') + '</small></div>' +
@@ -2406,19 +2449,23 @@
         'padding:7px 0;border-bottom:1px solid rgba(58,13,21,.10)">' +
         '<span><b>' + i.qty + ' ×</b> ' + esc(i.name) + '</span></div>';
     }).join('');
-    back.innerHTML = '<div style="width:min(440px,96vw);border-radius:26px;' +
-      'padding:22px 20px;text-align:center;color:#3a0d15;' +
-      'background:rgba(255,255,255,.82);border:1.5px solid rgba(201,162,75,.85);' +
-      'box-shadow:0 24px 60px rgba(58,13,21,.35);' +
-      'backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)">' +
-      '<div style="font-size:40px;line-height:1">🛵</div>' +
+    back.innerHTML = '<style>@keyframes ooEarlyIn{from{opacity:0;transform:translateY(26px) scale(.95)}' +
+      'to{opacity:1;transform:none}}@keyframes ooScoot{0%,100%{transform:translateX(0) rotate(0)}' +
+      '50%{transform:translateX(-7px) rotate(-4deg)}}</style>' +
+      '<div style="width:min(440px,96vw);border-radius:28px;animation:ooEarlyIn .5s cubic-bezier(.2,.9,.3,1.15);' +
+      'padding:24px 20px;text-align:center;color:#3a0d15;' +
+      'background:linear-gradient(150deg,rgba(255,255,255,.94),rgba(255,243,230,.78));' +
+      'border:1.5px solid rgba(211,168,63,.9);' +
+      'box-shadow:0 28px 70px rgba(58,13,21,.42),inset 0 1px 0 rgba(255,255,255,.9);' +
+      'backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)">' +
+      '<div style="font-size:44px;line-height:1;animation:ooScoot 1.1s ease-in-out infinite">🛵</div>' +
       '<b style="font-size:22px;display:block;margin-top:8px">' +
       ooT('New order — come to the shop', 'طلب جديد — تعال إلى المتجر') + '</b>' +
       '<div style="font-size:17px;font-weight:900;color:#a31636;margin:6px 0">' +
       ooT('Order', 'طلب') + ' #' + OO.shortId(o) + '</div>' +
       '<small style="color:#7a6a6e;font-weight:700;display:block;margin-bottom:10px">' +
       ooT('The shop is making it now. When it is ready, you will get the On the way button.',
-          'المتجر يجهّزه الآن. عندما يكون جاهزاً سيصلك زر في الطريق.') + '</small>' +
+          'المتجر يجهّزه الآن. سيصلك زر في الطريق بعد قليل.') + '</small>' +
       '<div style="text-align:start">' + items + '</div>' +
       '<button type="button" data-oo-early-ok="1" style="display:block;width:100%;' +
       'margin-top:16px;padding:14px;border:0;border-radius:16px;cursor:pointer;' +
@@ -2470,7 +2517,7 @@
     }
     ooEarlyPopup(null);
     ooPill.style.display = 'inline-flex';
-    ooPill.innerHTML = ooT('Ready for delivery', 'جاهز للتوصيل') +
+    ooPill.innerHTML = ooT('Order for delivery', 'طلب للتوصيل') +
       ' <span style="background:#a31636;color:#fff;border-radius:999px;' +
       'min-width:22px;height:22px;display:inline-flex;align-items:center;' +
       'justify-content:center;font-size:12px;padding:0 6px">' + ready.length + '</span>';
@@ -2567,11 +2614,12 @@
           return '<div class="admRow"><div class="admGrow"><b>' + money(o.total) +
             ' · ' + esc(o.payment) + '</b><small>' + esc(statusLabel(o)) +
             '</small></div>' +
-            '<button class="admBtn small" data-retry="' + esc(o.idempotencyKey) + '">Retry</button></div>';
+            '<button class="admBtn small" data-retry="' + esc(o.idempotencyKey) + '">' + t('retry') + '</button></div>';
         }).join('') : '<p class="muted">' + t('noData') + '</p>';
         el.querySelectorAll('[data-retry]').forEach(function (b) {
           b.onclick = function () {
-            live.retryByKey(b.dataset.retry).then(draw);
+            btnFeedback(b, function () { return live.retryByKey(b.dataset.retry); })
+              .then(function () { setTimeout(draw, 2700); });
           };
         });
       }
@@ -2728,7 +2776,7 @@
             var reprintBtn = document.getElementById('admReprint');
             if (reprintBtn) reprintBtn.onclick = function () {
               setBanner('wait', t('waiting'));
-              live.reprint(order).then(function (r) {
+              btnFeedback(reprintBtn, function () { return live.reprint(order); }).then(function (r) {
                 if (!r || !r.ok) { setBanner('err', t('printFailed')); return; }
                 if (r.commandKey) reprintKey = r.commandKey;
                 startBannerPoll();
