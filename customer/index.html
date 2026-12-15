@@ -1745,8 +1745,8 @@ window.cngShowBlockedPopup=function(){
   var b=document.getElementById('cngBlockedBody');
   if(b)b.innerHTML=
     '<span class="cng-angry-line l1">'+(ar?'نعتذر منك عزيزنا العميل 🙏':'Sorry, dear customer 🙏')+'</span>'
-    +'<span class="cng-angry-line l2">'+(ar?'هذا الرقم محظور من الطلب إلكترونياً الآن.':'This number is blocked from ordering online right now.')+'</span>'
-    +'<span class="cng-angry-line l3">'+(ar?'فضلاً تواصل مع المتجر عبر واتساب وسنساعدك.':'Please contact the shop on WhatsApp and we will help you.')+'</span>';
+    +'<span class="cng-angry-line l2">'+(ar?'تم حظر هذا الرقم لأنك ألغيت طلبك في المرة السابقة.':'This number was blocked because you cancelled your previous order.')+'</span>'
+    +'<span class="cng-angry-line l3">'+(ar?'للتواصل أو الاستفسار، فضلاً راسلنا عبر واتساب وسنساعدك.':'To contact us or ask about this, please message us on WhatsApp and we will help you.')+'</span>';
   var ok=document.getElementById('cngBlockedOk'); if(ok)ok.textContent=ar?'حسناً':'OK';
   var wa=document.getElementById('cngBlockedWa');
   if(wa){wa.textContent=ar?'واتساب':'WhatsApp';
@@ -1756,7 +1756,7 @@ window.cngShowBlockedPopup=function(){
         var p=String(st.shopWhatsApp||st.ownerPhone||'').replace(/[^0-9]/g,'');
         if(/^05\d{8}$/.test(p))p='966'+p.slice(1);
         if(!/^9665\d{8}$/.test(p)){if(typeof showToast==='function')showToast(ar?'لم يضف المتجر رقم واتساب بعد':'The shop has not added its WhatsApp number yet');return;}
-        window.open('https://wa.me/'+p+'?text='+encodeURIComponent('Hello, my number is blocked from ordering online. Please help.'),'_blank','noopener');
+        window.open('https://wa.me/'+p+'?text='+encodeURIComponent((ar?'مرحباً، رقمي محظور من الطلب إلكترونياً. أرجو المساعدة.':'Hello, my number is blocked from ordering online. Please help.')),'_blank','noopener');
       }catch(e){}
       try{if(typeof window.closeModal==='function')window.closeModal('cngBlockedModal');}catch(e){}
     };}
@@ -1969,7 +1969,7 @@ const db={ref:cngCustomerRef};
             if(state==='completed')return pick?'تم استلام طلبك. شكراً لك، ونتمنى لك يوماً سعيداً.'
                                               :'تم توصيل طلبك. شكراً لك، ونتمنى لك يوماً سعيداً.';
             if(state==='cancelled'){
-              var labels={item_unavailable:'الصنف غير متوفر',shop_busy:'المحل مشغول أو مغلق',delivery_area:'منطقة التوصيل غير مشمولة',other:'سبب آخر',blocked:'هذا الرقم محظور من الطلب إلكترونياً'};
+              var labels={item_unavailable:'الصنف غير متوفر',shop_busy:'المحل مشغول أو مغلق',delivery_area:'منطقة التوصيل غير مشمولة',other:'سبب آخر',blocked:'تم حظر هذا الرقم لأنك ألغيت طلبك في المرة السابقة'};
               var code=String(o.rejectReason||'')||((String(o.handledBy||'').match(/\|reject:([a-z_]+)$/)||[])[1]||'');
               var r=labels[code]||'';
               return 'عذراً، تم رفض طلبك.'+(r?(' '+r+'.'):'');
@@ -3039,7 +3039,7 @@ var diff = targetTime - Date.now();
               shop_busy:['Shop busy / closed','المحل مشغول / مغلق'],
               delivery_area:['Delivery area not covered','منطقة التوصيل غير مشمولة'],
               other:['Other reason','سبب آخر'],
-              blocked:['This number is blocked from ordering online','هذا الرقم محظور من الطلب إلكترونياً']};
+              blocked:['This number was blocked because you cancelled your previous order','تم حظر هذا الرقم لأنك ألغيت طلبك في المرة السابقة']};
             var code=String((o&&o.rejectReason)||'')||
               ((String((o&&o.handledBy)||'').match(/\|reject:([a-z_]+)$/)||[])[1]||'');
             var pair=labels[code]; if(!pair)return '';
