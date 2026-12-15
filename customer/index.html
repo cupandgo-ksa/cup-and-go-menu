@@ -2148,7 +2148,7 @@ const db={ref:cngCustomerRef};
                 /* BATCH 22 — admin-set category pictures: store the map, then renderCategories() below re-renders the arch row with them. */
                 if(s.categoryImages && typeof s.categoryImages === 'object') window.cngCategoryImages = s.categoryImages; else window.cngCategoryImages = window.cngCategoryImages || {};
                 if(s.waitTime) adminWaitTimeMin = parseInt(s.waitTime);
-                window.cngShopHours=window.cngShopHours||{open:'05:30',close:'03:30'};if(s.openTime)window.cngShopHours.open=String(s.openTime);if(s.closeTime)window.cngShopHours.close=String(s.closeTime);if(s.openingHours&&typeof s.openingHours==='object')window.cngOpeningHours=s.openingHours;if(s.fridayPrayerBreak&&s.fridayPrayerBreak.from&&s.fridayPrayerBreak.to)window.cngFridayBreak={from:String(s.fridayPrayerBreak.from),to:String(s.fridayPrayerBreak.to)};try{if(typeof window.cngSyncTodayHours==='function')window.cngSyncTodayHours();}catch(e){}if(s.deliveryHours&&s.deliveryHours.from&&s.deliveryHours.to)window.cngDeliveryHours={from:String(s.deliveryHours.from),to:String(s.deliveryHours.to)};try{if(typeof window.cngApplyDeliveryHours==='function')window.cngApplyDeliveryHours();}catch(e){}try{if(typeof cngRenderShopHours==='function')cngRenderShopHours();}catch(e){}try{var _od={freeOn:true,freeThreshold:50,charge:5,discOn:true,discThreshold:100,discPercent:10};var _oo=window.cngOfferSettings||(window.cngOfferSettings=Object.assign({},_od));if(s.offerFreeDelivery!==undefined)_oo.freeOn=!!s.offerFreeDelivery;if(s.offerFreeThreshold!==undefined&&Number(s.offerFreeThreshold)>=0)_oo.freeThreshold=Number(s.offerFreeThreshold);if(s.offerDeliveryCharge!==undefined&&Number(s.offerDeliveryCharge)>=0)_oo.charge=Number(s.offerDeliveryCharge);if(s.offerDiscount!==undefined)_oo.discOn=!!s.offerDiscount;if(s.offerDiscountThreshold!==undefined&&Number(s.offerDiscountThreshold)>=0)_oo.discThreshold=Number(s.offerDiscountThreshold);if(s.offerDiscountPercent!==undefined&&Number(s.offerDiscountPercent)>=0)_oo.discPercent=Number(s.offerDiscountPercent);if(typeof cngRenderOfferTotals==='function')cngRenderOfferTotals();}catch(e){}try{window.cngHeadlineSettings={on:s.headlineOn!==false,ar:s.headlineAr||'',en:s.headlineEn||''};if(typeof window.cngRenderHeadline==='function')window.cngRenderHeadline();}catch(e){}
+                window.cngShopHours=window.cngShopHours||{open:'05:30',close:'03:30'};if(s.openTime)window.cngShopHours.open=String(s.openTime);if(s.closeTime)window.cngShopHours.close=String(s.closeTime);if(s.openingHours&&typeof s.openingHours==='object')window.cngOpeningHours=s.openingHours;if(s.fridayPrayerBreak&&s.fridayPrayerBreak.from&&s.fridayPrayerBreak.to)window.cngFridayBreak={from:String(s.fridayPrayerBreak.from),to:String(s.fridayPrayerBreak.to)};try{if(typeof window.cngSyncTodayHours==='function')window.cngSyncTodayHours();}catch(e){}window.cngDeliveryScheduleOn=s.deliveryScheduleOn!==false;if(s.deliveryHours&&s.deliveryHours.from&&s.deliveryHours.to)window.cngDeliveryHours={from:String(s.deliveryHours.from),to:String(s.deliveryHours.to)};else window.cngDeliveryHours={from:'13:00',to:'01:00'};try{if(typeof window.cngApplyDeliveryHours==='function')window.cngApplyDeliveryHours();}catch(e){}try{if(typeof cngRenderShopHours==='function')cngRenderShopHours();}catch(e){}try{var _od={freeOn:true,freeThreshold:50,charge:5,discOn:true,discThreshold:100,discPercent:10};var _oo=window.cngOfferSettings||(window.cngOfferSettings=Object.assign({},_od));if(s.offerFreeDelivery!==undefined)_oo.freeOn=!!s.offerFreeDelivery;if(s.offerFreeThreshold!==undefined&&Number(s.offerFreeThreshold)>=0)_oo.freeThreshold=Number(s.offerFreeThreshold);if(s.offerDeliveryCharge!==undefined&&Number(s.offerDeliveryCharge)>=0)_oo.charge=Number(s.offerDeliveryCharge);if(s.offerDiscount!==undefined)_oo.discOn=!!s.offerDiscount;if(s.offerDiscountThreshold!==undefined&&Number(s.offerDiscountThreshold)>=0)_oo.discThreshold=Number(s.offerDiscountThreshold);if(s.offerDiscountPercent!==undefined&&Number(s.offerDiscountPercent)>=0)_oo.discPercent=Number(s.offerDiscountPercent);if(typeof cngRenderOfferTotals==='function')cngRenderOfferTotals();}catch(e){}try{window.cngHeadlineSettings={on:s.headlineOn!==false,ar:s.headlineAr||'',en:s.headlineEn||''};if(typeof window.cngRenderHeadline==='function')window.cngRenderHeadline();}catch(e){}
                 
                 let banners = []; if(s.promoBanners && Array.isArray(s.promoBanners)) banners = s.promoBanners; else if(s.offerPosterImage) banners = [s.offerPosterImage]; 
                 initSlider(banners); 
@@ -2642,7 +2642,8 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
               return;
             }
             if(typeof window.cngIsDeliveryOn==='function'&&!window.cngIsDeliveryOn(new Date())&&(typeof window.cngCurrentFulfillment!=='function'||window.cngCurrentFulfillment()!=='pickup')){
-              await appDialog(isArabic?'التوصيل غير متاح الآن. يمكنك الاستلام من المتجر.':'Delivery is not available right now. Pickup from the shop is available.',{icon:cngIcon('warn')});return;
+              if(typeof window.cngShowDeliveryOffPopup==='function')window.cngShowDeliveryOffPopup();
+              else await appDialog(isArabic?'التوصيل غير متاح الآن. يمكنك الاستلام من المتجر.':'Delivery is not available right now. Pickup from the shop is available.',{icon:cngIcon('warn')});return;
             }
             if(typeof window.cngOnlineDeliveryOn==='function'&&!window.cngOnlineDeliveryOn()&&(typeof window.cngCurrentFulfillment!=='function'||window.cngCurrentFulfillment()!=='pickup')){
               if(typeof window.cngShowDeliveryOffPopup==='function')window.cngShowDeliveryOffPopup();
@@ -5232,7 +5233,7 @@ function cngApplyFulfillmentChoice(){
  try{if(typeof window.cngApplyDeliveryHours==='function')window.cngApplyDeliveryHours();}catch(e){}
 }
 window.cngApplyFulfillmentChoice=cngApplyFulfillmentChoice;
-document.getElementById('coChooseDelivery').onclick=function(){window.cngFulfillmentChoice='delivery';cngApplyFulfillmentChoice();try{if(typeof window.cngOnlineDeliveryOn==='function'&&!window.cngOnlineDeliveryOn()&&typeof window.cngShowDeliveryOffPopup==='function')window.cngShowDeliveryOffPopup();}catch(e){}};
+document.getElementById('coChooseDelivery').onclick=function(){window.cngFulfillmentChoice='delivery';cngApplyFulfillmentChoice();try{if(typeof window.cngShowDeliveryOffPopup==='function'&&((typeof window.cngOnlineDeliveryOn==='function'&&!window.cngOnlineDeliveryOn())||(typeof window.cngIsDeliveryOn==='function'&&!window.cngIsDeliveryOn(new Date()))))window.cngShowDeliveryOffPopup();}catch(e){}};
 document.getElementById('coChoosePickup').onclick=function(){window.cngFulfillmentChoice='pickup';cngApplyFulfillmentChoice();};
  function valid(p){return !!p&&typeof p.lat==='number'&&Number.isFinite(p.lat)&&Math.abs(p.lat)<=90&&typeof p.lng==='number'&&Number.isFinite(p.lng)&&Math.abs(p.lng)<=180;}
  function mapURL(p){return valid(p)?'https://www.google.com/maps?q='+p.lat.toFixed(6)+','+p.lng.toFixed(6):'';}
@@ -5602,11 +5603,14 @@ async function cngShortenUrl(u){
     var btn=document.getElementById('cngClosedBtn');if(btn)btn.innerText=tr('Browse the menu','تصفح القائمة');
     if(typeof window.openModal==='function')window.openModal('cngClosedModal');
   };
-  /* FIX BATCH 19C — delivery-hours window (from /publicSettings.deliveryHours).
-     No setting = delivery always on (fail-open, never blocks an order). */
+  /* Delivery schedule (admin Delivery settings): default 1:00 PM-1:00 AM.
+     Outside the window delivery is closed (pickup still works); inside it
+     the POS manual ON/OFF switch can close/open anytime. Admin can change
+     the hours or switch the schedule off (delivery all day). */
   window.cngIsDeliveryOn=function(now){
-    var h=window.cngDeliveryHours||null;
-    if(!h||!h.from||!h.to)return true;
+    if(window.cngDeliveryScheduleOn===false)return true;
+    var h=window.cngDeliveryHours||{from:'13:00',to:'01:00'};
+    if(!h.from||!h.to)h={from:'13:00',to:'01:00'};
     var o=cngHoursToMin(h.from),c=cngHoursToMin(h.to);
     if(o==null||c==null)return true;
     var d=now||new Date();var mins=d.getHours()*60+d.getMinutes();
@@ -5646,6 +5650,9 @@ async function cngShortenUrl(u){
     ];
     var custom='';try{custom=String((window.__latestCustomerSettings||{}).onlineDeliveryMessage||'').trim();}catch(e){}
     if(custom&&!/مشكلة|فنية|problem|technical/i.test(custom))lines.splice(1,0,custom);
+    var _schedOff=false;try{_schedOff=typeof window.cngIsDeliveryOn==='function'&&!window.cngIsDeliveryOn(new Date());}catch(e){}
+    if(_schedOff){var _h=window.cngDeliveryHours||{from:'13:00',to:'01:00'};
+      lines.splice(1,0,ar?('🛵 ساعات التوصيل: '+cngFmtHour(_h.from)+' – '+cngFmtHour(_h.to)):('🛵 Delivery hours: '+cngFmtHour(_h.from)+' – '+cngFmtHour(_h.to)));}
     var box=document.getElementById('cngDelOffLines');
     if(box){
       box.innerHTML='';
@@ -5673,9 +5680,10 @@ async function cngShortenUrl(u){
     try{on=window.cngIsDeliveryOn?window.cngIsDeliveryOn(new Date()):true;}catch(e){on=true;}
     if(!window.cngOnlineDeliveryOn())on=false;
     var note=document.getElementById('cngDeliveryOffNote');
-    if(note){note.hidden=on;if(!on)note.textContent=window.cngOnlineDeliveryOn()
-      ?tr('Delivery is not available right now.','التوصيل غير متاح الآن.')
-      :window.cngOnlineClosedMessage();}
+    if(note){note.hidden=on;if(!on){var _hh=window.cngDeliveryHours||{from:'13:00',to:'01:00'};
+      note.textContent=window.cngOnlineDeliveryOn()
+      ?tr('Delivery hours: '+cngFmtHour(_hh.from)+' – '+cngFmtHour(_hh.to)+'. Pickup from the shop is available.','ساعات التوصيل: '+cngFmtHour(_hh.from)+' – '+cngFmtHour(_hh.to)+'. الاستلام من المتجر متاح.')
+      :window.cngOnlineClosedMessage();}}
     var btn=document.getElementById('btnPlaceOrder');
     if(btn&&!window.cngOnlineDeliveryOn()&&window.cngFulfillmentChoice!=='pickup'){btn.style.opacity='.55';}
     else if(btn){btn.style.opacity='';}
