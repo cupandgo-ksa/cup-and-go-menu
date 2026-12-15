@@ -6749,7 +6749,7 @@ html[dir="rtl"] .header .header-actions .live-clock{right:auto!important;left:24
     (function(){
       function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
       function tr(en,ar){return (typeof isArabic!=='undefined'&&isArabic)?ar:en;}
-      function cngHistWaitMin(){try{if(typeof adminWaitTimeMin!=='undefined'&&adminWaitTimeMin)return Math.max(1,parseInt(adminWaitTimeMin)||15);}catch(e){}return 15;}
+      function cngHistWaitMin(o){var _b=15;try{if(typeof adminWaitTimeMin!=='undefined'&&adminWaitTimeMin)_b=Math.max(1,parseInt(adminWaitTimeMin)||15);}catch(e){}var _x=o?Math.max(0,Math.min(60,Math.floor(Number(o.extraMinutes)||0))):0;return _b+_x;}
 function cngHistTimerState(o){
 var ts=Number(o.timestamp||o.id||0);if(!ts)return null;
 /* Driver tapped Received/Delivered before the 15 min ended: the
@@ -6765,15 +6765,15 @@ return {msg:tr('Please collect your order at the counter.','يرجى استلا�
    shop presses Ready it stops and disappears; the tracking/delivery
    timer only starts when the driver presses On the way. */
 if(String(o.fulfillment||'').toLowerCase()==='delivery'&&String(o.status||'').toLowerCase()==='ready'){
-var _exp=Date.now()>=ts+cngHistWaitMin()*60000;
+var _exp=Date.now()>=ts+cngHistWaitMin(o)*60000;
 if(o.sentToDriver)return {label:tr('Driver on the way','السائق في الطريق إليك'),msg:tr('Your order is coming to you. The driver will call when he arrives.','طلبك قادم إليك. سيتصل بك السائق عند وصوله.'),pct:100,clock:'',onTheWay:true,expired:_exp};
 return {label:tr('Order ready','طلبك جاهز'),msg:tr('Your order is ready — the driver will leave soon.','طلبك جاهز — سيخرج السائق قريباً.'),pct:100,clock:'',readyPhase:true,expired:_exp};
 }
-        var total=cngHistWaitMin()*60000,readyAt=ts+total,remaining=readyAt-Date.now();
+        var total=cngHistWaitMin(o)*60000,readyAt=ts+total,remaining=readyAt-Date.now();
         var isDel=String(o.fulfillment||'')==='delivery';
         var driver=isDel?tr(' The driver will call you when he arrives.',' سيتصل بك السائق عند وصوله.'):'';
         var msg;
-        if(remaining>5*60000)msg=tr('Please wait a little — about '+cngHistWaitMin()+' minutes.','فضلاً انتظر قليلاً — حوالي '+cngHistWaitMin()+' دقيقة.')+driver;
+        if(remaining>5*60000)msg=(Number(o.extraMinutes)>0?tr('Time updated — we have many orders now. About '+cngHistWaitMin(o)+' minutes. Thank you for your patience ❤️','تم تحديث الوقت لأن لدينا طلبات كثيرة الآن. حوالي '+cngHistWaitMin(o)+' دقيقة. شكراً لصبرك ❤️'):tr('Please wait a little — about '+cngHistWaitMin(o)+' minutes.','فضلاً انتظر قليلاً — حوالي '+cngHistWaitMin(o)+' دقيقة.'))+driver;
         else if(remaining>0)msg=isDel?tr('Your order will reach you very soon.','طلبك سيصلك قريباً جداً.')+driver:tr('Your order will be ready very soon.','سيكون طلبك جاهزاً قريباً جداً.');
         else if(String(o.status||'new').toLowerCase()==='new')msg=tr('The shop has not confirmed your order yet — please contact the shop on WhatsApp.','لم يؤكد المتجر طلبك بعد — يرجى التواصل مع المتجر عبر واتساب.');
         else msg=isDel?tr('Your order should be ready — the shop will call you.','طلبك جاهز تقريباً — سيتصل بك المتجر.')+driver:tr('Your order should be ready — please check with the shop.','طلبك جاهز تقريباً — يرجى التواصل مع المتجر.');
@@ -6833,7 +6833,7 @@ return {label:tr('Order ready','طلبك جاهز'),msg:tr('Your order is ready 
 var CNG_CHECK_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="width:17px;height:17px;flex:0 0 auto"><path d="M4 12.5l5 5L20 6.5"/></svg>';
         var _pickR=String(o.fulfillment||'').toLowerCase()==='pickup';var t=document.getElementById('cngReceivedTitle');if(t)t.innerText=_pickR?tr('Sorry for the wait 🙏','نعتذر عن الانتظار 🙏'):tr('Sorry for the delay 🙏','نعتذر عن التأخير 🙏');
         var b=document.getElementById('cngReceivedBody');
-        if(b)b.innerHTML='<span class="cng-sorry-line l1">'+esc(tr('Your order is taking a little longer than '+cngHistWaitMin()+' minutes.','طلبك يستغرق وقتاً أطول قليلاً من '+cngHistWaitMin()+' دقيقة.'))+'</span>'
+        if(b)b.innerHTML='<span class="cng-sorry-line l1">'+esc(tr('Your order is taking a little longer than '+cngHistWaitMin(o)+' minutes.','طلبك يستغرق وقتاً أطول قليلاً من '+cngHistWaitMin(o)+' دقيقة.'))+'</span>'
           +'<span class="cng-sorry-line l2">'+esc(tr('Order #','رقم الطلب #'))+esc(short)+'</span>'
           +'<span class="cng-sorry-line l3">'+esc(tr('Please message us on WhatsApp — we will help you right away.','فضلاً راسلنا على واتساب — سنساعدك فوراً.'))+'</span>';
         var _ok=document.getElementById('cngReceivedOk');if(_ok)_ok.innerText=tr('OK','حسناً');
@@ -6913,7 +6913,7 @@ if(cngReceivedAsked(o))return;
           var boxes=area.querySelectorAll('.cng-live-timer');if(!boxes.length){if(window.__cngHistoryTimer){clearInterval(window.__cngHistoryTimer);window.__cngHistoryTimer=null;}return;}
           boxes.forEach(function(box){
             var ts=Number(box.getAttribute('data-cng-order-ts')||0);if(!ts)return;
-            var _k0=box.getAttribute('data-cng-order-key')||'';var _ord0=_k0?(window.cngOrderHistoryList||{})[_k0]:null;var st=cngHistTimerState({timestamp:ts,fulfillment:box.getAttribute('data-cng-fulfillment')||'delivery',status:_ord0?_ord0.status:'',sentToDriver:_ord0?_ord0.sentToDriver:false,receivedByCustomer:_ord0?_ord0.receivedByCustomer:false});if(!st)return;
+            var _k0=box.getAttribute('data-cng-order-key')||'';var _ord0=_k0?(window.cngOrderHistoryList||{})[_k0]:null;var st=cngHistTimerState({timestamp:ts,fulfillment:box.getAttribute('data-cng-fulfillment')||'delivery',status:_ord0?_ord0.status:'',sentToDriver:_ord0?_ord0.sentToDriver:false,receivedByCustomer:_ord0?_ord0.receivedByCustomer:false,extraMinutes:_ord0?_ord0.extraMinutes:0});if(!st)return;
             /* Received: NO timer in History either — remove the box now. */
             if(st.done){box.remove();return;}
             /* Pickup ready: swap countdown for the big counter code. */
@@ -7529,17 +7529,18 @@ if(cngReceivedAsked(o))return;
      terminal, so the contact button shows at once for it. The 1s tick
      re-checks this, so the button appears at expiry with no reload,
      and opening the app after expiry shows it immediately. */
-  function etaWaitMin(){
+  function etaWaitMin(o){
     var w=0;
     try{ w=parseInt((window.__latestCustomerSettings||{}).waitTime)||0; }catch(e){}
     if(!w){ try{ if(typeof adminWaitTimeMin!=='undefined') w=parseInt(adminWaitTimeMin)||0; }catch(e){} }
-    return Math.max(1,w||15);
+    var x=o?Math.max(0,Math.min(60,Math.floor(Number(o.extraMinutes)||0))):0;
+    return Math.max(1,w||15)+x;
   }
   function etaExpired(o){
     if(!o) return false;
     var ts=Number(o.timestamp||o.id||0);
     if(!ts) return false;
-    return Date.now()>=ts+etaWaitMin()*60000;
+    return Date.now()>=ts+etaWaitMin(o)*60000;
   }
   function waContactVisible(){
     if(curState==='rejected') return true;
@@ -7620,7 +7621,7 @@ if(cngReceivedAsked(o))return;
       /* Driver not sent yet: timer reads 00:00 (nothing elapsed) and the
          bike stays parked at the shop pin. */
       var timerEl=$('cngTrackTimer');
-      if(timerEl) timerEl.textContent='00:00 / 15:00';
+      if(timerEl) timerEl.textContent='00:00 / '+fmtClock(etaWaitMin(curOrder)*60);
       positionBike(0);
       return;
     }
@@ -7631,7 +7632,7 @@ if(cngReceivedAsked(o))return;
     var elapsed=curState==='delivered'?JOURNEY_MS:(sentAt?Math.max(0,Date.now()-sentAt):0);
     if(elapsed>JOURNEY_MS) elapsed=JOURNEY_MS;
     var timerEl=$('cngTrackTimer');
-    if(timerEl) timerEl.textContent=fmtClock(elapsed/1000)+' / 15:00';
+    if(timerEl) timerEl.textContent=fmtClock(elapsed/1000)+' / '+fmtClock(etaWaitMin(curOrder)*60);
     positionBike(elapsed/JOURNEY_MS);
   }
   function startTick(){
@@ -7688,7 +7689,7 @@ if(cngReceivedAsked(o))return;
       var _dr=$('cngTrackDriver'); if(_dr) _dr.style.display='none';
       renderSteps('preparing');
       stopRotation(); stopTick(); stopActivity();
-      var _timer=$('cngTrackTimer'); if(_timer) _timer.textContent='00:00 / 15:00';
+      var _timer=$('cngTrackTimer'); if(_timer) _timer.textContent='00:00 / '+fmtClock(etaWaitMin(order)*60);
       positionBike(0);
       return;
     }
