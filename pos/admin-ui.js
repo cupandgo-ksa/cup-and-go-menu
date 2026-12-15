@@ -1452,7 +1452,14 @@
      Items, same as computer. OFF = customer cannot order it
      online; counter sale unaffected. publicSettings/itemOff. */
   var ooItemOff = {}, ooItemsView = false, ooItemProducts = null,
-    ooItemSearch = '', ooItemBusy = {}, ooItemsError = false;
+    ooItemSearch = '', ooItemBusy = {}, ooItemsError = false,
+    ooItemsLoading = false, ooItemsLoadedAt = 0, ooItemsRedraw = null;
+  /* Speed (2026-12-15): slim cached item list, instant open. */
+  try {
+    var _oic = JSON.parse(localStorage.getItem('cngItemListCache') || 'null');
+    if (_oic && typeof _oic === 'object' && Object.keys(_oic).length)
+      ooItemProducts = _oic;
+  } catch (e) {}
   var ooMonth = ooDay.slice(0, 7);
   var ooReportTouched = false, ooReportViewKey = null;
   function ooT(en, arb) { return ui.getLang() === 'ar' ? arb : en; }
@@ -1703,9 +1710,9 @@
     });
   }
   function ooItemsHtml() {
-    if (!ooItemProducts)
+    if (!ooItemProducts && !ooItemsError)
       return '<p class="muted">' + ooT('Loading items…', 'جارٍ تحميل الأصناف…') + '</p>';
-    if (ooItemsError)
+    if (ooItemsError && !ooItemProducts)
       return '<p class="muted">' + ooT('Could not load items — check internet, then tap Items ON / OFF again.',
         'تعذر تحميل الأصناف — تحقق من الإنترنت ثم اضغط تشغيل / إيقاف الأصناف مجدداً.') + '</p>';
     var rows = OO.itemAvailabilityRows(ooItemProducts, ooItemOff);
@@ -1764,19 +1771,23 @@
         var key = b.dataset.ooItemoff, name = b.dataset.ooItemname;
         if (ooItemBusy[key]) return;
         var off = !OO.isItemOff(ooItemOff, key);
+        var prev = ooItemOff[key];
+        if (off) ooItemOff[key] = { off: true, name: name };
+        else delete ooItemOff[key];
         ooItemBusy[key] = 1; redraw();
         var req = off
           ? live.transport._db('PUT', 'publicSettings/itemOff/' + key,
               { off: true, name: String(name || '').slice(0, 100),
                 at: Date.now(), by: ooUserName() })
           : live.transport._db('DELETE', 'publicSettings/itemOff/' + key);
-        req.then(function (r) {
+        Promise.race([req, new Promise(function (_, rej) {
+          setTimeout(function () { rej(new Error('timeout')); }, 8000);
+        })]).then(function (r) {
           if (!r.ok) throw new Error('write');
-          if (off) ooItemOff[key] = { off: true, name: name };
-          else delete ooItemOff[key];
           msg(off ? ooT('OFF — customer cannot order: ', 'متوقف — لا يمكن للعميل طلب: ') + name
                   : ooT('ON — customer can order again: ', 'مفتوح — يمكن للعميل الطلب مجدداً: ') + name, 'ok');
         }).catch(function () {
+          if (prev) ooItemOff[key] = prev; else delete ooItemOff[key];
           msg(ooT('Could not save — check internet (cloud rules update may be needed)',
                   'تعذر الحفظ — تحقق من الإنترنت'), 'err');
         }).then(function () { delete ooItemBusy[key]; redraw(); });
@@ -1784,18 +1795,38 @@
     });
   }
   function ooLoadItems(redraw) {
-    if (ooItemProducts || !live.transport) return;
+    /* Preload (Mohammed 2026-12-15 17:41): called as soon as
+       Online Orders opens, so Items ON/OFF is instant. */
+    if (redraw) ooItemsRedraw = redraw;
+    if (ooItemsLoading || !live.transport) return;
+    if (ooItemProducts && Date.now() - ooItemsLoadedAt < 60000) return;
+    ooItemsLoading = true; ooItemsLoadedAt = Date.now();
     Promise.all([
       live.transport._get('products').catch(function () { return null; }),
       live.transport._get('publicSettings/itemOff').catch(function () { return null; })
     ]).then(function (r) {
-      if (r[0] && typeof r[0] === 'object') { ooItemProducts = r[0]; ooItemsError = false; }
-      else { ooItemProducts = {}; ooItemsError = true; }
-      if (r[1] && typeof r[1] === 'object') ooItemOff = r[1];
-      redraw();
-    });
+      if (r[0] && typeof r[0] === 'object') {
+        var slim = {};
+        Object.keys(r[0]).forEach(function (k) {
+          var v = r[0][k] || {};
+          slim[k] = { id: v.id, name: v.name, nameAr: v.nameAr,
+            category: v.category, price: v.price,
+            soldOut: v.soldOut === true,
+            customerUnavailable: v.customerUnavailable === true };
+        });
+        ooItemProducts = slim; ooItemsError = false;
+        try { localStorage.setItem('cngItemListCache', JSON.stringify(slim)); } catch (e) {}
+      } else if (!ooItemProducts) {
+        ooItemsError = true; ooItemsLoadedAt = 0; /* retry soon */
+      }
+      /* Never overwrite a switch just flipped. */
+      if (r[1] && typeof r[1] === 'object' &&
+          !Object.keys(ooItemBusy).length) ooItemOff = r[1];
+      if (ooItemsRedraw) ooItemsRedraw();
+    }).then(function () { ooItemsLoading = false; });
   }
   function ooCashierPage(el) {
+    ooLoadItems(null);
     function draw() {
       /* Driver chips only (Mohammed 2026-12-15 03:31): Ready /
          On the way / History. No New/Preparing — those live on
@@ -1850,7 +1881,6 @@
       var ib = el.querySelector('#ooItemsBtn');
       if (ib) ib.onclick = function () {
         ooItemsView = !ooItemsView;
-        if (ooItemsView) { ooItemProducts = null; ooItemsError = false; }
         draw(); if (ooItemsView) ooLoadItems(draw);
       };
       if (ooItemsView) ooBindItems(el, draw);
@@ -2211,16 +2241,20 @@
     return vs.filter(function (v) { return male.test(v.name || ''); })[0] ||
       vs.filter(function (v) { return !female.test(v.name || ''); })[0] || vs[0];
   }
-  function ooSpeakDriver(o) {
+  function ooSpeakDriver(o, early) {
     try {
       if (!('speechSynthesis' in window)) return;
       var speakNow = function () {
-        var text = 'Order ready. Take the order. Go quickly. ' +
-          'Give it to the customer. Order number ' +
-          String(o.key || '').slice(-6) + '. ' +
-          (o.items || []).map(function (i) {
-            return i.qty + ' ' + i.name; }).join(', ') +
-          '. Go now, please.';
+        var text = early
+          ? 'New order. Order number ' + OO.shortId(o) +
+            '. Please come to the shop now. The shop is making it. ' +
+            'When it is ready, take it to the customer.'
+          : 'Order ready. Take the order. Go quickly. ' +
+            'Give it to the customer. Order number ' +
+            OO.shortId(o) + '. ' +
+            (o.items || []).map(function (i) {
+              return i.qty + ' ' + i.name; }).join(', ') +
+            '. Go now, please.';
         var say = new SpeechSynthesisUtterance(text);
         say.lang = 'en-US'; say.rate = 0.9; say.pitch = 0.95; say.volume = 1;
         var mv = ooMaleVoice();
@@ -2266,19 +2300,116 @@
     };
     ooBind(back, function () { ooDriverPopup(null); ooAlertRender(); });
   }
+
+  /* Early driver alert (Mohammed 2026-12-15 17:46): the moment a
+     DELIVERY order arrives (New/Preparing, before computer Ready),
+     driver phone shows a glass popup + male English voice telling
+     him to come to the shop, so if he is outside he returns fast.
+     No Accept/Reject/Ready here — shop computer only. When the
+     computer presses Ready, the Ready popup takes over with the
+     only button: On the way. Pickup never alerts. Once per order
+     (remembered on this phone), recent orders only. */
+  var ooEarlySeen = {};
+  try { ooEarlySeen = JSON.parse(
+    localStorage.getItem('cngDriverEarlySeen') || '{}') || {}; } catch (e) {}
+  var ooEarlyPopupKey = null, ooEarlyLater = {};
+  function ooEarlyMark(key) {
+    ooEarlySeen[key] = Date.now();
+    var keys = Object.keys(ooEarlySeen);
+    if (keys.length > 200) keys.sort(function (a, b) {
+      return ooEarlySeen[a] - ooEarlySeen[b];
+    }).slice(0, keys.length - 200).forEach(function (k) {
+      delete ooEarlySeen[k]; });
+    try { localStorage.setItem('cngDriverEarlySeen',
+      JSON.stringify(ooEarlySeen)); } catch (e) {}
+  }
+  function ooEarlyOrders() {
+    return ooCache.filter(function (o) {
+      return o.fulfillment !== 'pickup' &&
+        (o.status === 'new' || o.status === 'preparing') &&
+        Date.now() - o.ts < 2 * 3600 * 1000;
+    }).sort(function (a, b) { return a.ts - b.ts; });
+  }
+  function ooEarlyPopup(o) {
+    var old = document.getElementById('ooEarlyPopup');
+    if (!o) { if (old) old.remove(); ooEarlyPopupKey = null; return; }
+    if (ooEarlyPopupKey === o.key && old) return;
+    ooEarlyPopupKey = o.key;
+    if (old) old.remove();
+    var back = document.createElement('div');
+    back.id = 'ooEarlyPopup';
+    back.style.cssText = 'position:fixed;inset:0;z-index:99997;display:flex;' +
+      'align-items:center;justify-content:center;padding:16px;overflow:auto;' +
+      'background:rgba(58,13,21,.38);backdrop-filter:blur(10px);' +
+      '-webkit-backdrop-filter:blur(10px)';
+    var items = (o.items || []).map(function (i) {
+      return '<div style="display:flex;justify-content:space-between;gap:12px;' +
+        'padding:7px 0;border-bottom:1px solid rgba(58,13,21,.10)">' +
+        '<span><b>' + i.qty + ' ×</b> ' + esc(i.name) + '</span></div>';
+    }).join('');
+    back.innerHTML = '<div style="width:min(440px,96vw);border-radius:26px;' +
+      'padding:22px 20px;text-align:center;color:#3a0d15;' +
+      'background:rgba(255,255,255,.82);border:1.5px solid rgba(201,162,75,.85);' +
+      'box-shadow:0 24px 60px rgba(58,13,21,.35);' +
+      'backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)">' +
+      '<div style="font-size:40px;line-height:1">🛵</div>' +
+      '<b style="font-size:22px;display:block;margin-top:8px">' +
+      ooT('New order — come to the shop', 'طلب جديد — تعال إلى المتجر') + '</b>' +
+      '<div style="font-size:17px;font-weight:900;color:#a31636;margin:6px 0">' +
+      ooT('Order', 'طلب') + ' #' + OO.shortId(o) + '</div>' +
+      '<small style="color:#7a6a6e;font-weight:700;display:block;margin-bottom:10px">' +
+      ooT('The shop is making it now. When it is ready, you will get the On the way button.',
+          'المتجر يجهّزه الآن. عندما يكون جاهزاً سيصلك زر في الطريق.') + '</small>' +
+      '<div style="text-align:start">' + items + '</div>' +
+      '<button type="button" data-oo-early-ok="1" style="display:block;width:100%;' +
+      'margin-top:16px;padding:14px;border:0;border-radius:16px;cursor:pointer;' +
+      'background:linear-gradient(135deg,#0a7a55,#065f43);color:#fff;' +
+      'font-size:16px;font-weight:900">' +
+      ooT('OK — coming', 'حسناً — قادم') + '</button></div>';
+    document.body.appendChild(back);
+    back.querySelector('[data-oo-early-ok]').onclick = function () {
+      ooEarlyLater[o.key] = Date.now();
+      ooEarlyPopupKey = null; back.remove(); ooAlertRender();
+    };
+  }
   function ooAlertRender() {
     var u = ui.getUser();
     if (!OO || !u || u.role !== 'employee' ||
         document.body.classList.contains('authMode')) {
-      ooPill.style.display = 'none'; ooDriverPopup(null); return;
+      ooPill.style.display = 'none'; ooDriverPopup(null);
+      if (typeof ooEarlyPopup === 'function') ooEarlyPopup(null);
+      return;
     }
     var ready = ooCache.filter(function (o) {
       return o.fulfillment !== 'pickup' && o.status === 'ready' &&
         !o.sentToDriver && Date.now() - o.ts < 12 * 3600 * 1000;
     });
-    if (!ready.length) {
-      ooPill.style.display = 'none'; ooDriverPopup(null); return;
+    var early = ooEarlyOrders();
+    var earlyNew = early.filter(function (o) { return !ooEarlySeen[o.key]; });
+    if (earlyNew.length) {
+      earlyNew.forEach(function (o) { ooEarlyMark(o.key); });
+      try { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); } catch (e) {}
+      if (!ready.length) ooSpeakDriver(earlyNew[0], true);
     }
+    if (!ready.length) {
+      ooDriverPopup(null);
+      var earlyPop = early.filter(function (o) {
+        return !(ooEarlyLater[o.key] &&
+          Date.now() - ooEarlyLater[o.key] < 10 * 60 * 1000);
+      })[0] || null;
+      ooEarlyPopup(earlyPop);
+      if (early.length) {
+        ooPill.style.display = 'inline-flex';
+        ooPill.innerHTML = ooT('New order — come to the shop',
+          'طلب جديد — تعال إلى المتجر') +
+          ' <span style="background:#a31636;color:#fff;border-radius:999px;' +
+          'min-width:22px;height:22px;display:inline-flex;align-items:center;' +
+          'justify-content:center;font-size:12px;padding:0 6px">' +
+          early.length + '</span>';
+      } else ooPill.style.display = 'none';
+      return;
+    }
+    ooEarlyPopup(null);
     ooPill.style.display = 'inline-flex';
     ooPill.innerHTML = ooT('Ready for delivery', 'جاهز للتوصيل') +
       ' <span style="background:#a31636;color:#fff;border-radius:999px;' +
