@@ -3071,6 +3071,9 @@ var diff = targetTime - Date.now();
                    never keep showing the old text. */
                 held.filter(o => cngOrderBelongsToThisCustomer(o,myPhone))
                     .sort((a,b)=>Number(b.timestamp||b.id||0)-Number(a.timestamp||a.id||0))
+                    .forEach(o => { try{if(typeof window.cngExtraTimePopup==='function')window.cngExtraTimePopup(o);}catch(e){} });
+                held.filter(o => cngOrderBelongsToThisCustomer(o,myPhone))
+                    .sort((a,b)=>Number(b.timestamp||b.id||0)-Number(a.timestamp||a.id||0))
                     .some(o => triggerStatusPopup(o));
                 held.filter(o => cngOrderBelongsToThisCustomer(o,myPhone) && String(o.status||'').toLowerCase() === 'cancelled' && cngRejectReason(o)).forEach(o => triggerRejectNotification(o));
             });
@@ -9401,6 +9404,54 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
 #orderSuccessModal .modal-box>div:nth-child(2) svg{animation:cngAlivePulse 1.5s ease-in-out infinite!important}
 #appDialogIcon svg{animation:cngAliveBounce 1.8s ease-in-out infinite!important}
 </style>
+
+<style id="cng-extra-time-glass">
+#cngExtraTimePopup{position:fixed;inset:0;z-index:2147483200;display:none;place-items:center;padding:20px;background:rgba(38,19,23,.28);-webkit-backdrop-filter:blur(14px) saturate(160%);backdrop-filter:blur(14px) saturate(160%)}
+#cngExtraTimePopup.show{display:grid}
+.cng-extra-box{width:min(330px,calc(100vw - 40px));padding:28px 22px;border-radius:32px;text-align:center;background:linear-gradient(155deg,rgba(255,255,255,.78),rgba(255,244,246,.52) 55%,rgba(255,255,255,.38));-webkit-backdrop-filter:blur(22px) saturate(190%);backdrop-filter:blur(22px) saturate(190%);border:1px solid rgba(255,255,255,.8);outline:1px solid rgba(201,162,39,.38);box-shadow:0 24px 60px rgba(90,7,22,.32),inset 0 1px 0 rgba(255,255,255,.95);animation:cngExtraIn .55s cubic-bezier(.22,1,.36,1) both;position:relative;overflow:hidden}
+.cng-extra-box:before{content:'';position:absolute;inset:-40% auto -40% -70%;width:45%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.55),transparent);transform:skewX(-18deg);animation:cngExtraSheen 2.8s ease-in-out infinite}
+@keyframes cngExtraIn{from{opacity:0;transform:translateY(26px) scale(.92)}to{opacity:1;transform:none}}
+@keyframes cngExtraSheen{0%,55%{left:-70%}100%{left:130%}}
+.cng-extra-icons{font-size:52px;line-height:1;display:flex;justify-content:center;gap:8px}
+.cng-extra-scooter{display:inline-block;animation:cngExtraRide 1.15s ease-in-out infinite}
+.cng-extra-clock{display:inline-block;animation:cngExtraClock 1.4s ease-in-out infinite}
+@keyframes cngExtraRide{0%,100%{transform:translateX(-7px) rotate(-3deg)}50%{transform:translateX(7px) translateY(-4px) rotate(3deg)}}
+@keyframes cngExtraClock{0%,100%{transform:rotate(-10deg) scale(1)}50%{transform:rotate(10deg) scale(1.1)}}
+.cng-extra-line{opacity:0;transform:translateY(12px);animation:cngExtraLine .55s ease forwards}
+.cng-extra-line:nth-child(2){animation-delay:.25s}.cng-extra-line:nth-child(3){animation-delay:.55s}.cng-extra-line:nth-child(4){animation-delay:.85s}.cng-extra-line:nth-child(5){animation-delay:1.1s}
+@keyframes cngExtraLine{to{opacity:1;transform:none}}
+.cng-extra-title{font-size:24px;font-weight:900;color:#783344;margin-top:14px}
+.cng-extra-sub{font-size:16px;line-height:1.65;color:#5f4a50;margin-top:8px}
+.cng-extra-time{font-size:42px;font-weight:950;color:#783344;margin:8px 0;animation:cngExtraPulse 1.5s ease-in-out infinite}
+@keyframes cngExtraPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}
+.cng-extra-ok{width:100%;border:0;border-radius:18px;padding:13px;background:#783344;color:#fff;font-size:16px;font-weight:900;box-shadow:0 10px 24px rgba(120,51,68,.28)}
+</style>
+<script id="cng-extra-time-popup">
+(function(){
+ function ar(){return document.documentElement.lang==='ar'||document.documentElement.dir==='rtl';}
+ function total(o){var w=15;try{w=parseInt((window.__latestCustomerSettings||{}).waitTime)||w;}catch(e){}return w+Math.max(0,Math.min(60,Math.floor(Number(o.extraMinutes)||0)));}
+ window.cngExtraTimePopup=function(o){
+  if(!o||o.id==null)return false;
+  var extra=Math.max(0,Math.min(60,Math.floor(Number(o.extraMinutes)||0)));
+  var st=String(o.status||'new').toLowerCase();
+  if(!extra||String(o.fulfillment||'').toLowerCase()==='pickup'||o.sentToDriver||['completed','cancelled'].includes(st))return false;
+  var ts=Number(o.timestamp||o.id||0);if(ts&&Date.now()-ts>2*3600*1000)return false;
+  var key=String(o.id)+':'+extra,list=[];
+  try{list=JSON.parse(localStorage.getItem('cng_extra_time_notified')||'[]');if(!Array.isArray(list))list=[];}catch(e){}
+  if(list.includes(key))return false;
+  list.push(key);try{localStorage.setItem('cng_extra_time_notified',JSON.stringify(list.slice(-60)));}catch(e){}
+  var pop=document.getElementById('cngExtraTimePopup');
+  if(!pop){pop=document.createElement('div');pop.id='cngExtraTimePopup';document.body.appendChild(pop);}
+  var mins=total(o),isAr=ar();
+  pop.innerHTML='<div class="cng-extra-box" dir="'+(isAr?'rtl':'ltr')+'"><div class="cng-extra-icons"><span class="cng-extra-scooter">🛵</span><span class="cng-extra-clock">⏱️</span></div><div class="cng-extra-line cng-extra-title">'+(isAr?'شكراً لصبرك ❤️':'Thank you for your patience ❤️')+'</div><div class="cng-extra-line cng-extra-sub">'+(isAr?'السائق في الخارج الآن، ولدينا طلبات كثيرة.<br>سيصل طلبك خلال حوالي':'Our driver is outside and we have many orders.<br>Your order will arrive in about')+'</div><div class="cng-extra-line cng-extra-time">'+mins+' '+(isAr?'دقيقة':'minutes')+'</div><button class="cng-extra-line cng-extra-ok" type="button">'+(isAr?'حسناً':'OK')+'</button></div>';
+  pop.classList.add('show');
+  pop.querySelector('button').onclick=function(){pop.classList.remove('show');};
+  pop.onclick=function(e){if(e.target===pop)pop.classList.remove('show');};
+  try{if(typeof playBeep==='function')playBeep();}catch(e){}
+  return true;
+ };
+})();
+</script>
 </body>
 </html>
 
