@@ -14,7 +14,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'cng-pos-pwa-v1.0.78-itempreload';
+var CACHE_VERSION = 'cng-pos-pwa-v1.0.79-driverearly';
 
 var APP_SHELL = [
   './',
