@@ -1063,11 +1063,11 @@
       }).catch(function () {}).then(function () { presenceBusy = false; });
     }
     sendPresence();
-    setInterval(sendPresence, 15000);
+    setInterval(sendPresence, 5000);
     document.addEventListener('visibilitychange', function () {
       if (!document.hidden) sendPresence();
     });
-    window.addEventListener('online', function () { flushAll(); syncCatalog(); refreshHeaderStatus(); });
+    window.addEventListener('online', function () { flushAll(); syncCatalog(); refreshHeaderStatus(); sendPresence(); });
     window.addEventListener('offline', function () { headerState('no-internet'); });
   }
 
