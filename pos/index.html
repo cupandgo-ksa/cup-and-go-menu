@@ -1008,7 +1008,7 @@ $('rcPrintBtn').onclick=()=>{
  $('rcNewBtn').textContent=t('newOrder');
  const status=currentOrder.status||'queued';
  updateReceiptAnimStatus(status);
- if(['received_by_shop','claimed','held_for_admin'].indexOf(status)>-1)sendPrintInside();
+ if(['received_by_shop','held_for_admin','received_print_failed'].indexOf(status)>-1)sendPrintInside();
  else if(window.CNG_LIVE&&CNG_LIVE.flushCurrent)CNG_LIVE.flushCurrent(currentOrder);
  else if(status==='printed_inside')updateReceiptAnimStatus(status);
 };

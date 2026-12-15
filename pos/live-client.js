@@ -465,6 +465,31 @@
       });
       var rest = queuedOrders();
       return Promise.all(rest.map(function (o) { return pollOrder(o); }));
+    }).then(function () {
+      /* Pending-print recovery (live 2026-12-15, 2 receipts stuck
+         Received by shop / No internet): periodic refresh never
+         flushed the reprint command outbox, and a resubmit duplicate
+         heals the ack only — print never happened. Now: orders the
+         shop received where Print was chosen get ONE reprint command
+         queued (deduped against the outbox) and commands flush on
+         every refresh, so connection returning prints once, same
+         invoice, no duplicate sale. */
+      try {
+        var pendingCmds = client.commandOutbox ? client.commandOutbox() : [];
+        queuedOrders().forEach(function (o) {
+          if (o.printChoice !== 'print') return;
+          if (o.status !== 'received_by_shop' &&
+              o.status !== 'received_print_failed') return;
+          var exists = pendingCmds.some(function (c) {
+            return c.type === 'receipt.reprint' && c.payload &&
+              c.payload.idempotencyKey === o.idempotencyKey;
+          });
+          if (!exists && client.session) {
+            try { client.queueReprint(o.invoice, o.idempotencyKey); } catch (e) {}
+          }
+        });
+      } catch (e) {}
+      return flushCommands();
     }).then(function () { return queuedOrders(); })
     .catch(function () { return queuedOrders(); })
     .then(function (r) { refreshWork = null; return r; });
@@ -547,11 +572,29 @@
         .then(function () { emitStatus(order, order.status, order.invoice); });
     }
     if (!order.invoice && !order.noPrintFinal &&
-        order.status !== 'received_by_shop') {
-      /* Queued / not received yet: Reprint inside resubmits the SAME
-         idempotency key — computer books + prints once, Admin and
-         employee alike. Never a second sale. */
-      return retry(order).then(function () { return { ok: true, queued: true }; });
+        order.status !== 'received_by_shop' &&
+        order.status !== 'received_print_failed') {
+      /* Queued/claimed, not received yet (live 2026-12-15: Print tap
+         was consumed here, retry only resubmitted, and the UI's
+         printSentFor guard then blocked the real print command
+         forever — mobile print never printed). Wait for the shop to
+         receive/book it, THEN queue the real print command once. */
+      return retry(order).then(function () {
+        return new Promise(function (resolve) {
+          var tries = 0;
+          (function wait() {
+            if (order.invoice || order.status === 'received_by_shop' ||
+                order.status === 'received_print_failed' ||
+                order.status === 'printed_inside' || tries >= 45) {
+              if (order.status === 'printed_inside')
+                return resolve({ ok: true, status: 'printed_inside' });
+              return resolve(reprint(order));
+            }
+            tries += 1;
+            setTimeout(function () { pollOrder(order).then(wait, wait); }, 2000);
+          })();
+        });
+      });
     }
     /* Employee + Admin alike: receipt.reprint is a staff command; the
        shop computer authorizes device + staff and audits the reprint.
@@ -1002,9 +1045,28 @@
     });
     window.addEventListener('focus', refreshHeaderStatus);
     setInterval(function () {
-      if ((client.session || savedSession()) && queuedOrders().length)
+      if ((client.session || savedSession()) &&
+          (queuedOrders().length ||
+           (client.commandOutbox && client.commandOutbox().length)))
         refreshStatuses();
     }, 20000);
+    /* Phone presence heartbeat (15s): computer pill shows Mobile
+       online ONLY while this is fresh — never fake green. */
+    var presenceBusy = false;
+    function sendPresence() {
+      if (presenceBusy || cfg.transport !== 'firebase' ||
+          !transport.setMobilePresence || document.hidden) return;
+      if (!(client.session || savedSession())) return;
+      presenceBusy = true;
+      ensureStaffSession().then(function () {
+        return transport.setMobilePresence(client.deviceId);
+      }).catch(function () {}).then(function () { presenceBusy = false; });
+    }
+    sendPresence();
+    setInterval(sendPresence, 15000);
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden) sendPresence();
+    });
     window.addEventListener('online', function () { flushAll(); syncCatalog(); refreshHeaderStatus(); });
     window.addEventListener('offline', function () { headerState('no-internet'); });
   }

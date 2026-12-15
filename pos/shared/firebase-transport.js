@@ -570,6 +570,14 @@
       if (!r.ok) throw new Error('setComputerStatus failed ' + r.status);
       return wire;
     }
+    async setMobilePresence(deviceId) {
+      const id = this._requireIdentity();
+      const wire = { online: true, updatedAt: Date.now(), staffId: id.staffId || '' };
+      const r = await this._db('PUT', P.mobilePresence + '/' + deviceId, wire);
+      if (!r.ok) throw new Error('setMobilePresence failed ' + r.status);
+      return wire;
+    }
+    async getMobilePresence() { return this._get(P.mobilePresence); }
     async getComputerStatus() {
       if (!this.computerUid) throw new Error('computerUid config required (from pairing bundle)');
       return this._get(P.computerStatus + '/' + this.computerUid);

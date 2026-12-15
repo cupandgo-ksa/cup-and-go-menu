@@ -31,6 +31,7 @@
     hardwareCommands: 'posCommands',
     catalog: 'posCatalog/current',
     computerStatus: 'posComputerStatus',
+    mobilePresence: 'posMobilePresence',
     receipts: 'posReceipts',
     reports: 'posReports',
     holdBills: 'posHoldBills',
