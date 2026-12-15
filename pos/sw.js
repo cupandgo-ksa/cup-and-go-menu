@@ -14,7 +14,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'cng-pos-pwa-v1.0.93-authguard';
+var CACHE_VERSION = 'cng-pos-pwa-v1.0.94-freezefix';
 
 var APP_SHELL = [
   './',

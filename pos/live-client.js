@@ -1120,8 +1120,12 @@
     var ring = state === 'online' ? 'rgba(34,181,115,.45)'
       : state === 'no-internet' ? 'rgba(224,138,0,.45)' : 'rgba(217,58,43,.45)';
     headerStateNow = state;
-    pill.textContent = text;
-    if (dot) {
+    /* Change-only writes: same-value textContent/style writes every
+       3s poll fed the language MutationObserver + repaint churn
+       (freeze reports, mobile + iPhone PWA 2026-12-16). */
+    if (pill.textContent !== text) pill.textContent = text;
+    if (dot && dot.dataset.cngState !== state) {
+      dot.dataset.cngState = state;
       dot.style.background = color;
       dot.style.setProperty('--dot-ring', ring);
     }

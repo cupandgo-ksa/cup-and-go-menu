@@ -2347,6 +2347,10 @@
     if (window.CNG_ADMIN) window.CNG_ADMIN.open('online-orders');
   };
   document.body.appendChild(ooPill);
+  function ooPillSet(html) {
+    if (ooPill._cngHtml === html) return;
+    ooPill._cngHtml = html; ooPill.innerHTML = html;
+  }
   /* Driver voice (Mohammed 2026-12-15 06:09 + 18:20): a MALE
      English voice on the driver phone, simple clear words.
      APK: native Android TextToSpeech through CupGoApp.speakEnglish
@@ -2600,21 +2604,21 @@
       ooEarlyPopup(earlyPop);
       if (early.length) {
         ooPill.style.display = 'inline-flex';
-        ooPill.innerHTML = ooT('New order — come to the shop',
+        ooPillSet(ooT('New order — come to the shop',
           'طلب جديد — تعال إلى المتجر') +
           ' <span style="background:#a31636;color:#fff;border-radius:999px;' +
           'min-width:22px;height:22px;display:inline-flex;align-items:center;' +
           'justify-content:center;font-size:12px;padding:0 6px">' +
-          early.length + '</span>';
+          early.length + '</span>');
       } else ooPill.style.display = 'none';
       return;
     }
     ooEarlyPopup(null);
     ooPill.style.display = 'inline-flex';
-    ooPill.innerHTML = ooT('Order for delivery', 'طلب للتوصيل') +
+    ooPillSet(ooT('Order for delivery', 'طلب للتوصيل') +
       ' <span style="background:#a31636;color:#fff;border-radius:999px;' +
       'min-width:22px;height:22px;display:inline-flex;align-items:center;' +
-      'justify-content:center;font-size:12px;padding:0 6px">' + ready.length + '</span>';
+      'justify-content:center;font-size:12px;padding:0 6px">' + ready.length + '</span>');
     var unseen = ready.filter(function (o) { return !ooSeen[o.key]; });
     if (unseen.length) {
       unseen.forEach(function (o) { ooSeen[o.key] = 1; });
@@ -4355,7 +4359,7 @@
      rotating status, re-rendered sectors) via MutationObserver.
      Receipt/print areas are skipped: receipts stay bilingual. */
   function cngLangEngine(dict, getLang) {
-    var SKIP = '#printArea,.receipt,.receiptWrap,#rcPaper,#ohReceipt,script,style,[data-no-i18n]';
+    var SKIP = '#printArea,.receipt,.receiptWrap,#rcPaper,#ohReceipt,#clock,#shopStatusText,script,style,[data-no-i18n]';
     function norm(s) { return String(s).replace(/\s+/g, ' ').trim(); }
     var fwd = {}, rev = {};
     Object.keys(dict).forEach(function (k) {
@@ -4536,15 +4540,44 @@
     }
     function flush() {
       queued = false;
-      var nodes = pending; pending = [];
+      /* Dedupe + time-slice (freeze fix 2026-12-16): a big render
+         queued hundreds of nodes and one synchronous walk locked
+         the main thread (screen stood still, close/reopen only).
+         Process ~8ms slices, yielding between, so taps/scroll
+         always get through; remaining nodes re-queue. */
+      var seen = new Set(), nodes = [];
+      pending.forEach(function (n) {
+        if (n && !seen.has(n)) { seen.add(n); nodes.push(n); }
+      });
+      /* Drop descendants of a queued ancestor: applyNode(ancestor)
+         already walks its whole subtree, so re-walking every child
+         was the same big render paid many times over. */
+      nodes = nodes.filter(function (n) {
+        var a = n.parentNode;
+        while (a) { if (seen.has(a)) return false; a = a.parentNode; }
+        return true;
+      });
+      pending = [];
       var ar = getLang() === 'ar';
       if (obs) obs.disconnect();
-      try { nodes.forEach(function (n) { if (n.isConnected !== false) applyNode(n, ar); }); } catch (e) {}
+      var i = 0, t0 = Date.now();
+      try {
+        while (i < nodes.length) {
+          var n = nodes[i++];
+          if (n.isConnected !== false) applyNode(n, ar);
+          if (i < nodes.length && Date.now() - t0 > 8) break;
+        }
+      } catch (e) {}
       observe();
+      if (i < nodes.length) {
+        pending = nodes.slice(i).concat(pending);
+        if (!queued) { queued = true; setTimeout(flush, 16); }
+      }
     }
     if (window.MutationObserver && document.body) {
       obs = new MutationObserver(function (muts) {
         muts.forEach(function (m) {
+          if (pending.length > 4000) return;
           if (m.type === 'childList') m.addedNodes.forEach(function (n) { pending.push(n); });
           else pending.push(m.target);
         });
