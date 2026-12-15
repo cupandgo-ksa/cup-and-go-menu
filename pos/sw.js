@@ -14,7 +14,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'cng-pos-pwa-v1.0.90-instantprint2';
+var CACHE_VERSION = 'cng-pos-pwa-v1.0.91-langoffline';
 
 var APP_SHELL = [
   './',

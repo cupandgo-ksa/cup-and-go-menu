@@ -1150,7 +1150,7 @@ html.lang-ar .bottom-nav .nav-item span:last-child{direction:rtl!important;unico
         <div class="cng-trk-activity" id="cngTrackActivity" style="display:none"><span class="cng-trk-act-dot"></span><span class="cng-trk-act-text" id="cngTrackActivityText"></span></div>
         <div class="cng-rejected-art" id="cngRejectedArt" aria-hidden="true" style="display:none"><span class="cng-rej-cross" aria-hidden="true"><svg viewBox="0 0 96 96"><circle cx="48" cy="48" r="34" fill="rgba(225,29,72,.10)" stroke="#e11d48" stroke-width="5"/><path d="M34 34l28 28M62 34L34 62" fill="none" stroke="#e11d48" stroke-width="8" stroke-linecap="round"/></svg></span><span class="cng-rej-spark s1">✦</span><span class="cng-rej-spark s2">✦</span><svg viewBox="0 0 96 96" role="img"><defs><radialGradient id="cngRejFace" cx=".35" cy=".28" r=".85"><stop offset="0" stop-color="#fff7c2"/><stop offset=".55" stop-color="#ffd84d"/><stop offset="1" stop-color="#f2b705"/></radialGradient><linearGradient id="cngRejRing" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e8c766"/><stop offset=".5" stop-color="#a34a5e"/><stop offset="1" stop-color="#783344"/></linearGradient></defs><g class="cng-rej-head"><circle cx="46" cy="52" r="32" fill="url(#cngRejFace)" stroke="url(#cngRejRing)" stroke-width="3.5"/><ellipse cx="34" cy="34" rx="14" ry="7" fill="rgba(255,255,255,.55)" transform="rotate(-18 34 34)"/><path d="M25 43q7-6 13-2M54 41q6-4 13 2" fill="none" stroke="#7a4b00" stroke-width="3.4" stroke-linecap="round"/><g class="cng-rej-eyes"><ellipse cx="34" cy="51" rx="4.2" ry="6" fill="#4a2c00"/><ellipse cx="59" cy="51" rx="4.2" ry="6" fill="#4a2c00"/><circle cx="35.5" cy="48.5" r="1.4" fill="#fff"/><circle cx="60.5" cy="48.5" r="1.4" fill="#fff"/></g><ellipse cx="27" cy="63" rx="6" ry="3.6" fill="rgba(244,114,182,.38)"/><ellipse cx="66" cy="63" rx="6" ry="3.6" fill="rgba(244,114,182,.38)"/><path class="cng-rej-mouth" d="M35 74q11-10 22 0" fill="none" stroke="#7a4b00" stroke-width="4" stroke-linecap="round"/></g><path class="cng-rej-tear" d="M22 55c4 6 6 9 6 12a6 6 0 1 1-12 0c0-3 2-6 6-12Z" fill="#38bdf8" stroke="#0284c7" stroke-width="1.2"/><g class="cng-rej-x"><circle cx="76" cy="24" r="14" fill="#e11d48" stroke="#fff" stroke-width="3"/><path d="M70 18l12 12M82 18L70 30" stroke="#fff" stroke-width="4" stroke-linecap="round"/></g></svg></div>
         <div class="cng-trk-title" id="cngTrackTitle">طلبك في الطريق</div>
-        <div class="cng-trk-sub" id="cngTrackSub">قادم إليك مباشرة من Cup and Go</div>
+        <div class="cng-trk-sub" id="cngTrackSub">قادم إليك مباشرة من كوب أند جو</div>
         <div class="cng-trk-driver" id="cngTrackDriver" style="display:none">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
           <span id="cngTrackDriverLbl">السائق:</span>&nbsp;<b id="cngTrackDriverName"></b>
@@ -1672,7 +1672,44 @@ html.lang-ar .bottom-nav .nav-item span:last-child{direction:rtl!important;unico
 
         const MY_QR_MENU_LINK = "https://cupandgoksa.com/menu/";
         const firebaseConfig = { apiKey: "AIzaSyAoYsT80oNc505TgobYwTv0T7YfUF_fWRs", authDomain: "cup-and-go-pos-e0ad1.firebaseapp.com", databaseURL: "https://cup-and-go-pos-e0ad1-default-rtdb.firebaseio.com", projectId: "cup-and-go-pos-e0ad1" };
-        firebase.initializeApp(firebaseConfig); const cngCustomerRawDb=firebase.database();
+        /* OFFLINE LANGUAGE (Mohammed 2026-12-16): Arabic/English must work
+           with NO internet, instantly, everywhere. The dictionary + sweep
+           pairs are bundled in this file, but this line used to throw when
+           the Firebase CDN scripts were not cached/reachable offline —
+           killing the WHOLE main script (toggle, popups, everything).
+           Now a failed/missing Firebase installs a local stub: reads
+           resolve empty, listeners stay silent, writes reject (existing
+           outbox/WhatsApp fallback handles orders), and every local
+           surface — language toggle first — keeps working offline.
+           Online path is byte-for-byte the real Firebase as before. */
+        const cngCustomerRawDb=(function(){
+          try{
+            firebase.initializeApp(firebaseConfig);
+            if(typeof firebase.database!=='function'||typeof firebase.auth!=='function')throw new Error('firebase incomplete');
+            return firebase.database();
+          }catch(e){
+            var snap={val:function(){return null;},exists:function(){return false;},forEach:function(){},key:null};
+            var ref=function(){return {
+              on:function(ev,cb){return cb;},off:function(){},
+              once:function(){return Promise.resolve(snap);},
+              update:function(){return Promise.reject(new Error('offline'));},
+              set:function(){return Promise.reject(new Error('offline'));},
+              remove:function(){return Promise.reject(new Error('offline'));},
+              push:function(){return {key:'offline-'+Date.now(),set:function(){return Promise.reject(new Error('offline'));}};},
+              child:function(){return ref();},
+              orderByChild:function(){return ref();},orderByKey:function(){return ref();},
+              equalTo:function(){return ref();},limitToLast:function(){return ref();},limitToFirst:function(){return ref();}
+            };};
+            var raw={ref:ref};
+            try{window.firebase={initializeApp:function(){},
+              database:Object.assign(function(){return raw;},{ServerValue:{increment:function(n){return n;}}}),
+              auth:function(){return {currentUser:null,
+                signInWithEmailAndPassword:function(){return Promise.reject(new Error('offline'));},
+                createUserWithEmailAndPassword:function(){return Promise.reject(new Error('offline'));}};}};}catch(_){}
+            window.__cngOfflineStub=true;
+            return raw;
+          }
+        })();
 let cngCustomerUid='';
 // Silent guest identity (no login screen): the Firebase rules only let a
 // password-signed-in user write an order, so the app provisions one
@@ -2630,8 +2667,8 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
                         grid.innerHTML += `<div class="cat-heading">${dispName}</div>`; renderProductsToGrid(catProds, grid); 
                     } 
                 });
-                if(!hasAnyItems) grid.innerHTML = `<p style="color:var(--muted);grid-column:span 2;text-align:center;">No items found.</p>`;
-            } else { let filtered = menuProducts.filter(p => customerProductCategory(p) === activeCategory); if(filtered.length === 0) { grid.innerHTML = `<p style="color:var(--muted);grid-column:span 2;text-align:center;">No items found.</p>`; return; } renderProductsToGrid(filtered, grid); }
+                if(!hasAnyItems) grid.innerHTML = `<p style="color:var(--muted);grid-column:span 2;text-align:center;">${isArabic?'لا توجد أصناف.':'No items found.'}</p>`;
+            } else { let filtered = menuProducts.filter(p => customerProductCategory(p) === activeCategory); if(filtered.length === 0) { grid.innerHTML = `<p style="color:var(--muted);grid-column:span 2;text-align:center;">${isArabic?'لا توجد أصناف.':'No items found.'}</p>`; return; } renderProductsToGrid(filtered, grid); }
         }
         function renderProductsToGrid(itemsArray, gridElement) {
             itemsArray.forEach((p, index) => {
@@ -2788,11 +2825,11 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
                 var _cngB20Off = (window.cngOffersMap||{})[_cngB20OKey];
                 var _cngB20OffEnabled = _cngB20Off && (_cngB20Off.enabled===true || _cngB20Off.enabled==='true' || _cngB20Off.enabled===1);
                 var _cngB20OffPrice = _cngB20Off ? Number(_cngB20Off.price||0) : NaN;
-                if(!_cngB20Off || !_cngB20OffEnabled || Number(_cngB20OffPrice)!==Number(item.price) || !Number.isInteger(Number(item.qty)) || Number(item.qty)<1 || Number(item.qty)>99){ showToast('An item changed. Refresh the menu and check your cart.'); return; }
+                if(!_cngB20Off || !_cngB20OffEnabled || Number(_cngB20OffPrice)!==Number(item.price) || !Number.isInteger(Number(item.qty)) || Number(item.qty)<1 || Number(item.qty)>99){ showToast(isArabic?'تغيّر أحد الأصناف. حدّث القائمة وتحقق من سلتك.':'An item changed. Refresh the menu and check your cart.'); return; }
                 verifiedItems.push({id:String(item.id), name:String(_cngB20Off.name || _cngB20Off.nameAr || item.name || ''), price:Number(_cngB20OffPrice), qty:Number(item.qty), note:String(item.note||''), isOffer:true, offerKey:_cngB20OKey});
                 continue;
               }
-              const entry=Object.entries(cngCatalog).find(([key,p])=>p&&String(p.id)===String(item.id));/* FIX BATCH 11 — the expected price is size-aware: a Large Hot Chocolate is 13.75, not the catalog 10.00. */var _exp=Number(entry?entry[1].price:NaN);if(entry&&window.cngExpectedItemPrice){try{_exp=window.cngExpectedItemPrice(entry[1],item);}catch(e){}}if(!entry||Number(_exp)!==Number(item.price)||entry[1].soldOut===true||entry[1].customerUnavailable===true||(window.cngItemOff&&window.cngItemOff[entry[0]]&&(window.cngItemOff[entry[0]]===true||window.cngItemOff[entry[0]].off===true))||!Number.isInteger(Number(item.qty))||Number(item.qty)<1||Number(item.qty)>99){showToast('An item changed. Refresh the menu and check your cart.');return;}verifiedItems.push({id:entry[1].id,productKey:entry[0],name:String(entry[1].name||item.name),price:Number(_exp),qty:Number(item.qty),note:String(item.note||''),...(item.flavour?{flavour:String(item.flavour)}:{}),...(item.size?{size:String(item.size)}:{})});
+              const entry=Object.entries(cngCatalog).find(([key,p])=>p&&String(p.id)===String(item.id));/* FIX BATCH 11 — the expected price is size-aware: a Large Hot Chocolate is 13.75, not the catalog 10.00. */var _exp=Number(entry?entry[1].price:NaN);if(entry&&window.cngExpectedItemPrice){try{_exp=window.cngExpectedItemPrice(entry[1],item);}catch(e){}}if(!entry||Number(_exp)!==Number(item.price)||entry[1].soldOut===true||entry[1].customerUnavailable===true||(window.cngItemOff&&window.cngItemOff[entry[0]]&&(window.cngItemOff[entry[0]]===true||window.cngItemOff[entry[0]].off===true))||!Number.isInteger(Number(item.qty))||Number(item.qty)<1||Number(item.qty)>99){showToast(isArabic?'تغيّر أحد الأصناف. حدّث القائمة وتحقق من سلتك.':'An item changed. Refresh the menu and check your cart.');return;}verifiedItems.push({id:entry[1].id,productKey:entry[0],name:String(entry[1].name||item.name),price:Number(_exp),qty:Number(item.qty),note:String(item.note||''),...(item.flavour?{flavour:String(item.flavour)}:{}),...(item.size?{size:String(item.size)}:{})});
             }
             if(!verifiedItems.length)return;
             let btn = document.getElementById('btnPlaceOrder'); btn.innerText = "Processing..."; btn.disabled = true;
@@ -3035,7 +3072,7 @@ var diff = targetTime - Date.now();
                 let allCompleted = [...todayOrds,...privateHist]; pastHist.forEach(d => { if(d.ordersData) allCompleted = allCompleted.concat(d.ordersData); });
                 const unique={};allCompleted.forEach(o=>{if(o?.id)unique[String(o.id)]=o;});
                 let myPast = Object.values(unique).filter(o => cngOrderBelongsToThisCustomer(o,phone)).sort((a,b)=>(b.timestamp||b.id||0)-(a.timestamp||a.id||0));
-                if(myPast.length === 0) pastArea.innerHTML = `<p style="color:var(--muted); text-align:center;">No past orders.</p>`;
+                if(myPast.length === 0) pastArea.innerHTML = `<p style="color:var(--muted); text-align:center;">${isArabic?'لا توجد طلبات سابقة.':'No past orders.'}</p>`;
                 else {
                     let html = '';
                     myPast.forEach(o => {
@@ -3146,25 +3183,29 @@ var diff = targetTime - Date.now();
             return (T[kind]||T.deliveryReady)[isArabic?'ar':'en'];
         }
         function cngRenderStatusPopup(o,kind){
+            /* Glitch fix 2026-12-16: write ONLY what changed. innerText /
+               style.display with the same value still replaces text nodes
+               and repaints the glass card on every Firebase snapshot. */
             var txt=cngStatusPopupText(o,kind);
             var terminal=(kind==='delivered'||kind==='collected');
-            var title=document.getElementById('lblReadyAlert');if(title)title.innerText=txt[0];
-            var sub=document.getElementById('lblReadySub');if(sub)sub.innerText=txt[1];
-            var bell=document.getElementById('readyBellIcon');if(bell)bell.style.display=terminal?'none':'';
-            var check=document.getElementById('readyCheckIcon');if(check)check.style.display=terminal?'':'none';var _hap=document.getElementById('cngHappyArt');if(_hap)_hap.style.display=terminal?'grid':'none';
+            var _t=function(el,v){if(el&&el.textContent!==v)el.textContent=v;};
+            var _d=function(el,v){if(el&&el.style.display!==v)el.style.display=v;};
+            _t(document.getElementById('lblReadyAlert'),txt[0]);
+            _t(document.getElementById('lblReadySub'),txt[1]);
+            _d(document.getElementById('readyBellIcon'),terminal?'none':'');
+            _d(document.getElementById('readyCheckIcon'),terminal?'':'none');
+            _d(document.getElementById('cngHappyArt'),terminal?'grid':'none');
             var ok=document.getElementById('btnReadyOk');
-            if(ok){ok.style.display=terminal?'none':'';ok.innerText=isArabic?'حسناً!':'Got it!';}
+            if(ok){_d(ok,terminal?'none':'');_t(ok,isArabic?'حسناً!':'Got it!');}
             var hist=document.getElementById('btnReadyHistory');
-            if(hist){hist.style.display=terminal?'':'none';hist.innerText=isArabic?'سجل الطلبات':'View History';}
+            if(hist){_d(hist,terminal?'':'none');_t(hist,isArabic?'سجل الطلبات':'View History');}
             var codeWrap=document.getElementById('readyOrderCodeWrap');
             if(codeWrap){
                 if(kind==='pickupReady'){
-                    var codeLbl=document.getElementById('readyOrderCodeLbl');
-                    if(codeLbl)codeLbl.innerText=isArabic?'أظهر هذا الرقم عند الكاونتر':'Show this number at the counter';
-                    var codeEl=document.getElementById('readyOrderCode');
-                    if(codeEl)codeEl.innerText='#'+window.cngOrderCode(o.id);
-                    codeWrap.style.display='';
-                }else codeWrap.style.display='none';
+                    _t(document.getElementById('readyOrderCodeLbl'),isArabic?'أظهر هذا الرقم عند الكاونتر':'Show this number at the counter');
+                    _t(document.getElementById('readyOrderCode'),'#'+window.cngOrderCode(o.id));
+                    _d(codeWrap,'');
+                }else _d(codeWrap,'none');
             }
             return txt;
         }
@@ -3185,6 +3226,9 @@ var diff = targetTime - Date.now();
             var open=window.__cngStatusPopup;
             var pop=document.getElementById('readyPopup');
             var openSame=!!(open&&pop&&pop.classList.contains('show')&&String(open.orderId)===String(o.id));
+            /* Same order + same kind already on screen: a repeat snapshot
+               must not re-render / restart anything (flicker). */
+            if(openSame&&open.kind===kind){open.order=o;return true;}
             if(terminal){try{if(typeof window.cngStopEtaTimer==='function')window.cngStopEtaTimer(o.fulfillment,o.id);}catch(e){}}
             if(kind==='pickupReady'){try{if(typeof window.cngPickupReadyStopTimer==='function')window.cngPickupReadyStopTimer(o.id);}catch(e){}}
             if(list.includes(key)&&!(openSame&&open.kind!==kind))return false;
@@ -3211,7 +3255,7 @@ var diff = targetTime - Date.now();
             var txt=cngRenderStatusPopup(o,kind);
             if(pop)pop.classList.add('show');
             /* Sequence: tick draws first, then the 3D happy emoji pops. */
-            if(terminal&&pop){var _rb=pop.querySelector('.ready-box');if(_rb){_rb.classList.remove('cng-seq-rec');void _rb.offsetWidth;_rb.classList.add('cng-seq-rec');}}
+            if(terminal&&pop&&!(openSame&&open.kind===kind)){var _rb=pop.querySelector('.ready-box');if(_rb&&!_rb.classList.contains('cng-seq-rec')){_rb.classList.remove('cng-seq-rec');void _rb.offsetWidth;_rb.classList.add('cng-seq-rec');}}
             if(!already){playBeep();addNotification(txt[2]);}
             /* voice: cngAnnounceOrderStatuses speaks every status in Arabic */
             try{fetchOrderHistory();}catch(e){}
@@ -4003,7 +4047,13 @@ body.cng-modal-open{overflow:hidden!important}
     if(box)box.scrollTop=0;
     document.body.classList.add('cng-modal-open');
     if(id==='notifModal' && typeof renderNotifs==='function')renderNotifs();
-    requestAnimationFrame(()=>requestAnimationFrame(()=>m.classList.add('open')));
+    /* Glitch fix 2026-12-16: sequence token — a close that lands before
+       these frames must not let the stale rAF re-add 'open' (popup
+       blinking back), and a reopen must cancel the pending hide. */
+    const mySeq=(m.__cngModalSeq=(m.__cngModalSeq||0)+1);
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{
+      if(m.__cngModalSeq===mySeq && m.style.display==='flex')m.classList.add('open');
+    }));
   };
 
   window.closeModal=function(id){
@@ -4011,14 +4061,19 @@ body.cng-modal-open{overflow:hidden!important}
     if(id==='orderSuccessModal'){try{if(typeof etaInterval!=='undefined'&&etaInterval){clearInterval(etaInterval);etaInterval=null;}}catch(e){}}
     const m=document.getElementById(id);
     if(!m)return;
+    const mySeq=(m.__cngModalSeq=(m.__cngModalSeq||0)+1);
     m.classList.remove('open');
     m.classList.remove('modal-suspended');
     const idx=stack.lastIndexOf(id);
     if(idx!==-1)stack.splice(idx,1);
+    /* 320ms = the .modal opacity fade (was 180ms: display:none cut the
+       fade mid-way = visible blink). Seq guard: reopening inside the
+       fade cancels this hide, so the fresh popup never vanishes. */
     setTimeout(()=>{
+      if(m.__cngModalSeq!==mySeq || m.classList.contains('open'))return;
       m.style.display='none';
       resumeTop();
-    },180);
+    },320);
   };
 
   window.closeModalOverlay=function(e,id){
@@ -4037,7 +4092,7 @@ body.cng-modal-open{overflow:hidden!important}
   if(typeof oldCloseReady==='function'){
     window.closeReadyPopup=function(){
       oldCloseReady.apply(this,arguments);
-      setTimeout(resumeTop,180);
+      setTimeout(resumeTop,420); /* ready fade is .4s: resuming the suspended modal at 180ms cross-faded two popups */
     };
   }
 })();
@@ -4416,11 +4471,11 @@ body{
  function esc(s){return String(s||'').replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
  function tm(t){try{return new Date(Number(t)||Date.now()).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});}catch(e){return '';}}
  function badge(n){n=Number(n)||0;var b=document.getElementById('cngChatBadge');if(b){b.textContent=n>99?'99+':n;b.style.display=n>0?'flex':'none';}var ob=document.querySelector('#cngOrdersChatBtn .cng-orders-chat-badge');if(!ob&&document.getElementById('cngOrdersChatBtn')){ob=document.createElement('span');ob.className='cng-orders-chat-badge';document.getElementById('cngOrdersChatBtn').appendChild(ob);}if(ob){ob.textContent=n>99?'99+':n;ob.style.display=n>0?'flex':'none';}}
- function render(d){var a=document.getElementById('cngChatMessages');if(!a)return;var m=d&&d.messages?Object.values(d.messages):[];m.sort(function(x,y){return(x.timestamp||0)-(y.timestamp||0);});if(!m.length){a.innerHTML='<div style="text-align:center;color:#9299a4;padding:45px 14px;font-size:12px">Send us a message. We will reply here.</div>';return;}var h='';m.forEach(function(x){h+='<div class="cngMsgRow '+(x.sender==='customer'?'me':'them')+'"><div class="cngMsg"><div>'+esc(x.text)+'</div><div class="cngMsgTime">'+tm(x.timestamp)+'</div></div></div>';});a.innerHTML=h;setTimeout(function(){a.scrollTop=a.scrollHeight;},0);}
+ function render(d){var a=document.getElementById('cngChatMessages');if(!a)return;var m=d&&d.messages?Object.values(d.messages):[];m.sort(function(x,y){return(x.timestamp||0)-(y.timestamp||0);});if(!m.length){a.innerHTML='<div style="text-align:center;color:#9299a4;padding:45px 14px;font-size:12px">'+(document.documentElement.lang==='ar'?'أرسل لنا رسالة وسنرد عليك هنا.':'Send us a message. We will reply here.')+'</div>';return;}var h='';m.forEach(function(x){h+='<div class="cngMsgRow '+(x.sender==='customer'?'me':'them')+'"><div class="cngMsg"><div>'+esc(x.text)+'</div><div class="cngMsgTime">'+tm(x.timestamp)+'</div></div></div>';});a.innerHTML=h;setTimeout(function(){a.scrollTop=a.scrollHeight;},0);}
  function listen(){if(chatRef&&chatListener)chatRef.off('value',chatListener);var p=prof();if(!cngCustomerUid)return;chatRef=db.ref('/customerChats/'+cngCustomerUid);chatListener=function(s){var d=s.val()||{};render(d);badge(d.unreadCustomer||0);if(document.getElementById('cngCustomerChatModal').classList.contains('open')&&Number(d.unreadCustomer)>0)chatRef.update({unreadCustomer:0});};chatRef.on('value',chatListener);}
  window.cngOpenCustomerChat=async function(){try{await window.cngRequireCustomer();}catch(e){return;}var logo=document.getElementById('shopLogo');if(logo)document.getElementById('cngChatShopLogo').src=logo.src;document.getElementById('cngChatSetup').style.display='none';document.getElementById('cngChatComposer').style.display='flex';listen();openModal('cngCustomerChatModal');if(chatRef)chatRef.update({unreadCustomer:0}).catch(()=>{});};
- window.cngSaveChatProfile=function(){var n=document.getElementById('cngChatName').value.trim(),p=document.getElementById('cngChatPhone').value.trim();if(!n||!p){if(typeof showToast==='function')showToast('Name and mobile number required');return;}localStorage.setItem('cng_name',n);localStorage.setItem('cng_phone',p);document.getElementById('cngChatSetup').style.display='none';document.getElementById('cngChatComposer').style.display='flex';listen();};
- window.cngCustomerSendMessage=async function(){try{await window.cngRequireCustomer();var p=prof(),i=document.getElementById('cngChatInput'),m=(i.value||'').trim();if(!m)return;var r=cngCustomerRawDb.ref('/customerChats/'+cngCustomerUid),now=Date.now(),messageKey=r.child('messages').push().key;await r.update({['messages/'+messageKey]:{sender:'customer',text:m,timestamp:now},customerName:p.name||'Customer',customerPhone:p.phone,updatedAt:now,lastMessage:m,lastSender:'customer',unreadAdmin:firebase.database.ServerValue.increment(1),unreadCustomer:0});i.value='';}catch(e){showToast('Could not send message. Please try again.');}};
+ window.cngSaveChatProfile=function(){var n=document.getElementById('cngChatName').value.trim(),p=document.getElementById('cngChatPhone').value.trim();if(!n||!p){if(typeof showToast==='function')showToast(document.documentElement.lang==='ar'?'الاسم ورقم الجوال مطلوبان':'Name and mobile number required');return;}localStorage.setItem('cng_name',n);localStorage.setItem('cng_phone',p);document.getElementById('cngChatSetup').style.display='none';document.getElementById('cngChatComposer').style.display='flex';listen();};
+ window.cngCustomerSendMessage=async function(){try{await window.cngRequireCustomer();var p=prof(),i=document.getElementById('cngChatInput'),m=(i.value||'').trim();if(!m)return;var r=cngCustomerRawDb.ref('/customerChats/'+cngCustomerUid),now=Date.now(),messageKey=r.child('messages').push().key;await r.update({['messages/'+messageKey]:{sender:'customer',text:m,timestamp:now},customerName:p.name||'Customer',customerPhone:p.phone,updatedAt:now,lastMessage:m,lastSender:'customer',unreadAdmin:firebase.database.ServerValue.increment(1),unreadCustomer:0});i.value='';}catch(e){showToast(document.documentElement.lang==='ar'?'تعذّر إرسال الرسالة. حاول مرة أخرى.':'Could not send message. Please try again.');}};
  cngCustomerReady.then(()=>listen());
  document.addEventListener('DOMContentLoaded',function(){if(prof().phone)listen();});setTimeout(function(){if(prof().phone)listen();},800);
 })();
@@ -5077,7 +5132,7 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
     const img=document.getElementById('cngDetailImage');img.innerHTML=(p.icon&&String(p.icon).length>15)?`<img src="${esc(p.icon)}" alt="${esc(displayName(p))}">`:`<span>${cngIcon('coffee')}</span>`;
     document.getElementById('cngDetailName').textContent=displayName(p);document.getElementById('cngDetailDesc').textContent=displayDesc(p)||(isArabic?'تفاصيل الصنف':'Item details');
     const meta=[];
-    if(p.size)meta.push([isArabic?'الحجم':'Size',p.size]);if(p.calories)meta.push([isArabic?'السعرات':'Calories',`${p.calories} kcal`]);
+    if(p.size)meta.push([isArabic?'الحجم':'Size',p.size]);if(p.calories)meta.push([isArabic?'السعرات':'Calories',`${p.calories} ${isArabic?'سعرة':'kcal'}`]);
     const temp={hot:isArabic?'ساخن':'Hot',cold:isArabic?'بارد':'Cold',both:isArabic?'ساخن أو بارد':'Hot or Cold'}[p.temperature||'both'];meta.push([isArabic?'التقديم':'Served',temp]);
     const ing=isArabic?(p.ingredientsAr||p.ingredientsEn):(p.ingredientsEn||p.ingredientsAr);if(ing)meta.push([isArabic?'المكونات':'Ingredients',ing]);
     const alg=isArabic?(p.allergensAr||p.allergensEn):(p.allergensEn||p.allergensAr);if(alg)meta.push([isArabic?'مسببات الحساسية':'Allergens',alg]);
@@ -5397,7 +5452,7 @@ document.getElementById('coChoosePickup').onclick=function(){window.cngFulfillme
   try{var _cngCartNav=document.querySelector('.nav-item[data-tab="cart"]');if(_cngCartNav)_cngCartNav.addEventListener('click',function(){try{cngAttachSavedLocation();}catch(e){}});}catch(e){}
  document.getElementById('coClearLocation').onclick=()=>{selected=null;locationView();};
  document.getElementById('coUseGPS').onclick=()=>{if(gpsBusy)return;if(!navigator.geolocation){status.textContent=tr('Location is unavailable. Enter your address instead.','الموقع غير متاح. اكتب عنوانك بدلاً من ذلك.');return;}gpsBusy=true;const button=document.getElementById('coUseGPS');button.disabled=true;status.textContent=tr('Locating…','جاري تحديد الموقع…');navigator.geolocation.getCurrentPosition(p=>{gpsBusy=false;button.disabled=false;selected={lat:p.coords.latitude,lng:p.coords.longitude};locationView();try{cngNoteRadius();}catch(e){}try{reverseGeocode(selected.lat,selected.lng);}catch(e){}try{cngSaveLocation(selected.lat,selected.lng,address.value.trim(),window.cngHousePhotoUrl||null);}catch(e){}},()=>{gpsBusy=false;button.disabled=false;status.textContent=tr('Location permission was denied or timed out. Choose on the map or enter your address.','تعذر تحديد الموقع. اختر من الخريطة أو اكتب عنوانك.');},{enableHighAccuracy:true,timeout:12000,maximumAge:60000});};
- const picker=document.createElement('div');picker.className='co-map-dialog';picker.hidden=true;picker.setAttribute('role','dialog');picker.setAttribute('aria-modal','true');picker.innerHTML='<div class="co-map-box"><div class="co-map-head"><b id="coMapTitle"></b><button type="button" id="coMapClose" aria-label="Close map">✕</button></div><div id="coMapCanvas"></div><p class="co-map-caption" id="coMapCaption"></p><button class="co-map-btn" id="coMapConfirm" type="button"></button></div>';document.body.appendChild(picker);let mapReturnFocus=null;
+ const picker=document.createElement('div');picker.className='co-map-dialog';picker.hidden=true;picker.setAttribute('role','dialog');picker.setAttribute('aria-modal','true');picker.innerHTML='<div class="co-map-box"><div class="co-map-head"><b id="coMapTitle"></b><button type="button" id="coMapClose" aria-label="Close map" data-cng-i18n-aria="Close map|إغلاق الخريطة">✕</button></div><div id="coMapCanvas"></div><p class="co-map-caption" id="coMapCaption"></p><button class="co-map-btn" id="coMapConfirm" type="button"></button></div>';document.body.appendChild(picker);let mapReturnFocus=null;
  function closeMap(){picker.hidden=true;mapReturnFocus?.focus();}
  document.getElementById('coMapClose').onclick=closeMap;picker.addEventListener('keydown',e=>{if(e.key==='Escape')closeMap();if(e.key==='Tab'){const first=document.getElementById('coMapClose'),last=document.getElementById('coMapConfirm');if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus()}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus()}}});
  function loadLeaflet(){if(window.L)return Promise.resolve();if(leafletPromise)return leafletPromise;leafletPromise=new Promise((resolve,reject)=>{const css=document.createElement('link');css.rel='stylesheet';css.href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';css.integrity='sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=';css.crossOrigin='';document.head.appendChild(css);const script=document.createElement('script');script.src='https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';script.integrity='sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=';script.crossOrigin='';script.onload=resolve;script.onerror=()=>{script.remove();leafletPromise=null;reject(Error('Map unavailable'));};document.head.appendChild(script);});return leafletPromise;}
@@ -5592,7 +5647,7 @@ async function cngShortenUrl(u){
     prev.src=URL.createObjectURL(f);wrap.hidden=false;
     var _nm=document.getElementById('cngHousePhotoName'),_sz=document.getElementById('cngHousePhotoSize');
     if(_nm)_nm.textContent=f.name||tr('Photo','صورة');
-    if(_sz)_sz.textContent=(f.size>=1048576?(f.size/1048576).toFixed(1)+' MB':Math.max(1,Math.round(f.size/1024))+' KB')+' · '+tr('Added','تمت الإضافة');
+    if(_sz)_sz.textContent=(f.size>=1048576?(f.size/1048576).toFixed(1)+' '+tr('MB','ميغابايت'):Math.max(1,Math.round(f.size/1024))+' '+tr('KB','كيلوبايت'))+' · '+tr('Added','تمت الإضافة');
     await window.cngEnsureHousePhotoUploaded();
   }
   btn.onclick=()=>input.click();
@@ -7200,7 +7255,7 @@ if(cngReceivedAsked(o))return;
         var cn=(o.paymentMethod!=='Card'&&o.cashNote)?' · '+cngReceiptCashNoteLabel(o.cashNote):'';
         var ful=o.fulfillment==='pickup'?tr('Pickup from shop','استلام من المتجر'):tr('Delivery','توصيل');
         box.innerHTML='<div style="text-align:center;padding:4px 0 10px;border-bottom:1px dashed #d8dce3">'
-          +'<b style="display:block;font-size:18px;color:#171c28">Cup And Go</b>'
+          +'<b style="display:block;font-size:18px;color:#171c28">'+esc(tr('Cup And Go','كوب أند جو'))+'</b>'
           +'<span style="font-size:12px;color:#7d8595">'+esc(tr('WhatsApp Order','طلب واتساب'))+'</span></div>'
           +'<div style="padding:10px 0 4px;font-size:12px;line-height:1.9;color:#394150">'
           +'<div style="display:flex;justify-content:space-between"><span>'+esc(tr('Order #','رقم الطلب'))+'</span><b>#'+esc(num)+'</b></div>'
@@ -7213,7 +7268,7 @@ if(cngReceivedAsked(o))return;
           +'<div style="display:flex;justify-content:space-between"><span>'+esc(tr('Subtotal','المجموع الفرعي'))+'</span><span>'+sub.toFixed(2)+' &#65020;</span></div>'
           +(disc>0?'<div style="display:flex;justify-content:space-between"><span>'+esc(tr('Discount','الخصم'))+'</span><span>−'+disc.toFixed(2)+' &#65020;</span></div>':'')
           +(o.fulfillment==='delivery'?'<div style="display:flex;justify-content:space-between"><span>'+esc(tr('Delivery','التوصيل'))+'</span><span>'+(del>0?del.toFixed(2)+' &#65020;':esc(tr('FREE','مجاني')))+'</span></div>':'')
-          +'<div style="display:flex;justify-content:space-between;font-size:15px;font-weight:900;color:#171c28;border-top:1px dashed #d8dce3;margin-top:6px;padding-top:8px"><span>TOTAL</span><span>'+Number(o.total||0).toFixed(2)+' &#65020;</span></div>'
+          +'<div style="display:flex;justify-content:space-between;font-size:15px;font-weight:900;color:#171c28;border-top:1px dashed #d8dce3;margin-top:6px;padding-top:8px"><span>'+esc(tr('TOTAL','الإجمالي'))+'</span><span>'+Number(o.total||0).toFixed(2)+' &#65020;</span></div>'
           +'<div style="display:flex;justify-content:space-between"><span>'+esc(tr('Payment','الدفع'))+'</span><span>'+esc(pay)+esc(cn)+'</span></div>'
           +'</div>'
           +'<div style="text-align:center;padding:10px 0 2px;font-size:12px;color:#7d8595">☕ '+esc(tr('Thank you!','شكراً لك!'))+'</div>';
@@ -7326,6 +7381,13 @@ if(cngReceivedAsked(o))return;
 
 <script id="cng-live-track-js">
 (function(){
+  /* Glitch fix 2026-12-16: render() runs on EVERY /customerOrders
+     snapshot (any shop order) + language change. Writing the same
+     textContent/style/className still replaces nodes and repaints the
+     glass tracking card — that was the flicker. All writes below go
+     through these change-only helpers; DOM is never recreated. */
+  function _setT(el,v){if(el&&el.textContent!==v)el.textContent=v;}
+  function _setD(el,v){if(el&&el.style.display!==v)el.style.display=v;}
   /* ===== LIVE ORDER TRACKING — button-opened modal (never inline on any tab) =====
      Display-only: reads the customer's own delivery orders through the live
      /customerOrders listener (scoped to this device's guest uid by the db
@@ -7346,7 +7408,7 @@ if(cngReceivedAsked(o))return;
       driverLbl:'السائق:', reassure:'سيتصل بك السائق عند وصوله',
       step1:'تم الاستلام', step2:'في الطريق', step3:'تم التوصيل',
       pinShop:'المتجر', pinHome:'منزلك',
-      prepTitle:'جاري تحضير طلبك', prepSub:'سيتم إرسال السائق قريباً', trackBtn:'تتبع', prompt:'إذا لم يصلك طلبك بعد، تواصل معنا على واتساب وسنعرف رقم طلبك مباشرة.', promptRejected:'تواصل معنا على واتساب وسنعرف رقم طلبك مباشرة.', waBtn:'WhatsApp' },
+      prepTitle:'جاري تحضير طلبك', prepSub:'سيتم إرسال السائق قريباً', trackBtn:'تتبع', prompt:'إذا لم يصلك طلبك بعد، تواصل معنا على واتساب وسنعرف رقم طلبك مباشرة.', promptRejected:'تواصل معنا على واتساب وسنعرف رقم طلبك مباشرة.', waBtn:'واتساب' },
     en: { live:'LIVE', timerLbl:'Since sent',
       titleNew:'Waiting for shop confirmation', subNew:'Your order was sent to the shop',
       titleReady:'Your order is ready', subReady:'The driver will leave soon — your order is coming to you',
@@ -7358,7 +7420,7 @@ if(cngReceivedAsked(o))return;
       prepTitle:'Preparing your order', prepSub:'The driver will be sent soon', trackBtn:'Tracking', prompt:'If your order has not arrived yet, contact us on WhatsApp — your order number is included.', promptRejected:'Contact us on WhatsApp — your order number is included.', waBtn:'WhatsApp' }
   };
   var ROTATE_SUBS = {
-    ar: ['قادم إليك مباشرة من Cup and Go','سيتصل بك السائق عند وصوله','شكراً لانتظارك'],
+    ar: ['قادم إليك مباشرة من كوب أند جو','سيتصل بك السائق عند وصوله','شكراً لانتظارك'],
     en: ['Coming straight from Cup and Go','Driver will call when he arrives','Thank you for waiting']
   };
   var ROTATE_MS = 2500;
@@ -7480,20 +7542,20 @@ if(cngReceivedAsked(o))return;
     if(actTimer){ clearInterval(actTimer); actTimer=null; }
     if(actFadeTimer){ clearTimeout(actFadeTimer); actFadeTimer=null; }
     actState='';
-    var el=$('cngTrackActivity'); if(el) el.style.display='none';
+    _setD($('cngTrackActivity'),'none');
   }
   function startActivity(state){
     var lines=(ACTIVITY_LINES[state]||{})[isAr()?'ar':'en'];
     var wrap=$('cngTrackActivity'), txt=$('cngTrackActivityText');
     if(!lines||!wrap||!txt){ stopActivity(); return; }
     var lang=isAr()?'ar':'en';
-    if(actState===state&&actLang===lang&&actTimer){ wrap.style.display=''; return; }
+    if(actState===state&&actLang===lang&&actTimer){ _setD(wrap,''); return; }
     if(actTimer){ clearInterval(actTimer); actTimer=null; }
     if(actFadeTimer){ clearTimeout(actFadeTimer); actFadeTimer=null; }
     actState=state; actLang=lang; actIndex=0;
-    wrap.style.display='';
+    _setD(wrap,'');
     txt.classList.remove('cng-trk-fading');
-    txt.textContent=lines[0];
+    _setT(txt,lines[0]);
     if(lines.length<2) return;
     actTimer=setInterval(function(){
       txt.classList.add('cng-trk-fading');
@@ -7509,7 +7571,7 @@ if(cngReceivedAsked(o))return;
   /* ---------- render ---------- */
   function applyTexts(){
     var t=T();
-    var set=function(id,v){ var e=$(id); if(e) e.textContent=v; };
+    var set=function(id,v){ _setT($(id),v); };
     set('cngTrackLive',t.live);
     set('cngTrackTimerLbl',curState==='ontheway'||curState==='delivered'?(isAr()?'منذ خروج السائق':'Since driver left'):(isAr()?'يبدأ وقت التوصيل عند خروج السائق':'Delivery timer starts when driver leaves'));
     set('cngTrackDriverLbl',t.driverLbl);
@@ -7555,7 +7617,7 @@ if(cngReceivedAsked(o))return;
     return etaExpired(curOrder);
   }
   function updateWaActions(){
-    if(actionsEl) actionsEl.style.display=waContactVisible()?'':'none';
+    _setD(actionsEl,waContactVisible()?'':'none');
   }
   /* Driver card (on the way): name + tap-to-call number, like before.
      Source: the order record first (driverName/driverPhone/
@@ -7570,19 +7632,19 @@ if(cngReceivedAsked(o))return;
     var phone=String(o.driverPhone||o.driverWhatsApp||s.driverWhatsApp||s.driverPhone||'').trim();
     var row=$('cngTrackDriver');
     if(!row) return;
-    if(!name&&!phone){ row.style.display='none'; return; }
-    row.style.display='';
-    var lbl=$('cngTrackDriverLbl'); if(lbl) lbl.style.display=name?'':'none';
-    var n=$('cngTrackDriverName'); if(n){ n.textContent=name; n.style.display=name?'':'none'; }
+    if(!name&&!phone){ _setD(row,'none'); return; }
+    _setD(row,'');
+    _setD($('cngTrackDriverLbl'),name?'':'none');
+    var n=$('cngTrackDriverName'); if(n){ _setT(n,name); _setD(n,name?'':'none'); }
     var wrap=$('cngTrackDriverPhoneWrap');
     if(wrap){
-      wrap.style.display=phone?'':'none';
+      _setD(wrap,phone?'':'none');
       var dd=phone.replace(/[\u0660-\u0669]/g,function(x){return String('\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669'.indexOf(x));}).replace(/\D/g,'');
       var tel=/^05\d{8}$/.test(dd)?'+966'+dd.slice(1):(/^9665\d{8}$/.test(dd)?'+'+dd:(dd?'+'+dd:''));
       if(tel) wrap.setAttribute('href','tel:'+tel); else wrap.removeAttribute('href');
       wrap.setAttribute('aria-label',isAr()?'اتصال بالسائق':'Call driver');
     }
-    var p=$('cngTrackDriverPhone'); if(p) p.textContent=fmtPhone(phone);
+    _setT($('cngTrackDriverPhone'),fmtPhone(phone));
   }
   function renderSteps(state){
     var map={
@@ -7595,8 +7657,8 @@ if(cngReceivedAsked(o))return;
     var cls=map[state]||map.preparing, d=dots[state]||dots.preparing;
     for(var i=1;i<=3;i++){
       var st=$('cngTrackStep'+i); if(!st) continue;
-      st.className=cls[i-1];
-      var dot=st.querySelector('.cng-trk-dot'); if(dot) dot.textContent=d[i-1];
+      if(st.className!==cls[i-1])st.className=cls[i-1];
+      _setT(st.querySelector('.cng-trk-dot'),d[i-1]);
     }
   }
   function positionBike(frac){
@@ -7613,12 +7675,13 @@ if(cngReceivedAsked(o))return;
       var pt=routeEl.getPointAtLength(Math.max(0,Math.min(1,frac))*len);
       var vbW=330, vbH=120;
       try{ var svgEl=routeEl.ownerSVGElement||routeEl.closest('svg'); if(svgEl&&svgEl.viewBox&&svgEl.viewBox.baseVal){ vbW=svgEl.viewBox.baseVal.width||330; vbH=svgEl.viewBox.baseVal.height||120; } }catch(e){}
-      bikeEl.style.left=((pt.x/vbW)*w)+'px';
-      bikeEl.style.top=((pt.y/vbH)*h)+'px';
+      var _bl=((pt.x/vbW)*w)+'px',_bt=((pt.y/vbH)*h)+'px';
+      if(bikeEl.style.left!==_bl)bikeEl.style.left=_bl;
+      if(bikeEl.style.top!==_bt)bikeEl.style.top=_bt;
       /* Animated road: the halo + glowing-dash clip travel with the bike. */
       var _halo=document.getElementById('cngTrackHalo'), _clip=document.getElementById('glowClipCircle');
-      if(_halo) _halo.setAttribute('cx', pt.x);
-      if(_clip) _clip.setAttribute('cx', pt.x);
+      if(_halo&&_halo.getAttribute('cx')!==String(pt.x)) _halo.setAttribute('cx', pt.x);
+      if(_clip&&_clip.getAttribute('cx')!==String(pt.x)) _clip.setAttribute('cx', pt.x);
     }catch(e){}
   }
   function updateTimerAndBike(){
@@ -7626,7 +7689,7 @@ if(cngReceivedAsked(o))return;
       /* Driver not sent yet: timer reads 00:00 (nothing elapsed) and the
          bike stays parked at the shop pin. */
       var timerEl=$('cngTrackTimer');
-      if(timerEl) timerEl.textContent='00:00 / '+fmtClock(etaWaitMin(curOrder)*60);
+      _setT(timerEl,'00:00 / '+fmtClock(etaWaitMin(curOrder)*60));
       positionBike(0);
       return;
     }
@@ -7637,7 +7700,7 @@ if(cngReceivedAsked(o))return;
     var elapsed=curState==='delivered'?JOURNEY_MS:(sentAt?Math.max(0,Date.now()-sentAt):0);
     if(elapsed>JOURNEY_MS) elapsed=JOURNEY_MS;
     var timerEl=$('cngTrackTimer');
-    if(timerEl) timerEl.textContent=fmtClock(elapsed/1000)+' / '+fmtClock(etaWaitMin(curOrder)*60);
+    _setT(timerEl,fmtClock(elapsed/1000)+' / '+fmtClock(etaWaitMin(curOrder)*60));
     positionBike(elapsed/JOURNEY_MS);
   }
   function startTick(){
@@ -7661,15 +7724,15 @@ if(cngReceivedAsked(o))return;
     applyTexts();
     var openBtn=$('cngTrackOpenBtn');
     if(state==='none'){
-      section.style.display='none'; frameEl.style.display='none';
-      if(actionsEl) actionsEl.style.display='none';
-      if(openBtn) openBtn.style.display='none';
+      _setD(section,'none'); _setD(frameEl,'none');
+      _setD(actionsEl,'none');
+      _setD(openBtn,'none');
       stopRotation(); stopTick(); stopActivity();
       try{ var _m=$('cngTrackModal'); if(_m&&(_m.style.display==='flex'||_m.classList.contains('open'))&&typeof window.closeModal==='function') window.closeModal('cngTrackModal'); }catch(e){}
       return;
     }
-    section.style.display='';
-    if(openBtn) openBtn.style.display='';
+    _setD(section,'');
+    _setD(openBtn,'');
     var t=T();
     /* ONE frame for both states (2026-12-08): the frame is visible from the
        moment the order is placed; only its text changes. Preparing shows
@@ -7677,32 +7740,31 @@ if(cngReceivedAsked(o))return;
        00:00 on the timer (driver not sent yet). On the way, the same frame
        switches to the live title, rotating sub-texts, the running timer
        and the moving bike. The separate preparing card is gone. */
-    frameEl.style.display='';
+    _setD(frameEl,'');
     frameEl.classList.toggle('cng-trk-delivered', state==='delivered');
+    frameEl.classList.toggle('cng-trk-rejected', state==='rejected');
+    _setD($('cngTrackReassureRow'),(state==='ontheway'?'':'none'));
     var titleEl=$('cngTrackTitle'), subEl=$('cngTrackSub');
-    var _rejArt=$('cngRejectedArt'); if(_rejArt){_rejArt.style.display=(state==='rejected'?'grid':'none');
+    var _rejArt=$('cngRejectedArt'); if(_rejArt){_setD(_rejArt,(state==='rejected'?'grid':'none'));
       /* Sequence: red cross draws first, then the 3D sad emoji pops. */
       if(state==='rejected'&&window.__cngPrevTrackState!=='rejected'){_rejArt.classList.remove('cng-seq-rej');void _rejArt.offsetWidth;_rejArt.classList.add('cng-seq-rej');}}
     window.__cngPrevTrackState=state;
     if(state==='rejected'){
       var _reason=(typeof window.cngRejectReason==='function')
         ?window.cngRejectReason(order):'';
-      if(titleEl) titleEl.textContent=isAr()?'تم رفض طلبك':'Your order was rejected';
-      if(subEl) subEl.textContent=_reason||
-        (isAr()?'عذراً، لا يمكننا تنفيذ هذا الطلب':'Sorry, we cannot take this order');
+      _setT(titleEl,isAr()?'تم رفض طلبك':'Your order was rejected');
+      _setT(subEl,_reason||
+        (isAr()?'عذراً، لا يمكننا تنفيذ هذا الطلب':'Sorry, we cannot take this order'));
       updateWaActions(); /* rejected: WhatsApp contact shows at once */
-      var _dr=$('cngTrackDriver'); if(_dr) _dr.style.display='none';
-      renderSteps('preparing');
+      _setD($('cngTrackDriver'),'none');
       stopRotation(); stopTick(); stopActivity();
-      var _timer=$('cngTrackTimer'); if(_timer) _timer.textContent='00:00 / '+fmtClock(etaWaitMin(order)*60);
-      positionBike(0);
       return;
     }
     if(state==='new'||state==='preparing'||state==='ready'){
-      if(titleEl) titleEl.textContent=state==='new'?t.titleNew:state==='ready'?t.titleReady:t.prepTitle;
-      if(subEl) subEl.textContent=state==='new'?t.subNew:state==='ready'?t.subReady:t.prepSub;
+      _setT(titleEl,state==='new'?t.titleNew:state==='ready'?t.titleReady:t.prepTitle);
+      _setT(subEl,state==='new'?t.subNew:state==='ready'?t.subReady:t.prepSub);
       updateWaActions(); /* no WhatsApp before the set ETA expires */
-      var dr=$('cngTrackDriver'); if(dr) dr.style.display='none';
+      _setD($('cngTrackDriver'),'none');
       renderSteps(state);
       stopRotation();
       startActivity(state);
@@ -7712,14 +7774,14 @@ if(cngReceivedAsked(o))return;
     }
     updateWaActions(); /* on the way: WhatsApp only after ETA expiry; delivered: never */
     if(state==='ontheway'){
-      if(titleEl) titleEl.textContent=t.titleOnWay;
+      _setT(titleEl,t.titleOnWay);
       startRotation();
       startActivity('ontheway');
     }else{
       stopRotation();
       startActivity('delivered');
-      if(titleEl) titleEl.textContent=t.titleDelivered;
-      if(subEl) subEl.textContent=t.subDelivered;
+      _setT(titleEl,t.titleDelivered);
+      _setT(subEl,t.subDelivered);
     }
     renderSteps(state);
     renderDriver();
@@ -8985,6 +9047,7 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
 <style id="cng-order-tick-css">
 #cngOrderTick{position:fixed;inset:0;z-index:99999;display:none;align-items:center;justify-content:center;background:rgba(38,19,23,.28);-webkit-backdrop-filter:blur(14px) saturate(160%);backdrop-filter:blur(14px) saturate(160%);opacity:0;transition:opacity .55s ease;padding:20px;box-sizing:border-box}
 #cngOrderTick.show{display:flex;opacity:1}
+#cngOrderTick.cng-closing{display:flex;opacity:0;pointer-events:none}
 #cngOrderTick .cng-tick-card{position:relative;overflow:hidden;background:linear-gradient(155deg,rgba(255,255,255,.72),rgba(255,244,246,.46) 55%,rgba(255,255,255,.34));-webkit-backdrop-filter:blur(24px) saturate(190%);backdrop-filter:blur(24px) saturate(190%);border:1px solid rgba(255,255,255,.75);outline:1px solid rgba(201,162,39,.38);border-radius:32px;padding:34px 42px 28px;text-align:center;box-shadow:0 24px 60px rgba(90,7,22,.32),inset 0 1px 0 rgba(255,255,255,.95),inset 0 -1px 0 rgba(255,255,255,.35);transform:scale(.92);transition:transform .65s cubic-bezier(.2,1.4,.4,1)}
 #cngOrderTick .cng-tick-card::before{content:"";position:absolute;inset:0;border-radius:inherit;background:linear-gradient(115deg,rgba(255,255,255,.55) 0%,rgba(255,255,255,.08) 38%,transparent 60%);pointer-events:none}
 #cngOrderTick.show .cng-tick-card{transform:scale(1)}
@@ -9063,12 +9126,15 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
     if(trackBtn){trackBtn.textContent=ar?'تتبع الطلب':'Track order';
       trackBtn.style.display=canTrack?'':'none';}
     if(closeBtn)closeBtn.textContent=ar?'حسناً':'OK';
-    el.classList.remove('play','ready'); el.classList.add('show');
+    el.classList.remove('play','ready','cng-closing'); el.classList.add('show');
     void el.offsetWidth;
     el.classList.add('play');
     setTimeout(function(){el.classList.add('ready');},2350);
     function finish(){
-      el.classList.remove('show','play','ready'); busy=false;
+      /* Fade out (was instant display:none = blink). busy clears at
+         once so a new order tick can still replay immediately. */
+      el.classList.remove('show','ready'); el.classList.add('cng-closing'); busy=false;
+      setTimeout(function(){el.classList.remove('cng-closing','play');},380);
     }
     el.onclick=null;
     if(trackBtn)trackBtn.onclick=function(){
@@ -9258,6 +9324,10 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
 .cng-hap-tick{transform-origin:76px 24px;animation:cngRejX 1.6s ease-in-out infinite}
 @keyframes cngHapBounce{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
 @media (prefers-reduced-motion:reduce){.cng-happy-art,.cng-happy-art *{animation:none!important}}
+/* Rejected clean view: sad emoji+cross, reason, WhatsApp only — no timer/road/driver/steps */
+.cng-trk-frame.cng-trk-rejected .cng-trk-head,.cng-trk-frame.cng-trk-rejected .cng-trk-activity,.cng-trk-frame.cng-trk-rejected .cng-trk-driver,.cng-trk-frame.cng-trk-rejected .cng-trk-map,.cng-trk-frame.cng-trk-rejected .cng-trk-reassure,.cng-trk-frame.cng-trk-rejected .cng-trk-steps{display:none!important}
+.cng-trk-frame.cng-trk-rejected{padding-top:26px}
+.cng-trk-frame.cng-trk-rejected .cng-trk-title,.cng-trk-frame.cng-trk-rejected .cng-trk-sub{text-align:center}
 .cng-rejected-art{position:relative;width:104px;height:104px;margin:4px auto 2px;display:grid;place-items:center;background:none;border:none;outline:none;box-shadow:none;animation:cngClosedFloat 3.2s ease-in-out infinite}
 .cng-rejected-art svg{width:94px;height:94px;overflow:visible;filter:drop-shadow(0 7px 10px rgba(120,51,68,.18))}
 .cng-rej-spark{position:absolute;color:#e3b93e;text-shadow:0 2px 8px rgba(227,185,62,.55);animation:cngClosedTwinkle 1.8s ease-in-out infinite}
@@ -9312,7 +9382,7 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
 (function(){
  window.cngHeadlineSettings={on:true,ar:'',en:''};
  function esc(t){return String(t).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
- function fmt12(t){var m=/^(\d{1,2}):(\d{2})$/.exec(t||'');if(!m)return t||'';var h=+m[1],ap=h>=12?'PM':'AM';h=h%12||12;return h+':'+m[2]+' '+ap;}
+ function fmt12(t){var m=/^(\d{1,2}):(\d{2})$/.exec(t||'');if(!m)return t||'';var h=+m[1],pm=h>=12;h=h%12||12;var ar=(typeof isArabic!=='undefined')?isArabic:(document.documentElement.lang==='ar');if(ar){var d=function(n){return String(n).replace(/\d/g,function(x){return '٠١٢٣٤٥٦٧٨٩'[x];});};return d(h)+':'+d(m[2])+' '+(pm?'م':'ص');}return h+':'+m[2]+' '+(pm?'PM':'AM');}
  window.cngRenderHeadline=function(){
   var sec=document.getElementById('cngHeadline'),track=document.getElementById('cngHeadlineTrack');if(!sec||!track)return;
   var hs=window.cngHeadlineSettings||{};if(hs.on===false){sec.style.display='none';return;}sec.style.display='';
@@ -9333,6 +9403,10 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
      items.push('☕ Pick your item, then tap <b>Order Now</b>');}
   }
   var seq=items.map(function(i){return '<span class="cng-hl-item" dir="'+(ar?'rtl':'ltr')+'">'+i+'</span><span class="cng-hl-sep" aria-hidden="true">✦</span>';}).join('');
+  /* Glitch fix: rebuilding innerHTML restarts the ticker animation and
+     repaints everything above it (glass popup) — skip when unchanged. */
+  if(track.__cngHlHtml===seq+seq)return;
+  track.__cngHlHtml=seq+seq;
   track.innerHTML=seq+seq;
   track.style.animationDuration=Math.max(16,items.join(' ').length/3.2)+'s';
  };
@@ -9408,12 +9482,13 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
 </style>
 
 <style id="cng-extra-time-glass">
-#cngExtraTimePopup{position:fixed;inset:0;z-index:2147483200;display:none;place-items:center;padding:20px;background:rgba(38,19,23,.28);-webkit-backdrop-filter:blur(14px) saturate(160%);backdrop-filter:blur(14px) saturate(160%)}
-#cngExtraTimePopup.show{display:grid}
-.cng-extra-box{width:min(330px,calc(100vw - 40px));padding:28px 22px;border-radius:32px;text-align:center;background:linear-gradient(155deg,rgba(255,255,255,.78),rgba(255,244,246,.52) 55%,rgba(255,255,255,.38));-webkit-backdrop-filter:blur(22px) saturate(190%);backdrop-filter:blur(22px) saturate(190%);border:1px solid rgba(255,255,255,.8);outline:1px solid rgba(201,162,39,.38);box-shadow:0 24px 60px rgba(90,7,22,.32),inset 0 1px 0 rgba(255,255,255,.95);animation:cngExtraIn .55s cubic-bezier(.22,1,.36,1) both;position:relative;overflow:hidden}
-.cng-extra-box:before{content:'';position:absolute;inset:-40% auto -40% -70%;width:45%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.55),transparent);transform:skewX(-18deg);animation:cngExtraSheen 2.8s ease-in-out infinite}
+#cngExtraTimePopup{position:fixed;inset:0;z-index:2147483200;display:none;place-items:center;padding:20px;background:rgba(38,19,23,.38);opacity:0;transition:opacity .35s ease}/* glitch fix: overlay blur removed — ONE blur layer (card) like every other popup; nested blur repainted/flickered on iPhone */
+#cngExtraTimePopup.show{display:grid;opacity:1}
+#cngExtraTimePopup.cng-closing{display:grid;opacity:0;pointer-events:none}
+.cng-extra-box{width:min(330px,calc(100vw - 40px));padding:28px 22px;border-radius:32px;text-align:center;background:linear-gradient(155deg,rgba(255,255,255,.78),rgba(255,244,246,.52) 55%,rgba(255,255,255,.38));-webkit-backdrop-filter:blur(10px) saturate(150%);backdrop-filter:blur(10px) saturate(150%);border:1px solid rgba(255,255,255,.8);outline:1px solid rgba(201,162,39,.38);box-shadow:0 24px 60px rgba(90,7,22,.32),inset 0 1px 0 rgba(255,255,255,.95);animation:cngExtraIn .55s cubic-bezier(.22,1,.36,1) both;position:relative;overflow:hidden}
+.cng-extra-box:before{content:'';position:absolute;top:-40%;bottom:-40%;left:0;width:45%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.55),transparent);transform:translateX(-160%) skewX(-18deg);animation:cngExtraSheen 2.8s ease-in-out infinite;will-change:transform}
 @keyframes cngExtraIn{from{opacity:0;transform:translateY(26px) scale(.92)}to{opacity:1;transform:none}}
-@keyframes cngExtraSheen{0%,55%{left:-70%}100%{left:130%}}
+@keyframes cngExtraSheen{0%,55%{transform:translateX(-160%) skewX(-18deg)}100%{transform:translateX(340%) skewX(-18deg)}}/* transform only — animating left repainted the blurred card every frame */
 .cng-extra-icons{font-size:52px;line-height:1;display:flex;justify-content:center;gap:8px}
 .cng-extra-scooter{display:inline-block;animation:cngExtraRide 1.15s ease-in-out infinite}
 .cng-extra-clock{display:inline-block;animation:cngExtraClock 1.4s ease-in-out infinite}
@@ -9447,9 +9522,12 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
   if(!pop){pop=document.createElement('div');pop.id='cngExtraTimePopup';document.body.appendChild(pop);}
   var mins=total(o),isAr=ar();
   pop.innerHTML='<div class="cng-extra-box" dir="'+(isAr?'rtl':'ltr')+'"><div class="cng-extra-icons"><span class="cng-extra-scooter">🛵</span><span class="cng-extra-clock">⏱️</span></div><div class="cng-extra-line cng-extra-title">'+(isAr?'شكراً لصبرك ❤️':'Thank you for your patience ❤️')+'</div><div class="cng-extra-line cng-extra-sub">'+(isAr?'السائق في الخارج الآن، ولدينا طلبات كثيرة.<br>سيصل طلبك خلال حوالي':'Our driver is outside and we have many orders.<br>Your order will arrive in about')+'</div><div class="cng-extra-line cng-extra-time">'+mins+' '+(isAr?'دقيقة':'minutes')+'</div><button class="cng-extra-line cng-extra-ok" type="button">'+(isAr?'حسناً':'OK')+'</button></div>';
+  pop.classList.remove('cng-closing');
   pop.classList.add('show');
-  pop.querySelector('button').onclick=function(){pop.classList.remove('show');};
-  pop.onclick=function(e){if(e.target===pop)pop.classList.remove('show');};
+  var _closeExtra=function(){pop.classList.remove('show');pop.classList.add('cng-closing');
+    setTimeout(function(){pop.classList.remove('cng-closing');},380);};
+  pop.querySelector('button').onclick=_closeExtra;
+  pop.onclick=function(e){if(e.target===pop)_closeExtra();};
   try{if(typeof playBeep==='function')playBeep();}catch(e){}
   return true;
  };
@@ -9465,11 +9543,20 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
 .cng-pop-held *{animation-play-state:paused!important}
 .modal .modal-box,.ready-box,#cngOrderTick .cng-tick-card,.cng-customer-popup-card{transform:translateZ(0);backface-visibility:hidden;-webkit-backface-visibility:hidden}
 .cng-pop-companion{display:inline-flex;gap:6px;align-items:center;justify-content:center;margin:2px auto 6px;font-size:26px;line-height:1;pointer-events:none}
-.cng-pop-companion span{display:inline-block;animation:cngCompBounce 1.6s ease-in-out infinite;filter:drop-shadow(0 5px 8px rgba(120,51,68,.22))}
+.cng-pop-companion span{display:inline-block;animation:cngCompBounce 1.6s ease-in-out infinite;will-change:transform}/* no drop-shadow filter: it repainted over the glass blur every frame */
 .cng-pop-companion span:nth-child(2){animation-delay:.35s;font-size:20px}
 .cng-pop-companion span:nth-child(3){animation-delay:.7s;font-size:16px}
 @keyframes cngCompBounce{0%,100%{transform:translateY(0) rotate(-4deg)}50%{transform:translateY(-6px) rotate(4deg)}}
 @media (prefers-reduced-motion:reduce){.cng-pop-companion span{animation:none!important}}
+/* Glitch fix 2026-12-16 (design unchanged): narrow transitions to
+   compositor properties (ready popup transitioned ALL properties, so
+   any style write animated/repainted); pause moving background layers
+   while a popup is open so the glass backdrop is not repainted every
+   frame by the ticker/slider behind it. */
+.ready-popup{transition:opacity .4s ease!important}
+.ready-box{transition:transform .4s cubic-bezier(.2,.8,.2,1)!important}
+body.cng-pop-open .cng-headline-track,body.cng-pop-open .cng-headline-badge,
+body.cng-pop-open .led-text{animation-play-state:paused!important}
 </style>
 <script id="cng-popup-queue-js">
 (function(){
@@ -9508,23 +9595,48 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
         if(hold&&!el.classList.contains('cng-pop-held'))el.classList.add('cng-pop-held');
         if(!hold&&el.classList.contains('cng-pop-held'))el.classList.remove('cng-pop-held');
       });
-      /* status companion follows the kind: scooter for delivery, bag for pickup */
+      /* status companion follows the kind: scooter for delivery, bag for pickup.
+         Glitch fix: change-only writes — this ran every 700ms + on every
+         class/style mutation in the whole page, replacing the emoji text
+         node and repainting the status card each time (the flicker). */
       var comp=document.getElementById('cngReadyCompanion');
       if(comp){
         var cur=window.__cngStatusPopup,kind=cur&&cur.kind;
         var terminal=(kind==='delivered'||kind==='collected');
-        comp.style.display=terminal?'none':'inline-flex';
+        var _cd=terminal?'none':'inline-flex';
+        if(comp.style.display!==_cd)comp.style.display=_cd;
         var main=comp.querySelector('span');
-        if(main)main.textContent=(kind==='pickupReady')?'🛍️':'🛵';
+        var _ce=(kind==='pickupReady')?'🛍️':'🛵';
+        if(main&&main.textContent!==_ce)main.textContent=_ce;
       }
+      var _anyOpen=vis.length>0;
+      if(document.body.classList.contains('cng-pop-open')!==_anyOpen)
+        document.body.classList.toggle('cng-pop-open',_anyOpen);
     }catch(e){}
     enforcing=false;
   }
   window.cngPopupEnforce=enforce;
   window.cngAnyPopupOpen=function(){return popups().some(isVis);};
   try{
-    new MutationObserver(function(){enforce();})
-      .observe(document.body,{attributes:true,attributeFilter:['class','style','hidden'],subtree:true});
+    /* Glitch fix: only popup-element mutations can change the queue.
+       Watching every class/style change in the page (clock, slider,
+       cart badge, timers) ran enforce() constantly and its own writes
+       re-triggered the observer. Coalesce to one run per frame. */
+    var _enfQueued=false;
+    var _scheduleEnforce=function(){
+      if(_enfQueued)return;_enfQueued=true;
+      requestAnimationFrame(function(){_enfQueued=false;enforce();});
+    };
+    new MutationObserver(function(records){
+      for(var i=0;i<records.length;i++){
+        var t=records[i].target;
+        if(t===document.body||(t.classList&&(t.classList.contains('modal')||
+           t.id==='readyPopup'||t.id==='cngOrderTick'||t.id==='cngExtraTimePopup'||
+           t.id==='cngCustomerPopup'||t.id==='itemSheet'||t.id==='cngAssistantOverlay'))){
+          _scheduleEnforce();return;
+        }
+      }
+    }).observe(document.body,{attributes:true,attributeFilter:['class','style','hidden'],subtree:true});
   }catch(e){}
   setInterval(enforce,700); /* safety net: a missed mutation can never leave two stacked */
   /* --- open/close race fix: closing then reopening within the 300ms fade
@@ -9539,13 +9651,15 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
   }
   if(typeof origClose==='function'){
     window.closeModal=function(id){
-      var m=document.getElementById(id),my=(seq[id]=(seq[id]||0)+1);
-      if(m)m.classList.remove('open');
-      setTimeout(function(){
-        if(seq[id]===my&&m&&!m.classList.contains('open'))m.style.display='none';
-        enforce();
-      },300);
+      /* Glitch fix: delegate to the real close (stack resume of the
+         suspended modal + ETA/history timer cleanup). The old queue
+         reimplementation bypassed it, leaving the modal underneath
+         stuck modal-suspended/invisible until something else ran. */
+      seq[id]=(seq[id]||0)+1;
+      var r=origClose(id);
       enforce();
+      setTimeout(enforce,340); /* after the fade, promote the next in line */
+      return r;
     };
   }
   /* --- toast waits its turn: never over a popup; drops after 8s if stale --- */
@@ -9616,6 +9730,272 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
     }catch(e){setTimeout(watch,1500);}
   }
   watch();
+})();
+</script>
+<script id="cng-lang-sweep">
+/* ===== Language sweep (Mohammed 2026-12-16): Arabic OR English, never mixed.
+   The app grew in layers; some static labels, aria/placeholder text and
+   already-open popups kept the previous language after a toggle. This final
+   layer (a) re-renders the live surfaces on every applyTranslations(),
+   (b) translates any remaining known UI string in text nodes and in
+   placeholder/title/aria-label/alt, and (c) watches for newly added nodes
+   (toasts/popups) so they appear in the current language at once.
+   NOT touched: the intro (bilingual by design), the language button (it
+   names the other language), customer/assistant chat message content,
+   stored notification history, item names/descriptions (menu data, already
+   switched by displayName/displayDesc), proper names (Mohammed Ashik,
+   iPhone/Android, Instagram/TikTok brand names in English mode). ===== */
+(function(){
+  function ar(){try{if(typeof isArabic!=='undefined')return !!isArabic;}catch(e){}return document.documentElement.lang==='ar';}
+  var PAIRS=[
+    ['Close','إغلاق'],['Close image','إغلاق الصورة'],['Close map','إغلاق الخريطة'],
+    ['Dismiss','إخفاء'],['Promotion','عرض'],['Notifications','الإشعارات'],
+    ['Shop headline','إعلان المتجر'],['Call driver','الاتصال بالسائق'],
+    ['Cart','السلة'],['Home','الرئيسية'],['Profile','الحساب'],['Menu','القائمة'],
+    ['Location','الموقع'],['Email','البريد الإلكتروني'],['WhatsApp','واتساب'],
+    ['Instagram','إنستغرام'],['TikTok','تيك توك'],['Cup And Go links','روابط كوب أند جو'],
+    ['Choose profile photo','اختر صورة الملف الشخصي'],['Customer profile photo','صورة العميل'],
+    ['Menu item','صنف من القائمة'],['Logo','الشعار'],['View full HD image','عرض الصورة كاملة'],
+    ['Your name','الاسم'],['Your Name','الاسم'],['Mobile number','رقم الجوال'],['Mobile Number','رقم الجوال'],
+    ['Type a message...','اكتب رسالة...'],['e.g. Extra hot...','مثال: ساخن جداً...'],
+    ['Cup And Go Support','دعم كوب أند جو'],['Live chat with the shop','محادثة مباشرة مع المتجر'],
+    ['Start Chat','ابدأ المحادثة'],['Send us a message. We will reply here.','أرسل لنا رسالة وسنرد عليك هنا.'],
+    ['Name and mobile number required','الاسم ورقم الجوال مطلوبان'],
+    ['Could not send message. Please try again.','تعذّر إرسال الرسالة. حاول مرة أخرى.'],
+    ['Install Cup And Go on your iPhone','ثبّت كوب أند جو على آيفونك'],
+    ['Install Cup And Go on your phone','ثبّت كوب أند جو على هاتفك'],
+    ['Works on','يعمل على'],['Tap the Share button','اضغط زر المشاركة'],
+    ['In Safari, tap the Share icon (the square with an arrow) at the bottom.','في سفاري، اضغط أيقونة المشاركة (مربع مع سهم) في الأسفل.'],
+    ['Add to Home Screen','إضافة إلى الشاشة الرئيسية'],
+    ['Scroll down and tap "Add to Home Screen".','مرّر للأسفل واضغط "إضافة إلى الشاشة الرئيسية".'],
+    ['Tap Add','اضغط "إضافة"'],
+    ['Tap "Add" at the top right — the app appears on your home screen.','اضغط "إضافة" في الأعلى — وسيظهر التطبيق على شاشتك الرئيسية.'],
+    ['OK','حسناً'],['Got it!','حسناً!'],
+    ['Tap the ⋮ menu','اضغط على قائمة ⋮'],
+    ['Tap the three-dot menu at the top-right of Chrome.','اضغط على قائمة النقاط الثلاث أعلى يمين متصفح كروم.'],
+    ['Add to Home screen','إضافة إلى الشاشة الرئيسية'],
+    ['Tap "Add to Home screen" (or "Install app").','اضغط على "إضافة إلى الشاشة الرئيسية" (أو "تثبيت التطبيق").'],
+    ['Tap Install','اضغط على تثبيت'],
+    ['Tap "Install" / "Add" — the app appears on your home screen.','اضغط على "تثبيت" / "إضافة" — وسيظهر التطبيق على شاشتك الرئيسية.'],
+    ['Install','تثبيت'],['Install app','تثبيت التطبيق'],['Install our app','ثبّت تطبيقنا'],
+    ['Add Cup And Go to your home screen','أضف كوب أند جو إلى شاشتك الرئيسية'],
+    ['Install Cup And Go','ثبّت كوب أند جو'],
+    ['One tap — order faster from your home screen','بضغطة واحدة — اطلب أسرع من شاشتك الرئيسية'],
+    ['Order Received!','تم استلام الطلب!'],['Order placed!','تم إرسال طلبك!'],
+    ['Sent to the shop','وصل الطلب إلى المتجر'],['Tracking','تتبع'],['Track order','تتبع الطلب'],
+    ['Your delicious order is being prepared.','جاري تحضير طلبك.'],
+    ['Estimated Wait Time','الوقت المقدر للانتظار'],['Minutes','دقائق'],
+    ['Show this number at the counter','أظهر هذا الرقم عند الكاونتر'],
+    ['View Order History','سجل الطلبات'],['View History','سجل الطلبات'],['Order History','سجل الطلبات'],
+    ['Order Ready!','طلبك جاهز!'],['Your order is ready','طلبك جاهز'],
+    ['Your order is on its way — the driver will call you when he arrives.','طلبك في الطريق — سيتصل بك السائق عند وصوله.'],
+    ['Welcome to Cup And Go!','أهلاً بك في كوب أند جو!'],['Welcome','أهلاً وسهلاً بكم'],['Continue','متابعة'],
+    ['Weekly Offers','عروض الأسبوع'],['Items for you','أصناف لك'],
+    ['Cart is empty.','السلة فارغة.'],['Name','الاسم'],['Phone','الجوال'],['Mobile','الجوال'],
+    ['Edit','تعديل'],['Guest','ضيف'],['Not saved','غير محفوظ'],['Cancel','إلغاء'],
+    ['TOTAL AMOUNT','المبلغ الإجمالي'],['TOTAL','الإجمالي'],['Total','الإجمالي'],
+    ['Payment Method / طريقة الدفع','طريقة الدفع'],['Payment Method','طريقة الدفع'],
+    ['Cash / نقداً','نقداً'],['Card / بطاقة','بطاقة'],['Cash','نقداً'],['Card','بطاقة'],
+    ['Which cash notes will you pay with?','ما فئة النقد التي ستدفع بها؟'],
+    ['Exact amount','المبلغ بالضبط'],
+    ['So the shop knows what change to bring.','ليعرف المتجر ما الصرف الذي يحضره.'],
+    ['Order Note','ملاحظة الطلب'],['Order Now','اطلب الآن'],
+    ['Your mobile details are removed from shop records after the order is completed or cancelled.','يتم حذف رقم الجوال من سجلات المتجر بعد اكتمال الطلب أو إلغائه.'],
+    ['CUSTOMER PROFILE','ملف العميل'],['Tap the photo to add yours','اضغط على الصورة لإضافة صورتك'],
+    ['Your details','بياناتك'],['Saved for faster checkout & order tracking','محفوظة للدفع السريع وتتبع الطلب'],
+    ['Save profile','حفظ الملف'],['My delivery location','موقع التوصيل'],
+    ['About Cup And Go','عن كوب آند جو'],
+    ['Welcome to Cup And Go, where passion meets coffee. We serve the finest blends and freshly baked desserts tailored just for you.','مرحباً بك في كوب آند جو، حيث يلتقي الشغف بالقهوة. نقدم لك أفضل الخلطات والحلويات الطازجة المخبوزة خصيصاً لك.'],
+    ['Find us here','تابعنا هنا'],
+    ['Follow us for offers — and tag us in your order photos!','تابعنا لعروضنا — وشاركنا صور طلبك!'],
+    ['Developed by Mohammed Ashik','تطوير محمد أشيك'],
+    ['© Cup And Go · Saudi Arabia','© كوب أند جو · المملكة العربية السعودية'],
+    ['Item Name','اسم الصنف'],['Quick Preferences','خيارات سريعة'],
+    ['Extra Ice','زيادة ثلج'],['Hot','ساخن'],['Cold','بارد'],
+    ['Special Instructions','ملاحظات خاصة'],['Add to Cart -','أضف إلى السلة -'],
+    ['No notifications yet','لا توجد إشعارات حالياً'],['No notifications','لا توجد إشعارات'],
+    ['Offers and order updates will appear here','ستظهر عروض المتجر وتحديثات الطلب هنا'],
+    ['No items found.','لا توجد أصناف.'],['No matching items found.','لا توجد أصناف مطابقة'],
+    ['No past orders.','لا توجد طلبات سابقة.'],['No orders yet','لا توجد طلبات بعد'],
+    ['Your past orders will appear here after you order.','ستظهر طلباتك السابقة هنا بعد أن تطلب.'],
+    ['Rejected','مرفوض'],['Your order was rejected','تم رفض طلبك'],
+    ['Sorry, we cannot take this order','عذراً، لا يمكننا تنفيذ هذا الطلب'],
+    ['Item unavailable','الصنف غير متوفر'],['Shop busy / closed','المحل مشغول / مغلق'],
+    ['Delivery area not covered','منطقة التوصيل غير مشمولة'],['Other reason','سبب آخر'],
+    ['Contact us on WhatsApp — your order number is included.','تواصل معنا على واتساب وسنعرف رقم طلبك مباشرة.'],
+    ['If your order has not arrived yet, contact us on WhatsApp — your order number is included.','إذا لم يصلك طلبك بعد، تواصل معنا على واتساب وسنعرف رقم طلبك مباشرة.'],
+    ['LIVE','مباشر'],['Since sent','منذ الإرسال'],['Since driver left','منذ خروج السائق'],
+    ['Delivery timer starts when driver leaves','يبدأ وقت التوصيل عند خروج السائق'],
+    ['Your order is coming','طلبك في الطريق'],['Coming straight from Cup and Go','قادم إليك مباشرة من كوب أند جو'],
+    ['Driver:','السائق:'],['Driver will call when he arrives','سيتصل بك السائق عند وصوله'],
+    ['Received','تم الاستلام'],['On the way','في الطريق'],['Delivered','تم التوصيل'],
+    ['Collected','تم الاستلام'],['Shop','المتجر'],['Your home','منزلك'],
+    ['Waiting for shop confirmation','بانتظار تأكيد المتجر'],['Waiting for shop','بانتظار تأكيد المتجر'],
+    ['Your order was sent to the shop','تم إرسال طلبك إلى المتجر'],
+    ['Preparing your order','جاري تحضير طلبك'],['Item being prepared','يتم تحضير الطلب'],
+    ['The driver will leave soon — your order is coming to you','سيخرج السائق قريباً — طلبك قادم إليك'],
+    ['Driver will be sent soon','سيتم إرسال السائق قريباً'],['The driver will be sent soon','سيتم إرسال السائق قريباً'],
+    ['Thank you — enjoy!','شكراً لك — بالعافية'],['Thank you!','شكراً لك!'],
+    ['Ready for pickup','جاهز للاستلام'],['Ready — driver leaving soon','جاهز — سيخرج السائق قريباً'],
+    ['Pickup from shop','استلام من المتجر'],['Pickup from the shop','استلام من المتجر'],
+    ['Delivery is not available for this number','التوصيل غير متاح لهذا الرقم'],
+    ['This number was blocked from delivery because you cancelled your previous order.','تم حظر هذا الرقم من التوصيل لأنك ألغيت طلبك في المرة السابقة.'],
+    ['You can still order for pickup from the shop.','يمكنك الطلب للاستلام من المتجر.'],
+    ['To fix this, please contact the admin on WhatsApp.','لإصلاح ذلك، تواصل مع الإدارة عبر واتساب.'],
+    ['The shop has not added its WhatsApp number yet','لم يضف المتجر رقم واتساب بعد'],
+    ['The shop is closed now','المتجر مغلق الآن'],['Browse the menu','تصفح القائمة'],
+    ['You can still browse the menu.','يمكنك تصفح القائمة.'],
+    ['Did you receive your order?','هل استلمت طلبك؟'],
+    ['Sorry for the delay 🙏','نعتذر عن التأخير 🙏'],['Sorry for the wait 🙏','نعتذر عن الانتظار 🙏'],
+    ['Please message us on WhatsApp — we will help you right away.','فضلاً راسلنا على واتساب — سنساعدك فوراً.'],
+    ['Choose a flavour','اختر النكهة'],['Choose a flavour to add this item','اختر النكهة أولاً لإضافة الصنف'],
+    ['Choose a size','اختر الحجم'],['Choose any two','اختر أي اثنين'],
+    ['Small','صغير'],['Large','كبير'],
+    ['Rate','قيّم'],['Send rating','إرسال التقييم'],
+    ['Write your review (optional)','اكتب رأيك (اختياري)'],
+    ['Choose stars first','اختر عدد النجوم أولاً'],
+    ['Thank you! Rating saved','شكراً! تم حفظ تقييمك'],
+    ['Could not save rating, try again','تعذر حفظ التقييم، حاول مرة أخرى'],
+    ['Order again','اطلب مجدداً'],['SOLD OUT','نفد مؤقتاً'],['Sold out','نفد'],
+    ['OFFER','عرض'],['NEW','جديد'],['POPULAR','الأكثر طلباً'],['★ BEST SELLER','الأكثر مبيعاً ★'],
+    ['+ Add','+ إضافة'],['Search drinks or desserts...','ابحث عن مشروب أو حلى...'],
+    ['Favourites','المفضلة'],['Popular','الأكثر طلباً'],['New','جديد'],['Offers','العروض'],
+    ['An item changed. Refresh the menu and check your cart.','تغيّر أحد الأصناف. حدّث القائمة وتحقق من سلتك.'],
+    ['This item is currently unavailable','هذا الصنف غير متوفر حالياً'],
+    ['Profile saved','تم حفظ الملف الشخصي'],
+    ['Please choose an image','اختر صورة صحيحة'],
+    ['Photo saved on this device','تم حفظ صورتك على هذا الجهاز'],
+    ['Could not save the photo','تعذر حفظ الصورة'],
+    ['Delivery paused for a short time','التوصيل متوقف مؤقتاً'],
+    ['Sorry, dear customer 🙏','نعتذر منك عزيزنا العميل 🙏'],
+    ['Delivery is temporarily unavailable right now.','التوصيل غير متاح مؤقتاً في الوقت الحالي.'],
+    ['We will be back with delivery very soon.','سنعود لخدمتكم بالتوصيل قريباً جداً إن شاء الله.'],
+    ['Thank you for your patience — we are always happy to serve you ❤️','شكراً لصبرك وتفهمك — وجودك معنا يسعدنا دائماً ❤️'],
+    ['🏪 Pickup from the shop is available now','🏪 الاستلام من المتجر متاح الآن'],
+    ['Assistant','مساعدك'],['Cup And Go Assistant','مساعد كوب أند جو'],
+    ['Quick picks from our current menu','اختيار أسرع من قائمتنا الحالية'],
+    ['Ask about the menu','اكتب سؤالك عن القائمة'],['Send','إرسال']
+  ];
+  var EN2AR={},AR2EN={};
+  PAIRS.forEach(function(p){EN2AR[p[0]]=p[1];if(!(p[1] in AR2EN))AR2EN[p[1]]=p[0];});
+  /* Bilingual static strings collapse to the current language. */
+  EN2AR['Payment Method / طريقة الدفع']='طريقة الدفع';AR2EN['Payment Method / طريقة الدفع']='Payment Method';
+  EN2AR['Cash / نقداً']='نقداً';AR2EN['Cash / نقداً']='Cash';
+  EN2AR['Card / بطاقة']='بطاقة';AR2EN['Card / بطاقة']='Card';
+  var SKIP='#splash-screen,#langBtn,#cngAssistantLog,#cngChatMessages,#notifArea,script,style,textarea';
+  function skipped(el){try{return !el||!!el.closest(SKIP);}catch(e){return false;}}
+  function xlate(t){
+    var isAr=ar(),map=isAr?EN2AR:AR2EN;
+    if(map[t])return map[t];
+    var m;
+    if(isAr){
+      if(m=t.match(/^(\d+) items?$/))return m[1]+' '+(m[1]==='1'?'صنف':'أصناف');
+      if(m=t.match(/^Your order #(\S+) was rejected(?: — (.+))?$/))return 'تم رفض طلبك #'+m[1]+(m[2]?' — '+(EN2AR[m[2]]||m[2]):'');
+      if(m=t.match(/^Order #(\S+) was rejected(?: — (.+))?$/))return 'تم رفض طلبك #'+m[1]+(m[2]?' — '+(EN2AR[m[2]]||m[2]):'');
+      if(m=t.match(/^Opens at (.+)$/))return 'يفتح الساعة '+(xlate(m[1])||m[1]);
+      if(m=t.match(/^Reopens at (.+)$/))return 'يُعاد فتحه الساعة '+(xlate(m[1])||m[1]);
+      if(m=t.match(/^Friday prayer break — closed (.+)\.$/))return 'استراحة صلاة الجمعة — مغلق '+(xlate(m[1])||m[1])+'.';
+      if(m=t.match(/^🛵 Delivery hours: (.+)$/))return '🛵 ساعات التوصيل: '+m[1].replace(' AM',' ص').replace(' PM',' م');
+      if(/^\d{1,2}:\d{2} (AM|PM)$/.test(t))return t.replace(' AM',' ص').replace(' PM',' م');
+    }else{
+      if(m=t.match(/^(\d+) (?:صنف|أصناف)$/))return m[1]+(m[1]==='1'?' item':' items');
+      if(m=t.match(/^تم رفض طلبك #(\S+)(?: — (.+))?$/))return 'Your order #'+m[1]+' was rejected'+(m[2]?' — '+(AR2EN[m[2]]||m[2]):'');
+      if(/^\d{1,2}:\d{2} [صم]$/.test(t))return t.replace(' ص',' AM').replace(' م',' PM');
+      if(m=t.match(/^يفتح الساعة (.+)$/))return 'Opens at '+(xlate(m[1])||m[1]);
+      if(m=t.match(/^يُعاد فتحه الساعة (.+)$/))return 'Reopens at '+(xlate(m[1])||m[1]);
+      if(m=t.match(/^استراحة صلاة الجمعة — مغلق (.+)\.$/))return 'Friday prayer break — closed '+(xlate(m[1])||m[1])+'.';
+      if(m=t.match(/^🛵 ساعات التوصيل: (.+)$/))return '🛵 Delivery hours: '+(xlate(m[1])||m[1]);
+      if(/^[٠-٩]{1,2}:[٠-٩]{2} [صم]$/.test(t)){
+        var latin=t.replace(/[٠-٩]/g,function(d){return '٠١٢٣٤٥٦٧٨٩'.indexOf(d);});
+        return latin.replace(' ص',' AM').replace(' م',' PM');
+      }
+    }
+    return null;
+  }
+  function sweepNode(node){
+    if(!node)return;
+    if(node.nodeType===3){
+      var el=node.parentElement;if(skipped(el))return;
+      var raw=node.nodeValue,t=raw.trim();if(!t)return;
+      var out=xlate(t);if(out&&out!==t)node.nodeValue=raw.replace(t,out);
+      return;
+    }
+    if(node.nodeType!==1||skipped(node))return;
+    ['placeholder','title','aria-label','alt'].forEach(function(a){
+      var v=node.getAttribute&&node.getAttribute(a);if(!v)return;
+      var out=xlate(v.trim());if(out&&out!==v)node.setAttribute(a,out);
+    });
+    var w=document.createTreeWalker(node,NodeFilter.SHOW_TEXT),list=[];
+    while(w.nextNode())list.push(w.currentNode);
+    list.forEach(sweepNode);
+    if(node.querySelectorAll)node.querySelectorAll('[placeholder],[title],[aria-label],[alt]').forEach(function(el){
+      if(skipped(el))return;
+      ['placeholder','title','aria-label','alt'].forEach(function(a){
+        var v=el.getAttribute(a);if(!v)return;
+        var out=xlate(v.trim());if(out&&out!==v)el.setAttribute(a,out);
+      });
+    });
+  }
+  var busy=false,lastSweepAr=null;
+  function sweep(force){
+    if(busy||!document.body)return;
+    /* Glitch fix: a repeat sweep in the same language (the 600ms timer,
+       repeat applyTranslations calls) re-walked the whole page and
+       rewrote popup text mid-entrance-animation. Same language = no-op;
+       newly added nodes are handled by the observer below. */
+    if(!force&&lastSweepAr===ar())return;
+    busy=true;lastSweepAr=ar();
+    try{sweepNode(document.body);}catch(e){}
+    busy=false;
+  }
+  window.cngLangSweep=sweep;
+  /* Instant switch: after every existing translation layer runs, re-render
+     the live surfaces that only render on open, then sweep leftovers. */
+  try{
+    var _prevApply=applyTranslations,_lastApplyAr=null;
+    applyTranslations=function(){
+      var v=_prevApply.apply(this,arguments);
+      /* Glitch fix: re-rendering track/flavour/size boxes on a repeat
+         same-language call recreated popup content (animation restart
+         = flicker). Only a real language change re-renders them. */
+      if(_lastApplyAr===ar()){sweep();return v;}
+      _lastApplyAr=ar();
+      try{if(typeof window.cngTrackRefresh==='function')window.cngTrackRefresh();}catch(e){}
+      try{if(typeof window.cngRenderFlavourBox==='function')window.cngRenderFlavourBox();}catch(e){}
+      try{if(typeof window.cngRenderSizeBox==='function')window.cngRenderSizeBox();}catch(e){}
+      try{if(typeof window.cngRenderPickTwoBox==='function')window.cngRenderPickTwoBox();}catch(e){}
+      try{if(typeof window.cngRenderSavedLocation==='function')window.cngRenderSavedLocation();}catch(e){}
+      try{if(typeof window.cngRenderShopHours==='function')window.cngRenderShopHours();}catch(e){}
+      try{var _lc=document.getElementById('liveClock');if(_lc)_lc.textContent=new Date().toLocaleTimeString(ar()?'ar-SA':'en-US',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:true});}catch(e){}
+      sweep();
+      return v;
+    };
+    window.applyTranslations=applyTranslations;
+  }catch(e){}
+  /* New popups/toasts/cards appear in the current language at once. */
+  try{
+    /* Glitch fix: accumulate ALL added nodes (the old code dropped
+       batches that arrived while one was queued) and process once per
+       frame, skipping nodes already removed again — no mid-animation
+       text churn, no missed popup text. Sweep writes only on change
+       and never adds nodes, so it cannot re-trigger itself. */
+    var pending=[],scheduled=false;
+    new MutationObserver(function(records){
+      records.forEach(function(r){r.addedNodes.forEach(function(n){pending.push(n);});});
+      if(scheduled)return;scheduled=true;
+      requestAnimationFrame(function(){
+        scheduled=false;
+        if(busy){pending.length=0;return;}
+        var nodes=pending;pending=[];
+        busy=true;
+        try{nodes.forEach(function(n){if(n.isConnected)sweepNode(n);});}catch(e){}
+        busy=false;
+      });
+    }).observe(document.body,{childList:true,subtree:true});
+  }catch(e){}
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',sweep);
+  else sweep();
+  setTimeout(sweep,600);
 })();
 </script>
 </body>

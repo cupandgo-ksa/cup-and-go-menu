@@ -29,7 +29,13 @@
    stays until ready; collected glass tick + View History only). */
 /* Cache bumped v31-pickupready -> v32-glasspopups (2026-12-15, ALL customer popups glassy frosted premium). */
 /* Cache bumped v33 -> v34-noetapopup-activity (2026-12-15, estimated-wait popup removed, animated cashier-activity line in tracking, pin labels readable). */
-const CNG_SW_CACHE = 'cng-shell-v70-popup-queue';
+/* Cache bumped v70-popup-queue -> v71-langfix (2026-12-16, AR/EN instant
+   language sweep: no mixed strings; rejected popup fully bilingual).
+   Cache bumped v71-langfix -> v72-popup-smooth (2026-12-16, popup
+   glitch/flicker fix, design unchanged: idempotent popup renders,
+   queue observer filtered + frame-coalesced, open/close sequence
+   guards, fade-matched hides, one blur layer on extra-time popup). */
+const CNG_SW_CACHE = 'cng-shell-v72-popup-smooth';
 const CNG_IMG_CACHE = 'cng-img-v21n';
 const CNG_SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './icon-512-maskable.png', './cag-logo-circle.png', './cag-badge-circle.png', './assistant-character.png'];
 const CNG_STATIC = ['manifest.json', 'icon-192.png', 'icon-512.png', 'icon-512-maskable.png', 'assistant-character.png'];
@@ -73,7 +79,26 @@ self.addEventListener('fetch', function (e) {
     );
     return;
   }
-  if (url.origin !== self.location.origin) return; // Firebase / wa.me / Cloudinary: never touch
+  // Firebase compat scripts (gstatic): cache-first so the cached shell
+  // also opens fully offline (language toggle + popups need no internet;
+  // index.html also has a local stub if these were never cached).
+  // Only the versioned firebasejs scripts — database/auth traffic,
+  // wa.me and Cloudinary are never touched.
+  if (url.hostname === 'www.gstatic.com' && url.pathname.indexOf('/firebasejs/') === 0) {
+    e.respondWith(
+      caches.open(CNG_SW_CACHE).then(function (c) {
+        return c.match(req, { ignoreVary: true }).then(function (hit) {
+          if (hit) return hit;
+          return fetch(req).then(function (res) {
+            if (res && (res.ok || res.type === 'opaque')) { var copy = res.clone(); c.put(req, copy).catch(function () {}); }
+            return res;
+          });
+        });
+      })
+    );
+    return;
+  }
+  if (url.origin !== self.location.origin) return; // Firebase data / wa.me / Cloudinary: never touch
   if (req.mode === 'navigate') {
     // App page: fresh from the network when possible (so updates show), cached shell offline.
     e.respondWith(

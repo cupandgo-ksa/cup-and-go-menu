@@ -38,6 +38,10 @@
     remove: function (k) { try { localStorage.removeItem(k); } catch (e) {} }
   };
   var cfg = window.CNG_CONFIG || {};
+  /* One language at a time (2026-12-16) for user-visible errors. */
+  function lt(en, ar) {
+    return window.CNG_UI && window.CNG_UI.getLang() === 'ar' ? ar : en;
+  }
   var adapter = window.CNG_ADAPTER || null;
   /* Secure store: Android Keystore-backed bridge in the APK
      (CupGoApp.secureSave/secureLoad); localStorage fallback in a browser.
@@ -129,31 +133,31 @@
   function refreshBundle() {
     if (cfg.transport !== 'firebase' || !transport.getBundle ||
         !transport.signIn || !client.isPaired()) {
-      lastBundleError = 'bundle sync not ready (paired=' + client.isPaired() + ')';
+      lastBundleError = lt('bundle sync not ready (paired=', 'مزامنة الحزمة غير جاهزة (مرتبط=') + client.isPaired() + ')';
       return Promise.resolve(false);
     }
     var acct = secureStore.load('cng_mobile_device_account') || {};
     if (!acct.email || !acct.password || !acct.privateKeyJwk) {
-      lastBundleError = 'device account incomplete on phone — pair again';
+      lastBundleError = lt('device account incomplete on phone — pair again', 'حساب الجهاز غير مكتمل على الهاتف — اربط مجدداً');
       return Promise.resolve(false);
     }
     if (bundleRefreshWork) return bundleRefreshWork;
     var work = transport.signIn(acct.email, acct.password)
       .then(function () { return transport.getBundle(client.deviceId); })
       .then(function (enc) {
-        if (!enc) throw new Error('no bundle on server for this phone yet');
+        if (!enc) throw new Error(lt('no bundle on server for this phone yet', 'لا توجد حزمة على الخادم لهذا الهاتف بعد'));
         return window.CNGPosAuth.decryptBundle(enc, acct.privateKeyJwk);
       })
       .then(function (data) {
         if (!data || !data.pinVerifiers || !data.pinVerifiers.length)
-          throw new Error('bundle has no PIN verifiers');
+          throw new Error(lt('bundle has no PIN verifiers', 'الحزمة لا تحتوي أرقاماً سرية'));
         secureStore.save('cng_mobile_bundle', data);
         applyComputerUid();
         lastBundleError = '';
         return true;
       })
       .catch(function (e) {
-        lastBundleError = 'bundle sync: ' + String((e && e.message) || e);
+        lastBundleError = lt('bundle sync: ', 'مزامنة الحزمة: ') + String((e && e.message) || e);
         return false;
       })
       .then(function (r) { bundleRefreshWork = null; return r; });
@@ -183,7 +187,7 @@
       if (saved) sess = client.session =
         { role: saved.role, name: saved.name, sectors: sectorsFor(saved.name, saved.role) };
     }
-    if (!sess) return Promise.reject(new Error('Login required'));
+    if (!sess) return Promise.reject(new Error(lt('Login required', 'يلزم تسجيل الدخول')));
     var b = bundle();
     var staff = b && (b.staff || []).find(function (x) {
       return (sess.uid && x.uid === sess.uid) ||
@@ -192,8 +196,8 @@
     });
     if (!staff || !staff.uid)
       return Promise.reject(new Error(
-        'Staff account missing in bundle for ' + sess.name +
-        ' — open computer POS online, then Retry'));
+        lt('Staff account missing in bundle for ', 'حساب الموظف غير موجود في الحزمة لـ ') + sess.name +
+        lt(' — open computer POS online, then Retry', ' — افتح نظام الكمبيوتر متصلاً ثم حاول مجدداً')));
     var verifier = (b.pinVerifiers || []).find(function (v) {
       return v.uid === staff.uid || v.staffId === staff.staffId;
     });
@@ -209,7 +213,7 @@
       var uid = (r && (r.uid || r.localId)) ||
         (transport.session && transport.session.uid);
       if (uid !== staff.uid)
-        throw new Error('Staff sign-in uid mismatch for ' + sess.name);
+        throw new Error(lt('Staff sign-in uid mismatch for ', 'عدم تطابق حساب الموظف لـ ') + sess.name);
       lastStaffError = '';
       return true;
     });
@@ -242,7 +246,7 @@
     var list = verifiers().filter(function (v) { return v.active !== false; });
     if (!list.length) {
       if (cfg.transport === 'firebase') {
-        lastLoginError = lastBundleError || 'no PIN data synced yet — pair / open computer POS online';
+        lastLoginError = lastBundleError || lt('no PIN data synced yet — pair / open computer POS online', 'لم تُزامن بيانات الرقم السري بعد — اربط / افتح نظام الكمبيوتر متصلاً');
         return Promise.resolve(null);
       }
       return Promise.resolve({ name: 'Ashiq', role: 'employee', sectors: sectorsFor('Ashiq', 'employee'), mock: true });
@@ -250,7 +254,7 @@
     return client.loginWithPinAsync(pin, list).then(function (r) {
       if (!r.ok) {
         lastLoginError = r.locked
-          ? 'locked — wait ' + Math.ceil((r.retryAfterMs || 0) / 1000) + 's'
+          ? lt('locked — wait ', 'مقفل — انتظر ') + Math.ceil((r.retryAfterMs || 0) / 1000) + lt('s', ' ثانية')
           : (lastBundleError || '');
         return null;
       }
