@@ -328,7 +328,9 @@
           this.storage.save(this.keys.processed, fresh);
         } catch (e) { /* ackPending stays; _resyncAcks retries next poll */ }
         if (sale && this.transport.publishReceipt)
-          this.transport.publishReceipt(sale).catch(() => {});
+          this.transport.publishReceipt(sale).catch(e => {
+            this.lastReceiptPublishError =
+              String((e && e.message) || e); });
         return Object.assign({ sale: sale || null }, rec);
       }
       /* Auto-retry backoff: a print-failed order was retried on
@@ -365,7 +367,9 @@
         this.storage.save(this.keys.processed, fresh);
       } catch (e) { /* ackPending stays; _resyncAcks retries next poll */ }
       if (sale && this.transport.publishReceipt)
-        this.transport.publishReceipt(sale).catch(() => {});
+        this.transport.publishReceipt(sale).catch(e => {
+            this.lastReceiptPublishError =
+              String((e && e.message) || e); });
       return Object.assign({ sale: sale || null, receiptHTML: html }, rec);
     }
     /* Exact receipt template first; if it ever throws for one sale,

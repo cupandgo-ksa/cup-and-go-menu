@@ -667,16 +667,40 @@
     async getTodayCount() { return this._get(P.reports + '/todayCount'); }
     async publishReceipt(sale) {
       /* customerNo is NOT in the posReceipts rules allowlist ($other:false);
-         sending it silently rejected every publish. Never send it. */
-      const wire = stripNulls({ invoice: sale.invoice, ts: sale.ts, total: sale.total,
-        vat: sale.vat, vatRate: sale.vatRate, discount: sale.discount || 0,
-        payment: sale.payment, cashier: sale.cashier, items: sale.items,
-        received: sale.received, change: sale.change,
-        cashPart: sale.cashPart, cardPart: sale.cardPart,
+         sending it silently rejected every publish. Never send it.
+         Rules also cap cashier/source/mode/date lengths and allow
+         only Cash/Card/Split/Delivery: normalize here so every
+         publish path (mobile sale, counter backfill, archive
+         lookup) passes instead of failing silently. Invalid
+         invoice/total/payment throws — callers record it. */
+      const invoice = Number(sale && sale.invoice);
+      const total = Number(sale && sale.total);
+      const rawPay = String((sale && sale.payment) || '').trim().toLowerCase();
+      const payment = rawPay === 'cash' ? 'Cash'
+        : rawPay === 'card' || rawPay === 'atm' ? 'Card'
+        : rawPay === 'split' ? 'Split'
+        : rawPay === 'delivery' ? 'Delivery' : null;
+      if (!isFinite(invoice) || invoice < 1 ||
+          Math.floor(invoice) !== invoice ||
+          !isFinite(total) || total < 0 || total > 100000 || !payment ||
+          !Array.isArray(sale.items) || !sale.items.length)
+        throw new Error('publishReceipt invalid sale invoice=' +
+          (sale && sale.invoice) + ' payment=' + (sale && sale.payment));
+      const num = v => (v != null && isFinite(Number(v)) ? Number(v) : undefined);
+      const wire = stripNulls({ invoice, ts: num(sale.ts) || Date.now(), total,
+        vat: num(sale.vat), vatRate: num(sale.vatRate),
+        discount: num(sale.discount) || 0,
+        payment,
+        cashier: String(sale.cashier || 'Cashier').trim().slice(0, 60) || 'Cashier',
+        items: sale.items,
+        received: num(sale.received), change: num(sale.change),
+        cashPart: num(sale.cashPart), cardPart: num(sale.cardPart),
         cashNote: !!sale.cashNote, showBalance: !!sale.showBalance,
-        date: sale.date, mode: sale.mode,
-        source: sale.source || '' });
-      const r = await this._db('PUT', P.receipts + '/' + sale.invoice, wire);
+        date: /^\d{4}-\d{2}-\d{2}$/.test(String(sale.date || ''))
+          ? String(sale.date) : undefined,
+        mode: sale.mode ? String(sale.mode).slice(0, 20) : undefined,
+        source: String(sale.source || '').slice(0, 40) });
+      const r = await this._db('PUT', P.receipts + '/' + invoice, wire);
       if (!r.ok) throw new Error('publishReceipt failed ' + r.status);
       return wire;
     }

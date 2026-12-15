@@ -4,7 +4,7 @@
     "business",
     "productivity"
   ],
-  "description": "Cup and Go Mobile POS — paired staff phones only. Pairing and PIN required.",
+  "description": "Cup and Go Mobile POS \u2014 paired staff phones only. Pairing and PIN required.",
   "dir": "ltr",
   "display": "standalone",
   "icons": [
@@ -34,5 +34,6 @@
   "scope": "/pos/",
   "short_name": "Cup and Go POS",
   "start_url": "/pos/",
-  "theme_color": "#7a1226"
+  "theme_color": "#7a1226",
+  "version": "1.0.92"
 }

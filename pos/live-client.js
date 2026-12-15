@@ -122,6 +122,23 @@
     var cat = client.cachedCatalog();
     return (cat && cat.pinVerifiers) || [];
   }
+  /* Per-cashier Driver ON/OFF (Admin > Users on computer, Mohammed
+     2026-12-16): ON = driver popups come to this cashier, OFF = none.
+     Source order: catalog settings.driverFlags (freshest sync), then
+     bundle verifier driver flag. Default ON — only explicit OFF stops
+     popups, so existing cashiers keep working until Admin turns off. */
+  function driverEnabled(name, role) {
+    if (role && role !== 'employee') return false;
+    var cat = client.cachedCatalog();
+    var flags = cat && cat.settings && cat.settings.driverFlags;
+    if (flags && Object.prototype.hasOwnProperty.call(flags, name))
+      return flags[name] !== false;
+    var v = verifiers().find(function (x) {
+      return x.name === name && x.role === 'employee';
+    });
+    if (v && v.driver !== undefined) return v.driver !== false;
+    return true;
+  }
   /* Re-fetch the encrypted bundle (computer republishes it when PINs/
      names change or on restart). Without this the phone kept the
      pairing-day verifiers forever, so a changed/omitted Admin PIN
@@ -296,6 +313,8 @@
     storage.save('cng_mobile_session', { name: user.name, role: user.role });
     syncCatalog();
     flushAll();
+    refreshBundle().then(function () { refreshHeaderStatus(); });
+    restoreHistory({ force: true });
     refreshHeaderStatus();
   }
   function onLogout() {
@@ -392,6 +411,116 @@
     list.unshift(JSON.parse(JSON.stringify(order)));
     storage.save('cng_mobile_history', list.slice(0, 300));
   }
+  /* History restore (Mohammed 2026-12-16: cleared app data ->
+     Receipts 'No data yet'). Phone history was localStorage-only,
+     so clearing app data emptied it even though every sale was
+     safe on the shop computer. The computer now backfills
+     posReceipts; this merges them back into cng_mobile_history on
+     login / reconnect / pairing / Receipts+Reports open. Dedupe
+     by invoice + idempotencyKey; local print status / print
+     choice / dismissed stamp always win over the server row
+     (server rows carry no print state). Cap 300, pending local
+     orders are never dropped by the cap. Failure is recorded in
+     lastHistoryRestore and returned — never a silent empty list. */
+  function mergeRestoredHistory(localList, rows, cap) {
+    cap = cap || 300;
+    var byInvoice = {}, byKey = {}, out = [];
+    (Array.isArray(localList) ? localList : []).forEach(function (o) {
+      if (!o || typeof o !== 'object') return;
+      out.push(o);
+      if (o.invoice != null) byInvoice[o.invoice] = o;
+      if (o.idempotencyKey) byKey[o.idempotencyKey] = o;
+    });
+    var added = 0;
+    (Array.isArray(rows) ? rows : []).forEach(function (row) {
+      if (!row || typeof row !== 'object') return;
+      var invoice = Number(row.invoice);
+      if (!isFinite(invoice) || invoice < 1) return;
+      if (!isFinite(Number(row.total))) return;
+      var local = byInvoice[invoice] ||
+        (row.idempotencyKey && byKey[row.idempotencyKey]) || null;
+      if (local) {
+        var keep = {};
+        ['status', 'printChoice', 'noPrintFinal',
+         'printStatusDismissed', 'idempotencyKey', 'error']
+          .forEach(function (k) {
+            if (local[k] !== undefined) keep[k] = local[k];
+          });
+        Object.assign(local, row, keep, { invoice: invoice });
+      } else {
+        var fresh = Object.assign({ restored: true }, row,
+          { invoice: invoice });
+        out.push(fresh);
+        byInvoice[invoice] = fresh;
+        if (fresh.idempotencyKey) byKey[fresh.idempotencyKey] = fresh;
+        added++;
+      }
+    });
+    out.sort(function (a, b) {
+      return ((b.ts || 0) - (a.ts || 0)) ||
+        ((b.invoice || 0) - (a.invoice || 0));
+    });
+    if (out.length > cap) {
+      var pending = out.filter(function (o) {
+        return !o.invoice && !isFinalStatus(o.status, o); });
+      var rest = out.filter(function (o) {
+        return o.invoice || isFinalStatus(o.status, o); });
+      out = pending.concat(rest.slice(0, Math.max(0, cap - pending.length)))
+        .sort(function (a, b) {
+          return ((b.ts || 0) - (a.ts || 0)) ||
+            ((b.invoice || 0) - (a.invoice || 0));
+        });
+    }
+    return { list: out, added: added };
+  }
+  var lastHistoryRestore = { at: 0, ok: false, added: 0,
+    count: 0, error: '' };
+  var historyRestoreWork = null;
+  var historyRestoreAt = 0;
+  function restoreHistory(opts) {
+    opts = opts || {};
+    if (historyRestoreWork) return historyRestoreWork;
+    if (!opts.force && Date.now() - historyRestoreAt < 45000 &&
+        lastHistoryRestore.ok)
+      return Promise.resolve(lastHistoryRestore);
+    var fetchRows = function () {
+      if (transport && transport.listReceipts)
+        return transport.listReceipts(300);
+      if (adapter && adapter.getReceipts)
+        return adapter.getReceipts({});
+      return Promise.reject(new Error(
+        lt('receipt sync not available on this phone',
+           'مزامنة الإيصالات غير متاحة على هذا الهاتف')));
+    };
+    var work = ensureStaffSession().catch(function (e) {
+      /* No staff session yet (just paired, before PIN login):
+         still try the read — live rules deny it truthfully and
+         the error is shown; login then restores for real. With a
+         saved login, a staff-session failure is the real error. */
+      if (client.session || savedSession()) throw e;
+      return false;
+    }).then(fetchRows).then(function (rows) {
+      var merged = mergeRestoredHistory(history(), rows, 300);
+      storage.save('cng_mobile_history', merged.list);
+      historyRestoreAt = Date.now();
+      lastHistoryRestore = { at: historyRestoreAt, ok: true,
+        added: merged.added, count: merged.list.length, error: '' };
+      try {
+        if (window.CNG_UI && window.CNG_UI.onHistoryRestored)
+          window.CNG_UI.onHistoryRestored(lastHistoryRestore);
+      } catch (e) {}
+      return lastHistoryRestore;
+    }).catch(function (e) {
+      historyRestoreAt = Date.now();
+      lastHistoryRestore = { at: historyRestoreAt, ok: false,
+        added: 0, count: history().length,
+        error: String((e && e.message) || e) };
+      return lastHistoryRestore;
+    }).then(function (r) { historyRestoreWork = null; return r; });
+    historyRestoreWork = work;
+    return work;
+  }
+
   function submitOrder(input) {
     if (!client.session) {
       var s = savedSession();
@@ -814,7 +943,12 @@
       return adapter.pair(codeText, client.deviceId).then(function (r) {
         if (r && r.shopId && r.uid) {
           client.savePairing(r);
-          return syncCatalog().then(function () { return { ok: true, pairing: client.pairing() }; });
+          return syncCatalog().then(function () {
+            applyComputerUid();
+            refreshHeaderStatus();
+            restoreHistory({ force: true });
+            return { ok: true, pairing: client.pairing() };
+          });
         }
         return { ok: false, reason: 'pairing-refused' };
       });
@@ -880,6 +1014,9 @@
                       client.savePairing({ shopId: bundleData.shopId || cfg.shopId,
                         uid: deviceUid, approvedBy: 'Admin' });
                       resolve(syncCatalog().then(function () {
+                        applyComputerUid();
+                        refreshHeaderStatus();
+                        restoreHistory({ force: true });
                         return { ok: true, pairing: client.pairing() };
                       }));
                     }).catch(function (e) {
@@ -930,6 +1067,22 @@
     }
   }
   var headerSessionWork = null, headerSessionTriedAt = 0;
+  /* Staff uid this phone should be signed in as (bundle + login).
+     After pairing the transport session is the DEVICE account:
+     heartbeat/receipt reads are staff-only, so that session read
+     'permission denied' and the header stayed red 'Shop computer
+     offline' while the computer was online (2026-12-16). Any
+     session that is not the expected staff uid re-signs-in. */
+  function expectedStaffUid() {
+    var sess = client.session || savedSession();
+    if (!sess) return null;
+    var b = bundle();
+    var staff = b && (b.staff || []).find(function (x) {
+      return (sess.uid && x.uid === sess.uid) ||
+        (x.name === sess.name && x.role === sess.role);
+    });
+    return (staff && staff.uid) || sess.uid || null;
+  }
   /* Anti-flicker (Mohammed 2026-12-15: online/offline/online):
      one slow/failed poll on weak shop internet must not flip the
      pill. If a fresh heartbeat was seen moments ago, keep showing
@@ -938,7 +1091,7 @@
      navigator offline is real and shows at once. */
   function headerStateGrace(state) {
     if (state !== 'online' && headerStateNow === 'online' &&
-        Date.now() - lastFreshOnlineAt < 12000) return;
+        Date.now() - lastFreshOnlineAt < 20000) return;
     headerState(state);
   }
   function refreshHeaderStatus() {
@@ -959,8 +1112,11 @@
        gone until some other flow signs in, so the status read died
        with 'not-signed-in'. Re-establish the staff session from the
        saved login first (throttled, shared in-flight), then read. */
-    if (cfg.transport === 'firebase' && !transport.session &&
-        (client.session || savedSession())) {
+    var wantUid = expectedStaffUid();
+    if (cfg.transport === 'firebase' &&
+        (client.session || savedSession()) &&
+        (!transport.session ||
+         (wantUid && transport.session.uid !== wantUid))) {
       if (!headerSessionWork &&
           Date.now() - headerSessionTriedAt > 20000) {
         headerSessionTriedAt = Date.now();
@@ -985,7 +1141,7 @@
       new Promise(function (_, rej) {
         setTimeout(function () {
           var e = new Error('status-timeout'); e.code = 'offline'; rej(e);
-        }, 6000);
+        }, 10000);
       })]);
     return timed.then(function (s) {
       if (seq !== headerSeq) return s; /* newer check already won */
@@ -1002,9 +1158,9 @@
         lastHeartbeatAt = upd; lastHeartbeatSeenLocal = now;
       }
       var fresh = !!(s && s.online && upd &&
-        ((now - upd) < 15000 && (now - upd) > -15000 ||
+        ((now - upd) < 25000 && (now - upd) > -25000 ||
          (headerState._seenTwice &&
-          (now - lastHeartbeatSeenLocal) < 15000)));
+          (now - lastHeartbeatSeenLocal) < 25000)));
       if (fresh) lastFreshOnlineAt = now;
       if (fresh) headerState('online'); else headerStateGrace('offline');
       return s;
@@ -1013,6 +1169,14 @@
       var msg = String((e && (e.code || e.message)) || e).toLowerCase();
       /* No pairing/computerUid yet = computer not reachable as paired:
          offline, not a fake online. Network failure = no internet. */
+      if (/permission|unauthorized|not-signed-in/.test(msg) &&
+          (client.session || savedSession())) {
+        /* Wrong/expired identity (e.g. device account from
+           pairing): clear it so the next poll signs in as staff
+           instead of showing offline forever. */
+        transport.session = null;
+        headerSessionTriedAt = 0;
+      }
       headerStateGrace(/computeruid|pairing|permission|unauthorized|not-signed-in|login required/.test(msg)
         ? 'offline' : 'no-internet');
       return null;
@@ -1126,6 +1290,8 @@
       window.CNG_UI.goSale();
       syncCatalog();
       flushAll();
+      refreshBundle().then(function () { refreshHeaderStatus(); });
+      restoreHistory({ force: true });
     } else {
       /* Unpaired first launch: Pair page, never the PIN pad. */
       if (cfg.transport === 'firebase' && !client.isPaired() && window.CNG_UI) {
@@ -1191,7 +1357,12 @@
     document.addEventListener('visibilitychange', function () {
       if (!document.hidden) sendPresence();
     });
-    window.addEventListener('online', function () { flushAll(); syncCatalog(); refreshHeaderStatus(); sendPresence(); });
+    window.addEventListener('online', function () {
+      flushAll(); syncCatalog(); sendPresence();
+      refreshBundle().then(function () { refreshHeaderStatus(); });
+      restoreHistory();
+      refreshHeaderStatus();
+    });
     window.addEventListener('offline', function () { headerState('no-internet'); });
   }
 
@@ -1202,6 +1373,9 @@
     submitOrder: submitOrder, flushCurrent: flushCurrent, retry: retry,
     queuedOrders: queuedOrders, retryByKey: retryByKey, dismissByKey: dismissByKey, refreshStatuses: refreshStatuses,
     reprint: reprint, history: history, saveHistory: saveHistory,
+    restoreHistory: restoreHistory,
+    mergeRestoredHistory: mergeRestoredHistory,
+    get lastHistoryRestore() { return lastHistoryRestore; },
     queueCommand: queueCommand, flushCommands: flushCommands, flushAll: flushAll,
     refreshCommands: refreshCommands, commandResult: commandResult,
     syncCatalog: syncCatalog, receiptSettings: receiptSettings,
@@ -1211,6 +1385,7 @@
     installUpdate: installUpdate, saveTextFile: saveTextFile, savePdfFile: savePdfFile,
     refreshHeaderStatus: refreshHeaderStatus, sha256Hex: sha256Hex,
     secureStore: secureStore, bundle: bundle, verifiers: verifiers,
+    driverEnabled: driverEnabled,
     get lastLoginError() { return lastLoginError; },
     get lastBundleError() { return lastBundleError; },
     get lastStaffError() { return lastStaffError; }

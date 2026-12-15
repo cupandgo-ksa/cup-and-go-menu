@@ -107,6 +107,61 @@
   }
   function today() { return new Date().toISOString().slice(0, 10); }
   function isAdmin() { var u = ui.getUser(); return u && u.role === 'admin'; }
+  /* Truthful sync error (2026-12-16): receipts/reports fetch
+     failures were swallowed (catch{}) and the page showed a
+     silent empty list after app-data clear. Now the exact kind
+     of failure shows in ONE language with a Retry button; the
+     phone-local rows stay visible underneath, clearly labelled.
+     data-no-i18n: text is already one-language via ooT, the
+     dictionary engine must never half-translate it. */
+  function syncErrorText(err, kind) {
+    var raw = String((err && err.message) || err || '');
+    var permission = /permission|denied|unauthorized|401|403|not-signed-in|login required/i.test(raw);
+    var offline = /offline|network|timeout|timed out|fetch|connection|dns|unknownhost/i.test(raw);
+    if (kind === 'reports' && !isAdmin())
+      return ooT('Shop reports are Admin-only — showing phone orders only. Log in as Admin to see shop totals.',
+                 'تقارير المحل للمدير فقط — تُعرض طلبات الهاتف فقط. سجّل كمدير لرؤية مجاميع المحل.');
+    if (permission)
+      return ooT('Could not load from the shop computer — this login is not allowed yet. Open the computer POS online, then Retry.',
+                 'تعذر التحميل من كمبيوتر المحل — هذا الدخول غير مسموح بعد. افتح نظام الكمبيوتر متصلاً ثم حاول مجدداً.');
+    if (offline)
+      return ooT('Could not load — no internet or shop computer offline. Open the computer POS online, then Retry.',
+                 'تعذر التحميل — لا يوجد إنترنت أو كمبيوتر المحل غير متصل. افتح نظام الكمبيوتر متصلاً ثم حاول مجدداً.');
+    return ooT('Could not load from the shop computer. Open the computer POS online, then Retry.',
+               'تعذر التحميل من كمبيوتر المحل. افتح نظام الكمبيوتر متصلاً ثم حاول مجدداً.') +
+      (raw ? ' (' + raw.slice(0, 80) + ')' : '');
+  }
+  function showSyncError(boxId, err, kind, retryFn) {
+    var box = document.getElementById(boxId);
+    if (!box) return;
+    box.innerHTML =
+      '<div class="admMsg on err" data-no-i18n>' +
+      esc(syncErrorText(err, kind)) +
+      ' <button class="admBtn small" id="' + boxId + 'Retry">' +
+      esc(ooT('Retry', 'إعادة المحاولة')) + '</button></div>';
+    var btn = document.getElementById(boxId + 'Retry');
+    if (btn) btn.onclick = function () {
+      box.innerHTML = '';
+      if (retryFn) retryFn();
+    };
+  }
+  function clearSyncError(boxId) {
+    var box = document.getElementById(boxId);
+    if (box) box.innerHTML = '';
+  }
+  /* Receipts/Reports redraw when a background history restore
+     lands while the page is open (login/reconnect/pairing). */
+  var historyRefreshReceipts = null;
+  var historyRefreshReports = null;
+  ui.onHistoryRestored = function () {
+    if (historyRefreshReceipts &&
+        document.getElementById('admReceiptList'))
+      historyRefreshReceipts();
+    if (historyRefreshReports &&
+        document.getElementById('admReportBody'))
+      historyRefreshReports();
+  };
+
 
   /* ---------- local state (functional offline, syncs by command) ---------- */
   var KEY = 'cng_mobile_admin_local_v1';
@@ -1306,7 +1361,8 @@
           ? field(t('date'), 'admReportWhen', today(), 'date')
           : field('From', 'admReportFrom', '2020-01-01', 'date') +
             field('To', 'admReportTo', today(), 'date')) +
-        '<p class="muted" id="admReportNote">' + t('phoneOnly') + '</p><div id="admReportBody"></div>' +
+        '<p class="muted" id="admReportNote">' + t('phoneOnly') + '</p>' +
+        '<div id="admReportSync"></div><div id="admReportBody"></div>' +
         '<div class="admBtns"><button class="admBtn primary" id="admReportSearch">' +
         t('search') + '</button>' +
         '<button class="admBtn" id="admReportSaveRange">' +
@@ -1351,12 +1407,26 @@
               closing: closingOfOrders(inRange) }, summarize(inRange)));
           draw(rows);
         }
-        var reportSource = (live.adapter && live.adapter.getReport)
-          ? live.adapter.getReport(kind, {})
-          : (live.transport.getReports ? live.transport.getReports() : null);
+        /* Shop reports blob is Admin-only in rules and needs the
+           staff session (device-account session after pairing is
+           denied). Ensure it, and NEVER swallow a failure: the
+           page said silent empty after app-data clear. */
+        var reportReady = live.ensureStaffSession
+          ? live.ensureStaffSession() : Promise.resolve(true);
+        var reportSource = reportReady.then(function () {
+          return (live.adapter && live.adapter.getReport)
+            ? live.adapter.getReport(kind, {})
+            : (live.transport.getReports ? live.transport.getReports() : null);
+        });
         if (reportSource && reportSource.then) {
           reportSource.then(function (r) {
-            if (!r) return;
+            clearSyncError('admReportSync');
+            if (!r) {
+              showSyncError('admReportSync',
+                new Error('no shop reports published yet'),
+                'reports', compute);
+              return;
+            }
             /* Old imported history aggregates ride r.archive (compact
                daily arrays + monthly/yearly rows, Admin-only blob). */
             var arch = r.archive || null;
@@ -1393,7 +1463,7 @@
                   return merged;
                 });
               }
-              if (Array.isArray(dayRows) && dayRows.length) draw(dayRows, 'Shop computer');
+              if (Array.isArray(dayRows) && dayRows.length) draw(dayRows, ooT('Shop computer', 'كمبيوتر المحل'));
             } else {
               var sec = r[kind];
               /* Exact searched dates only: build archive rows from
@@ -1433,9 +1503,11 @@
               var crows = normalizePeriodRows(
                 (sec && sec.rows || []).concat(archRows), kind,
                 val('admReportFrom') || today(), val('admReportTo') || today());
-              if (crows.length) draw(crows, 'Shop computer');
+              if (crows.length) draw(crows, ooT('Shop computer', 'كمبيوتر المحل'));
             }
-          }).catch(function () {});
+          }).catch(function (e) {
+            showSyncError('admReportSync', e, 'reports', compute);
+          });
         }
       }
       ['admReportWhen', 'admReportFrom', 'admReportTo'].forEach(function (id) {
@@ -1464,6 +1536,8 @@
       };
       var goClose = document.getElementById('admGoClose');
       if (goClose) goClose.onclick = function () { open('close-day'); };
+      historyRefreshReports = compute;
+      if (live.restoreHistory) live.restoreHistory();
       compute();
     };
   }
@@ -2491,7 +2565,12 @@
   }
   function ooAlertRender() {
     var u = ui.getUser();
+    /* Driver ON/OFF per cashier (Admin > Users on computer): OFF for
+       this logged-in cashier = no driver popups/pill/voice at all.
+       ON (default) = popups come to him. Checked every render, so a
+       toggle reaches him on the next bundle/catalog sync. */
     if (!OO || !u || u.role !== 'employee' ||
+        (live.driverEnabled && !live.driverEnabled(u.name, u.role)) ||
         document.body.classList.contains('authMode')) {
       ooPill.style.display = 'none'; ooDriverPopup(null);
       if (typeof ooEarlyPopup === 'function') ooEarlyPopup(null);
@@ -2601,10 +2680,21 @@
       live.ensureStaffSession().then(start).catch(start);
     else start();
   }
+  var ooBundleRefreshAt = 0;
   function ooAlertPoll() {
     ooEnsureStream();
     ooAlertRender();
     ooFetch(3).then(ooAlertRender);
+    /* Driver toggle sync: refresh the small pairing bundle about
+       once a minute while a cashier is logged in, then re-render —
+       Admin turning Driver OFF/ON reaches this phone without
+       logout. Catalog driverFlags also apply on catalog sync. */
+    var u = ui.getUser();
+    if (u && u.role === 'employee' && live.refreshBundle &&
+        Date.now() - ooBundleRefreshAt > 60000) {
+      ooBundleRefreshAt = Date.now();
+      live.refreshBundle().then(ooAlertRender).catch(function () {});
+    }
   }
   ooEnsureStream();
   setInterval(ooEnsureStream, 5000);
@@ -2659,9 +2749,9 @@
     'receipts': function (el) {
       el.insertAdjacentHTML('beforeend',
         field(t('search'), 'admReceiptSearch', '', 'search', 'placeholder="' + ooT('Order number', 'رقم الطلب') + '"') +
-        (isAdmin() ? '<div class="admBtns one"><button class="admBtn" id="admOldSearch">' +
+        (isAdmin() ? '<div class="admBtns one"><button class="admBtn" id="admOldSearch" data-no-i18n>' +
           ooT('Search History', 'بحث في السجل') + '</button></div>' : '') +
-        '<div id="admReceiptList"></div>');
+        '<div id="admReceiptSync"></div><div id="admReceiptList"></div>');
       function draw(list) {
         /* Date serial order: newest date first, highest invoice first. */
         list = OO ? OO.sortReceipts(list) : list;
@@ -2895,39 +2985,32 @@
           return JSON.stringify(o).toLowerCase().indexOf(q) > -1;
         }));
       };
-      var receiptSource = (live.adapter && live.adapter.getReceipts)
-        ? live.adapter.getReceipts({})
-        : (live.transport.listReceipts ? live.transport.listReceipts(100) : null);
-      if (receiptSource && receiptSource.then) {
-        receiptSource.then(function (rows) {
-          if (Array.isArray(rows) && rows.length) {
-            /* Published receipt rows carry no print status; keep the
-               phone history row's status / no-print final stamp /
-               idempotency key so the banner never claims Printed
-               for a saved-no-print (or print-failed) receipt. */
-            var histByInvoice = {};
-            all.forEach(function (o) {
-              if (o.invoice) histByInvoice[o.invoice] = o;
-            });
-            rows.forEach(function (o) {
-              var h = o.invoice && histByInvoice[o.invoice];
-              if (h) {
-                if (h.status) o.status = h.status;
-                if (h.noPrintFinal) o.noPrintFinal = true;
-                if (h.idempotencyKey) o.idempotencyKey = h.idempotencyKey;
-              }
-            });
-            var seen = {};
-            all = rows.concat(all).filter(function (o) {
-              var k = o.invoice || o.idempotencyKey;
-              if (seen[k]) return false;
-              seen[k] = true;
-              return true;
-            });
-            draw(all);
-          }
-        }).catch(function () {});
+      /* Restore from the shop computer (last 300 receipts merged
+         into phone history, deduped, print status kept). A failure
+         shows a truthful one-language message + Retry above the
+         phone-local rows — never a silent 'No data yet'. */
+      function loadReceipts() {
+        if (!live.restoreHistory) return;
+        live.restoreHistory({ force: true }).then(function (r) {
+          if (!document.getElementById('admReceiptList')) return;
+          all = live.history();
+          var q = val('admReceiptSearch').toLowerCase();
+          draw(q ? all.filter(function (o) {
+            return JSON.stringify(o).toLowerCase().indexOf(q) > -1;
+          }) : all);
+          if (r && r.ok) clearSyncError('admReceiptSync');
+          else showSyncError('admReceiptSync',
+            new Error((r && r.error) || 'receipt restore failed'),
+            'receipts', loadReceipts);
+        });
       }
+      historyRefreshReceipts = function () {
+        if (!document.getElementById('admReceiptList')) return;
+        all = live.history();
+        draw(all);
+        clearSyncError('admReceiptSync');
+      };
+      loadReceipts();
     },
     'hold': function (el) {
       var items = ui.cartItems();
@@ -3016,7 +3099,7 @@
           var count = r && (r.count != null ? r.count : r.orders);
           if (count != null && (!r.date || r.date === today())) {
             document.getElementById('admTodayCount').textContent = count;
-            document.getElementById('admTodayNote').textContent = 'Shop computer';
+            document.getElementById('admTodayNote').textContent = ooT('Shop computer', 'كمبيوتر المحل');
           }
         }).catch(function () {});
       }
@@ -3112,7 +3195,8 @@
       el.insertAdjacentHTML('beforeend',
         field(t('search'), 'admMoreSearch', '', 'search',
           'placeholder="Item / cashier / payment"') +
-        '<p class="muted" id="admMoreNote">' + t('phoneOnly') + '</p><div id="admMoreBody">' +
+        '<p class="muted" id="admMoreNote">' + t('phoneOnly') + '</p>' +
+        '<div id="admMoreSync"></div><div id="admMoreBody">' +
         '<h2>Item</h2>' + reportList(itemRows(), 'Item') +
         '<h2 style="margin-top:16px">Cashier</h2>' + reportList(groupBy(function (o) { return o.cashier || '-'; }), 'Cashier') +
         '<h2 style="margin-top:16px">Payment</h2>' + reportList(groupBy(function (o) { return o.payment || '-'; }), 'Payment') +
@@ -3137,12 +3221,23 @@
         saveReportPdf('More Reports',
           [{ title: 'More Reports', closing: moreClosing }]);
       };
-      if (live.transport.getReports) {
-        live.transport.getReports().then(function (r) {
-          if (!r) return;
+      function loadMoreReports() {
+        if (!live.transport.getReports) return;
+        var ready = live.ensureStaffSession
+          ? live.ensureStaffSession() : Promise.resolve(true);
+        ready.then(function () {
+          return live.transport.getReports();
+        }).then(function (r) {
+          clearSyncError('admMoreSync');
+          if (!r) {
+            showSyncError('admMoreSync',
+              new Error('no shop reports published yet'),
+              'reports', loadMoreReports);
+            return;
+          }
           var vatBox = document.getElementById('admVatBody');
           if (vatBox && r.vatPeriod) {
-            vatBox.innerHTML = vatPeriodHtml(r.vatPeriod, 'Shop computer');
+            vatBox.innerHTML = vatPeriodHtml(r.vatPeriod, ooT('Shop computer', 'كمبيوتر المحل'));
           }
           var auditBox = document.getElementById('admAuditBody');
           if (auditBox && (r.audit || r.auditRecent)) {
@@ -3173,7 +3268,7 @@
             return Object.keys(g).map(function (k) { return g[k]; })
               .sort(function (a, b) { return b.total - a.total; });
           }
-          document.getElementById('admMoreNote').textContent = 'Shop computer';
+          document.getElementById('admMoreNote').textContent = ooT('Shop computer', 'كمبيوتر المحل');
           moreClosing = mergeClosing(closingOfOrders(orders),
             archClosing(r.archive, '', ''));
           document.getElementById('admMoreBody').innerHTML =
@@ -3181,8 +3276,11 @@
             '<h2 style="margin-top:16px">Cashier</h2>' + reportList(m.cashier.rows || [], 'Cashier') +
             '<h2 style="margin-top:16px">Payment</h2>' + reportList((m.payment && m.payment.rows) || [], 'Payment') +
             '<h2 style="margin-top:16px">Tax / Profit</h2>' + reportList((m.vat && m.vat.rows) || [], 'Tax / Profit');
-        }).catch(function () {});
+        }).catch(function (e) {
+          showSyncError('admMoreSync', e, 'reports', loadMoreReports);
+        });
       }
+      loadMoreReports();
     },
     'stock-report': function (el) {
       /* Stock Receive — same-to-same as existing admin stock system
