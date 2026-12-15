@@ -1452,7 +1452,7 @@
      Items, same as computer. OFF = customer cannot order it
      online; counter sale unaffected. publicSettings/itemOff. */
   var ooItemOff = {}, ooItemsView = false, ooItemProducts = null,
-    ooItemSearch = '', ooItemBusy = {};
+    ooItemSearch = '', ooItemBusy = {}, ooItemsError = false;
   var ooMonth = ooDay.slice(0, 7);
   var ooReportTouched = false, ooReportViewKey = null;
   function ooT(en, arb) { return ui.getLang() === 'ar' ? arb : en; }
@@ -1705,6 +1705,9 @@
   function ooItemsHtml() {
     if (!ooItemProducts)
       return '<p class="muted">' + ooT('Loading items…', 'جارٍ تحميل الأصناف…') + '</p>';
+    if (ooItemsError)
+      return '<p class="muted">' + ooT('Could not load items — check internet, then tap Items ON / OFF again.',
+        'تعذر تحميل الأصناف — تحقق من الإنترنت ثم اضغط تشغيل / إيقاف الأصناف مجدداً.') + '</p>';
     var rows = OO.itemAvailabilityRows(ooItemProducts, ooItemOff);
     if (ooItemSearch) {
       var q = ooItemSearch.toLowerCase();
@@ -1786,7 +1789,8 @@
       live.transport._get('products').catch(function () { return null; }),
       live.transport._get('publicSettings/itemOff').catch(function () { return null; })
     ]).then(function (r) {
-      if (r[0] && typeof r[0] === 'object') ooItemProducts = r[0];
+      if (r[0] && typeof r[0] === 'object') { ooItemProducts = r[0]; ooItemsError = false; }
+      else { ooItemProducts = {}; ooItemsError = true; }
       if (r[1] && typeof r[1] === 'object') ooItemOff = r[1];
       redraw();
     });
@@ -1846,7 +1850,7 @@
       var ib = el.querySelector('#ooItemsBtn');
       if (ib) ib.onclick = function () {
         ooItemsView = !ooItemsView;
-        if (ooItemsView) ooItemProducts = null;
+        if (ooItemsView) { ooItemProducts = null; ooItemsError = false; }
         draw(); if (ooItemsView) ooLoadItems(draw);
       };
       if (ooItemsView) ooBindItems(el, draw);
@@ -1941,7 +1945,7 @@
         return (r.name + ' ' + r.phone).toLowerCase().indexOf(q) > -1;
       });
     }
-    var inp = 'flex:1;min-width:0;padding:12px;border:1.5px solid ' +
+    var inp = 'flex:1;min-width:0;padding:9px 11px;border:1.5px solid ' +
       'rgba(201,162,75,.8);border-radius:12px;font-size:14px;background:#fff';
     return '<div style="display:flex;gap:7px;margin-bottom:9px">' +
       '<input id="ooCustSearch" value="' + esc(ooCustSearch) +
@@ -1957,15 +1961,15 @@
       'style="flex:none;color:#b3261e;border-color:rgba(179,38,30,.5)">' +
       ooT('Block number', 'حظر الرقم') + '</button></div>' +
       (rows.length ? rows.map(function (r) {
-        return '<div style="display:flex;align-items:center;gap:10px;' +
-          'padding:11px 12px;margin-bottom:9px;border-radius:14px;' +
+        return '<div style="display:flex;align-items:center;gap:8px;' +
+          'padding:7px 10px;margin-bottom:6px;border-radius:12px;' +
           'background:' + (r.blocked ? '#fdf1f1' : 'rgba(255,255,255,.92)') +
           ';border:1px solid rgba(201,162,75,.45);' +
           'border-inline-start:5px solid ' +
           (r.blocked ? '#b3261e' : '#c9a24b') + '">' +
-          '<div style="flex:1;min-width:0"><b style="display:block;' +
-          'white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' +
-          esc(r.name || ooT('Customer', 'عميل')) + '</b>' +
+          '<div style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;' +
+          'text-overflow:ellipsis"><b>' +
+          esc(r.name || ooT('Customer', 'عميل')) + '</b> ' +
           '<small style="color:#7a6a6e;font-weight:800" dir="ltr">' +
           esc(r.phone) + '</small></div>' +
           (r.blocked
@@ -2022,6 +2026,21 @@
       ooMonth = ooDay.slice(0, 7);
     }
     function draw() {
+      /* Customers = its own page (Mohammed 2026-12-15 17:32):
+         compact small rows + own search, never mixed into the
+         Online Report totals below. Back returns to the report. */
+      if (ooCustView && isAdmin()) {
+        el.innerHTML = '<div class="admMsg" id="admMsg"></div>' +
+          '<div class="admBtns"><button class="admBtn" id="ooCustBack">' +
+          ooT('\u2039 Online Report', '\u2039 تقرير الطلبات') +
+          '</button></div><h3 style="margin:4px 0 10px">' +
+          ooT('Customers', 'العملاء') + '</h3>' + ooCustomersHtml();
+        el.querySelector('#ooCustBack').onclick = function () {
+          ooCustView = false; draw();
+        };
+        ooBindCustomers(el, draw);
+        return;
+      }
       syncDefault();
       var list = ooReportMode === 'day'
         ? OO.filterRange(ooCache, ooDay, ooDay)
@@ -2074,8 +2093,7 @@
               ? ' • ' + Object.keys(ooBlocked).filter(function (k) {
                   return OO.isBlockedPhone(ooBlocked, k); }).length +
                 ' ' + ooT('blocked', 'محظور')
-              : '') + '</button></div>' +
-            (ooCustView ? ooCustomersHtml() : '')
+              : '') + '</button></div>'
           : '') +
         '<div class="admBtns"><button class="admBtn" id="ooModeDay" style="' +
         (ooReportMode === 'day' ? 'background:#f7ecd2;color:#3a0d15' : '') + '">' +
@@ -2111,8 +2129,7 @@
         '<h3 style="margin-top:16px">' + ooT('All online invoices', 'كل الفواتير الإلكترونية') + '</h3>' +
         orderRows;
       var cb = el.querySelector('#ooCustBtn');
-      if (cb) cb.onclick = function () { ooCustView = !ooCustView; draw(); };
-      if (ooCustView && isAdmin()) ooBindCustomers(el, draw);
+      if (cb) cb.onclick = function () { ooCustView = true; draw(); };
       el.querySelector('#ooModeDay').onclick = function () { ooReportMode = 'day'; draw(); };
       el.querySelector('#ooModeMonth').onclick = function () { ooReportMode = 'month'; draw(); };
       function applySearch(silent) {
@@ -3882,14 +3899,23 @@
               (ar ? 'أنت على أحدث إصدار ' : 'Already latest version ') + esc(r.current) + '.</p>';
             return;
           }
+          /* Web/PWA (no native installer bridge): the service worker
+             is network-first, so Reload gets the latest — never
+             offer an APK download on iPhone/web. */
+          var canInstall = !!(window.CupGoApp && CupGoApp.downloadAndInstall);
           box.innerHTML = '<p class="muted">' +
             (ar ? 'إصدار جديد ' : 'New version ') + esc(r.version) +
             (ar ? ' متاح. ' : ' available. ') + esc(r.notes) + '</p>' +
             '<div class="admBtns one">' +
             '<button class="admBtn primary" id="admUpdateInstall">' +
-            (ar ? 'تنزيل وتثبيت' : 'Download &amp; install') + '</button></div>' +
+            (canInstall ? (ar ? 'تنزيل وتثبيت' : 'Download &amp; install')
+                        : (ar ? 'إعادة تحميل الأحدث' : 'Reload latest')) +
+            '</button></div>' +
             '<div id="admUpdateProgress"></div>';
           document.getElementById('admUpdateInstall').onclick = function () {
+            if (!(window.CupGoApp && CupGoApp.downloadAndInstall)) {
+              location.reload(); return;
+            }
             var btn = document.getElementById('admUpdateInstall');
             var prog = document.getElementById('admUpdateProgress');
             btn.disabled = true;
@@ -3959,7 +3985,11 @@
 
   /* Screenshot/demo state: ?screen=sector&sector=products (not in APK use) */
   var params = new URLSearchParams(location.search);
-  if (params.get('screen') === 'sector') {
+  /* Local-only demo (file/localhost): never skip PIN on live https. */
+  var demoAllowed = (location.protocol === 'file:' ||
+      location.hostname === 'localhost' ||
+      location.hostname === '127.0.0.1');
+  if (demoAllowed && params.get('screen') === 'sector') {
     var sec = params.get('sector') || 'products';
     ui.setUser({ name: 'Admin', role: 'admin', sectors: Q.ADMIN_SECTORS.slice() });
     document.body.classList.remove('authMode');
