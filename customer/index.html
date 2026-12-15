@@ -929,12 +929,17 @@ html.lang-ar .bottom-nav .nav-item span:last-child{direction:rtl!important;unico
 .cng-arch.active .cng-arch-name{color:#ff7a18;}
 </style>
 <style id="cng-headline-css">
+/* Headline ticker (2026-12-15): viewport/track forced LTR so the marquee
+   starts on-screen in Arabic (RTL page) too; each item keeps its own
+   dir (rtl for Arabic text). Equal gaps: every item is followed by one
+   identical separator with fixed margins, no per-item padding. */
 .cng-headline{margin:12px 14px 4px;display:flex;align-items:center;gap:8px;background:linear-gradient(145deg,rgba(255,255,255,.82),rgba(255,255,255,.58));-webkit-backdrop-filter:blur(10px) saturate(1.25);backdrop-filter:blur(10px) saturate(1.25);border:1px solid rgba(212,175,55,.55);border-radius:999px;padding:9px 12px;overflow:hidden;box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 8px 22px rgba(72,48,40,.10)}
 .cng-headline-badge{flex:0 0 auto;font-size:17px;animation:cngHlPulse 1.6s ease-in-out infinite}
-.cng-headline-viewport{flex:1;overflow:hidden;-webkit-mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent);mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent)}
-.cng-headline-track{display:inline-flex;gap:0;white-space:nowrap;color:#5b2333;font-size:13.5px;font-weight:800;animation:cngHlScroll 28s linear infinite;will-change:transform}
+.cng-headline-viewport{flex:1;overflow:hidden;direction:ltr;-webkit-mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent);mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent)}
+.cng-headline-track{display:flex;width:max-content;direction:ltr;white-space:nowrap;color:#5b2333;font-size:13.5px;font-weight:800;animation:cngHlScroll 28s linear infinite;will-change:transform}
 .cng-headline:active .cng-headline-track{animation-play-state:paused}
-.cng-headline-track span{padding:0 18px}
+.cng-headline-track .cng-hl-item{display:inline-flex;align-items:center;gap:6px}
+.cng-headline-track .cng-hl-sep{margin:0 16px;color:#b8860b}
 .cng-headline-track b{color:#b8860b}
 @keyframes cngHlScroll{from{transform:translateX(0)}to{transform:translateX(-50%)}}
 @keyframes cngHlPulse{0%,100%{transform:scale(1) rotate(-6deg)}50%{transform:scale(1.18) rotate(6deg)}}
@@ -8989,7 +8994,7 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
      items.push('🕐 Open <b>'+fmt12(hrs.open)+'</b> – <b>'+fmt12(hrs.close)+'</b>');
      items.push('☕ Pick your item, then tap <b>Order Now</b>');}
   }
-  var seq=items.map(function(i){return '<span>'+i+' &nbsp;✦</span>';}).join('');
+  var seq=items.map(function(i){return '<span class="cng-hl-item" dir="'+(ar?'rtl':'ltr')+'">'+i+'</span><span class="cng-hl-sep" aria-hidden="true">✦</span>';}).join('');
   track.innerHTML=seq+seq;
   track.style.animationDuration=Math.max(16,items.join(' ').length/3.2)+'s';
  };
