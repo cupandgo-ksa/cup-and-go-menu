@@ -9346,7 +9346,10 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
 @media (prefers-reduced-motion:reduce){.cng-happy-art,.cng-happy-art *{animation:none!important}}
 /* Rejected clean view: sad emoji+cross, reason, WhatsApp only — no timer/road/driver/steps */
 .cng-trk-frame.cng-trk-rejected .cng-trk-head,.cng-trk-frame.cng-trk-rejected .cng-trk-activity,.cng-trk-frame.cng-trk-rejected .cng-trk-driver,.cng-trk-frame.cng-trk-rejected .cng-trk-map,.cng-trk-frame.cng-trk-rejected .cng-trk-reassure,.cng-trk-frame.cng-trk-rejected .cng-trk-steps{display:none!important}
-.cng-trk-frame.cng-trk-rejected{padding-top:26px}
+/* Mohammed 2026-12-16 16:27: rejected popup is ONE box like the
+   other popups — emoji/cross, reason + WhatsApp inside the single
+   frosted-glass modal; inner frame carries no box of its own. */
+.cng-trk-frame.cng-trk-rejected{padding:6px 2px 2px;background:none;border:none;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;border-radius:0}
 .cng-trk-frame.cng-trk-rejected .cng-trk-title,.cng-trk-frame.cng-trk-rejected .cng-trk-sub{text-align:center}
 .cng-rejected-art{position:relative;width:104px;height:104px;margin:4px auto 2px;display:grid;place-items:center;background:none;border:none;outline:none;box-shadow:none;animation:cngClosedFloat 3.2s ease-in-out infinite}
 .cng-rejected-art svg{width:94px;height:94px;overflow:visible;filter:drop-shadow(0 7px 10px rgba(120,51,68,.18))}
