@@ -2795,7 +2795,15 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
         /* Processing animation (Mohammed reversed scooter 2026-12-16 21:29):
            premium spinner + progress bar + Processing label in the long
            button while the order saves to the shop computer first; glass
-           popup only after save success AND ~1.2s processing visible. */
+           popup only after save success AND ~1.2s processing visible.
+           Ack gate (Mohammed 2026-12-16 21:32): Processing stays until
+           the order actually ARRIVES on the shop computer — the POS acks
+           by writing handledBy (cashier name) + statusAt while status is
+           still 'new' — then the tick popup, then timing/live tracking.
+           ~8s timeout from save shows the tick anyway (sent-to-shop
+           wording, never stuck); cancelled during the wait shows NO tick
+           (the rejected-popup listener handles it) and restores the
+           button. Unsaved/WhatsApp path unchanged. */
         window.cngSetOrderButtonSending=function(){
             var b=document.getElementById('btnPlaceOrder');if(!b)return;
             if(b.classList.contains&&b.classList.contains('cng-order-sending')&&b.querySelector&&b.querySelector('.cng-order-spinner')){
@@ -2812,6 +2820,41 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
             var start=window.cngOrderAnimStart||0;if(!start)return;
             var remain=1200-(Date.now()-start);
             if(remain>0)await new Promise(function(r){setTimeout(r,remain);});
+        };
+        /* Ack wait: fast-poll ONLY this customer's own order node until
+           the shop computer acks it. Returns 'ack' (handledBy non-empty,
+           statusAt>0, or status preparing/ready/completed), 'cancelled'
+           (rejected during the wait — no tick), 'timeout' (~8s from
+           save, tick anyway) or 'error' (poll failed, tick anyway).
+           Polling stops on every outcome; a hung read is raced against
+           the deadline so Processing can never stick. opts exists only
+           so tests can shrink the timings — production uses 8000/650. */
+        window.cngWaitOrderAck=async function(key,savedAt,opts){
+            var timeoutMs=(opts&&Number(opts.timeoutMs)>0)?Number(opts.timeoutMs):8000;
+            var pollMs=(opts&&Number(opts.pollMs)>0)?Number(opts.pollMs):650;
+            if(!key||typeof cngCustomerRawDb==='undefined'||!cngCustomerRawDb)return 'error';
+            var deadline=(Number(savedAt)>0?Number(savedAt):Date.now())+timeoutMs;
+            while(true){
+                var remain=deadline-Date.now();
+                var snap;
+                try{
+                    snap=await Promise.race([
+                        cngCustomerRawDb.ref('/customerOrders/'+key).once('value'),
+                        new Promise(function(r){setTimeout(function(){r('__cngAckTimeout');},remain>0?remain:pollMs);})
+                    ]);
+                }catch(e){return 'error';}
+                if(snap==='__cngAckTimeout')return 'timeout';
+                var val=null;
+                try{val=(snap&&snap.val)?snap.val():null;}catch(e){return 'error';}
+                if(val){
+                    var st=String(val.status||'').toLowerCase();
+                    if(st==='cancelled')return 'cancelled';
+                    if((val.handledBy!=null&&String(val.handledBy).trim()!=='')||Number(val.statusAt)>0||st==='preparing'||st==='ready'||st==='completed')return 'ack';
+                }
+                remain=deadline-Date.now();
+                if(remain<=0)return 'timeout';
+                await new Promise(function(r){setTimeout(r,Math.min(pollMs,remain));});
+            }
         };
         window.cngResetOrderButton=function(){
             var b=document.getElementById('btnPlaceOrder');if(!b)return;
@@ -2961,6 +3004,7 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
             }
             if(!saved){try{cngQueueOrderOutbox(orderData);}catch(_){}}
             window.cngLastOrderSaved=saved;
+            let _cngSavedAt=saved?Date.now():0;
             if(saved){try{cngFlushOrderOutbox();}catch(e){}}
             /* Audit fix 2026-12-16 (bug 23): the order is already saved (or
                queued) here — every bookkeeping step is guarded on its own so
@@ -2975,6 +3019,15 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
             cart = [];
             try{const noteBox=document.getElementById('checkoutOrderNote'); if(noteBox) noteBox.value=''; try{localStorage.removeItem('cng_order_note_draft');}catch(e){} document.querySelectorAll('input[name="checkoutPaymentMethod"]').forEach(r=>r.checked=false); document.querySelectorAll('input[name="coCashNote"]').forEach(r=>r.checked=false); const cashWrap=document.getElementById('coCashNoteWrap'); if(cashWrap) cashWrap.hidden=true;}catch(e){}
             try{updateCartBadge();}catch(e){}
+            /* Ack gate: saved order keeps Processing until the shop
+               computer acks it (or ~8s timeout). Cancelled during the
+               wait: no tick, no ETA/tracking start — return now, the
+               finally below restores the button and clears busy, and
+               the rejected-popup listener shows the rejection. */
+            if(saved){
+              const _cngAckResult=await window.cngWaitOrderAck(cngCustomerOrderKey(orderData),_cngSavedAt);
+              if(_cngAckResult==='cancelled')return;
+            }
             await window.cngWaitOrderAnimation();
             try{window.cngResetOrderButton();}catch(e){}
             try{document.querySelector('.bottom-nav .nav-item[data-tab="home"]').click();}catch(e){}

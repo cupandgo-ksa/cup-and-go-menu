@@ -41,7 +41,11 @@
    popup close X round in the top side corner, glass maroon-gold). */
 /* Cache bumped v86-itemchanged -> v88-rejectedglass (2026-12-16, Order Now press +
    spinner/Sending; rejected popup one glass, no inner white box). */
-const CNG_SW_CACHE = 'cng-shell-v92-processing';
+/* Cache bumped v92-processing -> v93-ackwait (2026-12-16, Processing
+   stays until the shop computer acks the order — handledBy/statusAt —
+   then tick popup + timing/tracking; ~8s timeout tick fallback,
+   cancelled during wait shows no tick). */
+const CNG_SW_CACHE = 'cng-shell-v93-ackwait';
 const CNG_IMG_CACHE = 'cng-img-v21n';
 const CNG_SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './icon-512-maskable.png', './cag-logo-circle.png', './cag-badge-circle.png', './assistant-character.png'];
 const CNG_STATIC = ['manifest.json', 'icon-192.png', 'icon-512.png', 'icon-512-maskable.png', 'assistant-character.png'];

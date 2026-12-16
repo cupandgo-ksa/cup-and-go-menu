@@ -322,6 +322,11 @@
       sentToDriver: !!raw.sentToDriver,
       extraMinutes: Math.max(0, Math.min(60, Math.floor(Number(raw.extraMinutes) || 0))),
       statusAt: Number(raw.statusAt) || 0,
+      /* Shop-received ack time: while still 'new', a statusAt can
+         only be the computer's arrival ack (see ackPatch); after
+         Accept/Reject statusAt means that later move instead. */
+      shopAckAt: normStatus(raw.status) === 'new'
+        ? (Number(raw.statusAt) || 0) : 0,
       source: str(raw.source, 24)
     };
   }
@@ -590,6 +595,38 @@
     p.sentToDriver = false;
     return p;
   }
+  /* Order-received ack (Mohammed 2026-12-16 21:32): the customer
+     app stays on Processing until the order actually arrives on
+     the shop computer, then shows the tick. The computer PATCHes
+     ONLY {handledBy, statusAt} on first seeing a fresh cloud
+     'new' order — status stays 'new', so Accept/Reject flow and
+     the live rules (staff may write handledBy/statusAt) are
+     untouched. Pure decision: returns the patch, or null when no
+     ack must be sent:
+       - not 'new' (already accepted/rejected/finished), or
+       - already acked (handledBy / statusAt / shopAckAt set), or
+       - not fresh: ts older than 15 min (no ack spam for old
+         orders when the computer reopens; a small future clock
+         skew from the customer's phone is still fresh), or
+       - opts.blocked (blocked delivery order about to auto-
+         reject — never tick it first), or
+       - stale-finished/tombstone/cloud-gone local record.
+     Once-per-session + retry pacing live in the computer caller. */
+  var ACK_FRESH_MS = 15 * 60 * 1000;
+  function ackPatch(o, now, by, opts) {
+    opts = opts || {};
+    if (!o || normStatus(o.status) !== 'new') return null;
+    if (opts.blocked || opts.staleFinished || opts.tombstone ||
+        o.staleFinished || o.cloudGone) return null;
+    if (str(o.handledBy, 80) || Number(o.statusAt) > 0 ||
+        Number(o.shopAckAt) > 0) return null;
+    now = Number(now) || Date.now();
+    var ts = Number(o.ts || o.timestamp || o.id) || 0;
+    if (!ts) return null;
+    var age = now - ts;
+    if (age > ACK_FRESH_MS || age < -5 * 60 * 1000) return null;
+    return { handledBy: str(by, 80) || 'Cashier', statusAt: now };
+  }
   function guardedStatusPatch(o, to, by, now, reasonCode, device) {
     if (!o || !canTransition(displayStatus(o), to, { device: device,
       fulfillment: o.fulfillment, sentToDriver: !!o.sentToDriver }))
@@ -762,6 +799,7 @@
     rejectReasonLabel: rejectReasonLabel,
     sortReceipts: sortReceipts, dayBreakdown: dayBreakdown,
     statusPatch: statusPatch, guardedStatusPatch: guardedStatusPatch,
+    ackPatch: ackPatch, ACK_FRESH_MS: ACK_FRESH_MS,
     noteTranslateLangs: noteTranslateLangs,
     ooNoteTranslateLangs: noteTranslateLangs,
     cleanDialectNote: cleanDialectNote,
