@@ -1162,6 +1162,13 @@ $('splitCash').oninput=()=>{updateSplit()};
 $('splitCard').oninput=()=>{updateSplit()};
 $('splitBtn').onclick=()=>{
  const total=cartTotal(),c=amt('received'),k=amt('cardPartIn');
+ /* Home split (Mohammed 2026-12-16 23:17): card + cash already
+    entered on this screen -> Split pays directly, no new page. */
+ if(k>0&&k<total&&c>=Q.round2(total-k)){
+  const res=Q.resolvePaymentAction({action:'Split',total,
+   cashPart:Q.round2(total-k),cardPart:k,cashTendered:c});
+  if(res.ok){if(receiptSubmitting)return;receiptSubmitting=true;submitOrder(res);return}
+ }
  if(entryMode==='card'&&k>0&&k<total)$('splitCard').value=k.toFixed(2);
  if(c>0)$('splitCash').value=c.toFixed(2);
  updateSplit();show('splitScreen');

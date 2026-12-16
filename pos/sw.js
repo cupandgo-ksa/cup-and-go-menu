@@ -14,7 +14,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'cng-pos-pwa-v1.0.116-ackwait';
+var CACHE_VERSION = 'cng-pos-pwa-v1.0.117-homesplit';
 
 var APP_SHELL = [
   './',
