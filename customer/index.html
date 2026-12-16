@@ -11023,6 +11023,67 @@ html.cng-modal-open,body.cng-modal-open{overflow:hidden!important;overscroll-beh
  try{document.addEventListener('wheel',guard,{passive:false});}catch(e){}
 })();
 </script>
+
+<style id="cng-freeze-fix-v110">
+/* Mohammed 2026-12-17: app sometimes freezes while scrolling / after
+   switching apps. Cheaper scroll rendering: pause decorative infinite
+   animations and drop sticky-bar backdrop blur only while scrolling;
+   off-screen cards skip rendering work. Design unchanged at rest. */
+body.cng-scrolling *,body.cng-scrolling *::before,body.cng-scrolling *::after{animation-play-state:paused!important}
+body.cng-scrolling .header,body.cng-scrolling .bottom-nav,body.cng-scrolling .cat-chip,body.cng-scrolling .nav-icon-btn,body.cng-scrolling .lang-btn{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+.item-card{content-visibility:auto;contain-intrinsic-size:auto 320px}
+body.cng-hidden *,body.cng-hidden *::before,body.cng-hidden *::after{animation-play-state:paused!important}
+</style>
+<script id="cng-freeze-fix-v110-js">
+(function(){
+ function anyRealPopup(){
+  var found=false;
+  document.querySelectorAll('.modal').forEach(function(m){
+   if(found||m.classList.contains('modal-suspended')||m.classList.contains('cng-pop-held'))return;
+   if(m.classList.contains('open')||m.style.display==='flex')found=true;
+  });
+  if(found)return true;
+  var r=document.getElementById('readyPopup');if(r&&r.classList.contains('show'))return true;
+  var t=document.getElementById('cngOrderTick');if(t&&t.classList.contains('show'))return true;
+  var c=document.getElementById('cngCustomerPopup');if(c&&!c.hidden)return true;
+  var sh=document.getElementById('itemSheet');if(sh&&sh.classList.contains('open'))return true;
+  return false;
+ }
+ /* Self-heal stale scroll lock: if no popup is really open, the page
+    must scroll. This was the frozen-after-app-switch state. */
+ function heal(){
+  try{
+   if(!anyRealPopup()){
+    document.body.classList.remove('cng-modal-open');
+    document.documentElement.classList.remove('cng-modal-open');
+   }
+   if(window.__cngReturning){
+    var s=document.getElementById('splash-screen');
+    if(s&&s.style.display!=='none'&&!s.classList.contains('hide')){s.classList.add('hide');s.style.display='none';}
+   }
+   document.body.classList.toggle('cng-hidden',!!document.hidden);
+  }catch(e){}
+ }
+ window.cngFreezeHeal=heal;
+ document.addEventListener('visibilitychange',function(){heal();if(!document.hidden)setTimeout(heal,60);});
+ window.addEventListener('pageshow',function(){heal();setTimeout(heal,60);});
+ window.addEventListener('focus',heal);
+ window.addEventListener('online',heal);
+ document.addEventListener('touchstart',function(){if(document.body.classList.contains('cng-modal-open'))heal();},{passive:true,capture:true});
+ /* Scroll state, passive + frame-throttled, no layout reads. */
+ var ticking=false,offTimer=null;
+ function onScroll(){
+  if(!document.body.classList.contains('cng-scrolling'))document.body.classList.add('cng-scrolling');
+  if(offTimer)clearTimeout(offTimer);
+  offTimer=setTimeout(function(){document.body.classList.remove('cng-scrolling');},140);
+  ticking=false;
+ }
+ window.addEventListener('scroll',function(){if(!ticking){ticking=true;requestAnimationFrame(onScroll);}},{passive:true});
+ /* Async image decode so pictures never block a scroll frame. */
+ try{document.querySelectorAll('img').forEach(function(im){if(!im.decoding)im.decoding='async';});}catch(e){}
+ heal();
+})();
+</script>
 </body>
 </html>
 
