@@ -11130,6 +11130,32 @@ body.cng-hidden *,body.cng-hidden *::before,body.cng-hidden *::after{animation-p
 [dir="rtl"] #cngProductDetailsModal .cng-feature-close{float:left!important;margin:12px 0 -50px 12px!important}
 #cngProductDetailsModal .cng-detail-actions{position:sticky!important;bottom:0!important;z-index:20!important;margin:13px -16px -16px!important;padding:10px 16px calc(12px + env(safe-area-inset-bottom,0px))!important;background:linear-gradient(180deg,rgba(255,252,248,.72),rgba(255,250,244,.96))!important;-webkit-backdrop-filter:blur(12px) saturate(150%);backdrop-filter:blur(12px) saturate(150%);border-top:1px solid rgba(201,162,75,.35)}
 </style>
+<style id="cng-bottomnav-stable-v116">
+/* Bottom nav must look the SAME scrolling and at rest. The v110 freeze
+   fix dropped its backdrop blur while scrolling, so the bar turned
+   water-transparent mid-scroll and colour snapped back after. Keep one
+   steady, mostly-opaque glass + constant blur; no transition. */
+.bottom-nav,body.cng-scrolling .bottom-nav{
+  background:rgba(255,252,248,.94)!important;
+  -webkit-backdrop-filter:blur(18px) saturate(1.25)!important;
+  backdrop-filter:blur(18px) saturate(1.25)!important;
+  border:1px solid rgba(120,24,40,.14)!important;
+  box-shadow:0 12px 32px rgba(42,15,22,.22)!important;
+  transition:none!important;
+  transform:translateZ(0);
+  isolation:isolate;
+}
+.bottom-nav .nav-item,.bottom-nav .nav-item i{
+  -webkit-backdrop-filter:none!important;backdrop-filter:none!important;
+  transition:none!important;
+}
+.bottom-nav .nav-item:not(#cngNavHome){color:#4b5563!important}
+.bottom-nav .nav-item:not(#cngNavHome) i,
+.bottom-nav .nav-item:not(#cngNavHome) span:not(.cart-nav-badge){color:#4b5563!important}
+.bottom-nav .nav-item.active:not(#cngNavHome),
+.bottom-nav .nav-item.active:not(#cngNavHome) i,
+.bottom-nav .nav-item.active:not(#cngNavHome) span:not(.cart-nav-badge){color:#8a1538!important}
+</style>
 </body>
 </html>
 
