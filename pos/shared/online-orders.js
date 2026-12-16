@@ -52,12 +52,24 @@
   ];
   /* Auto-reject reason for a blocked number (Mohammed 2026-12-15
      15:30): label only, NOT in the manual reject picker. */
+  /* Clear a stuck/test order (Mohammed 2026-12-16 16:34): the
+     popup kept returning on every computer open and the only
+     dismiss was Later (10-minute snooze). Clear writes the same
+     cancelled status as Reject with this reason code, so the
+     order leaves popup/active/driver/customer tracking, stays in
+     history as cancelled test, and never enters sales/money.
+     Only from 'new' (unaccepted = no sale/invoice booked yet);
+     an accepted order must go through Credit Note instead. */
+  var TEST_CLEAR_REASON = { code: 'test_clear',
+    en: 'Test order cleared', ar: 'تم مسح طلب تجريبي' };
   var BLOCKED_REASON = { code: 'blocked',
     en: 'This number was blocked from delivery because the previous order was cancelled. Pickup from the shop is still available.',
     ar: 'تم حظر هذا الرقم من التوصيل لأنك ألغيت طلبك في المرة السابقة. يمكنك الطلب للاستلام من المتجر.' };
   function rejectReasonLabel(code, lang) {
     if (code === 'blocked')
       return lang === 'ar' ? BLOCKED_REASON.ar : BLOCKED_REASON.en;
+    if (code === 'test_clear')
+      return lang === 'ar' ? TEST_CLEAR_REASON.ar : TEST_CLEAR_REASON.en;
     var r = REJECT_REASONS.find(function (x) { return x.code === code; });
     if (!r) return '';
     return lang === 'ar' ? r.ar : r.en;
@@ -559,7 +571,8 @@
     if (to === 'completed') { p.completedAt = now; p.sentToDriver = true; }
     if (to === 'cancelled') {
       p.cancelledAt = now;
-      var rc = (reasonCode === 'blocked' || REJECT_REASONS.some(
+      var rc = (reasonCode === 'blocked' || reasonCode === 'test_clear' ||
+        REJECT_REASONS.some(
         function (x) { return x.code === reasonCode; }))
         ? reasonCode : 'other';
       p.handledBy = (str(by, 55) || 'Cashier') + '|reject:' + rc;
@@ -569,6 +582,14 @@
   /* statusPatch, but only when this device may make the move;
      null = blocked (wrong device / wrong state / pickup on
      mobile). UIs must write through this, never statusPatch. */
+  /* Clear patch for a stuck/test order: null unless the order is
+     still 'new' (unaccepted, no sale booked). Computer only. */
+  function clearOrderPatch(o, by, now) {
+    if (!o || normStatus(o.status) !== 'new') return null;
+    var p = statusPatch(o, 'cancelled', by, now, 'test_clear');
+    p.sentToDriver = false;
+    return p;
+  }
   function guardedStatusPatch(o, to, by, now, reasonCode, device) {
     if (!o || !canTransition(displayStatus(o), to, { device: device,
       fulfillment: o.fulfillment, sentToDriver: !!o.sentToDriver }))
@@ -704,6 +725,7 @@
     channelLabel: channelLabel, saleTypeLabel: saleTypeLabel,
     receiptSaleForOrder: receiptSaleForOrder,
     REJECT_REASONS: REJECT_REASONS, BLOCKED_REASON: BLOCKED_REASON,
+    TEST_CLEAR_REASON: TEST_CLEAR_REASON, clearOrderPatch: clearOrderPatch,
     normPhone: normPhone, customerDirectory: customerDirectory,
     isBlockedPhone: isBlockedPhone,
     isItemOff: isItemOff, itemOffCount: itemOffCount,
