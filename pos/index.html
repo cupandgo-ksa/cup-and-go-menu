@@ -1296,7 +1296,7 @@ if(demoScreen&&demoScreen!=='login'&&demoScreen!=='pair'){
 window.CNG_UI={
  getUser:()=>currentUser,setUser:u=>{currentUser=u;renderDrawer()},
  getLang:()=>lang,setLang:l=>{lang=l;applyLang()},
- getCart:()=>cart,setCart:c=>{cart=c||{};renderProducts();renderCart()},
+ getCart:()=>cart,setCart:c=>{cart=c||{};cashNote=false;entryMode='cash';splitEntry='cash';['received','cardPartIn','splitCash','splitCard'].forEach(id=>$(id).value='');renderProducts();renderCart()},
  cartItems,cartTotal,products,catImgs,show,enterApp,logout,closeApp,liveStatus,
  getOrder:()=>currentOrder,setCurrentOrder:o=>{currentOrder=o;showReceiptPreview()},
  goSale:()=>{show('saleScreen');$('cartBar').style.display='flex'},
