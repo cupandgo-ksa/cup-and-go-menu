@@ -5142,19 +5142,41 @@ window.cngPickFlavour=function(key,btn){
      /menuRatings vote, so a History review appears in the preview. */
   window.cngSubmitReviewForProduct=async function(p,stars,text){
     if(typeof window.cngEnsureGuestReady==='function')await window.cngEnsureGuestReady();
-    const uid=(typeof cngCustomerUid!=='undefined'&&cngCustomerUid)||(firebase.auth().currentUser||{}).uid;
+    /* Rules: auth.uid must equal the vote uid. Always write under the
+       CURRENT auth uid, never a stale stored guest uid. */
+    const uid=(firebase.auth().currentUser||{}).uid||
+      (typeof cngCustomerUid!=='undefined'&&cngCustomerUid);
     if(!uid)throw new Error('no-uid');
     const key=cngRatingKey(p);
     const name=String(localStorage.getItem('cng_name')||'').trim().slice(0,40);
-    const base={stars:stars,updatedAt:Date.now()};
+    /* Server timestamp (Mohammed 2026-12-16 19:13 rating could not
+       send): rules validate updatedAt<=now, so a phone clock even a
+       little fast made every written review fail validation. */
+    const sv=(firebase.database&&firebase.database.ServerValue)||{};
+    const base={stars:stars,updatedAt:sv.TIMESTAMP||Date.now()};
     const full=Object.assign({},base,text?{text:text}:{},name?{name:name}:{});
     /* Audit fix 2026-12-16 (bug 13): report honestly whether the WRITTEN
        review saved; an unsaved text stays as a local draft for retry. */
     let textSaved=!text;
-    try{await db.ref('/menuRatings/'+key+'/votes/'+uid).set(full);textSaved=true;}
-    catch(e){await db.ref('/menuRatings/'+key+'/votes/'+uid).set(base);textSaved=!text;}
+    const withTimeout=pr=>Promise.race([pr,new Promise((_,rej)=>
+      setTimeout(()=>rej(new Error('rating-timeout')),12000))]);
+    try{await withTimeout(db.ref('/menuRatings/'+key+'/votes/'+uid).set(full));textSaved=true;}
+    catch(e){await withTimeout(db.ref('/menuRatings/'+key+'/votes/'+uid).set(base));textSaved=!text;}
     const mine=cngMyRatings();mine[key]={stars:stars,text:textSaved?text:'',textDraft:textSaved?'':text};
     try{localStorage.setItem('cng_my_ratings',JSON.stringify(mine));}catch(e){}
+    /* Optimistic preview update: name+stars+comment show in the item
+       preview box at once; the live listener confirms right after. */
+    try{
+      if(!cngMenuRatings[key]||typeof cngMenuRatings[key]!=='object')cngMenuRatings[key]={votes:{}};
+      if(!cngMenuRatings[key].votes)cngMenuRatings[key].votes={};
+      cngMenuRatings[key].votes[uid]={stars:stars,updatedAt:Date.now(),
+        text:textSaved?text:'',name:name};
+      var _dp2=menuProducts.find(x=>keyOf(x)===detailProductId);
+      var _dm2=document.getElementById('cngProductDetailsModal');
+      if(_dp2&&_dm2&&_dm2.style.display&&_dm2.style.display!=='none')
+        cngRenderDetailReviews(_dp2);
+      if(document.getElementById('menuGrid'))enhancedRenderMenu();
+    }catch(e){}
     return {starsSaved:true,textSaved:textSaved,textRequested:!!text};
   };
   try{if(typeof db!=='undefined'&&db&&db.ref)db.ref('/menuRatings').on('value',function(snap){try{cngMenuRatings=(snap&&snap.val)?(snap.val()||{}):{};}catch(e){cngMenuRatings={};}try{if(document.getElementById('menuGrid'))enhancedRenderMenu();}catch(e){}try{var _dp=menuProducts.find(x=>keyOf(x)===detailProductId);var _dm=document.getElementById('cngProductDetailsModal');if(_dp&&_dm&&_dm.style.display&&_dm.style.display!=='none')cngRenderDetailReviews(_dp);}catch(e){}},function(){});}catch(e){}
@@ -7212,21 +7234,51 @@ if(cngReceivedAsked(o))return;
         box.setAttribute('data-stars',String(n));
         box.querySelectorAll('[data-star]').forEach(function(b){b.style.color=Number(b.getAttribute('data-star'))<=n?'#f5a623':'#d8dce3';});
       };
+      window.cngRatingThanks=function(){
+        var old=document.getElementById('cngRatingThanks');if(old)old.remove();
+        var back=document.createElement('div');back.id='cngRatingThanks';
+        back.style.cssText='position:fixed;inset:0;z-index:2147483200;display:flex;align-items:center;justify-content:center;background:rgba(58,13,21,.45);padding:18px';
+        back.innerHTML='<div style="position:relative;background:linear-gradient(155deg,rgba(255,255,255,.92),rgba(255,248,238,.82));-webkit-backdrop-filter:blur(14px) saturate(160%);backdrop-filter:blur(14px) saturate(160%);border:1px solid rgba(255,255,255,.85);outline:1px solid rgba(201,162,75,.55);border-radius:28px;padding:28px 22px;width:min(360px,94vw);text-align:center;color:#2b2118;box-shadow:0 28px 70px rgba(90,70,20,.30)">'
+          +'<button type="button" aria-label="Close" style="position:absolute;top:12px;inset-inline-end:12px;width:34px;height:34px;border-radius:50%;border:1.5px solid rgba(201,162,75,.9);background:rgba(255,255,255,.7);color:#7a1226;font-weight:900;cursor:pointer">✕</button>'
+          +'<div style="font-size:52px;line-height:1.1;animation:cngThanksBounce 1s ease infinite alternate">❤️</div>'
+          +'<div style="color:#f5a623;font-size:22px;letter-spacing:3px;margin:6px 0">★★★★★</div>'
+          +'<b style="font-size:20px;display:block">'+esc(tr('Thank you so much!','شكراً جزيلاً لك!'))+'</b>'
+          +'<p style="color:#6f5f45;font-weight:700;margin:8px 0 0;line-height:1.6">'+esc(tr('Your rating was sent. It now shows with the item for everyone.','تم إرسال تقييمك. يظهر الآن مع الصنف للجميع.'))+'</p></div>'
+          +'<style>@keyframes cngThanksBounce{from{transform:scale(1)}to{transform:scale(1.14)}}</style>';
+        document.body.appendChild(back);
+        var close=function(){back.remove();};
+        back.onclick=function(e){if(e.target===back)close();};
+        back.querySelector('button').onclick=close;
+        setTimeout(close,4500);
+      };
       window.cngHistSubmitReview=async function(elId,encId,encName){
         var box=document.getElementById(elId);if(!box)return;
+        if(box.dataset.sending==='1')return;
         var stars=Number(box.getAttribute('data-stars')||0);
         if(!stars){if(typeof showToast==='function')showToast(tr('Choose stars first','اختر عدد النجوم أولاً'));return;}
-        var text=String((document.getElementById(elId+'_text')||{}).value||'').trim().slice(0,300);
+        var ta=document.getElementById(elId+'_text');
+        var text=String((ta||{}).value||'').trim().slice(0,300);
         var prod={id:decodeURIComponent(encId),name:decodeURIComponent(encName||'')};
         try{var pp=(typeof menuProducts!=='undefined'&&menuProducts)?menuProducts.find(function(x){return String(x.id)===String(prod.id);}):null;if(pp)prod=pp;}catch(e){}
-        var btn=box.querySelector('button[onclick^="cngHistSubmitReview"]');if(btn)btn.disabled=true;
+        var btn=box.querySelector('button[onclick^="cngHistSubmitReview"]');
+        box.dataset.sending='1';
+        if(btn){btn.disabled=true;btn.textContent=tr('Sending…','جارٍ الإرسال…');}
         try{
           var _revRes=await window.cngSubmitReviewForProduct(prod,stars,text);
           if(text&&_revRes&&_revRes.textSaved===false){
+            if(btn){btn.disabled=false;btn.textContent=tr('Send rating','إرسال التقييم');}
             if(typeof showToast==='function')showToast(tr('Stars saved, but your written review could not be saved. Please try again.','تم حفظ النجوم، لكن تعذّر حفظ تقييمك المكتوب. يرجى المحاولة مرة أخرى.'));
-          }else if(typeof showToast==='function')showToast(tr('Thank you! Rating saved','شكراً! تم حفظ تقييمك'));
-        }catch(e){if(typeof showToast==='function')showToast(tr('Could not save rating, try again','تعذر حفظ التقييم، حاول مرة أخرى'));}
-        finally{if(btn)btn.disabled=false;}
+          }else{
+            box.dataset.sent='1';
+            if(btn){btn.disabled=true;btn.textContent='✓ '+tr('Rating sent','تم إرسال التقييم');}
+            window.cngRatingThanks();
+          }
+        }catch(e){
+          /* Honest error, draft kept in the box for retry. */
+          if(btn){btn.disabled=false;btn.textContent=tr('Send rating','إرسال التقييم');}
+          if(typeof showToast==='function')showToast(tr('Could not save rating, try again','تعذر حفظ التقييم، حاول مرة أخرى'));
+        }
+        finally{box.dataset.sending='';}
       };
       function renderOrderHistoryList(orders,area){
         if(!area)return;
