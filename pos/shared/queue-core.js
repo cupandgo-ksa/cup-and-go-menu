@@ -428,9 +428,9 @@
         + '<div style="background:#eee;border-top:2px solid #000;border-bottom:2px solid #000;border-radius:6px;padding:5px 9px;margin:5px 0">'
         + '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-weight:900"><span style="line-height:1.3"><span style="display:block;font-size:15px">Total Amount Due</span><span dir="rtl" style="display:block;text-align:left;font-size:12.5px">إجمالي المبلغ المستحق</span></span><span style="font-size:16px;white-space:nowrap">SAR ' + money(dispTotal) + '</span></div></div>'
         + (s.payment === 'Split'
-          ? '<div class="r"><span><b>CASH PAID</b> <span dir="rtl">مدفوع نقداً</span></span><span><b>' + money(s.cashPart || 0) + '</b></span></div><div class="r"><span><b>CARD PAID</b> <span dir="rtl">مدفوع بالبطاقة</span></span><span><b>' + money(s.cardPart || 0) + '</b></span></div>'
+          ? '<div class="r"><span><b>CARD PAID</b> <span dir="rtl">مدفوع بالبطاقة</span></span><span><b>' + money(s.cardPart || 0) + '</b></span></div><div class="r"><span><b>CASH PAID</b> <span dir="rtl">مدفوع نقداً</span></span><span><b>' + money(showBal ? (s.received || s.cashPart || 0) : (s.cashPart || 0)) + '</b></span></div>'
           : '<div style="display:flex;justify-content:space-between;font-size:13.5px;line-height:1.6;padding:1px"><span><b>' + payLabel + ' ' + (paid ? 'PAID' : 'NOT PAID') + '</b>' + (paidAr ? ' <span dir="rtl">' + paidAr + '</span>' : '') + '</span><span>' + money(dispTotal) + '</span></div>')
-        + (showBal ? '<div class="r"><span>Received <span dir="rtl">المستلم</span></span><span>' + money(s.received) + '</span></div>' : '')
+        + (showBal && s.payment !== 'Split' ? '<div class="r"><span>Received <span dir="rtl">المستلم</span></span><span>' + money(s.received) + '</span></div>' : '')
         + (paid ? '<div style="display:flex;justify-content:space-between;font-size:13.5px;line-height:1.6;padding:1px"><span>Balance <span dir="rtl">الباقي</span></span><span>' + money(showBal ? (s.change || 0) : 0) + '</span></div>' : '')
         + '<div class="qr">' + (paid && sale ? receiptQR(sale, rs, '22mm') : '') + '</div>'
         + (paid && sale ? '<div class="c" style="line-height:1.6">Scan for receipt information</div><div class="c" dir="rtl" style="line-height:1.75;padding-bottom:2px">امسح لعرض معلومات الفاتورة</div>' : '')
