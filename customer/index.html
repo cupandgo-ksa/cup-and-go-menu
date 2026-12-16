@@ -7413,7 +7413,7 @@ if(cngReceivedAsked(o))return;
       }
       /* Mohammed 2026-12-15: after Received, customer reviews from
          History — per item, saved to the same item-preview reviews. */
-      function cngHistReviewHtml(o){
+      function cngHistReviewHtml(o,orderKey){
         var items=Array.isArray(o.items)?o.items:[],seen={},out='';
         items.forEach(function(it,idx){
           var pp=null;
@@ -7422,14 +7422,18 @@ if(cngReceivedAsked(o))return;
           var rkey='';try{rkey=window.cngRatingKeyOf?window.cngRatingKeyOf(prod):'';}catch(e){}
           if(!rkey||seen[rkey])return;seen[rkey]=1;
           var mine=null;try{mine=(window.cngMyRatingsGet?window.cngMyRatingsGet():{})[rkey]||null;}catch(e){}
+          /* Already rated: no rating option in History again (review lives in item preview). Keep only an unsaved-text draft retry. */
+          if(mine&&Number(mine.stars)>0&&!(mine.textDraft&&String(mine.textDraft).trim()))return;
           var stars=mine?Number(mine.stars)||0:0;
           var elId='cngHistRev_'+String(o.id||o.timestamp||'').replace(/[^A-Za-z0-9]/g,'')+'_'+idx;
-          var starBtns=[1,2,3,4,5].map(function(n){return '<button type="button" aria-label="'+n+'" data-star="'+n+'" onclick="cngHistPickStars(\''+elId+'\','+n+')" style="background:none;border:0;cursor:pointer;font-size:28px;line-height:1;padding:2px;color:'+(n<=stars?'#f5a623':'#d8dce3')+'">★</button>';}).join('');
+          var starBtns=[1,2,3,4,5].map(function(n){return '<button type="button" class="cng-hist-star" aria-label="'+n+'" data-star="'+n+'" onclick="cngHistPickStars(\''+elId+'\','+n+')" style="background:none;border:0;cursor:pointer;font-size:28px;line-height:1;padding:2px 4px;color:'+(n<=stars?'#f5a623':'#d8dce3')+'">★</button>';}).join('');
           out+='<div id="'+elId+'" data-stars="'+stars+'" style="margin-top:10px;border-top:1px solid #f0e6e9;padding-top:10px">'
             +'<b style="font-size:13px">'+esc(tr('Rate','قيّم'))+' · '+esc(histItemName(it))+'</b>'
-            +'<div dir="ltr" style="text-align:start">'+starBtns+'</div>'
+            +'<div dir="ltr" class="cng-hist-stars">'+starBtns+'</div>'
             +'<textarea id="'+elId+'_text" maxlength="300" rows="2" placeholder="'+esc(tr('Write your review (optional)','اكتب رأيك (اختياري)'))+'" style="width:100%;box-sizing:border-box;border:1.5px solid #eadde0;border-radius:12px;padding:10px;font-family:inherit;font-size:13px;resize:none">'+esc(mine&&(mine.text||mine.textDraft)?(mine.text||mine.textDraft):'')+'</textarea>'
-            +'<button type="button" onclick="cngHistSubmitReview(\''+elId+'\',\''+encodeURIComponent(String(prod.id)).replace(/'/g,"%27")+'\',\''+encodeURIComponent(String(prod.name||'')).replace(/'/g,"%27")+'\')" style="width:100%;margin-top:8px;border:0;border-radius:12px;padding:11px;background:#783344;color:#fff;font-weight:900;font-family:inherit;cursor:pointer;min-height:42px">'+esc(tr('Send rating','إرسال التقييم'))+'</button></div>';
+            +'<div class="cng-hist-actions"><button type="button" class="cng-hist-send" onclick="cngHistSubmitReview(\''+elId+'\',\''+encodeURIComponent(String(prod.id)).replace(/'/g,"%27")+'\',\''+encodeURIComponent(String(prod.name||'')).replace(/'/g,"%27")+'\')">'+esc(tr('Send rating','إرسال التقييم'))+'</button>'
+            +(out===''&&orderKey?'<button type="button" class="cng-hist-order-again" onclick="cngReorderOrder(\''+String(orderKey).replace(/'/g,"\\'")+'\')">'+esc(tr('Order again','اطلب مجدداً'))+'</button>':'')
+            +'</div></div>';
         });
         return out;
       }
@@ -7474,7 +7478,9 @@ if(cngReceivedAsked(o))return;
             if(typeof showToast==='function')showToast(tr('Stars saved, but your written review could not be saved. Please try again.','تم حفظ النجوم، لكن تعذّر حفظ تقييمك المكتوب. يرجى المحاولة مرة أخرى.'));
           }else{
             box.dataset.sent='1';
-            if(btn){btn.disabled=true;btn.textContent='✓ '+tr('Rating sent','تم إرسال التقييم');}
+            /* Rating done: option disappears from History; Order again stays. */
+            try{var _oa=box.querySelector('.cng-hist-order-again');if(_oa&&box.parentNode){_oa.classList.add('cng-hist-order-again-solo');box.parentNode.insertBefore(_oa,box.nextSibling);}}catch(e){}
+            box.remove();
             window.cngRatingThanks();
           }
         }catch(e){
@@ -7535,14 +7541,15 @@ if(cngReceivedAsked(o))return;
             try{var rd=new Date(Number(o.receivedAt||o.completedAt)||0);if(!isNaN(rd.getTime()))rWhen=rd.toLocaleDateString(tr('en-US','ar-SA'),{day:'numeric',month:'short'})+' · '+rd.toLocaleTimeString(tr('en-US','ar-SA'),{hour:'numeric',minute:'2-digit'});}catch(e){}
             receivedHtml='<div style="margin-top:8px;padding:8px 10px;border-radius:10px;background:#e9f7ee;color:#15803d;font-size:12px;font-weight:800;display:flex;justify-content:space-between;gap:8px;align-items:center"><span>✓ '+esc(tr('Received','تم الاستلام'))+'</span>'+(rWhen?'<span style="font-weight:600;font-size:11px">'+esc(rWhen)+'</span>':'')+'</div>';
           }
+          var _revHtml=isReceived?cngHistReviewHtml(o,key):'';
           out+='<div style="border:1px solid #eceef2;border-radius:16px;padding:13px 14px;margin-bottom:10px;background:#fff">'
             +'<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><b>#'+esc(shortNum)+'</b><span style="font-size:10px;color:#7d8595">'+esc(when)+'</span></div>'
             +'<div style="margin:8px 0 4px">'+itemsHtml+'</div>'
             +timerHtml
             +'<div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px"><span style="font-size:11px;color:#7d8595">'+esc(statusTxt)+'</span><b>'+Number(o.total||0).toFixed(2)+' &#65020;</b></div>'
             +receivedHtml
-            +(isReceived?cngHistReviewHtml(o):'')
-            +'<button type="button" onclick="cngReorderOrder(\''+key.replace(/'/g,"\\'")+'\')" style="width:100%;margin-top:10px;border:0;border-radius:12px;padding:11px;background:linear-gradient(135deg,#ff8a22,#ffad48);color:#fff;font-weight:800;font-family:inherit;cursor:pointer;min-height:42px">'+esc(tr('Order again','اطلب مجدداً'))+'</button>'
+            +_revHtml
+            +(_revHtml.indexOf('cng-hist-order-again')>-1?'':'<button type="button" class="cng-hist-order-again cng-hist-order-again-solo" onclick="cngReorderOrder(\''+key.replace(/'/g,"\\'")+'\')">'+esc(tr('Order again','اطلب مجدداً'))+'</button>')
             +'</div>';
         });
         area.innerHTML=out;
@@ -11101,6 +11108,14 @@ body.cng-hidden *,body.cng-hidden *::before,body.cng-hidden *::after{animation-p
 #orderHistoryArea button,#orderHistoryArea textarea{width:100%!important}
 #orderHistoryArea,.modal .modal-box *{touch-action:pan-y}
 #orderHistoryArea{overscroll-behavior:contain!important;-webkit-overflow-scrolling:touch!important}
+/* Rating design: stars one horizontal row, small side-by-side buttons. */
+#orderHistoryArea .cng-hist-stars{display:flex!important;flex-direction:row!important;align-items:center;gap:2px;margin:4px 0 8px}
+#orderHistoryArea .cng-hist-stars .cng-hist-star{width:auto!important;flex:0 0 auto!important}
+#orderHistoryArea .cng-hist-actions{display:flex!important;flex-direction:row!important;gap:8px;margin-top:8px}
+#orderHistoryArea .cng-hist-actions button{width:auto!important;flex:1 1 0!important;min-height:40px;border:0;border-radius:12px;padding:10px 6px;font-weight:900;font-family:inherit;cursor:pointer;font-size:13px;white-space:nowrap}
+#orderHistoryArea .cng-hist-send{background:#783344;color:#fff}
+#orderHistoryArea .cng-hist-order-again{background:linear-gradient(135deg,#ff8a22,#ffad48);color:#fff}
+#orderHistoryArea .cng-hist-order-again-solo{display:block;width:100%!important;margin-top:10px;min-height:42px;border:0;border-radius:12px;padding:11px;font-weight:800;font-family:inherit;cursor:pointer}
 </style>
 </body>
 </html>
