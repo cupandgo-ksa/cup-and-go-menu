@@ -8394,7 +8394,9 @@ if(cngReceivedAsked(o))return;
     if(!inside){ if(e.cancelable) e.preventDefault(); return; }
     /* Inside the card: allow its own scroll only when it can actually
        scroll; otherwise the gesture would chain to the background. */
-    if(box&&box.scrollHeight<=box.clientHeight+1&&e.cancelable) e.preventDefault();
+    var sc=e.target,can=false;
+    while(sc&&box&&box.contains(sc)){try{var oy=getComputedStyle(sc).overflowY;if((oy==='auto'||oy==='scroll')&&sc.scrollHeight>sc.clientHeight+1){can=true;break;}}catch(err){}if(sc===box)break;sc=sc.parentElement;}
+    if(!can&&e.cancelable) e.preventDefault();
   }
   try{ document.addEventListener('touchmove',blockBackgroundScroll,{passive:false}); }catch(e){}
   try{ document.addEventListener('wheel',blockBackgroundScroll,{passive:false}); }catch(e){}
@@ -11021,7 +11023,9 @@ html.cng-modal-open,body.cng-modal-open{overflow:hidden!important;overscroll-beh
   var box=open.querySelector('.modal-box,.app-dialog-card');
   var inside=!!(box&&e.target&&box.contains(e.target));
   if(!inside){if(e.cancelable)e.preventDefault();return;}
-  if(box&&box.scrollHeight<=box.clientHeight+1&&e.cancelable)e.preventDefault();
+  var sc=e.target,can=false;
+  while(sc&&box&&box.contains(sc)){try{var oy=getComputedStyle(sc).overflowY;if((oy==='auto'||oy==='scroll')&&sc.scrollHeight>sc.clientHeight+1){can=true;break;}}catch(err){}if(sc===box)break;sc=sc.parentElement;}
+  if(!can&&e.cancelable)e.preventDefault();
  }
  try{document.addEventListener('touchmove',guard,{passive:false});}catch(e){}
  try{document.addEventListener('wheel',guard,{passive:false});}catch(e){}
@@ -11095,6 +11099,8 @@ body.cng-hidden *,body.cng-hidden *::before,body.cng-hidden *::after{animation-p
 #orderHistoryArea>div{width:100%!important;max-width:100%!important;box-sizing:border-box!important;min-width:0!important;overflow:hidden!important}
 #orderHistoryArea *{max-width:100%!important;box-sizing:border-box!important;min-width:0!important}
 #orderHistoryArea button,#orderHistoryArea textarea{width:100%!important}
+#orderHistoryArea,.modal .modal-box *{touch-action:pan-y}
+#orderHistoryArea{overscroll-behavior:contain!important;-webkit-overflow-scrolling:touch!important}
 </style>
 </body>
 </html>
