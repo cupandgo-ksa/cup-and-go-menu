@@ -5459,7 +5459,9 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
     const temp={hot:isArabic?'ساخن':'Hot',cold:isArabic?'بارد':'Cold',both:isArabic?'ساخن أو بارد':'Hot or Cold'}[p.temperature||'both'];meta.push([isArabic?'التقديم':'Served',temp]);
     const ing=isArabic?(p.ingredientsAr||p.ingredientsEn):(p.ingredientsEn||p.ingredientsAr);if(ing)meta.push([isArabic?'المكونات':'Ingredients',ing]);
     const alg=isArabic?(p.allergensAr||p.allergensEn):(p.allergensEn||p.allergensAr);if(alg)meta.push([isArabic?'مسببات الحساسية':'Allergens',alg]);
-    document.getElementById('cngDetailMeta').innerHTML=meta.map(x=>`<div><b>${esc(x[0])}</b>${esc(x[1])}</div>`).join('')+cngRatingRowHtml(p);
+    /* Rating lives only in the Customer rating section below (with reviews);
+       no duplicate rating box beside Served (Mohammed 2026-12-17). */
+    document.getElementById('cngDetailMeta').innerHTML=meta.map(x=>`<div><b>${esc(x[0])}</b>${esc(x[1])}</div>`).join('');
     cngDetailStars=0;cngRenderDetailReviews(p);
     const add=document.getElementById('cngDetailAdd');window.cngDetailFlavour=null;if(window.cngRenderFlavourBox)window.cngRenderFlavourBox();window.cngDetailSize='small';if(window.cngRenderSizeBox)window.cngRenderSizeBox();window.cngDetailPicks=[];if(window.cngRenderPickTwoBox)window.cngRenderPickTwoBox();var _isFlav=(typeof window.cngIsFlavourItem==='function'&&window.cngIsFlavourItem(p));var _isPick=(typeof window.cngIsPickTwoItem==='function'&&window.cngIsPickTwoItem(p));add.disabled=unavailable(p)||_isFlav||_isPick;add.textContent=unavailable(p)?(isArabic?'نفد مؤقتاً':'Sold out'):(isArabic?`أضف · ${Number(p.price||0).toFixed(2)} ﷼`:`Add · ${Number(p.price||0).toFixed(2)} ﷼`);updateDetailFavourite();openModal('cngProductDetailsModal');
   };
@@ -10991,6 +10993,8 @@ html.cng-modal-open,body.cng-modal-open{overflow:hidden!important;overscroll-beh
 .cng-product-details-box{box-sizing:border-box!important}
 .cng-product-details-body{box-sizing:border-box!important;min-width:0!important}
 .cng-detail-meta>div{min-width:0!important;overflow-wrap:anywhere!important}
+/* Served (or any lone last meta box) spans full width, balanced */
+.cng-detail-meta>div:last-child:nth-child(odd){grid-column:1/-1!important}
 .cng-picktwo-row{display:grid!important;grid-template-columns:1fr 1fr!important;gap:8px!important}
 .cng-picktwo-opt{min-width:0!important;width:100%!important;box-sizing:border-box!important;padding:10px 6px!important;text-align:center!important;white-space:normal!important;overflow-wrap:anywhere!important;line-height:1.35!important;display:flex!important;align-items:center!important;justify-content:center!important}
 .cng-size-row{display:grid!important;grid-template-columns:1fr 1fr!important;gap:8px!important}
