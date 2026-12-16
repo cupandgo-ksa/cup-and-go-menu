@@ -258,6 +258,39 @@
         .replace('<svg', '<svg shape-rendering="crispEdges" style="width:25mm!important;height:25mm!important"');
     } catch (e) { return ''; }
   }
+  /* Mohammed 2026-12-16 19:19: QR is switchable. Real 15-digit VAT
+     entered -> original ZATCA tax QR + VAT lines. No VAT yet ->
+     QR shows receipt information, no VAT % line. */
+  /* QR now (Mohammed 2026-12-16 19:27, supersedes customer-app
+     link): scan shows RECEIPT INFORMATION like the old receipt —
+     shop, invoice, date/time, total, taxable; no percentage, no
+     fake VAT number. Real VAT entered -> ZATCA TLV tax QR. */
+  function receiptInfoPayload(sale, settings) {
+    const total = Math.abs(Number(sale.total) || 0);
+    const when = new Date(sale.ts || Date.now());
+    const fmt = x => x.toLocaleDateString('en-GB') + ' ' +
+      x.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
+    return 'Cup and Go\n' +
+      'Simplified Tax Invoice\n' +
+      'Invoice No: ' + (sale.invoice == null ? '-' : sale.invoice) + '\n' +
+      (sale.ticketNo ? 'Ticket No: ' + sale.ticketNo + '\n' : '') +
+      'Date: ' + fmt(when) + '\n' +
+      'Total Taxable Amount: ' + money(total) + ' SAR\n' +
+      'Total Amount Due: ' + money(total) + ' SAR';
+  }
+  function taxModeOf(settings) {
+    return /^\d{15}$/.test(String((settings && settings.vatNo) || '').replace(/\s+/g, ''));
+  }
+  function receiptQR(sale, settings, big) {
+    if (!qrLib || !sale) return '';
+    if (taxModeOf(settings)) return zatcaQR(sale, settings);
+    try {
+      const qr = qrLib(0, 'M'); qr.addData(receiptInfoPayload(sale, settings)); qr.make();
+      const mm = big ? '38mm' : '25mm';
+      return qr.createSvgTag({ cellSize: 3, margin: 12, scalable: true })
+        .replace('<svg', '<svg shape-rendering="crispEdges" style="width:' + mm + '!important;height:' + mm + '!important"');
+    } catch (e) { return ''; }
+  }
   function receiptHTML(order, sale, settings) {
     const s = sale || order;
     const st = settings || {};
@@ -333,6 +366,7 @@
       : computeShowBalance(Object.assign({}, s, { paid: true })));
     const vatRate = Number(s.vatRate == null ? 15 : s.vatRate);
     const vatDiv = 1 + (vatRate / 100);
+    const taxMode = taxModeOf(rs);
     const origInv = s.originalInvoice != null ? s.originalInvoice
       : (s.originalInvoiceNo != null ? s.originalInvoiceNo : s.refInvoice);
     const payLine = isCredit
@@ -340,6 +374,54 @@
       : s.payment === 'Split'
       ? '<div class="r"><span><b>CASH</b></span><span><b>' + money(s.cashPart || 0) + '</b></span></div><div class="r"><span><b>CARD</b></span><span><b>' + money(s.cardPart || 0) + '</b></span></div><div class="r"><span><b>CASH + CARD</b></span><span><b>' + (paid ? 'PAID' : 'NOT PAID') + '</b></span></div>'
       : '<div class="r"><span><b>' + payLabel + '</b></span><span><b>' + (paid ? 'PAID' : 'NOT PAID') + '</b></span></div>';
+    if (!cleanReceipt && !isCredit) {
+      /* Shop receipt SAME-TO-SAME old ZKPOS (photo 2026-12-16 19:17):
+         English one side, Arabic other side, boxed table, Total
+         Taxable Amount with NO percentage, Total Amount Due,
+         CARD PAID, Balance, big QR, Print Date, Thank you. */
+      const box = 'border:1.5px solid #000;padding:5px 6px';
+      const shopRows = (s.items || []).map(i => { const p = splitOptionName(i);
+        return '<tr><td style="' + box + '">' + esc(p.name) +
+          (p.options.length ? '<br><span style="font-size:11px">\u21b3 ' + esc(p.options.join(' + ')) + '</span>' : '') +
+          '</td><td style="' + box + ';text-align:center">' + money(i.price) +
+          '</td><td style="' + box + ';text-align:center">' + Number(i.qty).toFixed(2) +
+          '</td><td style="' + box + ';text-align:center">' + money(i.price * i.qty) + '</td></tr>'; }).join('');
+      const meta = (en, val, ar) => '<div style="display:flex;justify-content:space-between;gap:8px"><span>' + en +
+        '</span><b>' + val + '</b><span dir="rtl">' + ar + '</span></div>';
+      const taxableAmt = taxMode ? dispTotal / vatDiv : dispTotal;
+      return '<div class="rcpt">'
+        + '<h3 style="text-transform:lowercase">cup and go</h3>'
+        + '<div class="c" dir="rtl">\u062d\u0641\u0631 \u0627\u0644\u0628\u0627\u0637\u0646 - \u062d\u064a \u0627\u0644\u0645\u062d\u0645\u062f\u064a\u0629</div>'
+        + '<div class="c">Saudi Arabia<br>' + esc(rs.phone || '0554998306') + '</div>'
+        + (taxMode && rs.legalNameAr ? '<div class="c" dir="rtl"><b>' + esc(rs.legalNameAr) + '</b></div>' : '')
+        + (taxMode ? '<div class="c">VAT No \u0627\u0644\u0631\u0642\u0645 \u0627\u0644\u0636\u0631\u064a\u0628\u064a: <b>' + esc(rs.vatNo) + '</b></div>' : '')
+        + '<div class="c" dir="rtl"><b>\u0641\u0627\u062a\u0648\u0631\u0629 \u0636\u0631\u064a\u0628\u064a\u0629 \u0645\u0628\u0633\u0637\u0629</b></div>'
+        + '<div class="inv">Simplified Tax Invoice</div>'
+        + '<hr class="dbl"><div class="c">Quick Serve</div>'
+        + meta('Invoice No', (sale && sale.invoice ? esc(sale.invoice) : '\u2014'), '\u0631\u0642\u0645 \u0627\u0644\u0641\u0627\u062a\u0648\u0631\u0629')
+        + (s.ticketNo ? meta('Ticket No', esc(s.ticketNo), '\u0631\u0642\u0645 \u0627\u0644\u062a\u0630\u0643\u0631\u0629') : '')
+        + meta('Invoice Date', fmt(d), '\u062a\u0627\u0631\u064a\u062e \u0627\u0644\u0641\u0627\u062a\u0648\u0631\u0629')
+        + meta('Cashier', esc(s.cashier || ''), '\u0623\u0645\u064a\u0646 \u0627\u0644\u0635\u0646\u062f\u0648\u0642')
+        + '<table style="width:100%;border-collapse:collapse;margin-top:6px"><tr>'
+        + '<th style="' + box + ';text-align:left">Name \u0627\u0633\u0645</th>'
+        + '<th style="' + box + '">Price \u0633\u0639\u0631</th>'
+        + '<th style="' + box + '">Qty \u0627\u0644\u0643\u0645\u064a\u0629</th>'
+        + '<th style="' + box + '">Amount \u0643\u0645\u064a\u0629</th></tr>'
+        + shopRows
+        + '<tr><td colspan="3" style="' + box + '">Total Taxable Amount <span dir="rtl">\u0625\u062c\u0645\u0627\u0644\u064a \u0627\u0644\u0645\u0628\u0644\u063a \u0627\u0644\u062e\u0627\u0636\u0639 \u0644\u0644\u0636\u0631\u064a\u0628\u0629</span></td><td style="' + box + ';text-align:center">' + money(taxableAmt) + '</td></tr>'
+        + (taxMode ? '<tr><td colspan="3" style="' + box + '">VAT ' + vatRate + '% <span dir="rtl">\u0636\u0631\u064a\u0628\u0629 \u0627\u0644\u0642\u064a\u0645\u0629 \u0627\u0644\u0645\u0636\u0627\u0641\u0629</span></td><td style="' + box + ';text-align:center">' + money(dispVat) + '</td></tr>' : '')
+        + '<tr><td colspan="3" style="' + box + '"><b>Total Amount Due <span dir="rtl">\u0625\u062c\u0645\u0627\u0644\u064a \u0627\u0644\u0645\u0628\u0644\u063a \u0627\u0644\u0645\u0633\u062a\u062d\u0642</span></b></td><td style="' + box + ';text-align:center"><b>' + money(dispTotal) + '</b></td></tr>'
+        + '</table>'
+        + (s.discount ? '<div class="r"><span>Discount \u0627\u0644\u062e\u0635\u0645</span><span>-' + money(Math.abs(s.discount)) + '</span></div>' : '')
+        + (s.payment === 'Split'
+          ? '<div class="r"><span><b>CASH</b></span><span><b>' + money(s.cashPart || 0) + '</b></span></div><div class="r"><span><b>CARD</b></span><span><b>' + money(s.cardPart || 0) + '</b></span></div><div class="r"><span><b>CASH + CARD</b></span><span><b>' + (paid ? 'PAID' : 'NOT PAID') + '</b></span></div>'
+          : '<div style="display:flex;justify-content:space-between;font-size:16px;margin-top:6px"><b>' + payLabel + '</b><b>' + (paid ? 'PAID' : 'NOT PAID') + '</b><b>' + money(dispTotal) + '</b></div>')
+        + (showBal ? '<div class="r"><span>Received \u0627\u0644\u0645\u0633\u062a\u0644\u0645</span><span>' + money(s.received) + '</span></div>' : '')
+        + (paid ? '<div class="r"><span>Balance <span dir="rtl">\u0627\u0644\u0628\u0627\u0642\u064a</span></span><span>' + money(showBal ? (s.change || 0) : 0) + '</span></div>' : '')
+        + '<hr><div class="qr">' + (paid && sale ? receiptQR(sale, rs, true) : '') + '</div>'
+        + '<div class="c">Print Date: ' + fmt(new Date()) + '</div>'
+        + '<div class="thanks">Thank You</div></div>';
+    }
     return '<div class="rcpt">'
       + '<h3>' + esc(rs.name) + '</h3>'
       + (rs.legalNameAr ? '<div class="c" dir="rtl">' + esc(rs.legalNameAr) + '</div>' : '')
@@ -371,14 +453,14 @@
       + (s.discount ? '<div class="r"><span>Discount الخصم</span><span>-' + money(Math.abs(s.discount)) + '</span></div>' : '')
       + (s.deliveryCharge ? '<div class="r"><span>Delivery Charge رسوم التوصيل</span><span>' + money(s.deliveryCharge) + '</span></div>' : '')
       + (cleanReceipt
-        ? '<div class="r"><span>Taxable الخاضع للضريبة</span><span>' + money(dispTotal / vatDiv) + '</span></div>'
-          + '<div class="r"><span>VAT ' + vatRate + '% ضريبة القيمة المضافة</span><span>' + money(dispVat) + '</span></div>'
+        ? '<div class="r"><span>Total Taxable Amount إجمالي المبلغ الخاضع للضريبة</span><span>' + money(taxMode ? dispTotal / vatDiv : dispTotal) + '</span></div>'
+          + (taxMode ? '<div class="r"><span>VAT ' + vatRate + '% ضريبة القيمة المضافة</span><span>' + money(dispVat) + '</span></div>' : '')
           + '<hr><div class="r" style="font-size:12.5px;white-space:nowrap;padding:0 6px;box-sizing:border-box"><span><b>' + (isRejected ? 'Total' : 'Customer paid') + '</b></span><span><b>SAR ' + money(dispTotal) + '</b></span></div>'
         : '<div class="r"><span>Taxable الخاضع للضريبة ' + money(dispTotal / vatDiv) + '</span><span>VAT ضريبة القيمة المضافة ' + vatRate + '% ' + money(dispVat) + '</span></div>'
           + '<div class="r big"><span>TOTAL DUE الإجمالي المستحق</span><span>SAR ' + money(dispTotal) + '</span></div>')
       + payLine
       + (showBal ? '<div class="r"><span>Received المستلم</span><span>' + money(s.received) + '</span></div><div class="r bal"><span>Balance / Change الباقي</span><span>SAR ' + money(s.change || 0) + '</span></div>' : '')
-      + '<div class="qr">' + (paid && sale ? zatcaQR(sale, rs) : '') + '</div>'
+      + '<div class="qr">' + (paid && sale && !isRejected ? receiptQR(sale, rs, false) : '') + '</div>'
       + '<div class="c">Print Date/Time تاريخ ووقت الطباعة: ' + fmt(new Date()) + '</div>'
       + '<div class="thanks">Thank You شكراً لكم</div>'
       + (rs.footer ? '<div class="again">' + esc(rs.footer) + '</div>' : '') + '</div>';
