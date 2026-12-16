@@ -13,7 +13,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Cup and Go POS">
 <meta name="format-detection" content="telephone=no">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://drive.usercontent.google.com https://cup-and-go-pos-e0ad1-default-rtdb.firebaseio.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com https://accounts.google.com; frame-src https://accounts.google.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://translate.googleapis.com https://api.mymemory.translated.net https://drive.usercontent.google.com https://cup-and-go-pos-e0ad1-default-rtdb.firebaseio.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com https://accounts.google.com; frame-src https://accounts.google.com; worker-src 'self'; media-src 'self' data: blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="../logo-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="../apple-touch-icon.png">
@@ -621,7 +621,12 @@ $('drawerList').onclick=e=>{
 };
 function logout(){pin='';drawPin();openDrawer(false);if(window.CNG_LIVE)CNG_LIVE.onLogout();document.body.classList.add('authMode');show(isPairedPhone()?'loginScreen':'pairScreen');$('cartBar').style.display='none'}
 $('logoutBtn').onclick=logout;
-function closeApp(){openDrawer(false);if(window.CupGoApp&&CupGoApp.closeApp)CupGoApp.closeApp();else window.close()}
+function closeApp(){openDrawer(false);if(window.CupGoApp&&CupGoApp.closeApp){CupGoApp.closeApp();return}
+ /* PWA/browser: window.close() is a no-op for a normal tab
+    (audit bug 41) — Close locks back to the PIN pad instead,
+    which is the honest close on a shared phone. */
+ try{window.close()}catch(e){}
+ logout()}
 $('closeAppBtn').onclick=closeApp;
 $('loginPower').onclick=closeApp;
 function drawPin(){[...$('loginDots').children].forEach((d,i)=>d.classList.toggle('f',i<pin.length))}
@@ -645,18 +650,21 @@ function enterApp(user){
  if(window.CNG_LIVE)CNG_LIVE.onLogin(user);
  showWelcome(user.name);
 }
-$('keys').onclick=e=>{const k=e.target.dataset.key;if(!k)return;$('loginErr').textContent='';
+let pinBusy=false;
+$('keys').onclick=e=>{const k=e.target.dataset.key;if(!k||pinBusy)return;$('loginErr').textContent='';
  if(k==='C')pin='';else if(k==='⌫')pin=pin.slice(0,-1);else if(pin.length<4)pin+=k;
  drawPin();
  if(pin.length===4){
   const entered=pin;
+  pinBusy=true; /* double-tap cannot race two logins (bug 29) */
   setTimeout(()=>{
    if(window.CNG_LIVE&&CNG_LIVE.loginWithPin){
     CNG_LIVE.loginWithPin(entered).then(user=>{
+     pinBusy=false;
      if(user)enterApp(user);
      else{pin='';drawPin();$('loginErr').textContent=t('wrongPin')+((window.CNG_LIVE&&CNG_LIVE.lastLoginError)?' ('+CNG_LIVE.lastLoginError+')':'');$('loginScreen').classList.add('shake');setTimeout(()=>$('loginScreen').classList.remove('shake'),350)}
-    });
-   }else enterApp({name:'Ashiq',role:'employee',sectors:Q.EMPLOYEE_SECTORS.slice()});
+    }).catch(()=>{pinBusy=false;pin='';drawPin();$('loginErr').textContent=t('wrongPin')});
+   }else{pinBusy=false;enterApp({name:'Ashiq',role:'employee',sectors:Q.EMPLOYEE_SECTORS.slice()})}
   },180);
  }};
 
@@ -711,11 +719,12 @@ $('pairBtn').onclick=()=>{
  if(!window.CNG_LIVE||!CNG_LIVE.pair){$('pairErr').textContent=t('pairFailed');return}
  const attempt=++pairAttempt;
  $('pairErr').textContent='';pairSetWaiting(true);
- CNG_LIVE.pair(code).then(r=>{
+ CNG_LIVE.pair(code,{isCancelled:()=>attempt!==pairAttempt}).then(r=>{
   if(attempt!==pairAttempt)return; /* cancelled: ignore late result */
   if(r&&r.ok){keepConnectionSaved();pairShowLogin(t('pairDone'));return}
   pairSetWaiting(false);
   const reason=(r&&r.reason)||'';
+  if(reason==='cancelled')return;
   $('pairErr').textContent=reason==='rejected'?t('pairRejected')
    :(reason==='pairing-timeout'?t('pairTimeout')
    :t('pairFailed')+(reason?' ('+reason+')':''));
@@ -932,7 +941,7 @@ function openPrintStatus(){
  const list=(window.CNG_LIVE&&CNG_LIVE.queuedOrders)?CNG_LIVE.queuedOrders():[];
  if(list.length&&!currentOrder)currentOrder=list[0];
  if(currentOrder){showReceiptPreview();renderStatus(currentOrder.status||'queued')}
- else{$('statusTitle').textContent=t('printStatus');$('statusHelp').textContent=t('printedHelp');renderStatus('printed_inside',false)}
+ else{$('statusTitle').textContent=t('printStatus');$('statusHelp').textContent=t('printedHelp');renderStatus('sending',false)}
  renderQueued();
  /* Opening Print Status always re-reads every queued order's real
     status from the shop computer — never stale local 'queued'. */
@@ -1315,5 +1324,6 @@ applyLang();
 <script src="native-http.js"></script>
 <script src="live-client.js"></script>
 <script src="admin-ui.js"></script>
+<script src="pwa.js"></script>
 </body>
 </html>

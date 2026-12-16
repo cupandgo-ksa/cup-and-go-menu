@@ -32,7 +32,12 @@
     savePairing(p) {  // {shopId, uid, pairedAt, approvedBy} — no PIN, no secret
       const rec = { deviceId: this.deviceId, shopId: p.shopId, uid: p.uid,
         pairedAt: p.pairedAt || Date.now(), approvedBy: p.approvedBy || 'Admin' };
-      this.storage.save('cng_mobile_pairing', rec); return rec;
+      /* Truthful save (audit bug 27): quota failure must surface,
+         never report paired when nothing was stored. */
+      if (this.storage.save('cng_mobile_pairing', rec) === false ||
+          !this.isPaired())
+        throw new Error('storage-full');
+      return rec;
     }
     isPaired() { const p = this.pairing(); return !!(p && p.shopId && p.uid); }
 
@@ -124,7 +129,7 @@
     }
     /* ---- order outbox ---- */
     outbox() { return this._load('cng_mobile_outbox', []); }
-    _saveOutbox(list) { this.storage.save('cng_mobile_outbox', list); }
+    _saveOutbox(list) { return this.storage.save('cng_mobile_outbox', list); }
     createAndQueue(input) {
       if (!this.session) throw new Error('Login required');
       const order = Q.createOrder(Object.assign({}, input, {
@@ -135,7 +140,12 @@
       if (!v.ok) throw new Error('Invalid order: ' + v.errors.join(','));
       const list = this.outbox();
       if (!list.some(o => o.idempotencyKey === order.idempotencyKey)) list.push(order);
-      this._saveOutbox(list);
+      /* Selling never stops: if the outbox could not persist
+         (storage full), keep the order in memory and flag it so the
+         UI can warn plainly instead of claiming it is saved. */
+      if (this._saveOutbox(list) === false ||
+          !this.outbox().some(o => o.idempotencyKey === order.idempotencyKey))
+        order.storageError = true;
       return order;
     }
     /* Flush queued orders; offline keeps them queued with visible status.
@@ -220,7 +230,9 @@
         pinVerifiedAt: this.session.pinVerifiedAt || Date.now() });
       const list = this.commandOutbox();
       if (!list.some(c => c.commandKey === cmd.commandKey)) list.push(cmd);
-      this.storage.save('cng_mobile_command_outbox', list);
+      if (this.storage.save('cng_mobile_command_outbox', list) === false ||
+          !this.commandOutbox().some(c => c.commandKey === cmd.commandKey))
+        throw new Error('storage-full');
       return cmd;
     }
     /* Staff commands: cashiers (non-Admin) enter stock + daily
@@ -251,7 +263,9 @@
         actor: this.session, pinVerifiedAt: this.session.pinVerifiedAt || Date.now() });
       const list = this.commandOutbox();
       if (!list.some(c => c.commandKey === cmd.commandKey)) list.push(cmd);
-      this.storage.save('cng_mobile_command_outbox', list);
+      if (this.storage.save('cng_mobile_command_outbox', list) === false ||
+          !this.commandOutbox().some(c => c.commandKey === cmd.commandKey))
+        throw new Error('storage-full');
       return cmd;
     }
     queueReprint(invoice, idempotencyKey) {

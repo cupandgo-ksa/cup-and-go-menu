@@ -217,13 +217,23 @@
   function zatcaQRPayload(sale, settings) {
     if (!sale) return '';
     try {
-      const vatNo = (settings && settings.vatNo) || '';
+      /* Normalize once: spaces in a typed VAT must never reach the
+         ZATCA TLV (audit bug 30). */
+      const vatNo = String((settings && settings.vatNo) || '')
+        .replace(/\s+/g, '');
       /* ZATCA seller name = Arabic legal name when set, else shop name. */
       const name = (settings && (settings.legalNameAr || settings.name || settings.receiptName)) || 'CUP AND GO';
       /* Credit note: QR carries the credit amount/VAT as positive values. */
       const isCredit = sale.type === 'credit-note';
       const qrTotal = isCredit ? Math.abs(Number(sale.total) || 0) : sale.total;
-      const qrVat = isCredit ? Math.abs(Number(sale.vat) || 0) : sale.vat;
+      const qrVatRate = Number(sale.vatRate == null ? 15 : sale.vatRate);
+      const qrVatAbs = (sale.vat == null || sale.vat === '' ||
+          (Number(sale.vat) === 0 && qrVatRate > 0 &&
+           Number(sale.total) !== 0))
+        ? round2(Math.abs(Number(sale.total) || 0) -
+            Math.abs(Number(sale.total) || 0) / (1 + qrVatRate / 100))
+        : Math.abs(Number(sale.vat) || 0);
+      const qrVat = qrVatAbs;
       function tlv(tag, val) { const b = new TextEncoder().encode(String(val)); const out = [tag, b.length]; b.forEach(x => out.push(x)); return out; }
       const bytes = [].concat(tlv(1, name), tlv(2, vatNo), tlv(3, new Date(sale.ts).toISOString()), tlv(4, money(qrTotal)), tlv(5, money(qrVat)));
       let bin = ''; bytes.forEach(x => { bin += String.fromCharCode(x); });
@@ -254,7 +264,11 @@
     const rs = {
       name: st.name || st.receiptName || 'CUP AND GO',
       legalNameAr: st.legalNameAr || '',
-      vatNo: st.vatNo || '', crNo: st.crNo || '',
+      /* Only a real normalized 15-digit VAT prints as text; a short
+         or spaced value is not a VAT number (audit bug 30). */
+      vatNo: /^\d{15}$/.test(String(st.vatNo || '').replace(/\s+/g, ''))
+        ? String(st.vatNo).replace(/\s+/g, '') : '',
+      crNo: st.crNo || '',
       address: st.address != null ? st.address : (st.receiptAddress != null ? st.receiptAddress : 'Al Muhammadiyah, Hafar Al-Batin, Saudi Arabia'),
       phone: st.phone != null ? st.phone : (st.receiptPhone != null ? st.receiptPhone : '0554998306'),
       footer: st.footer != null ? st.footer : (st.receiptFooter != null ? st.receiptFooter : 'Please come again')
@@ -262,7 +276,18 @@
     const isCredit = s.type === 'credit-note' || (order && order.type === 'credit-note');
     /* Credit-note money always prints negative, however it was stored. */
     const dispTotal = isCredit ? -Math.abs(Number(s.total) || 0) : Number(s.total) || 0;
-    const dispVat = isCredit ? -Math.abs(Number(s.vat) || 0) : Number(s.vat) || 0;
+    /* VAT truthful (audit bug 42): a row missing vat (restored /
+       imported) must not print VAT 0.00 beside a taxable amount
+       computed at total/1.15 — derive it the same way. An explicit
+       stored vat (incl. a real 0 at vatRate 0) is kept. */
+    const vatRate0 = Number(s.vatRate == null ? 15 : s.vatRate);
+    const derivedVat = vatRate0 > 0
+      ? round2(Math.abs(dispTotal) -
+          Math.abs(dispTotal) / (1 + vatRate0 / 100)) : 0;
+    const rawVat = (s.vat == null || s.vat === '' ||
+      (Number(s.vat) === 0 && vatRate0 > 0 && dispTotal !== 0))
+      ? derivedVat : Math.abs(Number(s.vat) || 0);
+    const dispVat = isCredit ? -rawVat : rawVat;
     const isDelivery = (s.mode === 'delivery' || s.payment === 'Delivery');
     const isOnline = !!(s.onlineOrderKey || s.source === 'Online Order');
     const isRejected = !!(s.rejected || s.status === 'rejected' || s.status === 'cancelled');

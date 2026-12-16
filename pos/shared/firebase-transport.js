@@ -478,7 +478,14 @@
             try {
               const d = JSON.parse(e.data);
               onEvent({ type, path: d.path || '/', data: d.data });
-            } catch (err) {}
+            } catch (err) {
+              /* Never swallow silently (audit bug 43): a throwing
+                 handler used to vanish with no trace and the list
+                 quietly went stale. Log it; the stream stays up and
+                 the slow poll remains the safety net. */
+              if (typeof console !== 'undefined' && console.error)
+                console.error('CNG stream event failed', type, err);
+            }
           });
         });
         es.addEventListener('auth_revoked', () => {

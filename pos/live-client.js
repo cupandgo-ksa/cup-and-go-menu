@@ -32,11 +32,26 @@
  */
 (function () {
   'use strict';
+  /* Storage failures surface (audit bug 27): save() returns
+     true/false and remembers the last failure so the UI can say
+     'not saved on this phone' instead of a false Saved/Paired.
+     Selling never stops on a storage failure. */
+  var lastStorageError = '';
   var storage = {
     load: function (k, d) { try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
-    save: function (k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
+    save: function (k, v) {
+      try {
+        localStorage.setItem(k, JSON.stringify(v));
+        lastStorageError = '';
+        return true;
+      } catch (e) {
+        lastStorageError = String((e && e.name) || e || 'storage-full');
+        return false;
+      }
+    },
     remove: function (k) { try { localStorage.removeItem(k); } catch (e) {} }
   };
+  function storageError() { return lastStorageError; }
   var cfg = window.CNG_CONFIG || {};
   /* One language at a time (2026-12-16) for user-visible errors. */
   function lt(en, ar) {
@@ -60,10 +75,13 @@
       try {
         if (window.CupGoApp && CupGoApp.secureSave) {
           CupGoApp.secureSave(k, JSON.stringify(v));
-          return;
+          return true;
         }
-      } catch (e) {}
-      storage.save(k, v);
+      } catch (e) { lastStorageError = String((e && e.name) || e); }
+      /* Browser/PWA fallback is plain localStorage (no Keystore in a
+         browser — audit bug 27, uncertain severity): pairing + PIN
+         still gate the UI, and the APK keeps the secure bridge. */
+      return storage.save(k, v);
     }
   };
   var transport;
@@ -338,8 +356,18 @@
      On failure lastLoginError carries the exact reason (lockout,
      bundle sync error) for the PIN pad — never a bare "wrong PIN"
      when sync is the real cause. */
+  var loginWork = null;
   function loginWithPin(pin) {
+    /* Busy guard (audit bug 29): a double tap / held key must not
+       race two logins (double welcome, double flush). */
+    if (loginWork) return loginWork;
     lastLoginError = '';
+    loginWork = loginWithPinInner(pin).then(function (u) {
+      loginWork = null; return u;
+    }, function (e) { loginWork = null; throw e; });
+    return loginWork;
+  }
+  function loginWithPinInner(pin) {
     return refreshBundleFast().then(function () {
       return pinMatches(pin).then(function (hit) {
         if (hit) return loginWithPinNow(pin);
@@ -703,7 +731,11 @@
       orderStreams[key] = transport.stream('posOrders/' + key, null,
         function (ev) {
           var d = ev && ev.data;
-          if (!d || typeof d !== 'object') return;
+          /* Stream deletion (audit bug 43): a removed ack record
+             must not linger as a live status — re-poll once so the
+             truthful state (finished/unknown) replaces it. */
+          if (d === null || d === undefined) { pollOrder(order); return; }
+          if (typeof d !== 'object') return;
           if (ev.path && ev.path !== '/') { pollOrder(order); return; }
           if (d.status) emitStatus(order, d.status, d.invoice,
             d.errorCode || '');
@@ -880,7 +912,28 @@
        the same invoice computer-side. */
     return flushCurrent(order);
   }
+  var reprintInflight = {};
   function reprint(order) {
+    /* One print entry, one ack wait (audit bug 26): while a print
+       command for this order is still being acknowledged (the
+       computer print itself can take up to its 10s bridge window),
+       a second tap joins the same wait instead of queueing a
+       second print that lands as a duplicate copy. The ack wait
+       below (~29s) is deliberately longer than the computer
+       bridge timeout, so the phone never declares failure while
+       paper may still be coming. Printed-inside is shown only on
+       a true applied+printed ack. */
+    var rk = String(order.idempotencyKey || order.invoice || '');
+    if (rk && reprintInflight[rk]) return reprintInflight[rk];
+    var work = reprintInner(order);
+    if (rk) {
+      reprintInflight[rk] = work;
+      work.then(function () { delete reprintInflight[rk]; },
+        function () { delete reprintInflight[rk]; });
+    }
+    return work;
+  }
+  function reprintInner(order) {
     var user = window.CNG_UI && window.CNG_UI.getUser();
     if (adapter && adapter.employeeReprint && (!user || user.role !== 'admin')) {
       return adapter.employeeReprint(order.invoice || order.idempotencyKey)
@@ -950,8 +1003,16 @@
                 status: r.status, result: r.result });
               return;
             }
-            if (order.status === 'printed_inside' || tries >= 48) {
+            if (order.status === 'printed_inside') {
               resolve({ ok: true, commandKey: cmd.commandKey,
+                status: r.status, result: r.result });
+              return;
+            }
+            if (tries >= 48) {
+              /* No ack yet is NOT a failure and NOT printed: report
+                 pending; banner/status polling keeps watching. */
+              resolve({ ok: true, pending: true,
+                commandKey: cmd.commandKey,
                 status: r.status, result: r.result });
               return;
             }
@@ -1067,6 +1128,62 @@
       if (queued) flushCommands().then(function () { syncCatalog(); });
     } catch (e) {}
   }
+  /* Stock pending resend (audit bug 10, mirror of Owner): a saved
+     stock date whose command was rejected used to sit pending
+     forever, overriding the catalog and never resending while the
+     UI said Saved. Reconcile against the catalog (exact entries =
+     confirmed, clear pending) and re-queue the rest on login /
+     online / flush. Cashier entry only; never deletes a record. */
+  function stockSig(entries) {
+    var o = {};
+    Object.keys(entries || {}).sort().forEach(function (k) {
+      if (Number(entries[k]) > 0) o[k] = Number(entries[k]);
+    });
+    return JSON.stringify(o);
+  }
+  function resendStockPending() {
+    try {
+      var sess = client.session || savedSession();
+      if (!sess || sess.role === 'admin') return;
+      var st = storage.load('cng_mobile_admin_local_v1', null) || {};
+      var pend = st.stockReceive || {};
+      var dates = Object.keys(pend.pendingDates || {});
+      if (!dates.length) return;
+      var cat = client.cachedCatalog();
+      var catRecords = {};
+      try {
+        catRecords = window.CNGStockReceive
+          ? window.CNGStockReceive.unpack(cat && cat.stock &&
+              cat.stock.receive).records : {};
+      } catch (e) {}
+      var changed = false, queued = false;
+      dates.forEach(function (d) {
+        var localEntries = (pend.records || {})[d] || {};
+        if (cat && cat.stock && cat.stock.receive &&
+            stockSig(catRecords[d]) === stockSig(localEntries)) {
+          delete pend.pendingDates[d];
+          if (pend.pendingMeta) delete pend.pendingMeta[d];
+          changed = true; return;
+        }
+        var already = (client.commandOutbox() || []).some(function (c) {
+          return c.type === 'stock.add' && c.payload &&
+            c.payload.kind === 'stock-receive' && c.payload.date === d;
+        });
+        if (!already) {
+          if (!client.session) client.session = {
+            role: sess.role, name: sess.name,
+            sectors: sectorsFor(sess.name, sess.role),
+            pinVerifiedAt: Date.now() };
+          client.queueStockAdd({ kind: 'stock-receive', date: d,
+            entries: localEntries });
+          queued = true;
+        }
+      });
+      if (changed) { st.stockReceive = pend;
+        storage.save('cng_mobile_admin_local_v1', st); }
+      if (queued) flushCommands().then(function () { syncCatalog(); });
+    } catch (e) {}
+  }
   function flushAll() {
     var ready = (cfg.transport === 'firebase' && (client.session || savedSession()))
       ? ensureStaffSession().catch(function (e) {
@@ -1076,7 +1193,9 @@
     return ready.then(function () { return refreshStatuses(); })
       .catch(function () { return []; })
       .then(function () { return flushCommands(); })
-      .then(function (rows) { resendOwnerPending(); return rows; });
+      .then(function (rows) {
+        resendOwnerPending(); resendStockPending(); return rows;
+      });
   }
   function isOnline() {
     if (navigator && navigator.onLine === false) return false;
@@ -1090,11 +1209,19 @@
      verifiers + staff credentials) -> secure store. Daily login is PIN
      only. Runs only with transport='firebase' + config; in mock builds
      it reports honestly that pairing opens at deployment. */
-  function pair(codeText) {
+  function pair(codeText, opts) {
+    /* Cancel really cancels (audit bug 29): opts.isCancelled() is
+       checked before anything is saved, so a cancelled attempt can
+       never pair the phone behind the user's back. */
+    var cancelled = function () {
+      return !!(opts && opts.isCancelled && opts.isCancelled());
+    };
     if (adapter && adapter.pair) {
       return adapter.pair(codeText, client.deviceId).then(function (r) {
+        if (cancelled()) return { ok: false, reason: 'cancelled' };
         if (r && r.shopId && r.uid) {
-          client.savePairing(r);
+          try { client.savePairing(r); }
+          catch (e) { return { ok: false, reason: 'storage-full' }; }
           return syncCatalog().then(function () {
             applyComputerUid();
             refreshHeaderStatus();
@@ -1133,6 +1260,7 @@
           });
     return createOrSignIn
       .then(function (session) {
+        if (cancelled()) return { ok: false, reason: 'cancelled' };
         var deviceUid = session.uid || session.localId;
         var keysReady = (savedAcct.privateKeyJwk && savedAcct.publicKeyJwk)
           ? Promise.resolve({ privateKeyJwk: savedAcct.privateKeyJwk,
@@ -1155,16 +1283,34 @@
             var deadline = Date.now() + 2 * 60 * 1000;
             return new Promise(function (resolve) {
               (function poll() {
+                if (cancelled()) {
+                  resolve({ ok: false, reason: 'cancelled' }); return;
+                }
                 transport.getPairingRequest(requestId).then(function (r) {
                   var status = r && (r.status || (r.request && r.request.status));
                   if (status === 'approved') {
                     transport.getBundle(client.deviceId).then(function (enc) {
                       return Auth.decryptBundle(enc, keys.privateKeyJwk);
                     }).then(function (bundleData) {
-                      secureStore.save('cng_mobile_bundle', bundleData);
+                      if (cancelled()) {
+                        resolve({ ok: false, reason: 'cancelled' });
+                        return null;
+                      }
+                      if (secureStore.save('cng_mobile_bundle',
+                            bundleData) === false) {
+                        resolve({ ok: false, reason: 'storage-full' });
+                        return null;
+                      }
                       applyComputerUid();
-                      client.savePairing({ shopId: bundleData.shopId || cfg.shopId,
-                        uid: deviceUid, approvedBy: 'Admin' });
+                      try {
+                        client.savePairing({
+                          shopId: bundleData.shopId || cfg.shopId,
+                          uid: deviceUid, approvedBy: 'Admin' });
+                      } catch (e) {
+                        resolve({ ok: false, reason: 'storage-full' });
+                        return null;
+                      }
+                      if (!bundleData) return;
                       resolve(syncCatalog().then(function () {
                         applyComputerUid();
                         refreshHeaderStatus();
@@ -1458,25 +1604,23 @@
       location.hostname === 'localhost' ||
       location.hostname === '127.0.0.1');
   if (!demoSkip) {
-    var saved = savedSession();
-    if (saved && window.CNG_UI && (cfg.transport !== 'firebase' || client.isPaired())) {
-      client.session = { role: saved.role, name: saved.name, sectors: sectorsFor(saved.name, saved.role) };
-      window.CNG_UI.setUser({ name: saved.name, role: saved.role, sectors: sectorsFor(saved.name, saved.role) });
-      document.body.classList.remove('authMode');
-      window.CNG_UI.goSale();
-      syncCatalog();
-      flushAll();
-      refreshBundle().then(function () { refreshHeaderStatus(); });
-      restoreHistory({ force: true });
-    } else {
-      /* Unpaired first launch: Pair page, never the PIN pad. */
-      if (cfg.transport === 'firebase' && !client.isPaired() && window.CNG_UI) {
-        window.CNG_UI.showPair();
-      } else if (window.CNG_UI) {
-        window.CNG_UI.showLogin();
-      }
-      syncCatalog();
+    /* PIN required on EVERY fresh launch (Mohammed decision,
+       audit bug 28): a paired phone with a saved session still
+       opens on the PIN pad, never straight into Sale. The saved
+       session only helps background work (queued orders/commands
+       flush, presence) — it grants no screen access. */
+    /* Unpaired first launch: Pair page, never the PIN pad.
+       Paired: PIN pad on every fresh launch. */
+    if (cfg.transport === 'firebase' && !client.isPaired() && window.CNG_UI) {
+      window.CNG_UI.showPair();
+    } else if (window.CNG_UI) {
+      window.CNG_UI.showLogin();
     }
+    syncCatalog();
+    /* Queued sales/commands from before close still flush behind
+       the PIN pad — selling/sync never waits for login. */
+    flushAll();
+    refreshBundle().then(function () { refreshHeaderStatus(); });
     refreshHeaderStatus();
     setInterval(refreshHeaderStatus, 3000);
     document.addEventListener('visibilitychange', function () {
@@ -1588,6 +1732,9 @@
     installUpdate: installUpdate, saveTextFile: saveTextFile, savePdfFile: savePdfFile,
     refreshHeaderStatus: refreshHeaderStatus, sha256Hex: sha256Hex,
     secureStore: secureStore, bundle: bundle, verifiers: verifiers,
+    storageError: storageError,
+    resendStockPending: resendStockPending,
+    resendOwnerPending: resendOwnerPending,
     driverEnabled: driverEnabled,
     get lastLoginError() { return lastLoginError; },
     get lastBundleError() { return lastBundleError; },

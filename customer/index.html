@@ -1483,7 +1483,7 @@ html.lang-ar .bottom-nav .nav-item span:last-child{direction:rtl!important;unico
 
                 <div class="checkout-note-card">
                     <div class="checkout-note-title"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="cng-ico" aria-hidden="true"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg> <span id="checkoutNoteTitle">Order Note</span></div>
-                    <textarea id="checkoutOrderNote" class="checkout-note-input" rows="3" placeholder="e.g. Less ice, no sugar, call when ready..."></textarea>
+                    <textarea id="checkoutOrderNote" class="checkout-note-input" rows="3" maxlength="500" placeholder="e.g. Less ice, no sugar, call when ready..."></textarea>
                 </div>
 
                 <button class="btn-confirm-add" onclick="placeOrder()" id="btnPlaceOrder" style="margin-top:10px;">اطلب الآن</button>
@@ -1615,7 +1615,7 @@ html.lang-ar .bottom-nav .nav-item span:last-child{direction:rtl!important;unico
         </div>
 
         <span class="custom-label" id="lblSpecialNote">Special Instructions</span>
-        <input type="text" class="note-input" id="sheetSpecialNote" placeholder="e.g. Extra hot...">
+        <input type="text" class="note-input" id="sheetSpecialNote" maxlength="200" placeholder="e.g. Extra hot...">
 
         <div class="qty-controls">
             <div class="qty-btn" onclick="changeSheetQty(-1)">-</div>
@@ -1816,18 +1816,45 @@ window.cngShowBlockedPopup=function(){
   if(m){m.classList.remove('cng-blocked-in');void m.offsetWidth;m.classList.add('cng-blocked-in');}
   try{if(typeof window.openModal==='function')window.openModal('cngBlockedModal');}catch(e){}
 };
-function cngQueueOrderOutbox(order){try{let list=JSON.parse(localStorage.getItem(cngOrderOutboxKey)||'[]');if(!Array.isArray(list))list=[];list=list.filter(function(x){return x&&String(x.id)!==String(order.id);});list.unshift(order);if(list.length>20)list=list.slice(0,20);localStorage.setItem(cngOrderOutboxKey,JSON.stringify(list));}catch(e){}}
+function cngQueueOrderOutbox(order){try{let list=JSON.parse(localStorage.getItem(cngOrderOutboxKey)||'[]');if(!Array.isArray(list))list=[];list=list.filter(function(x){return x&&String(x.id)!==String(order.id);});if(order&&!order.queuedAt)order.queuedAt=Date.now();list.unshift(order);if(list.length>20)list=list.slice(0,20);localStorage.setItem(cngOrderOutboxKey,JSON.stringify(list));}catch(e){}}
+/* Audit fix 2026-12-16 (bug 8): a queued order is only retried while it is
+   still a real, current order — max 2h old, shop open, delivery still on
+   (delivery orders), number not blocked. Expired/blocked orders are dropped
+   WITH an honest message, never silently; closed/delivery-off orders wait
+   in the outbox (and expire there) instead of arriving as a fresh order. */
+let cngOutboxFlushing=false,cngOutboxRetryTimer=null;
+function cngOutboxToast(en,ar){try{var _ar=(typeof isArabic!=='undefined')?!!isArabic:(localStorage.getItem('cng_lang')!=='en');var _m=_ar?ar:en;try{if(typeof addNotification==='function')addNotification(_m);}catch(e){}if(typeof showToast==='function')showToast(_m);}catch(e){}}
 async function cngFlushOrderOutbox(){
+  if(cngOutboxFlushing)return;cngOutboxFlushing=true;
+  try{
   let list=[];try{list=JSON.parse(localStorage.getItem(cngOrderOutboxKey)||'[]');}catch(e){}
   if(!Array.isArray(list)||!list.length)return;
   if(!cngCustomerUid){try{await window.cngEnsureGuestReady();}catch(e){} if(!cngCustomerUid)return;}
-  const remaining=[];
+  const remaining=[];let droppedExpired=0,droppedBlocked=0,waitingClosed=false;
   for(const o of list){
-    if(String((o&&o.fulfillment)||'').toLowerCase()!=='pickup'&&await cngIsBlockedPhone(o&&o.customerPhone))continue;
-    try{o.ownerUid=cngCustomerUid;await cngCustomerRawDb.ref('/customerOrders/'+cngCustomerOrderKey(o)).set(o);}
-    catch(e){remaining.push(o);}
+    if(!o||o.id==null||!Array.isArray(o.items)||!o.items.length)continue;
+    const _ts=Number(o.timestamp||o.id||o.queuedAt||0);
+    if(!_ts||Date.now()-_ts>2*3600*1000){droppedExpired++;continue;}
+    const _pickup=String(o.fulfillment||'').toLowerCase()==='pickup';
+    if(!_pickup&&await cngIsBlockedPhone(o.customerPhone)){droppedBlocked++;continue;}
+    if(typeof window.cngIsShopOpen==='function'&&!window.cngIsShopOpen(new Date())){remaining.push(o);waitingClosed=true;continue;}
+    if(!_pickup&&((typeof window.cngIsDeliveryOn==='function'&&!window.cngIsDeliveryOn(new Date()))||(typeof window.cngOnlineDeliveryOn==='function'&&!window.cngOnlineDeliveryOn()))){remaining.push(o);waitingClosed=true;continue;}
+    try{
+      o.ownerUid=cngCustomerUid;
+      const _ref=cngCustomerRawDb.ref('/customerOrders/'+cngCustomerOrderKey(o));
+      /* If the first save actually reached the shop, never overwrite the
+         live record (it may already be preparing/ready) with 'new'. */
+      let _exists=false;try{const _snap=await _ref.once('value');_exists=!!(_snap&&_snap.val&&_snap.val());}catch(e){}
+      if(!_exists)await _ref.set(o);
+    }catch(e){remaining.push(o);}
   }
   try{localStorage.setItem(cngOrderOutboxKey,JSON.stringify(remaining));}catch(e){}
+  if(droppedBlocked)cngOutboxToast('Delivery is not available for this number, so the waiting order was not sent. You can still order for pickup from the shop.','التوصيل غير متاح لهذا الرقم، لذلك لم يتم إرسال الطلب المنتظر. يمكنك الطلب للاستلام من المتجر.');
+  else if(droppedExpired)cngOutboxToast('A waiting order was too old and was not sent. Please place a new order.','كان هناك طلب منتظر قديم جداً ولم يتم إرساله. يرجى إنشاء طلب جديد.');
+  if(waitingClosed&&remaining.length&&!cngOutboxRetryTimer){
+    cngOutboxRetryTimer=setTimeout(function(){cngOutboxRetryTimer=null;try{cngFlushOrderOutbox();}catch(e){}},5*60*1000);
+  }
+  }finally{cngOutboxFlushing=false;}
 }
 cngCustomerReady.then(()=>{try{cngFlushOrderOutbox();}catch(e){}}).catch(()=>{});
 // No sign-in is ever required from the customer; this just waits for the
@@ -2725,7 +2752,7 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
         window.closeItemSheet = function() { let overlay = document.getElementById('sheetOverlay'); document.getElementById('itemSheet').classList.remove('open'); overlay.style.opacity = '0'; setTimeout(() => overlay.style.display = 'none', 300); }
         window.changeSheetQty = function(change) { sheetQtyVal += change; if(sheetQtyVal < 1) sheetQtyVal = 1; document.getElementById('sheetQty').innerText = sheetQtyVal; document.getElementById('sheetTotalPrice').innerText = (currentItem.price * sheetQtyVal).toFixed(2); }
         window.toggleTag = function(btn) { btn.classList.toggle('selected'); }
-        window.confirmAddToCart = function() { let tags = Array.from(document.querySelectorAll('.tag-btn.selected')).map(b => b.innerText).join(', '); let note = document.getElementById('sheetSpecialNote').value.trim(); let customText = [tags, note].filter(Boolean).join(' | '); let existing = cart.find(c => c.id === currentItem.id && c.note === customText); if(existing) existing.qty += sheetQtyVal; else cart.push({ ...currentItem, qty: sheetQtyVal, note: customText }); updateCartBadge(); closeItemSheet(); showToast(isArabic ? "تمت الإضافة" : "Added"); }
+        window.confirmAddToCart = function() { let tags = Array.from(document.querySelectorAll('.tag-btn.selected')).map(b => b.innerText).join(', '); let note = document.getElementById('sheetSpecialNote').value.trim().slice(0,200); let customText = [tags, note].filter(Boolean).join(' | '); let existing = cart.find(c => c.id === currentItem.id && c.note === customText); if(existing) existing.qty += sheetQtyVal; else cart.push({ ...currentItem, qty: sheetQtyVal, note: customText }); updateCartBadge(); closeItemSheet(); showToast(isArabic ? "تمت الإضافة" : "Added"); }
         function updateCartBadge() { let b = document.getElementById('cartNavBadge'); let totalQty = cart.reduce((s, c) => s + c.qty, 0); if(totalQty > 0) { b.style.display = 'block'; b.innerText = totalQty; } else b.style.display = 'none'; /* FIX BATCH 18K — NO box shake: he only ever asked for the NUMBER to pop (1/2/3 small -> big). The badge pop below is the only animation. */ try{ var _prev=(typeof window.__cngLastCartCount==='number')?window.__cngLastCartCount:-1; if(_prev>=0&&totalQty>_prev){var _bd=document.getElementById('cartNavBadge');if(_bd){_bd.classList.remove('cng-badge-pop');void _bd.offsetWidth;_bd.classList.add('cng-badge-pop');setTimeout(function(){_bd.classList.remove('cng-badge-pop');},550);}}window.__cngLastCartCount=totalQty; }catch(e){} if(document.getElementById('tab-cart').classList.contains('active')) renderCartTab(); }
 
         // CART & CHECKOUT
@@ -2783,7 +2810,7 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
             if(window.cngCheckoutBusy)return;window.cngCheckoutBusy=true;
             try {
             let isManual = document.getElementById('manualProfileView').style.display !== 'none'; let name, phone;
-            if(isManual) { name = document.getElementById('custName').value.trim(); phone = document.getElementById('custPhone').value.trim(); if(!name || !phone) { await appDialog(isArabic ? "الاسم ورقم الجوال مطلوبان!" : "Name and Phone required!", {icon:cngIcon('warn')}); return; } localStorage.setItem('cng_name', name); localStorage.setItem('cng_phone', phone); const tp=document.getElementById('trackPhone'); if(tp) tp.value = phone; listenForReadyNotification(); listenForCompletedNotification(); } else { name = localStorage.getItem('cng_name') || (isArabic?'ضيف':'Guest'); phone = localStorage.getItem('cng_phone'); }
+            if(isManual) { name = document.getElementById('custName').value.trim(); phone = document.getElementById('custPhone').value.trim(); if(!name || !phone) { await appDialog(isArabic ? "الاسم ورقم الجوال مطلوبان!" : "Name and Phone required!", {icon:cngIcon('warn')}); return; } try{localStorage.setItem('cng_name', name); localStorage.setItem('cng_phone', phone);}catch(e){} const tp=document.getElementById('trackPhone'); if(tp) tp.value = phone; listenForReadyNotification(); listenForCompletedNotification(); } else { name = localStorage.getItem('cng_name') || (isArabic?'ضيف':'Guest'); phone = localStorage.getItem('cng_phone'); }
             phone=String(phone||'').replace(/[٠-٩]/g,x=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(x))).replace(/[\s()-]/g,'');
             if(!/^(?:05\d{8}|(?:\+?966)5\d{8})$/.test(phone)){showToast(isArabic?'أدخل رقم جوال سعودي صحيح':'Enter a valid Saudi mobile number');return;}
             phone=cngNormPhone05(phone);
@@ -2827,16 +2854,16 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
               const entry=Object.entries(cngCatalog).find(([key,p])=>p&&String(p.id)===String(item.id));/* FIX BATCH 11 — the expected price is size-aware: a Large Hot Chocolate is 13.75, not the catalog 10.00. */var _exp=Number(entry?entry[1].price:NaN);if(entry&&window.cngExpectedItemPrice){try{_exp=window.cngExpectedItemPrice(entry[1],item);}catch(e){}}if(!entry||Number(_exp)!==Number(item.price)||entry[1].soldOut===true||entry[1].customerUnavailable===true||(window.cngItemOff&&window.cngItemOff[entry[0]]&&(window.cngItemOff[entry[0]]===true||window.cngItemOff[entry[0]].off===true))||!Number.isInteger(Number(item.qty))||Number(item.qty)<1||Number(item.qty)>99){showToast(isArabic?'تغيّر أحد الأصناف. حدّث القائمة وتحقق من سلتك.':'An item changed. Refresh the menu and check your cart.');return;}verifiedItems.push({id:entry[1].id,productKey:entry[0],name:String(entry[1].name||item.name),price:Number(_exp),qty:Number(item.qty),note:String(item.note||''),...(item.flavour?{flavour:String(item.flavour)}:{}),...(item.size?{size:String(item.size)}:{})});
             }
             if(!verifiedItems.length)return;
-            let btn = document.getElementById('btnPlaceOrder'); btn.innerText = "Processing..."; btn.disabled = true;
-            try{if(typeof window.cngEnsureHousePhotoUploaded==='function')await window.cngEnsureHousePhotoUploaded();}catch(e){}
-            let orderNote = (document.getElementById('checkoutOrderNote')?.value || '').trim();
+            let btn = document.getElementById('btnPlaceOrder'); btn.innerText = isArabic?"جاري المعالجة...":"Processing..."; btn.disabled = true;
+            let _cngPhotoSnap={gen:-1,url:''};try{if(typeof window.cngEnsureHousePhotoUploaded==='function')await window.cngEnsureHousePhotoUploaded();if(typeof window.cngHousePhotoState==='function')_cngPhotoSnap=window.cngHousePhotoState();}catch(e){}
+            let orderNote = (document.getElementById('checkoutOrderNote')?.value || '').trim().slice(0,500);
             let _cngSub = cart.reduce((s, c) => s + (c.price * c.qty), 0); let cashierInfo = name; let tNow = Date.now();
             await window.cngEnsureGuestReady();
             const deliveryDetails=window.cngDeliveryDetails();
             let _cngOff=(typeof window.cngComputeOffer==='function')?window.cngComputeOffer(_cngSub,deliveryDetails.fulfillment):{subtotal:_cngSub,discount:0,delivery:0,total:_cngSub};let total=_cngOff.total;
             try{if(deliveryDetails.fulfillment==='delivery'){const _dl=deliveryDetails.deliveryLocation;if(_dl&&typeof window.cngSaveDeliveryLocation==='function')window.cngSaveDeliveryLocation(_dl.lat,_dl.lng,deliveryDetails.deliveryAddress||'');}}catch(e){}
             const guestUid=cngCustomerUid||cngGetCustomerDeviceId();
-            let orderData = { ...deliveryDetails, ownerUid:guestUid, id: tNow, time: new Date().toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',second:'2-digit',hour12:true}), items: verifiedItems, total: total, subtotal: _cngOff.subtotal, discountAmount: _cngOff.discount, deliveryCharge: _cngOff.delivery, cashier: cashierInfo, customerPhone: phone, customerPhoneMasked:cngMaskPhone(phone), customerDeviceId:cngGetCustomerDeviceId(), contactExpiresAt:tNow+(24*60*60*1000), privacyVersion:1, timestamp: tNow, status: 'new', orderSource: 'customer', source: 'online', customerName: name, customerNote: orderNote, paymentMethod: paymentMethod, cashNote: cashNote, ...((deliveryDetails.fulfillment==='delivery'&&window.cngHousePhotoUrl)?{housePhotoUrl:window.cngHousePhotoUrl}:{}) };
+            let orderData = { ...deliveryDetails, ownerUid:guestUid, id: tNow, time: new Date().toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',second:'2-digit',hour12:true}), items: verifiedItems, total: total, subtotal: _cngOff.subtotal, discountAmount: _cngOff.discount, deliveryCharge: _cngOff.delivery, cashier: cashierInfo, customerPhone: phone, customerPhoneMasked:cngMaskPhone(phone), customerDeviceId:cngGetCustomerDeviceId(), contactExpiresAt:tNow+(24*60*60*1000), privacyVersion:1, timestamp: tNow, status: 'new', orderSource: 'customer', source: 'online', customerName: name, customerNote: orderNote, paymentMethod: paymentMethod, cashNote: cashNote, ...((deliveryDetails.fulfillment==='delivery'&&_cngPhotoSnap.url&&typeof window.cngHousePhotoState==='function'&&window.cngHousePhotoState().gen===_cngPhotoSnap.gen&&window.cngHousePhotoState().url===_cngPhotoSnap.url)?{housePhotoUrl:_cngPhotoSnap.url}:{}) };
             // Save to Firebase (guest identity satisfies the rules: password
             // provider, ownerUid === auth.uid, key === uid_id). FIX BATCH 13.A:
             // if the save fails, re-run the guest sign-in and retry once; if it
@@ -2852,13 +2879,25 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
             if(!saved){try{cngQueueOrderOutbox(orderData);}catch(_){}}
             window.cngLastOrderSaved=saved;
             if(saved){try{cngFlushOrderOutbox();}catch(e){}}
-            window.cngNotifyOrderPush?.(cngCustomerOrderKey(orderData));window.cngLastPlacedOrder=orderData; localStorage.setItem('cng_last_order',JSON.stringify(orderData)); try{var __myOrders=JSON.parse(localStorage.getItem('cng_my_orders')||'[]');if(!Array.isArray(__myOrders))__myOrders=[];__myOrders=__myOrders.filter(function(x){return x&&String(x.id)!==String(orderData.id);});__myOrders.unshift(orderData);if(__myOrders.length>20)__myOrders=__myOrders.slice(0,20);localStorage.setItem('cng_my_orders',JSON.stringify(__myOrders));}catch(e){} if(typeof cngUpdateWhatsAppConfirmButton==='function') cngUpdateWhatsAppConfirmButton();
-            try{if(typeof window.cngClearHousePhoto==='function')window.cngClearHousePhoto();}catch(e){} cart = []; const noteBox=document.getElementById('checkoutOrderNote'); if(noteBox) noteBox.value=''; document.querySelectorAll('input[name="checkoutPaymentMethod"]').forEach(r=>r.checked=false); document.querySelectorAll('input[name="coCashNote"]').forEach(r=>r.checked=false); const cashWrap=document.getElementById('coCashNoteWrap'); if(cashWrap) cashWrap.hidden=true; updateCartBadge(); btn.innerHTML = cngIcon('receipt')+' '+dict[isArabic?'ar':'en'].confirm; btn.disabled = false;
-            document.querySelector('.bottom-nav .nav-item[data-tab="home"]').click();
+            /* Audit fix 2026-12-16 (bug 23): the order is already saved (or
+               queued) here — every bookkeeping step is guarded on its own so
+               a storage quota error can never hide the success tick, leave
+               the cart full, or invite a duplicate order. */
+            try{window.cngNotifyOrderPush?.(cngCustomerOrderKey(orderData));}catch(e){}
+            try{window.cngLastPlacedOrder=orderData;}catch(e){}
+            try{localStorage.setItem('cng_last_order',JSON.stringify(orderData));}catch(e){}
+            try{var __myOrders=JSON.parse(localStorage.getItem('cng_my_orders')||'[]');if(!Array.isArray(__myOrders))__myOrders=[];__myOrders=__myOrders.filter(function(x){return x&&String(x.id)!==String(orderData.id);});__myOrders.unshift(orderData);if(__myOrders.length>20)__myOrders=__myOrders.slice(0,20);localStorage.setItem('cng_my_orders',JSON.stringify(__myOrders));}catch(e){}
+            try{if(typeof cngUpdateWhatsAppConfirmButton==='function') cngUpdateWhatsAppConfirmButton();}catch(e){}
+            try{if(typeof window.cngClearHousePhoto==='function')window.cngClearHousePhoto();}catch(e){}
+            cart = [];
+            try{const noteBox=document.getElementById('checkoutOrderNote'); if(noteBox) noteBox.value=''; try{localStorage.removeItem('cng_order_note_draft');}catch(e){} document.querySelectorAll('input[name="checkoutPaymentMethod"]').forEach(r=>r.checked=false); document.querySelectorAll('input[name="coCashNote"]').forEach(r=>r.checked=false); const cashWrap=document.getElementById('coCashNoteWrap'); if(cashWrap) cashWrap.hidden=true;}catch(e){}
+            try{updateCartBadge();}catch(e){}
+            try{btn.innerHTML = cngIcon('receipt')+' '+dict[isArabic?'ar':'en'].confirm; btn.disabled = false;}catch(e){}
+            try{document.querySelector('.bottom-nav .nav-item[data-tab="home"]').click();}catch(e){}
             // FIX BATCH 13.A — honest popup: never claim "Order Received!" when
             // the shop record does not have the order yet. FIX 13.H — live-location hint.
             try{const _st=document.getElementById('succTitle'),_sm=document.getElementById('succMsg'),_lh=document.getElementById('cngLiveLocHint'),_d=dict[isArabic?'ar':'en'];if(saved){if(_st)_st.innerText=_d.succTit;if(_sm)_sm.innerText=_d.succMsg;}else{if(_st)_st.innerText=_d.succTitUnsaved;if(_sm)_sm.innerText=_d.succMsgUnsaved;}if(_lh)_lh.innerText=_d.liveLocHint||'';}catch(e){}
-            startEtaTimer(adminWaitTimeMin, orderData.fulfillment, tNow); try{if(typeof window.cngTrackRefresh==='function')window.cngTrackRefresh();}catch(e){} addNotification(isArabic ? "تم استلام الطلب!" : "Order placed successfully!");
+            try{startEtaTimer(adminWaitTimeMin, orderData.fulfillment, tNow);}catch(e){} try{if(typeof window.cngTrackRefresh==='function')window.cngTrackRefresh();}catch(e){} try{addNotification(isArabic ? "تم استلام الطلب!" : "Order placed successfully!");}catch(e){}
             /* Mohammed 2026-12-15 17:49: order-placed popup STAYS with a
                Tracking button below it; tracking opens ONLY on tap,
                never by itself. Pickup: popup + OK (no tracking frame);
@@ -3139,7 +3178,7 @@ var diff = targetTime - Date.now();
             /* voice: cngAnnounceOrderStatuses speaks the rejection */
             addNotification(msg);
             try{if(typeof window.cngTrackRefresh==='function')window.cngTrackRefresh();}catch(e){}
-            setTimeout(function(){try{if(typeof window.cngOpenTrackModal==='function')window.cngOpenTrackModal();}catch(e){}},350);
+            setTimeout(function(){try{if(typeof window.cngOpenTrackModal==='function')window.cngOpenTrackModal(o.id);}catch(e){}},350);
         }
         /* ---- Central order-status popup (glass, same card as the order
            tick). Kinds: pickupReady (counter text, pickup ONLY),
@@ -5038,12 +5077,14 @@ window.cngPickFlavour=function(key,btn){
     const name=String(localStorage.getItem('cng_name')||'').trim().slice(0,40);
     const base={stars:stars,updatedAt:Date.now()};
     const full=Object.assign({},base,text?{text:text}:{},name?{name:name}:{});
-    let textSaved=true;
-    try{await db.ref('/menuRatings/'+key+'/votes/'+uid).set(full);}
-    catch(e){textSaved=false;await db.ref('/menuRatings/'+key+'/votes/'+uid).set(base);}
-    const mine=cngMyRatings();mine[key]={stars:stars,text:textSaved?text:''};
-    localStorage.setItem('cng_my_ratings',JSON.stringify(mine));
-    return textSaved;
+    /* Audit fix 2026-12-16 (bug 13): report honestly whether the WRITTEN
+       review saved; an unsaved text stays as a local draft for retry. */
+    let textSaved=!text;
+    try{await db.ref('/menuRatings/'+key+'/votes/'+uid).set(full);textSaved=true;}
+    catch(e){await db.ref('/menuRatings/'+key+'/votes/'+uid).set(base);textSaved=!text;}
+    const mine=cngMyRatings();mine[key]={stars:stars,text:textSaved?text:'',textDraft:textSaved?'':text};
+    try{localStorage.setItem('cng_my_ratings',JSON.stringify(mine));}catch(e){}
+    return {starsSaved:true,textSaved:textSaved,textRequested:!!text};
   };
   try{if(typeof db!=='undefined'&&db&&db.ref)db.ref('/menuRatings').on('value',function(snap){try{cngMenuRatings=(snap&&snap.val)?(snap.val()||{}):{};}catch(e){cngMenuRatings={};}try{if(document.getElementById('menuGrid'))enhancedRenderMenu();}catch(e){}try{var _dp=menuProducts.find(x=>keyOf(x)===detailProductId);var _dm=document.getElementById('cngProductDetailsModal');if(_dp&&_dm&&_dm.style.display&&_dm.style.display!=='none')cngRenderDetailReviews(_dp);}catch(e){}},function(){});}catch(e){}
   let detailProductId='';
@@ -5401,6 +5442,9 @@ if('serviceWorker' in navigator && location.protocol==='https:'){
  const delivery=document.createElement('section');delivery.className='co-delivery';delivery.innerHTML='<h4 id="coFulfillmentTitle"></h4><div id="coFulfillmentChoice" role="radiogroup" style="display:flex;gap:8px;margin:10px 0"><button type="button" id="coChooseDelivery" style="flex:1;padding:12px;border-radius:12px;border:1.5px solid rgba(201,162,75,.8);background:#783344;color:#fff;font-weight:900;font-family:inherit;cursor:pointer"></button><button type="button" id="coChoosePickup" style="flex:1;padding:12px;border-radius:12px;border:1.5px solid rgba(201,162,75,.8);background:#fff;color:#783344;font-weight:900;font-family:inherit;cursor:pointer"></button></div><p id="coPickupNote" hidden style="font-size:12px;color:#34704c;line-height:1.6;margin:0 0 8px"></p><p id="cngDeliveryOffNote" hidden style="font-size:11px;color:#b3261e;line-height:1.6;margin:8px 0 0"></p><div id="coDeliveryFields"><div class="co-location-actions"><button type="button" id="coUseGPS"></button><button type="button" id="coPickMap"></button><button type="button" id="coClearLocation"></button></div><div class="co-location-status" id="coLocationStatus" role="status"></div><a id="coLocationPreview" class="co-location-preview" target="_blank" rel="noopener noreferrer" hidden></a><label for="coDeliveryAddress" id="coAddressLabel"></label><textarea id="coDeliveryAddress" maxlength="500" rows="2"></textarea><small id="coLocationConsent" class="co-location-status"></small></div><p class="co-location-status" id="coDeliveryTerms"></p></section>';document.getElementById('cngPaymentCard').before(delivery);
  let selected=null,gpsBusy=false,map=null,marker=null,mapDraft=null,leafletPromise=null;
  const address=document.getElementById('coDeliveryAddress'),status=document.getElementById('coLocationStatus');
+ /* Audit fix 2026-12-16 (bug 36): order-note draft survives a refresh;
+    cleared when the order is placed (placeOrder removes the draft). */
+ try{var _noteDraftEl=document.getElementById('checkoutOrderNote');if(_noteDraftEl){var _noteDraft='';try{_noteDraft=localStorage.getItem('cng_order_note_draft')||'';}catch(e){}if(_noteDraft&&!_noteDraftEl.value)_noteDraftEl.value=String(_noteDraft).slice(0,500);_noteDraftEl.addEventListener('input',function(){try{if(_noteDraftEl.value)localStorage.setItem('cng_order_note_draft',_noteDraftEl.value.slice(0,500));else localStorage.removeItem('cng_order_note_draft');}catch(e){}});}}catch(e){}
  let revGeoTimer=null,revGeoAutoAddr='',revGeoManual=false,revGeoSeq=0;
 /* Pickup (2026-12-15): customer chooses Delivery or Pickup from the
    shop. Pickup = no location, no delivery charge, works even while
@@ -5431,7 +5475,7 @@ document.getElementById('coChoosePickup').onclick=function(){window.cngFulfillme
     attaches it automatically. */
  const cngSavedLocKey='cng_saved_location';
  function cngReadSavedLocation(){try{const v=JSON.parse(localStorage.getItem(cngSavedLocKey)||'null');if(v&&typeof v.lat==='number'&&typeof v.lng==='number')return v;}catch(e){}return null;}
- function cngSaveLocation(lat,lng,addressText,photoUrl){try{const rec={lat:lat,lng:lng,mapsUrl:mapURL({lat:lat,lng:lng}),address:String(addressText||''),savedAt:Date.now()};/* Mohammed 2026-12-15 22:58: house photo is per-order only, never saved/reused. */ if(false){}else{const prev=cngReadSavedLocation();/* FIX BATCH 19D — the old photo belongs to the OLD place: keep it only when the saved coordinates are (nearly) the same (~55 m); a moved pin drops the stale photo so the driver is never sent to the wrong door. *//* photo never carried over */}localStorage.setItem(cngSavedLocKey,JSON.stringify(rec));try{if(typeof window.cngRenderSavedLocation==='function')window.cngRenderSavedLocation();}catch(e){}return rec;}catch(e){return null;}}
+ function cngSaveLocation(lat,lng,addressText,photoUrl){try{const rec={lat:lat,lng:lng,mapsUrl:mapURL({lat:lat,lng:lng}),address:String(addressText||''),savedAt:Date.now()};/* Mohammed 2026-12-15 22:58: house photo is per-order only, never saved/reused. */localStorage.setItem(cngSavedLocKey,JSON.stringify(rec));try{if(typeof window.cngRenderSavedLocation==='function')window.cngRenderSavedLocation();}catch(e){}return rec;}catch(e){return null;}}
  window.cngReadSavedLocation=cngReadSavedLocation;
  window.cngSaveDeliveryLocation=function(lat,lng,addressText){return cngSaveLocation(lat,lng,addressText,window.cngHousePhotoUrl||null);};
  window.cngClearDeliverySelection=function(){selected=null;try{locationView();}catch(e){}};
@@ -5605,7 +5649,12 @@ async function cngShortenUrl(u){
 (function(){
   const tr=(en,ar)=>isArabic?ar:en;
   let pendingFile=null;
+  /* Audit fix 2026-12-16 (bug 7): generation token — removing/replacing/
+     clearing the photo invalidates any upload still in flight, so a late
+     completion can never resurrect a removed/old photo onto an order. */
+  let photoGen=0,uploadInFlight=null;
   window.cngHousePhotoUrl='';
+  window.cngHousePhotoState=function(){return {gen:photoGen,url:window.cngHousePhotoUrl||''};};
   const sec=document.createElement('section');sec.className='co-house-photo';sec.id='cngHousePhotoSec';
   sec.innerHTML='<h4 id="cngHousePhotoTitle"></h4><p class="co-location-status" id="cngHousePhotoSub"></p><input type="file" id="cngHousePhotoInput" accept="image/*" hidden><input type="file" id="cngHousePhotoCameraInput" accept="image/*" capture="environment" hidden><div style="display:flex;gap:8px"><button type="button" id="cngHousePhotoBtn"></button><button type="button" id="cngHousePhotoCamBtn"></button></div><div id="cngHousePhotoPrevWrap" hidden style="margin-top:10px"><div style="display:flex;align-items:center;gap:10px"><img id="cngHousePhotoPrev" alt="" style="width:54px;height:54px;object-fit:cover;border-radius:12px;flex:0 0 auto;display:block"><div style="min-width:0;flex:1"><div id="cngHousePhotoName" style="font-size:12px;font-weight:800;color:#202532;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></div><div id="cngHousePhotoSize" style="font-size:10px;color:#7c8290;margin-top:2px"></div></div><button type="button" id="cngHousePhotoRemove" style="flex:0 0 auto;width:30px;height:30px;border-radius:10px;border:0;background:#f5edf0;color:#783344;font-weight:900">✕</button></div></div><p class="co-location-status" id="cngHousePhotoStatus" role="status"></p>';
   const host=document.querySelector('.co-delivery');if(host&&host.parentNode)host.parentNode.insertBefore(sec,host.nextSibling);
@@ -5639,12 +5688,21 @@ async function cngShortenUrl(u){
   window.cngEnsureHousePhotoUploaded=async function(){
     if(window.cngHousePhotoUrl)return window.cngHousePhotoUrl;
     if(!pendingFile)return '';
-    try{status.textContent=tr('Uploading photo…','جاري رفع الصورة…');const u=await upload(pendingFile);window.cngHousePhotoUrl=u;status.textContent=tr('Photo uploaded.','تم رفع الصورة.');return u;}
-    catch(e){status.textContent=tr('Photo could not be uploaded — the order will go without it.','تعذّر رفع الصورة — سيتم إرسال الطلب بدونها.');return '';}
+    const gen=photoGen,file=pendingFile;
+    if(uploadInFlight&&uploadInFlight.gen===gen)return uploadInFlight.promise;
+    const promise=(async function(){
+      try{status.textContent=tr('Uploading photo…','جاري رفع الصورة…');const u=await upload(file);
+        if(gen!==photoGen||pendingFile!==file)return '';
+        window.cngHousePhotoUrl=u;status.textContent=tr('Photo uploaded.','تم رفع الصورة.');return u;}
+      catch(e){if(gen===photoGen)status.textContent=tr('Photo could not be uploaded — the order will go without it.','تعذّر رفع الصورة — سيتم إرسال الطلب بدونها.');return '';}
+      finally{if(uploadInFlight&&uploadInFlight.gen===gen)uploadInFlight=null;}
+    })();
+    uploadInFlight={gen:gen,promise:promise};
+    return promise;
   };
   async function handlePhotoFile(f){
     if(!f)return;
-    pendingFile=f;window.cngHousePhotoUrl='';
+    photoGen++;pendingFile=f;window.cngHousePhotoUrl='';
     prev.src=URL.createObjectURL(f);wrap.hidden=false;
     var _nm=document.getElementById('cngHousePhotoName'),_sz=document.getElementById('cngHousePhotoSize');
     if(_nm)_nm.textContent=f.name||tr('Photo','صورة');
@@ -5655,8 +5713,8 @@ async function cngShortenUrl(u){
   camBtn.onclick=()=>camInput.click();
   input.addEventListener('change',()=>{const f=input.files&&input.files[0];if(f)handlePhotoFile(f);});
   camInput.addEventListener('change',()=>{const f=camInput.files&&camInput.files[0];if(f)handlePhotoFile(f);});
-  document.getElementById('cngHousePhotoRemove').onclick=()=>{pendingFile=null;window.cngHousePhotoUrl='';input.value='';camInput.value='';wrap.hidden=true;status.textContent='';try{const _sv=(typeof window.cngReadSavedLocation==='function')?window.cngReadSavedLocation():null;if(_sv&&_sv.photoUrl){delete _sv.photoUrl;try{localStorage.setItem('cng_saved_location',JSON.stringify(_sv));}catch(e){}try{if(typeof window.cngRenderSavedLocation==='function')window.cngRenderSavedLocation();}catch(e){}}}catch(e){}};
-  window.cngClearHousePhoto=function(){pendingFile=null;window.cngHousePhotoUrl='';try{input.value='';camInput.value='';}catch(e){}wrap.hidden=true;status.textContent='';};
+  document.getElementById('cngHousePhotoRemove').onclick=()=>{photoGen++;pendingFile=null;window.cngHousePhotoUrl='';input.value='';camInput.value='';wrap.hidden=true;status.textContent='';try{const _sv=(typeof window.cngReadSavedLocation==='function')?window.cngReadSavedLocation():null;if(_sv&&_sv.photoUrl){delete _sv.photoUrl;try{localStorage.setItem('cng_saved_location',JSON.stringify(_sv));}catch(e){}try{if(typeof window.cngRenderSavedLocation==='function')window.cngRenderSavedLocation();}catch(e){}}}catch(e){}};
+  window.cngClearHousePhoto=function(){photoGen++;pendingFile=null;window.cngHousePhotoUrl='';try{input.value='';camInput.value='';}catch(e){}wrap.hidden=true;status.textContent='';};
   try{const _sv=(typeof window.cngReadSavedLocation==='function')?window.cngReadSavedLocation():null;if(_sv&&_sv.photoUrl){delete _sv.photoUrl;localStorage.setItem('cng_saved_location',JSON.stringify(_sv));}}catch(e){}
   labels();
   const _oldT=applyTranslations;applyTranslations=function(){const v=_oldT.apply(this,arguments);try{labels();}catch(e){}return v;};
@@ -5805,7 +5863,11 @@ async function cngShortenUrl(u){
     var o=cngHoursToMin(h.from),c=cngHoursToMin(h.to);
     if(o==null||c==null)return true;
     var d=now||new Date();var mins=d.getHours()*60+d.getMinutes();
-    if(o<=c)return mins>=o&&mins<c;
+    /* Audit fix 2026-12-16 (bug 37): from===to means 24h delivery, the
+       same rule shop hours use (open===close rolls a full day). To stop
+       delivery the admin unticks the schedule / uses the OFF switch. */
+    if(o===c)return true;
+    if(o<c)return mins>=o&&mins<c;
     return mins>=o||mins<c;
   };
   /* Online delivery on/off toggle (cashier POS): publicSettings/
@@ -5815,7 +5877,16 @@ async function cngShortenUrl(u){
     try{return (window.__latestCustomerSettings||{}).onlineDeliveryOn!==false;}catch(e){return true;}
   };
   window.cngOnlineClosedMessage=function(){
-    var m='';try{m=String((window.__latestCustomerSettings||{}).onlineDeliveryMessage||'').trim();}catch(e){}
+    /* Audit fix 2026-12-16 (bug 35): one language at a time — prefer a
+       per-language admin message; a legacy single message is shown only
+       when its script matches the current language, else the polite
+       built-in line below is used instead of mixing languages. */
+    var m='';try{var _s=window.__latestCustomerSettings||{};var _ar=(typeof isArabic!=='undefined')?!!isArabic:true;
+      m=String((_ar?_s.onlineDeliveryMessageAr:_s.onlineDeliveryMessageEn)||'').trim();
+      if(!m){var _legacy=String(_s.onlineDeliveryMessage||'').trim();
+        var _hasAr=/[\u0600-\u06FF]/.test(_legacy);
+        if(_legacy&&((_ar&&_hasAr)||(!_ar&&!_hasAr)))m=_legacy;}
+    }catch(e){}
     if(m&&!/مشكلة|فنية|problem|technical/i.test(m))return m;
     return tr('Delivery is temporarily unavailable right now. We will be back very soon — pickup from the shop is available.',
               'التوصيل غير متاح مؤقتاً في الوقت الحالي، وسنعود لخدمتكم قريباً جداً إن شاء الله. الاستلام من المتجر متاح الآن.');
@@ -5839,7 +5910,7 @@ async function cngShortenUrl(u){
       'We will be back with delivery very soon.',
       'Thank you for your patience — we are always happy to serve you ❤️'
     ];
-    var custom='';try{custom=String((window.__latestCustomerSettings||{}).onlineDeliveryMessage||'').trim();}catch(e){}
+    var custom='';try{var _cs=window.__latestCustomerSettings||{};custom=String((ar?_cs.onlineDeliveryMessageAr:_cs.onlineDeliveryMessageEn)||'').trim();if(!custom){var _cl=String(_cs.onlineDeliveryMessage||'').trim();var _ch=/[\u0600-\u06FF]/.test(_cl);if(_cl&&((ar&&_ch)||(!ar&&!_ch)))custom=_cl;}}catch(e){}
     if(custom&&!/مشكلة|فنية|problem|technical/i.test(custom))lines.splice(1,0,custom);
     var _schedOff=false;try{_schedOff=typeof window.cngIsDeliveryOn==='function'&&!window.cngIsDeliveryOn(new Date());}catch(e){}
     if(_schedOff){var _h=window.cngDeliveryHours||{from:'13:00',to:'01:00'};
@@ -7060,7 +7131,7 @@ if(cngReceivedAsked(o))return;
           out+='<div id="'+elId+'" data-stars="'+stars+'" style="margin-top:10px;border-top:1px solid #f0e6e9;padding-top:10px">'
             +'<b style="font-size:13px">'+esc(tr('Rate','قيّم'))+' · '+esc(histItemName(it))+'</b>'
             +'<div dir="ltr" style="text-align:start">'+starBtns+'</div>'
-            +'<textarea id="'+elId+'_text" maxlength="300" rows="2" placeholder="'+esc(tr('Write your review (optional)','اكتب رأيك (اختياري)'))+'" style="width:100%;box-sizing:border-box;border:1.5px solid #eadde0;border-radius:12px;padding:10px;font-family:inherit;font-size:13px;resize:none">'+esc(mine&&mine.text?mine.text:'')+'</textarea>'
+            +'<textarea id="'+elId+'_text" maxlength="300" rows="2" placeholder="'+esc(tr('Write your review (optional)','اكتب رأيك (اختياري)'))+'" style="width:100%;box-sizing:border-box;border:1.5px solid #eadde0;border-radius:12px;padding:10px;font-family:inherit;font-size:13px;resize:none">'+esc(mine&&(mine.text||mine.textDraft)?(mine.text||mine.textDraft):'')+'</textarea>'
             +'<button type="button" onclick="cngHistSubmitReview(\''+elId+'\',\''+encodeURIComponent(String(prod.id)).replace(/'/g,"%27")+'\',\''+encodeURIComponent(String(prod.name||'')).replace(/'/g,"%27")+'\')" style="width:100%;margin-top:8px;border:0;border-radius:12px;padding:11px;background:#783344;color:#fff;font-weight:900;font-family:inherit;cursor:pointer;min-height:42px">'+esc(tr('Send rating','إرسال التقييم'))+'</button></div>';
         });
         return out;
@@ -7079,8 +7150,10 @@ if(cngReceivedAsked(o))return;
         try{var pp=(typeof menuProducts!=='undefined'&&menuProducts)?menuProducts.find(function(x){return String(x.id)===String(prod.id);}):null;if(pp)prod=pp;}catch(e){}
         var btn=box.querySelector('button[onclick^="cngHistSubmitReview"]');if(btn)btn.disabled=true;
         try{
-          await window.cngSubmitReviewForProduct(prod,stars,text);
-          if(typeof showToast==='function')showToast(tr('Thank you! Rating saved','شكراً! تم حفظ تقييمك'));
+          var _revRes=await window.cngSubmitReviewForProduct(prod,stars,text);
+          if(text&&_revRes&&_revRes.textSaved===false){
+            if(typeof showToast==='function')showToast(tr('Stars saved, but your written review could not be saved. Please try again.','تم حفظ النجوم، لكن تعذّر حفظ تقييمك المكتوب. يرجى المحاولة مرة أخرى.'));
+          }else if(typeof showToast==='function')showToast(tr('Thank you! Rating saved','شكراً! تم حفظ تقييمك'));
         }catch(e){if(typeof showToast==='function')showToast(tr('Could not save rating, try again','تعذر حفظ التقييم، حاول مرة أخرى'));}
         finally{if(btn)btn.disabled=false;}
       };
@@ -7516,6 +7589,12 @@ if(cngReceivedAsked(o))return;
     var dels=orders.filter(function(o){ return String(o.fulfillment||'').toLowerCase()==='delivery'; });
     var active=dels.filter(function(o){ var s=String(o.status||'new').toLowerCase(); return s!=='completed'&&s!=='cancelled'; });
     active.sort(function(a,b){ return Number(b.timestamp||b.id||0)-Number(a.timestamp||a.id||0); });
+    /* Audit fix 2026-12-16 (bug 5): a fresh unseen REJECTED order — pickup
+       included — wins over an older active delivery order, so the customer
+       always sees the rejection popup for the right order. A newer order
+       after the rejection still supersedes it (checked in the filter). */
+    var _rejFirst=pickRejected(orders);
+    if(_rejFirst)return {order:_rejFirst,state:'rejected'};
     if(active.length){
       var o=active[0];
       var _st=String(o.status||'new').toLowerCase();
@@ -7527,8 +7606,11 @@ if(cngReceivedAsked(o))return;
        notification), never one already seen, and never when a newer
        order exists after it (e.g. a later order already delivered —
        the old rejection is finished business, History only). */
+    return null;
+  }
+  function pickRejected(orders){
     var _seen=rejSeenList();
-    var rej=dels.filter(function(o){
+    var rej=orders.filter(function(o){
       if(String(o.status||'').toLowerCase()!=='cancelled') return false;
       if(!(o.rejectReason||/\|reject:[a-z_]+$/.test(String(o.handledBy||'')))) return false;
       var _k=String(o.id);
@@ -7542,11 +7624,10 @@ if(cngReceivedAsked(o))return;
       });
       return _showing||!_newer;
     }).sort(function(a,b){return Number(b.timestamp||b.id||0)-Number(a.timestamp||a.id||0);});
-    if(rej.length) return {order:rej[0], state:'rejected'};
     /* completed / received orders NEVER show here: once Received, the
        frame, the Tracking button and the modal all hide; the delivered
        order lives only in the customer's order history. */
-    return null;
+    return rej.length?rej[0]:null;
   }
 
   /* ---------- rotating sub-texts (on the way only, ~2.5s each, one line) ---------- */
@@ -7798,14 +7879,15 @@ if(cngReceivedAsked(o))return;
     if(state==='rejected'){
       /* Actually on screen inside the open popup: consume the one
          showing now, so close/reload/re-entry never brings it back. */
-      if(typeof trackIsOpen==='function'&&trackIsOpen()){
+      if(typeof trackActuallyVisible==='function'&&trackActuallyVisible()){
         rejShowingId=String(order.id); rejMarkSeen(order.id);
       }
       var _reason=(typeof window.cngRejectReason==='function')
         ?window.cngRejectReason(order):'';
       _setT(titleEl,isAr()?'تم رفض طلبك':'Your order was rejected');
-      _setT(subEl,_reason||
-        (isAr()?'عذراً، لا يمكننا تنفيذ هذا الطلب':'Sorry, we cannot take this order'));
+      _setT(subEl,(_reason||
+        (isAr()?'عذراً، لا يمكننا تنفيذ هذا الطلب':'Sorry, we cannot take this order'))
+        +' · #'+(window.cngOrderCode?window.cngOrderCode(order.id):String(order.id)));
       updateWaActions(); /* rejected: WhatsApp contact shows at once */
       _setD($('cngTrackDriver'),'none');
       stopRotation(); stopTick(); stopActivity();
@@ -7919,8 +8001,26 @@ if(cngReceivedAsked(o))return;
   function trackIsOpen(){
     return !!(trackModalEl&&(trackModalEl.classList.contains('open')||trackModalEl.style.display==='flex'));
   }
+  /* Audit fix 2026-12-16 (bug 22): 'open' is not 'seen' — the popup queue
+     can hold this modal invisible (cng-pop-held) or the stack manager can
+     suspend it (modal-suspended) behind a higher popup. The rejected
+     seen-marker is consumed only when it is really on screen. */
+  function trackActuallyVisible(){
+    if(!trackIsOpen())return false;
+    if(trackModalEl.classList.contains('cng-pop-held')||trackModalEl.classList.contains('modal-suspended'))return false;
+    /* No opacity check: the fade-in starts at 0, and gating on it could
+       miss the only marking moment. Held/suspended/visibility are the
+       real invisibility signals. */
+    try{var cs=getComputedStyle(trackModalEl);
+      if(cs.display==='none'||cs.visibility==='hidden')return false;
+    }catch(e){}
+    return true;
+  }
   function syncTrackScrollLock(){
     var on=trackIsOpen();
+    if(on&&curState==='rejected'&&curOrder&&trackActuallyVisible()){
+      rejShowingId=String(curOrder.id); rejMarkSeen(curOrder.id);
+    }
     if(!on&&rejShowingId){ rejShowingId=''; try{ render(); }catch(e){} }
     try{ document.documentElement.classList.toggle('cng-track-open',on); }catch(e){}
     try{ document.body.classList.toggle('cng-track-open',on); }catch(e){}
@@ -7941,9 +8041,14 @@ if(cngReceivedAsked(o))return;
   }
   try{ document.addEventListener('touchmove',blockBackgroundScroll,{passive:false}); }catch(e){}
   try{ document.addEventListener('wheel',blockBackgroundScroll,{passive:false}); }catch(e){}
-  window.cngOpenTrackModal=function(){
+  window.cngOpenTrackModal=function(orderId){
+    if(orderId!=null&&(!curOrder||String(curOrder.id)!==String(orderId))){
+      try{ render(); }catch(e){}
+      if(!curOrder||String(curOrder.id)!==String(orderId)) return;
+    }
     if(curState==='none'||!curOrder) return;
-    if(curState==='rejected'){ rejShowingId=String(curOrder.id); rejMarkSeen(curOrder.id); }
+    /* seen is marked by render()/syncTrackScrollLock only once the popup
+       is actually visible (bug 22) — never here, before the queue decides. */
     try{ if(typeof window.openModal==='function') window.openModal('cngTrackModal'); }catch(e){}
     syncTrackScrollLock();
     render();
@@ -7959,7 +8064,7 @@ if(cngReceivedAsked(o))return;
     if(!pp){ try{ if(typeof showToast==='function') showToast(isAr()?'لم يضف المتجر رقم واتساب بعد':'The shop has not added its WhatsApp number yet'); }catch(e){} return; }
     var num=String(curOrder.id||curOrder.timestamp||'');
     var short=num.length>6?num.slice(-6):num;
-    var _txt=(curState==='rejected'?'My order was rejected — Order #'+short+', please help.':'I have not received my order yet — Order #'+short);
+    var _txt=isAr()?(curState==='rejected'?'تم رفض طلبي — طلب #'+short+'، أرجو المساعدة.':'لم يصلني طلبي بعد — طلب #'+short):(curState==='rejected'?'My order was rejected — Order #'+short+', please help.':'I have not received my order yet — Order #'+short);
     window.open('https://wa.me/'+pp+'?text='+encodeURIComponent(_txt),'_blank','noopener');
   }
   try{ var _wb2=$('cngTrackWaBtn'); if(_wb2) _wb2.onclick=function(){ trackMessageShop(); }; }catch(e){}
@@ -8478,8 +8583,12 @@ html .bottom-nav .nav-item.active:not(#cngNavHome) i{color:#783344!important;}</
    order flow. */
 (function(){
   var isIOS=/iphone|ipad|ipod/i.test(navigator.userAgent||'');
-  var isStandalone=false;
-  try{isStandalone=(window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches)||navigator.standalone===true;}catch(e){}
+  /* Audit fix 2026-12-16 (bug 33): desktop gets desktop steps, not phone
+     steps; and a remembered install is not forever (see BIP handler). */
+  var isDesktop=!isIOS&&!/android|mobile/i.test(navigator.userAgent||'');
+  var actualStandalone=false;
+  try{actualStandalone=(window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches)||navigator.standalone===true;}catch(e){}
+  var isStandalone=actualStandalone;
   var deferredPrompt=null;
   function ls(k){try{return localStorage.getItem(k);}catch(e){return null;}}
   function lsSet(k,v){try{localStorage.setItem(k,v);}catch(e){}}
@@ -8509,7 +8618,17 @@ html .bottom-nav .nav-item.active:not(#cngNavHome) i{color:#783344!important;}</
   /* Android manual install steps (2026-12-07): modal text in the current
      language — set fresh every time cngInstallApp opens the modal. */
   function syncAndroidModal(){
-    var t=[
+    var t=isDesktop?[
+      ['cngInstallAndroidTitle','Install Cup And Go on your computer','ثبّت كوب أند جو على جهازك'],
+      ['cngInstallAndroidWorksOn','Works on','يعمل على'],
+      ['cngInstallAndroidStep1T','Click the install icon','اضغط أيقونة التثبيت'],
+      ['cngInstallAndroidStep1','In Chrome, click the install icon in the address bar (or open the ⋮ menu).','في كروم، اضغط أيقونة التثبيت في شريط العنوان (أو افتح قائمة ⋮).'],
+      ['cngInstallAndroidStep2T','Install Cup And Go','ثبّت كوب أند جو'],
+      ['cngInstallAndroidStep2',"Click 'Install Cup And Go' (or 'Install app').","اضغط 'تثبيت كوب أند جو' (أو 'تثبيت التطبيق')."],
+      ['cngInstallAndroidStep3T','Click Install','اضغط تثبيت'],
+      ['cngInstallAndroidStep3',"Click 'Install' — the app appears on your desktop.","اضغط 'تثبيت' — وسيظهر التطبيق على سطح المكتب."],
+      ['cngInstallAndroidClose','Install','تثبيت']
+    ]:[
       ['cngInstallAndroidTitle','Install Cup And Go on your phone','ثبّت كوب أند جو على هاتفك'],
       ['cngInstallAndroidWorksOn','Works on','يعمل على'],
       ['cngInstallAndroidStep1T','Tap the ⋮ menu','اضغط على قائمة ⋮'],
@@ -8548,6 +8667,9 @@ html .bottom-nav .nav-item.active:not(#cngNavHome) i{color:#783344!important;}</
   };
   window.addEventListener('beforeinstallprompt',function(e){
     try{e.preventDefault();}catch(err){}
+    /* The browser only offers install when the app is NOT installed, so
+       this event after an uninstall brings the Account card back. */
+    if(!actualStandalone&&isStandalone){isStandalone=false;try{localStorage.removeItem('cng_pwa_installed');}catch(err){}syncInstallUI();}
     deferredPrompt=e;
     try{window.__cngBipReady=true;}catch(err){}
   });
@@ -9504,58 +9626,7 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
 #appDialogIcon svg{animation:cngAliveBounce 1.8s ease-in-out infinite!important}
 </style>
 
-<style id="cng-extra-time-glass">
-#cngExtraTimePopup{position:fixed;inset:0;z-index:2147483200;display:none;place-items:center;padding:20px;background:rgba(38,19,23,.38);opacity:0;transition:opacity .35s ease}/* glitch fix: overlay blur removed — ONE blur layer (card) like every other popup; nested blur repainted/flickered on iPhone */
-#cngExtraTimePopup.show{display:grid;opacity:1}
-#cngExtraTimePopup.cng-closing{display:grid;opacity:0;pointer-events:none}
-.cng-extra-box{width:min(330px,calc(100vw - 40px));padding:28px 22px;border-radius:32px;text-align:center;background:linear-gradient(155deg,rgba(255,255,255,.78),rgba(255,244,246,.52) 55%,rgba(255,255,255,.38));-webkit-backdrop-filter:blur(10px) saturate(150%);backdrop-filter:blur(10px) saturate(150%);border:1px solid rgba(255,255,255,.8);outline:1px solid rgba(201,162,39,.38);box-shadow:0 24px 60px rgba(90,7,22,.32),inset 0 1px 0 rgba(255,255,255,.95);animation:cngExtraIn .55s cubic-bezier(.22,1,.36,1) both;position:relative;overflow:hidden}
-.cng-extra-box:before{content:'';position:absolute;top:-40%;bottom:-40%;left:0;width:45%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.55),transparent);transform:translateX(-160%) skewX(-18deg);animation:cngExtraSheen 2.8s ease-in-out infinite;will-change:transform}
-@keyframes cngExtraIn{from{opacity:0;transform:translateY(26px) scale(.92)}to{opacity:1;transform:none}}
-@keyframes cngExtraSheen{0%,55%{transform:translateX(-160%) skewX(-18deg)}100%{transform:translateX(340%) skewX(-18deg)}}/* transform only — animating left repainted the blurred card every frame */
-.cng-extra-icons{font-size:52px;line-height:1;display:flex;justify-content:center;gap:8px}
-.cng-extra-scooter{display:inline-block;animation:cngExtraRide 1.15s ease-in-out infinite}
-.cng-extra-clock{display:inline-block;animation:cngExtraClock 1.4s ease-in-out infinite}
-@keyframes cngExtraRide{0%,100%{transform:translateX(-7px) rotate(-3deg)}50%{transform:translateX(7px) translateY(-4px) rotate(3deg)}}
-@keyframes cngExtraClock{0%,100%{transform:rotate(-10deg) scale(1)}50%{transform:rotate(10deg) scale(1.1)}}
-.cng-extra-line{opacity:0;transform:translateY(12px);animation:cngExtraLine .55s ease forwards}
-.cng-extra-line:nth-child(2){animation-delay:.25s}.cng-extra-line:nth-child(3){animation-delay:.55s}.cng-extra-line:nth-child(4){animation-delay:.85s}.cng-extra-line:nth-child(5){animation-delay:1.1s}
-@keyframes cngExtraLine{to{opacity:1;transform:none}}
-.cng-extra-title{font-size:24px;font-weight:900;color:#783344;margin-top:14px}
-.cng-extra-sub{font-size:16px;line-height:1.65;color:#5f4a50;margin-top:8px}
-.cng-extra-time{font-size:42px;font-weight:950;color:#783344;margin:8px 0;animation:cngExtraPulse 1.5s ease-in-out infinite}
-@keyframes cngExtraPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}
-.cng-extra-ok{width:100%;border:0;border-radius:18px;padding:13px;background:#783344;color:#fff;font-size:16px;font-weight:900;box-shadow:0 10px 24px rgba(120,51,68,.28)}
-</style>
-<script id="cng-extra-time-popup">
-(function(){
- function ar(){return document.documentElement.lang==='ar'||document.documentElement.dir==='rtl';}
- function total(o){var w=15;try{w=parseInt((window.__latestCustomerSettings||{}).waitTime)||w;}catch(e){}return w+Math.max(0,Math.min(60,Math.floor(Number(o.extraMinutes)||0)));}
- window.cngExtraTimePopup=function(o){
-  if(!o||o.id==null)return false;
-  var extra=Math.max(0,Math.min(60,Math.floor(Number(o.extraMinutes)||0)));
-  var st=String(o.status||'new').toLowerCase();
-  if(!extra||String(o.fulfillment||'').toLowerCase()==='pickup'||o.sentToDriver||['completed','cancelled'].includes(st))return false;
-  var ts=Number(o.timestamp||o.id||0);if(ts&&Date.now()-ts>2*3600*1000)return false;
-  var key=String(o.id)+':'+extra,list=[];
-  try{list=JSON.parse(localStorage.getItem('cng_extra_time_notified')||'[]');if(!Array.isArray(list))list=[];}catch(e){}
-  if(list.includes(key))return false;
-  var _open=document.getElementById('cngExtraTimePopup');if(_open&&_open.classList.contains('show'))return false;
-  list.push(key);try{localStorage.setItem('cng_extra_time_notified',JSON.stringify(list.slice(-60)));}catch(e){}
-  var pop=document.getElementById('cngExtraTimePopup');
-  if(!pop){pop=document.createElement('div');pop.id='cngExtraTimePopup';document.body.appendChild(pop);}
-  var mins=total(o),isAr=ar();
-  pop.innerHTML='<div class="cng-extra-box" dir="'+(isAr?'rtl':'ltr')+'"><div class="cng-extra-icons"><span class="cng-extra-scooter">🛵</span><span class="cng-extra-clock">⏱️</span></div><div class="cng-extra-line cng-extra-title">'+(isAr?'شكراً لصبرك ❤️':'Thank you for your patience ❤️')+'</div><div class="cng-extra-line cng-extra-sub">'+(isAr?'السائق في الخارج الآن، ولدينا طلبات كثيرة.<br>سيصل طلبك خلال حوالي':'Our driver is outside and we have many orders.<br>Your order will arrive in about')+'</div><div class="cng-extra-line cng-extra-time">'+mins+' '+(isAr?'دقيقة':'minutes')+'</div><button class="cng-extra-line cng-extra-ok" type="button">'+(isAr?'حسناً':'OK')+'</button></div>';
-  pop.classList.remove('cng-closing');
-  pop.classList.add('show');
-  var _closeExtra=function(){pop.classList.remove('show');pop.classList.add('cng-closing');
-    setTimeout(function(){pop.classList.remove('cng-closing');},380);};
-  pop.querySelector('button').onclick=_closeExtra;
-  pop.onclick=function(e){if(e.target===pop)_closeExtra();};
-  try{if(typeof playBeep==='function')playBeep();}catch(e){}
-  return true;
- };
-})();
-</script>
+<!-- Audit fix 2026-12-16 (bug 41): dead extra-time popup removed; extra time shows inside the tracking box. -->
 <!-- POPUP QUEUE (Mohammed 2026-12-15 22:53): one popup at a time, each in
      its right place/time. A second popup never stacks over the first: the
      lower-priority one is held invisible (animations paused) and appears by
@@ -9586,14 +9657,14 @@ body.cng-pop-open .led-text{animation-play-state:paused!important}
   /* Priority: higher shows first, the rest wait in line (held, invisible).
      User-action dialogs and order-status news outrank promo/install. */
   var PRIO={appDialogModal:95,cngBlockedModal:94,cngOrderTick:90,orderSuccessModal:88,
-    readyPopup:85,cngExtraTimePopup:80,cngReceivedModal:78,cngDeliveryOffModal:75,
+    readyPopup:85,cngReceivedModal:78,cngDeliveryOffModal:75,
     cngClosedModal:70,cngTrackModal:65,welcomePromoModal:60,cngInstallIosModal:55,
     cngInstallAndroidModal:55,cngCustomerPopup:50,hdProductImageModal:45,
     cngReceiptModal:42,orderHistoryModal:40,notifModal:40,cngProductDetailsModal:40,
     cngCustomerChatModal:40,itemSheet:35,cngAssistantOverlay:30};
   function isVis(el){
     if(!el||el.hidden)return false;
-    if(el.id==='readyPopup'||el.id==='cngOrderTick'||el.id==='cngExtraTimePopup'||el.id==='cngAssistantOverlay')
+    if(el.id==='readyPopup'||el.id==='cngOrderTick'||el.id==='cngAssistantOverlay')
       return el.classList.contains('show');
     if(el.id==='itemSheet')return el.classList.contains('open');
     if(el.id==='cngCustomerPopup')return !el.hidden;
@@ -9603,7 +9674,7 @@ body.cng-pop-open .led-text{animation-play-state:paused!important}
   }
   function popups(){
     var out=[],seen={};
-    document.querySelectorAll('.modal,#readyPopup,#cngOrderTick,#cngExtraTimePopup,#cngCustomerPopup,#itemSheet,#cngAssistantOverlay')
+    document.querySelectorAll('.modal,#readyPopup,#cngOrderTick,#cngCustomerPopup,#itemSheet,#cngAssistantOverlay')
       .forEach(function(el){if(el.id&&!seen[el.id]){seen[el.id]=1;out.push(el);}});
     return out;
   }
@@ -9612,6 +9683,13 @@ body.cng-pop-open .led-text{animation-play-state:paused!important}
     if(enforcing)return;enforcing=true;
     try{
       var vis=popups().filter(isVis);
+      /* Audit fix 2026-12-16 (bug 12): the QUEUE alone decides visibility.
+         The older stack manager also suspends popups (modal-suspended);
+         when its choice disagreed with queue priority, the queue held the
+         stack's winner invisible while the stack had suspended the queue's
+         winner — both invisible, blank locked screen. Strip the stack
+         suspension here so exactly one popup (the queue top) is visible. */
+      vis.forEach(function(el){if(el.classList.contains('modal-suspended'))el.classList.remove('modal-suspended');});
       vis.sort(function(a,b){return (PRIO[b.id]||40)-(PRIO[a.id]||40);});
       vis.forEach(function(el,i){
         var hold=i>0;
@@ -9640,6 +9718,7 @@ body.cng-pop-open .led-text{animation-play-state:paused!important}
   }
   window.cngPopupEnforce=enforce;
   window.cngAnyPopupOpen=function(){return popups().some(isVis);};
+  window.cngPopupActuallyVisible=function(id){var el=document.getElementById(id);if(!el||!isVis(el))return false;if(el.classList.contains('cng-pop-held')||el.classList.contains('modal-suspended'))return false;try{var cs=getComputedStyle(el);if(cs.display==='none'||cs.visibility==='hidden')return false;}catch(e){}return true;};
   try{
     /* Glitch fix: only popup-element mutations can change the queue.
        Watching every class/style change in the page (clock, slider,
@@ -9654,7 +9733,7 @@ body.cng-pop-open .led-text{animation-play-state:paused!important}
       for(var i=0;i<records.length;i++){
         var t=records[i].target;
         if(t===document.body||(t.classList&&(t.classList.contains('modal')||
-           t.id==='readyPopup'||t.id==='cngOrderTick'||t.id==='cngExtraTimePopup'||
+           t.id==='readyPopup'||t.id==='cngOrderTick'||
            t.id==='cngCustomerPopup'||t.id==='itemSheet'||t.id==='cngAssistantOverlay'))){
           _scheduleEnforce();return;
         }
@@ -9732,24 +9811,39 @@ body.cng-pop-open .led-text{animation-play-state:paused!important}
 (function(){
   var done={completed:1,cancelled:1,canceled:1,rejected:1,delivered:1,collected:1};
   function stripLocal(id){
-    try{['cng_my_orders'].forEach(function(k){var a=JSON.parse(localStorage.getItem(k)||'[]');if(Array.isArray(a)){a.forEach(function(x){if(x&&String(x.id)===String(id))delete x.housePhotoUrl;});localStorage.setItem(k,JSON.stringify(a));}});}catch(e){}
+    try{['cng_my_orders','cng_order_outbox'].forEach(function(k){var a=JSON.parse(localStorage.getItem(k)||'[]');if(Array.isArray(a)){a.forEach(function(x){if(x&&String(x.id)===String(id))delete x.housePhotoUrl;});localStorage.setItem(k,JSON.stringify(a));}});}catch(e){}
     try{var l=JSON.parse(localStorage.getItem('cng_last_order')||'null');if(l&&String(l.id)===String(id)){delete l.housePhotoUrl;localStorage.setItem('cng_last_order',JSON.stringify(l));}}catch(e){}
     try{var sv=JSON.parse(localStorage.getItem('cng_saved_location')||'null');if(sv&&sv.photoUrl){delete sv.photoUrl;localStorage.setItem('cng_saved_location',JSON.stringify(sv));}}catch(e){}
+    try{if(window.cngLastPlacedOrder&&String(window.cngLastPlacedOrder.id)===String(id))delete window.cngLastPlacedOrder.housePhotoUrl;}catch(e){}
+  }
+  /* Audit fix 2026-12-16 (bug 34): db.ref('/customerOrders') here is the
+     owner-scoped wrapper (own orders only). Also watch the history copy,
+     strip local copies even if the cloud link is already gone, and never
+     write the same removal twice. Note: the Cloudinary asset itself can
+     only be deleted with a signed server call — the link is removed
+     everywhere the app/POS can reach. */
+  var stripped={};
+  function handleSnap(path){
+    return function(snap){
+      var v=snap&&snap.val?snap.val():null;if(!v)return;
+      Object.keys(v).forEach(function(key){
+        var o=v[key];if(!o||o.id==null)return;
+        var st=String(o.status||'').toLowerCase();
+        if(!done[st])return;
+        var mark=path+'|'+key+'|'+st;
+        if(o.housePhotoUrl){
+          try{db.ref('/customerOrders/'+key).update({housePhotoUrl:null}).catch(function(){});}catch(e){}
+          try{db.ref('/customerOrderHistory/'+key).update({housePhotoUrl:null}).catch(function(){});}catch(e){}
+        }
+        if(!stripped[mark]){stripped[mark]=1;stripLocal(o.id);}
+      });
+    };
   }
   function watch(){
     try{
       if(typeof db==='undefined'||!db||!db.ref){setTimeout(watch,1500);return;}
-      db.ref('/customerOrders').on('value',function(snap){
-        var v=snap&&snap.val?snap.val():null;if(!v)return;
-        Object.keys(v).forEach(function(key){
-          var o=v[key];if(!o||!o.housePhotoUrl)return;
-          if(done[String(o.status||'').toLowerCase()]){
-            try{db.ref('/customerOrders/'+key).update({housePhotoUrl:null}).catch(function(){});}catch(e){}
-            try{db.ref('/customerOrderHistory/'+key).update({housePhotoUrl:null}).catch(function(){});}catch(e){}
-            stripLocal(o.id);
-          }
-        });
-      },function(){});
+      db.ref('/customerOrders').on('value',handleSnap('/customerOrders'),function(){});
+      db.ref('/customerOrderHistory').on('value',handleSnap('/customerOrderHistory'),function(){});
     }catch(e){setTimeout(watch,1500);}
   }
   watch();
@@ -9878,6 +9972,8 @@ body.cng-pop-open .led-text{animation-play-state:paused!important}
     ['Write your review (optional)','اكتب رأيك (اختياري)'],
     ['Choose stars first','اختر عدد النجوم أولاً'],
     ['Thank you! Rating saved','شكراً! تم حفظ تقييمك'],
+    ['Processing...','جاري المعالجة...'],
+    ['Stars saved, but your written review could not be saved. Please try again.','تم حفظ النجوم، لكن تعذّر حفظ تقييمك المكتوب. يرجى المحاولة مرة أخرى.'],
     ['Could not save rating, try again','تعذر حفظ التقييم، حاول مرة أخرى'],
     ['Order again','اطلب مجدداً'],['SOLD OUT','نفد مؤقتاً'],['Sold out','نفد'],
     ['OFFER','عرض'],['NEW','جديد'],['POPULAR','الأكثر طلباً'],['★ BEST SELLER','الأكثر مبيعاً ★'],
@@ -10099,7 +10195,7 @@ html[dir="rtl"] #cngBackArrow svg{transform:scaleX(-1)}
      after every handled press, so back can never dump the customer out
      from an inner page. */
   var PRIO={appDialogModal:95,cngBlockedModal:94,cngOrderTick:90,orderSuccessModal:88,
-    readyPopup:85,cngExtraTimePopup:80,cngReceivedModal:78,cngDeliveryOffModal:75,
+    readyPopup:85,cngReceivedModal:78,cngDeliveryOffModal:75,
     cngClosedModal:70,cngTrackModal:65,welcomePromoModal:60,cngInstallIosModal:55,
     cngInstallAndroidModal:55,cngCustomerPopup:50,hdProductImageModal:45,
     cngReceiptModal:42,orderHistoryModal:40,notifModal:40,cngProductDetailsModal:40,
@@ -10113,7 +10209,7 @@ html[dir="rtl"] #cngBackArrow svg{transform:scaleX(-1)}
   function isVis(el){
     if(!el||el.hidden||el.classList.contains('cng-pop-held'))return false;
     if(el.classList.contains('co-map-dialog'))return !el.hidden;
-    if(el.id==='readyPopup'||el.id==='cngOrderTick'||el.id==='cngExtraTimePopup'||el.id==='cngAssistantOverlay')
+    if(el.id==='readyPopup'||el.id==='cngOrderTick'||el.id==='cngAssistantOverlay')
       return el.classList.contains('show');
     if(el.id==='itemSheet')return el.classList.contains('open');
     if(el.id==='cngCustomerPopup')return !el.hidden;
@@ -10123,7 +10219,7 @@ html[dir="rtl"] #cngBackArrow svg{transform:scaleX(-1)}
   }
   function visiblePopups(){
     var out=[],seen={};
-    document.querySelectorAll('.modal,#readyPopup,#cngOrderTick,#cngExtraTimePopup,#cngCustomerPopup,#itemSheet,#cngAssistantOverlay,.co-map-dialog')
+    document.querySelectorAll('.modal,#readyPopup,#cngOrderTick,#cngCustomerPopup,#itemSheet,#cngAssistantOverlay,.co-map-dialog')
       .forEach(function(el){if(el.id&&!seen[el.id]&&isVis(el)){seen[el.id]=1;out.push(el);}});
     out.sort(function(a,b){return (PRIO[b.id]||44)-(PRIO[a.id]||44);});
     return out;
@@ -10135,7 +10231,6 @@ html[dir="rtl"] #cngBackArrow svg{transform:scaleX(-1)}
       if(top.classList.contains('co-map-dialog')){var c=document.getElementById('coMapClose');if(c)c.click();else top.hidden=true;}
       else if(top.id==='readyPopup'){if(typeof window.closeReadyPopup==='function')window.closeReadyPopup();else top.classList.remove('show');}
       else if(top.id==='cngOrderTick'){var ok=document.getElementById('cngTickCloseBtn');if(ok)ok.click();else top.classList.remove('show');}
-      else if(top.id==='cngExtraTimePopup'){var b=top.querySelector('button');if(b)b.click();else top.classList.remove('show');}
       else if(top.id==='cngCustomerPopup'){if(typeof window.cngCloseCustomerPopup==='function')window.cngCloseCustomerPopup();else top.hidden=true;}
       else if(top.id==='itemSheet'){if(typeof window.closeItemSheet==='function')window.closeItemSheet();else top.classList.remove('open');}
       else if(top.id==='cngAssistantOverlay'){var x=document.getElementById('cngAssistantClose');if(x)x.click();else top.classList.remove('show');}
@@ -10219,6 +10314,9 @@ html[dir="rtl"] #cngBackArrow svg{transform:scaleX(-1)}
     if(Date.now()<armedUntil){
       exiting=true;armedUntil=0;hideExitToast();
       try{history.back();}catch(e){}
+      /* If we are still here (no page behind / root entry), restore the
+         guard instead of leaving 'exiting' stuck for the next back. */
+      setTimeout(function(){if(exiting){exiting=false;pushTrap();}},1500);
       return;
     }
     armedUntil=Date.now()+2000;
@@ -10233,16 +10331,18 @@ html[dir="rtl"] #cngBackArrow svg{transform:scaleX(-1)}
       var r=origSwitch.apply(this,arguments);
       var after=currentTab();
       if(!backNav&&before!==after&&tabStack[tabStack.length-1]!==before){
+        /* Audit fix 2026-12-16 (bug 38): collapse cycles (home->cart->home
+           ->cart) so back does not unwind the same pages again and again. */
+        var _dup=tabStack.indexOf(before);
+        if(_dup!==-1)tabStack=tabStack.slice(0,_dup);
         tabStack.push(before);
         if(tabStack.length>30)tabStack=tabStack.slice(-30);
       }
-      /* Chrome skips history entries pushed without a user tap when the
-         phone back button is pressed (back-trap protection), so the
-         load-time trap alone let Home exit on one back. Re-push the
-         trap inside real taps (tab switch / first touch) so Chrome
-         honours it. Extra traps are harmless: the handler re-pushes
-         one after every handled back, and exit unwinds the rest. */
-      if(!backNav&&before!==after)pushTrap();
+      /* Audit fix 2026-12-16 (bug 38): NO trap per tab tap — traps used to
+         accumulate one per switch and exit had to unwind them all. One
+         trap stays on top: pushed at load, re-armed once by the first
+         real tap (Chrome back-trap protection), and re-pushed only after
+         a handled back press consumes it. */
       syncArrow();
       return r;
     };

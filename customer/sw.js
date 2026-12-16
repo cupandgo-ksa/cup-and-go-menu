@@ -39,22 +39,73 @@
    order-placed popup once only at order time, never on refresh).
    Cache bumped v73-tick-once -> v74-round-x (2026-12-16, every
    popup close X round in the top side corner, glass maroon-gold). */
-const CNG_SW_CACHE = 'cng-shell-v81-rejonebox';
+const CNG_SW_CACHE = 'cng-shell-v82-auditfix';
 const CNG_IMG_CACHE = 'cng-img-v21n';
 const CNG_SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './icon-512-maskable.png', './cag-logo-circle.png', './cag-badge-circle.png', './assistant-character.png'];
 const CNG_STATIC = ['manifest.json', 'icon-192.png', 'icon-512.png', 'icon-512-maskable.png', 'assistant-character.png'];
+/* Audit fix 2026-12-16 (bug 24): cache ONLY ok responses (an error page must
+   never become the offline shell), image cache expires (30 days) and is
+   capped, old image caches are purged on activate. SW version unchanged —
+   the parent bumps it for release. */
+const CNG_IMG_MAX_ENTRIES = 120;
+const CNG_IMG_MAX_AGE_MS = 30 * 24 * 3600 * 1000;
+function cngStamped(res) {
+  try {
+    var headers = new Headers(res.headers);
+    headers.set('x-cng-cached-at', String(Date.now()));
+    return new Response(res.clone().body, { status: res.status, statusText: res.statusText, headers: headers });
+  } catch (e) { return res.clone(); }
+}
+function cngImgFresh(res) {
+  try {
+    var at = Number(res.headers.get('x-cng-cached-at') || 0);
+    return !!at && (Date.now() - at) < CNG_IMG_MAX_AGE_MS;
+  } catch (e) { return false; }
+}
+function cngTrimImgCache(c) {
+  return c.keys().then(function (keys) {
+    var excess = keys.length - CNG_IMG_MAX_ENTRIES;
+    if (excess <= 0) return;
+    return Promise.all(keys.slice(0, excess).map(function (k) { return c.delete(k); }));
+  }).catch(function () {});
+}
+function cngPutImg(c, req, res) {
+  return c.delete(req).catch(function () {}).then(function () {
+    return c.put(req, cngStamped(res));
+  }).then(function () { return cngTrimImgCache(c); }).catch(function () {});
+}
 
 self.addEventListener('install', function (e) {
   e.waitUntil(
-    caches.open(CNG_SW_CACHE).then(function (c) { return c.addAll(CNG_SHELL); }).catch(function () {})
-      .then(function () { return self.skipWaiting(); })
+    caches.open(CNG_SW_CACHE).then(function (c) {
+      /* Cache each shell file on its own and only when ok; the page itself
+         is required — if it cannot be fetched ok, fail the install and
+         keep the previous worker/cache instead of activating an empty or
+         error-page shell. */
+      return Promise.all(CNG_SHELL.map(function (url) {
+        return fetch(url).then(function (res) {
+          if (!res || !res.ok) {
+            if (url === './index.html' || url === './') throw new Error('shell fetch not ok: ' + url);
+            return;
+          }
+          return c.put(url, res);
+        }).catch(function (err) {
+          if (url === './index.html' || url === './') throw err;
+        });
+      }));
+    }).then(function () { return self.skipWaiting(); })
   );
 });
 
 self.addEventListener('activate', function (e) {
   e.waitUntil(
     caches.keys().then(function (keys) {
-      return Promise.all(keys.filter(function (k) { return k.indexOf('cng-shell-') === 0 && k !== CNG_SW_CACHE; }).map(function (k) { return caches.delete(k); }));
+      return Promise.all(keys.filter(function (k) {
+        return (k.indexOf('cng-shell-') === 0 && k !== CNG_SW_CACHE) ||
+               (k.indexOf('cng-img-') === 0 && k !== CNG_IMG_CACHE);
+      }).map(function (k) { return caches.delete(k); }));
+    }).then(function () {
+      return caches.open(CNG_IMG_CACHE).then(cngTrimImgCache).catch(function () {});
     }).then(function () { return self.clients.claim(); })
   );
 });
@@ -73,10 +124,13 @@ self.addEventListener('fetch', function (e) {
     e.respondWith(
       caches.open(CNG_IMG_CACHE).then(function (c) {
         return c.match(req, { ignoreVary: true }).then(function (hit) {
-          if (hit) return hit;
+          if (hit && cngImgFresh(hit)) return hit;
           return fetch(req).then(function (res) {
-            if (res && (res.ok || res.type === 'opaque')) { var copy = res.clone(); c.put(req, copy).catch(function () {}); }
-            return res;
+            if (res && (res.ok || res.type === 'opaque')) cngPutImg(c, req, res);
+            return (res && (res.ok || res.type === 'opaque')) ? res : (hit || res);
+          }).catch(function () {
+            if (hit) return hit; /* expired copy beats no picture offline */
+            throw new Error('image fetch failed');
           });
         });
       })
@@ -94,7 +148,7 @@ self.addEventListener('fetch', function (e) {
         return c.match(req, { ignoreVary: true }).then(function (hit) {
           if (hit) return hit;
           return fetch(req).then(function (res) {
-            if (res && (res.ok || res.type === 'opaque')) { var copy = res.clone(); c.put(req, copy).catch(function () {}); }
+            if (res && res.ok) { var copy = res.clone(); c.put(req, copy).catch(function () {}); }
             return res;
           });
         });
@@ -107,9 +161,13 @@ self.addEventListener('fetch', function (e) {
     // App page: fresh from the network when possible (so updates show), cached shell offline.
     e.respondWith(
       fetch(req).then(function (res) {
-        var copy = res.clone();
-        caches.open(CNG_SW_CACHE).then(function (c) { c.put('./index.html', copy); }).catch(function () {});
-        return res;
+        if (res && res.ok) {
+          var copy = res.clone();
+          caches.open(CNG_SW_CACHE).then(function (c) { c.put('./index.html', copy); }).catch(function () {});
+          return res;
+        }
+        /* Error page: serve the cached shell instead of caching the error. */
+        return caches.match('./index.html').then(function (hit) { return hit || res; });
       }).catch(function () { return caches.match('./index.html'); })
     );
     return;
@@ -120,9 +178,12 @@ self.addEventListener('fetch', function (e) {
     e.respondWith(
       caches.match(req).then(function (hit) {
         var net = fetch(req).then(function (res) {
-          var copy = res.clone();
-          caches.open(CNG_SW_CACHE).then(function (c) { c.put(req, copy); }).catch(function () {});
-          return res;
+          if (res && res.ok) {
+            var copy = res.clone();
+            caches.open(CNG_SW_CACHE).then(function (c) { c.put(req, copy); }).catch(function () {});
+            return res;
+          }
+          return hit || res;
         }).catch(function () { return hit; });
         return hit || net;
       })

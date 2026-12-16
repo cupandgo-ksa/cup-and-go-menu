@@ -24,6 +24,14 @@
   const LABELS = { sale: 'Sale Today', atm: 'ATM', water: 'Water',
     lemon: 'Lemon', nana: 'Nana', more: 'More Today',
     plastic: 'Cup Plastic', cupSmall: 'Cup Small', cupBig: 'Cup Big' };
+  /* One language at a time (audit bug 35): mobile passes its lang;
+     default English keeps computer/website output unchanged. The
+     Copy/WhatsApp text format itself is never translated. */
+  const LABELS_AR = { sale: 'مبيعات اليوم', atm: 'الصراف', water: 'الماء',
+    lemon: 'الليمون', nana: 'النعناع', more: 'إضافي اليوم',
+    plastic: 'أكواب بلاستيك', cupSmall: 'كوب صغير', cupBig: 'كوب كبير' };
+  function langOf(v) { return v === 'ar' ? 'ar' : 'en'; }
+  function lt(lang, en, ar) { return lang === 'ar' ? ar : en; }
   const ICONS = {
     water: '<path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/>',
     lemon: '<circle cx="11" cy="13" r="8"/><path d="M11 5c0-2.5 1.5-4 4-4 0 2.5-1.5 4-4 4z"/>',
@@ -282,11 +290,13 @@
   /* ---- exact website-admin form (modal-owner) ---- */
   function formHTML(prefix, admin, opts) {
     const adminPdf = !!(opts && opts.adminPdf);
+    const lang = langOf(opts && opts.lang);
+    const labels = lang === 'ar' ? LABELS_AR : LABELS;
     const field = (key, iconName) =>
       '<div style="flex:1;min-width:0;margin-bottom:7px;">' +
       '<label style="font-size:12px;font-weight:800;color:#7a1226;' +
       'margin-bottom:3px;display:block;text-transform:none;letter-spacing:normal;">' +
-      (iconName ? icon(iconName) + ' ' : '') + LABELS[key] + '</label>' +
+      (iconName ? icon(iconName) + ' ' : '') + labels[key] + '</label>' +
       '<input type="number" inputmode="decimal" step="0.01" id="' + prefix +
       '-' + key + '" data-owner-field="' + key + '"' +
       (admin ? ' readonly aria-readonly="true"' : '') + ' style="width:100%;' +
@@ -306,9 +316,9 @@
       'color:#2b1218;max-width:460px;margin:0 auto;box-sizing:border-box;' +
       'box-shadow:0 8px 22px rgba(58,13,21,.08);">' +
       '<h3 style="color:#7a1226;font-size:15px;font-weight:900;margin:0 0 8px;">' +
-      'Owner Report</h3>' +
+      lt(lang, 'Owner Report', 'تقرير المالك') + '</h3>' +
       '<div style="margin-bottom:7px;"><label style="font-size:12px;' +
-      'font-weight:800;color:#7a1226;margin-bottom:3px;display:block;text-transform:none;letter-spacing:normal;">Date</label>' +
+      'font-weight:800;color:#7a1226;margin-bottom:3px;display:block;text-transform:none;letter-spacing:normal;">' + lt(lang, 'Date', 'التاريخ') + '</label>' +
       '<input type="date" id="' + prefix + '-date" style="width:100%;' +
       'box-sizing:border-box;border:1px solid #e8d3d8;' +
       'background:#fff;color:#2b1218;border-radius:11px;' +
@@ -318,60 +328,63 @@
       (admin
         ? '<div style="background:#fff;padding:4px 11px;border-radius:11px;' +
           'border:1px solid #f0dde2;">' +
-          [['Sale Today', 'sum-sale'], ['ATM', 'sum-atm'],
-           ['Extra &amp; Cup Sales', 'sum-extra']].map(function (r) {
+          [[labels.sale, 'sum-sale'], [labels.atm, 'sum-atm'],
+           [lt(lang, 'Extra &amp; Cup Sales', 'الإضافي ومبيعات الأكواب'),
+            'sum-extra']].map(function (r) {
             return '<div style="display:flex;justify-content:space-between;' +
               'font-size:13px;padding:7px 0;border-bottom:1px dashed #e8ccd3;">' +
               '<span>' + r[0] + '</span><b id="' + prefix + '-' + r[1] +
               '">0.00</b></div>';
           }).join('') + '</div>'
         : row(field('sale'), field('atm')) +
-          head('Expenses') +
+          head(lt(lang, 'Expenses', 'المصروفات')) +
           row(field('water', 'water'), field('lemon', 'lemon')) +
           row(field('nana', 'nana'), '<div style="flex:1;"></div>') +
-          head('Extra &amp; Cup Sales') +
+          head(lt(lang, 'Extra &amp; Cup Sales', 'الإضافي ومبيعات الأكواب')) +
           row(field('more', 'more'), field('plastic', 'plastic')) +
           row(field('cupSmall', 'cup'), field('cupBig', 'cup'))) +
       '<div style="background:#fdf3f5;padding:9px 11px;' +
       'border-radius:11px;border:1px solid #f0dde2;margin-top:2px;">' +
       '<div style="display:flex;justify-content:space-between;font-size:12px;' +
       'border-bottom:1px dashed #e8ccd3;padding-bottom:5px;' +
-      'color:#FF3B30;"><span>Total Expenses:</span><b id="' + prefix +
+      'color:#FF3B30;"><span>' + lt(lang, 'Total Expenses:', 'إجمالي المصروفات:') + '</span><b id="' + prefix +
       '-exp-total">0.00</b></div>' +
       '<div style="display:flex;justify-content:space-between;gap:6px;font-size:14px;' +
-      'color:#7a1226;margin-top:6px;font-weight:900;"><span>Total Cash:</span>' +
+      'color:#7a1226;margin-top:6px;font-weight:900;"><span>' + lt(lang, 'Total Cash:', 'إجمالي النقد:') + '</span>' +
       '<b id="' + prefix + '-total-cash">0.00</b></div></div>' +
       '<h4 style="color:#7a1226;font-size:12px;margin:10px 0 4px;">' +
-      'Daily Reports</h4><div id="' + prefix + '-daily-list" ' +
+      lt(lang, 'Daily Reports', 'التقارير اليومية') + '</h4><div id="' + prefix + '-daily-list" ' +
       'style="max-height:220px;overflow:auto;"></div>' +
       (admin ? '<div style="display:flex;gap:7px;margin-top:9px;">' +
-        (adminPdf ? btn('Pdf', 'Save / Download PDF', 'pdf',
+        (adminPdf ? btn('Pdf', lt(lang, 'Save / Download PDF', 'حفظ / تنزيل PDF'), 'pdf',
           'background:#7a1226;color:#fff;') : '') +
-        btn('Monthly', 'Monthly', 'monthly',
+        btn('Monthly', lt(lang, 'Monthly', 'الشهري'), 'monthly',
           'background:rgba(0,132,255,0.2);color:#0A84FF;') + '</div>'
       : '<div style="display:flex;gap:7px;margin-top:9px;">' +
-        btn('Save', 'Save Daily', 'save',
+        btn('Save', lt(lang, 'Save Daily', 'حفظ اليومي'), 'save',
           'background:linear-gradient(135deg,#00E676,#00B0FF);color:#000;') +
-        btn('Copy', 'Copy', 'copy',
+        btn('Copy', lt(lang, 'Copy', 'نسخ'), 'copy',
           'background:#fff;color:#7a1226;border:1px solid #e8d3d8;') +
         btn('WhatsApp', 'WhatsApp', 'whatsapp',
           'background:#25D366;color:#062b16;') + '</div>' +
         '<div style="display:flex;gap:7px;margin-top:7px;">' +
-        btn('Pdf', 'Download PDF', 'pdf',
+        btn('Pdf', lt(lang, 'Download PDF', 'تنزيل PDF'), 'pdf',
           'background:#7a1226;color:#fff;') +
-        btn('Monthly', 'Monthly', 'monthly',
+        btn('Monthly', lt(lang, 'Monthly', 'الشهري'), 'monthly',
           'background:rgba(0,132,255,0.2);color:#0A84FF;') + '</div>') +
       (admin ? '<p style="font-size:11px;color:#8a6a72;margin:10px 2px 0;">' +
-        (adminPdf ? 'View + Save / Download PDF — cashiers enter the daily report.</p>' : 'View only — cashiers enter and save the daily report.</p>') :
+        (adminPdf ? lt(lang, 'View + Save / Download PDF — cashiers enter the daily report.', 'عرض + حفظ / تنزيل PDF — الكاشير يدخل التقرير اليومي.') + '</p>' : lt(lang, 'View only — cashiers enter and save the daily report.', 'عرض فقط — الكاشير يدخل ويحفظ التقرير اليومي.') + '</p>') :
         '<p style="font-size:11px;color:#8a6a72;margin:10px 2px 0;">' +
-        'Calculate, Save Daily, view daily / monthly, Copy, WhatsApp or PDF.</p>') +
+        lt(lang, 'Calculate, Save Daily, view daily / monthly, Copy, WhatsApp or PDF.', 'احسب، احفظ اليومي، اعرض اليومي / الشهري، انسخ، واتساب أو PDF.') + '</p>') +
       '</div>';
   }
-  function dailyListHTML(rows, selected) {
+  function dailyListHTML(rows, selected, lang) {
+    lang = langOf(lang);
     rows = rowsOf(rows).slice().sort((a, b) => b.date.localeCompare(a.date));
     if (!rows.length)
       return '<p style="font-size:12px;color:#8a6a72;margin:4px 0;">' +
-        'No saved daily reports yet.</p>';
+        lt(lang, 'No saved daily reports yet.',
+          'لا تقارير يومية محفوظة بعد.') + '</p>';
     return rows.map(r => {
       const d = stepData(r);
       return '<button type="button" data-owner-list-day="' + esc(r.date) +
@@ -381,17 +394,24 @@
         ';background:' + (r.date === selected ? '#fdf3f5' : '#fff') +
         ';color:#2b1218;font:inherit;font-size:12px;cursor:pointer;' +
         'box-sizing:border-box;text-align:left;"><span>' + esc(r.date) +
-        '</span><span>Sale <b>' + money(r.sale) + '</b> · Cash <b>' +
-        money(d.final) + ' SAR</b></span></button>';
+        '</span><span>' + lt(lang, 'Sale', 'المبيعات') + ' <b>' +
+        money(r.sale) + '</b> · ' + lt(lang, 'Cash', 'النقد') + ' <b>' +
+        money(d.final) + ' ' + lt(lang, 'SAR', 'ر.س') +
+        '</b></span></button>';
     }).join('');
   }
   /* Monthly view — admin modal-owner-monthly + ownerMonthClosingHTML. */
-  function monthlyHTML(rows, month) {
+  function monthlyHTML(rows, month, lang) {
+    lang = langOf(lang);
     rows = monthRows(rows, month);
     if (!rows.length)
-      return '<p style="font-size:13px;">No saved reports for ' + esc(month) +
-        '. Reports are never deleted — if you expected some here, check ' +
-        'the month above and your connection, then reopen this view.</p>';
+      return '<p style="font-size:13px;">' +
+        lt(lang, 'No saved reports for ', 'لا تقارير محفوظة لـ ') +
+        esc(month) + lt(lang,
+          '. Reports are never deleted — if you expected some here, check ' +
+          'the month above and your connection, then reopen this view.',
+          '. التقارير لا تُحذف أبداً — تحقق من الشهر أعلاه ومن الاتصال، ثم أعد فتح هذا العرض.') +
+        '</p>';
     const c = monthClosing(rows);
     const table = (head, body) =>
       '<table style="width:100%;border-collapse:collapse;table-layout:fixed;' +
@@ -403,7 +423,9 @@
       '</tbody></table>';
     const itemRows = items => items.map(i =>
       '<tr><td style="padding:5px 4px;border-bottom:1px solid #eee;">' +
-      esc(i.name) + '</td><td style="padding:5px 4px;border-bottom:1px solid ' +
+      esc(lang === 'ar' ? (Object.keys(LABELS).reduce((a, k) =>
+        LABELS[k] === i.name ? LABELS_AR[k] : a, i.name)) : i.name) +
+      '</td><td style="padding:5px 4px;border-bottom:1px solid ' +
       '#eee;text-align:right;">' + i.days + '</td><td style="padding:5px 4px;' +
       'border-bottom:1px solid #eee;text-align:right;">' + money(i.total) +
       '</td></tr>').join('');
@@ -415,37 +437,53 @@
       'gap:8px;padding:7px 9px;margin-top:5px;border-radius:12px;' +
       'border:1px solid #e3d5da;background:#fff;color:#24313d;font:inherit;' +
       'text-align:left;cursor:pointer;box-sizing:border-box;"><span>' +
-      esc(r.date) + '</span><span>Final cash: <b>' + money(stepData(r).final) +
-      ' SAR</b></span><span style="color:#B89730">›</span></button>').join('');
+      esc(r.date) + '</span><span>' + lt(lang, 'Final cash:', 'النقد النهائي:') +
+      ' <b>' + money(stepData(r).final) + ' ' +
+      lt(lang, 'SAR', 'ر.س') + '</b></span><span style="color:#B89730">›</span></button>').join('');
     return '<div dir="ltr" style="color:#24313d;font-size:12px;line-height:1.6;">' +
-      '<p style="margin:0;color:#65727c;">' + rows.length + ' saved day(s) · ' +
-      esc(reportRange(rows)) + ' · Currency: SAR</p>' +
-      h3('Daily statement') +
-      table(['Date', 'Sale', 'ATM', 'Expenses', 'Additions', 'Final Cash'],
+      '<p style="margin:0;color:#65727c;">' + rows.length +
+      lt(lang, ' saved day(s) · ', ' يوم محفوظ · ') +
+      esc(reportRange(rows)) + lt(lang, ' · Currency: SAR', ' · العملة: ر.س') +
+      '</p>' + h3(lt(lang, 'Daily statement', 'البيان اليومي')) +
+      table(lang === 'ar'
+        ? ['التاريخ', 'المبيعات', 'الصراف', 'المصروفات', 'الإضافات', 'النقد النهائي']
+        : ['Date', 'Sale', 'ATM', 'Expenses', 'Additions', 'Final Cash'],
         rows.map(r => { const d = stepData(r);
           return '<tr>' + [r.date, money(r.sale), money(r.atm),
             money(d.expenses), money(d.additions), money(d.final)]
             .map((v, i) => '<td style="padding:4px 4px;border-bottom:1px ' +
               'solid #eee;text-align:' + (i ? 'right' : 'left') + ';">' +
               esc(v) + '</td>').join('') + '</tr>'; }).join('')) +
-      h3('Monthly expenses') +
-      table(['Item', 'Entry days', 'Amount (SAR)'], itemRows(c.expenseItems)) +
-      h3('Additional income') +
-      table(['Item', 'Entry days', 'Amount (SAR)'], itemRows(c.additionItems)) +
-      h3('Monthly totals') +
-      table(['Description', 'Amount (SAR)'],
-        c.totals.concat([['Total shop sales', c.totalSales]]).map(t =>
+      h3(lt(lang, 'Monthly expenses', 'مصروفات الشهر')) +
+      table(lang === 'ar' ? ['البند', 'أيام الإدخال', 'المبلغ (ر.س)'] : ['Item', 'Entry days', 'Amount (SAR)'], itemRows(c.expenseItems)) +
+      h3(lt(lang, 'Additional income', 'الدخل الإضافي')) +
+      table(lang === 'ar' ? ['البند', 'أيام الإدخال', 'المبلغ (ر.س)'] : ['Item', 'Entry days', 'Amount (SAR)'], itemRows(c.additionItems)) +
+      h3(lt(lang, 'Monthly totals', 'إجماليات الشهر')) +
+      table(lang === 'ar' ? ['الوصف', 'المبلغ (ر.س)'] : ['Description', 'Amount (SAR)'],
+        c.totals.concat([['Total shop sales', c.totalSales]])
+        .map(t => [lt(lang, t[0], ({
+          'Total expenses': 'إجمالي المصروفات',
+          'Total additional income': 'إجمالي الدخل الإضافي',
+          'ATM / Card': 'الصراف / البطاقة',
+          'CASH IN HAND': 'النقد في اليد',
+          'Total shop sales': 'إجمالي مبيعات المحل'
+        })[t[0]] || t[0]), t[1]]).map(t =>
           '<tr><td style="padding:5px 4px;border-bottom:1px solid #eee;">' +
           esc(t[0]) + '</td><td style="padding:5px 4px;border-bottom:1px ' +
           'solid #eee;text-align:right;"><b>' + money(t[1]) +
           '</b></td></tr>').join('')) +
       '<div style="background:#f0e9ec;color:#24313d;padding:12px;' +
       'margin-top:12px;display:flex;gap:8px;justify-content:space-between;' +
-      'flex-wrap:wrap;border-left:4px solid #512635;"><b>TOTAL AFTER ' +
-      'EXPENSES</b><b>' + money(c.netTotal) + ' SAR</b></div>' +
-      h3('Saved days — tap a day to open its report') + dayRows +
-      '<p style="font-size:10px;color:#65727c;">Reports are never deleted; ' +
-      'pick any month above to view it.</p></div>';
+      'flex-wrap:wrap;border-left:4px solid #512635;"><b>' +
+      lt(lang, 'TOTAL AFTER EXPENSES', 'الإجمالي بعد المصروفات') +
+      '</b><b>' + money(c.netTotal) + ' ' + lt(lang, 'SAR', 'ر.س') +
+      '</b></div>' +
+      h3(lt(lang, 'Saved days — tap a day to open its report',
+        'الأيام المحفوظة — اضغط يوماً لفتح تقريره')) + dayRows +
+      '<p style="font-size:10px;color:#65727c;">' +
+      lt(lang, 'Reports are never deleted; pick any month above to view it.',
+        'التقارير لا تُحذف أبداً؛ اختر أي شهر أعلاه لعرضه.') +
+      '</p></div>';
   }
 
   /* ---- PDFs (canvas -> JPEG pages -> minimal PDF, stock pattern) ---- */

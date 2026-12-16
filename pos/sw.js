@@ -1,4 +1,4 @@
-/* Cup and Go Mobile POS — PWA service worker (preview build, v1.0.50 shell).
+/* Cup and Go Mobile POS — PWA service worker (v1.0.103 shell).
  *
  * Caches ONLY the static app shell listed below, same-origin.
  * NEVER caches Firebase / API / live data:
@@ -14,7 +14,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'cng-pos-pwa-v1.0.102-clearorder';
+var CACHE_VERSION = 'cng-pos-pwa-v1.0.103-auditfix';
 
 var APP_SHELL = [
   './',

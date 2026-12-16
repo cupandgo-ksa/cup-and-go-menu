@@ -172,7 +172,13 @@
   function local() {
     return live.storage.load(KEY, { customers: [], expenses: [], holds: [], users: [], settings: {}, stock: {} });
   }
-  function saveLocal(v) { live.storage.save(KEY, v); }
+  function saveLocal(v) {
+    var ok = live.storage.save(KEY, v);
+    if (ok === false)
+      msg(ooT('Not saved on this phone — storage is full. Free space and save again.',
+        'لم يُحفظ على هذا الهاتف — التخزين ممتلئ. حرّر مساحة واحفظ مجدداً.'), 'err');
+    return ok;
+  }
   function copyText(text, okMsg) {
     function done() { msg(okMsg || 'Copied!', 'ok'); }
     if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -520,13 +526,37 @@
   }
   function refreshLang() {
     if (currentSector && document.getElementById('sectorScreen').classList.contains('on') && currentRender) {
+      /* Preserve typed-but-unsaved inputs across the language
+         re-render (audit bug 19): capture by id / stock item,
+         restore into the fresh page. */
+      var draft = {};
+      body().querySelectorAll('input,select,textarea').forEach(
+        function (inp) {
+          var key = inp.id || (inp.dataset && inp.dataset.stockItem
+            ? 'stock:' + inp.dataset.stockItem : '');
+          if (key) draft[key] = inp.type === 'checkbox'
+            ? inp.checked : inp.value;
+        });
       renderPage(currentRender);
+      body().querySelectorAll('input,select,textarea').forEach(
+        function (inp) {
+          var key = inp.id || (inp.dataset && inp.dataset.stockItem
+            ? 'stock:' + inp.dataset.stockItem : '');
+          if (key && draft[key] !== undefined) {
+            if (inp.type === 'checkbox') inp.checked = !!draft[key];
+            else if (inp.value !== draft[key]) {
+              inp.value = draft[key];
+              inp.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+          }
+        });
     }
     /* Driver popup/pill switch instantly too (force re-render past
        the same-key guard; seen/voice marks are already set, so no
        repeat voice). */
     try {
       ooPopupKey = null; ooEarlyPopupKey = null;
+      ooPopupSig = ''; ooEarlyPopupSig = '';
       if (typeof ooAlertRender === 'function') ooAlertRender();
     } catch (e) {}
     if (window.__cngLangEngine) window.__cngLangEngine.applyAll();
@@ -1042,7 +1072,7 @@
   function pdfFromLines(lines) {
     var W = 1240, H = 1754, margin = 90, pages = [], page = [], y = margin;
     lines.forEach(function (ln) {
-      var h = (ln.size || 26) * 1.55;
+      var h = ln.qr ? (ln.qrSize || 280) + 24 : (ln.size || 26) * 1.55;
       if (y + h > H - margin && page.length) { pages.push(page); page = []; y = margin; }
       page.push({ ln: ln, y: y }); y += h;
     });
@@ -1120,6 +1150,23 @@
         } else if (ln.text) {
           fit(ln.text, size, ln.bold, avail0());
           x.textAlign = 'left'; x.fillText(ln.text, margin, y);
+        } else if (ln.qr && window.qrcode) {
+          /* ZATCA QR drawn as real modules (audit bug 17): same
+             payload as the receipt QR, quiet zone included. */
+          try {
+            var qr = window.qrcode(0, 'M');
+            qr.addData(ln.qr); qr.make();
+            var n = qr.getModuleCount(), box = ln.qrSize || 280;
+            var cell = box / (n + 8), x0 = (W - box) / 2;
+            x.fillStyle = '#ffffff';
+            x.fillRect(x0, y, box, box);
+            x.fillStyle = '#000000';
+            for (var r2 = 0; r2 < n; r2++)
+              for (var c2 = 0; c2 < n; c2++)
+                if (qr.isDark(r2, c2))
+                  x.fillRect(x0 + (c2 + 4) * cell, y + (r2 + 4) * cell,
+                    Math.ceil(cell), Math.ceil(cell));
+          } catch (e) {}
         }
         function avail0() { return W - margin * 2; }
       });
@@ -1190,53 +1237,147 @@
      same receipt as View, saved as PDF on the phone. */
   function saveReceiptPdf(order, share) {
     try {
+      /* PDF = same fields as the receipt View (audit bug 17):
+         real shop settings (not hardcoded), clean online/pickup/
+         rejected shape (order no + customer name, NO ticket/cashier),
+         REJECTED + reason + NOT PAID, taxable/VAT, and the ZATCA QR
+         only with a real 15-digit VAT on a paid invoice. */
       var ch = OO ? OO.saleChannel(order) : 'shop';
-      var chTxt = ch === 'rejected' ? 'REJECTED' : ch === 'pickup' ? 'PICKUP'
-        : (ch === 'delivery' || ch === 'online') ? 'ONLINE' : 'SHOP';
+      var rejected = ch === 'rejected' || order.rejected ||
+        order.status === 'cancelled' || order.status === 'rejected';
+      var clean = rejected || ch === 'pickup' || ch === 'delivery' ||
+        ch === 'online' || !!order.onlineOrderKey;
+      var chTxt = rejected ? 'REJECTED مرفوض'
+        : ch === 'pickup' ? 'PICKUP استلام من المتجر'
+        : (ch === 'delivery' || ch === 'online') ? 'DELIVERY توصيل'
+        : 'SHOP محل';
+      var rs = (live.receiptSettings && live.receiptSettings()) || {};
+      var shopName = rs.name || rs.receiptName || 'CUP AND GO';
+      var address = rs.address != null ? rs.address
+        : (rs.receiptAddress != null ? rs.receiptAddress
+          : 'Al Muhammadiyah, Hafar Al-Batin, Saudi Arabia');
+      var phone = rs.phone != null ? rs.phone
+        : (rs.receiptPhone != null ? rs.receiptPhone : '0554998306');
+      var vatNo = String(rs.vatNo || '').replace(/\s+/g, '');
+      var paid = !rejected && order.paid !== false;
+      var total = Number(order.total) || 0;
+      var vatRate = Number(order.vatRate == null ? 15 : order.vatRate);
+      var vat = (order.vat == null || order.vat === '' ||
+          (Number(order.vat) === 0 && vatRate > 0 && total !== 0))
+        ? Q.round2(Math.abs(total) -
+            Math.abs(total) / (1 + vatRate / 100))
+        : Math.abs(Number(order.vat) || 0);
       var lines = [
-        { center: 'CUP AND GO', size: 42, bold: true, spacing: 6 },
-        { center: 'Al Muhammadiyah, Hafar Al-Batin, Saudi Arabia', size: 24 },
-        { center: '0554998306', size: 24 },
-        { center: '- \u2022 -', size: 22 },
-        { center: chTxt + ' RECEIPT', size: 30, bold: true },
-        { r: ['Invoice', '#' + (order.invoice || '—')], size: 26, bold: true }];
-      if (order.ticketNo)
-        lines.push({ r: ['Ticket', '#' + order.ticketNo], size: 26 });
-      lines.push({ r: ['Date', new Date(order.ts).toLocaleString()], size: 24 });
-      if (order.cashier)
-        lines.push({ r: ['Cashier', String(order.cashier)], size: 24 });
+        { center: shopName, size: 42, bold: true, spacing: 6 }];
+      if (rs.legalNameAr)
+        lines.push({ center: String(rs.legalNameAr), size: 26, bold: true });
+      if (address) lines.push({ center: String(address), size: 24 });
+      if (phone) lines.push({ center: String(phone), size: 24 });
+      if (/^\d{15}$/.test(vatNo))
+        lines.push({ center: 'VAT No الرقم الضريبي: ' + vatNo, size: 24 });
+      if (rs.crNo)
+        lines.push({ center: 'CR No السجل التجاري: ' + rs.crNo, size: 24 });
+      lines.push({ center: '- \u2022 -', size: 22 });
+      lines.push({ center: order.type === 'credit-note'
+        ? 'Credit Note إشعار دائن'
+        : 'Simplified Tax Invoice فاتورة ضريبية مبسطة',
+        size: 28, bold: true });
+      lines.push({ center: chTxt, size: 30, bold: true });
+      if (clean && (order.onlineOrderId || order.onlineOrderKey || order.key))
+        lines.push({ center: 'ORDER NO. رقم الطلب #' +
+          String(order.onlineOrderId || order.onlineOrderKey ||
+            order.key).slice(-6), size: 34, bold: true });
+      if (clean && order.customerName)
+        lines.push({ center: 'CUSTOMER العميل: ' + order.customerName,
+          size: 28, bold: true });
+      lines.push({ r: ['Invoice No رقم الفاتورة',
+        '#' + (rejected ? '—' : (order.invoice || '—'))],
+        size: 26, bold: true });
+      if (!clean && order.ticketNo)
+        lines.push({ r: ['Ticket No رقم التذكرة', '#' + order.ticketNo],
+          size: 26 });
+      lines.push({ r: ['Date التاريخ',
+        new Date(order.ts).toLocaleString()], size: 24 });
+      if (!clean && order.cashier)
+        lines.push({ r: ['Cashier الكاشير', String(order.cashier)],
+          size: 24 });
+      if (rejected) {
+        var reason = order.rejectReasonText ||
+          (order.rejectReason && OO
+            ? OO.rejectReasonLabel(order.rejectReason, 'en') + ' / ' +
+              OO.rejectReasonLabel(order.rejectReason, 'ar') : '');
+        lines.push({ center: 'REJECTED مرفوض' +
+          (reason ? ' • ' + reason : '') + ' — NOT PAID',
+          size: 28, bold: true });
+      }
+      lines.push({ center: paid ? 'Paid' : 'NOT PAID',
+        size: 26, bold: true });
+      if (clean && order.customerNote)
+        lines.push({ text: 'Order note: ' + order.customerNote, size: 24 });
       lines.push({ hr: true, size: 16 });
-      lines.push({ cols: ['Name الاسم', 'Price السعر', 'Qty الكمية', 'Amount المبلغ'],
-        widths: [0.46, 0.18, 0.14, 0.22], size: 25, bold: true });
+      lines.push(clean
+        ? { cols: ['Qty', 'Items', 'Price (SAR)'],
+            widths: [0.14, 0.58, 0.28], size: 25, bold: true }
+        : { cols: ['Name الاسم', 'Price السعر', 'Qty الكمية',
+              'Amount المبلغ'],
+            widths: [0.46, 0.18, 0.14, 0.22], size: 25, bold: true });
       var tq = 0;
       (order.items || []).forEach(function (i) {
         tq += i.qty || 0;
-        lines.push({ cols: [String(i.name) +
-          ((i.options && i.options.length) ? ' (' + i.options.join(' + ') + ')' : ''),
-          num2(i.price), num2(i.qty), num2((i.price || 0) * (i.qty || 0))],
-          widths: [0.46, 0.18, 0.14, 0.22], size: 24 });
+        var nm = String(i.name) +
+          ((i.options && i.options.length)
+            ? ' (' + i.options.join(' + ') + ')' : '');
+        lines.push(clean
+          ? { cols: [num2(i.qty) + 'x', nm,
+                num2((i.price || 0) * (i.qty || 0))],
+              widths: [0.14, 0.58, 0.28], size: 24 }
+          : { cols: [nm, num2(i.price), num2(i.qty),
+                num2((i.price || 0) * (i.qty || 0))],
+              widths: [0.46, 0.18, 0.14, 0.22], size: 24 });
       });
-      lines.push({ cols: ['Total Quantity الكمية الكلية', '', num2(tq),
-        num2(order.total)], widths: [0.46, 0.18, 0.14, 0.22],
+      lines.push({ cols: clean
+          ? ['', 'Total items: ' + tq + ' pcs', num2(total)]
+          : ['Total Quantity الكمية الكلية', '', num2(tq), num2(total)],
+        widths: clean ? [0.14, 0.58, 0.28] : [0.46, 0.18, 0.14, 0.22],
         size: 25, bold: true, tot: true });
       lines.push({ hr: true, size: 16 });
       if (order.discount > 0)
-        lines.push({ r: ['Discount الخصم', '-' + num2(order.discount)], size: 26, bold: true });
+        lines.push({ r: ['Discount الخصم', '-' + num2(order.discount)],
+          size: 26, bold: true });
       if ((order.extra || order.extraCharge) > 0)
         lines.push({ r: ['Extra Charge رسوم إضافية',
           num2(order.extra || order.extraCharge)], size: 26, bold: true });
       if (order.deliveryCharge > 0)
         lines.push({ r: ['Delivery Charge رسوم التوصيل',
           num2(order.deliveryCharge)], size: 26, bold: true });
-      lines.push({ r: ['Payment', String(order.payment || '')], size: 26, bold: true });
-      if (order.received > 0)
-        lines.push({ r: ['Received', num2(order.received)], size: 26 });
-      if (order.change > 0)
-        lines.push({ r: ['Change الباقي', num2(order.change)], size: 26, bold: true });
-      lines.push({ r: ['Total الإجمالي', num2(order.total)],
+      lines.push({ r: ['Taxable الخاضع للضريبة',
+        num2(total / (1 + vatRate / 100))], size: 26 });
+      lines.push({ r: ['VAT ' + vatRate + '% ضريبة القيمة المضافة',
+        num2(vat)], size: 26 });
+      lines.push({ r: ['Payment الدفع', String(order.payment || '') +
+        ' — ' + (paid ? 'PAID' : 'NOT PAID')], size: 26, bold: true });
+      if (paid && order.received > 0)
+        lines.push({ r: ['Received المستلم', num2(order.received)],
+          size: 26 });
+      if (paid && order.change > 0)
+        lines.push({ r: ['Balance / Change الباقي', num2(order.change)],
+          size: 26, bold: true });
+      lines.push({ r: [rejected ? 'Total الإجمالي'
+          : 'Customer paid / Total الإجمالي', num2(total)],
         size: 34, bold: true, big: true });
-      lines.push({ center: 'Thank you', size: 26, bold: true });
-      var name = 'cup-and-go-receipt-' + (order.invoice || 'order') + '.pdf';
+      if (paid && order.invoice && /^\d{15}$/.test(vatNo) &&
+          Q.zatcaQRPayload) {
+        var payload = Q.zatcaQRPayload(
+          Object.assign({}, order, { vat: vat }), rs);
+        if (payload) lines.push({ qr: payload, qrSize: 280 });
+      }
+      lines.push({ center: 'Thank You شكراً لكم', size: 26, bold: true });
+      var footer = rs.footer != null ? rs.footer : rs.receiptFooter;
+      if (footer) lines.push({ center: String(footer), size: 24 });
+      var name = 'cup-and-go-receipt-' +
+        (rejected ? 'rejected-' +
+          String(order.onlineOrderId || order.key || 'order').slice(-6)
+          : (order.invoice || 'order')) + '.pdf';
       return savePdfBytes(name, pdfFromLines(lines), share);
     } catch (e) { msg(t('sendFailed'), 'err'); return null; }
   }
@@ -1558,8 +1699,28 @@
      Design matches the file background: white pinstripe glass,
      dark text, gold border — no maroon popup. */
   var OO = window.CNGOnlineOrders;
-  var ooCache = [], ooRaw = {}, ooBusy = {}, ooSeen = {}, ooFilter = 'on_the_way';
-  var ooPopupKey = null, ooPopupLater = {};
+  var ooCache = [], ooRaw = {}, ooBusy = {}, ooFilter = 'on_the_way';
+  /* Ready seen/Later survive reopen (audit bug 15): reopening the
+     app must not re-speak / re-pop a Ready order already seen or
+     snoozed. Pruned to the newest 200 keys. */
+  function ooLoadMarks(key) {
+    try {
+      var v = JSON.parse(localStorage.getItem(key) || '{}');
+      return (v && typeof v === 'object') ? v : {};
+    } catch (e) { return {}; }
+  }
+  function ooSaveMarks(key, map) {
+    var keys = Object.keys(map);
+    if (keys.length > 200) keys.sort(function (a, b) {
+      return (map[a] || 0) - (map[b] || 0);
+    }).slice(0, keys.length - 200).forEach(function (k) {
+      delete map[k];
+    });
+    try { localStorage.setItem(key, JSON.stringify(map)); } catch (e) {}
+  }
+  var ooSeen = ooLoadMarks('cngDriverReadySeen');
+  var ooPopupKey = null, ooPopupSig = '';
+  var ooPopupLater = ooLoadMarks('cngDriverReadyLater');
   var ooReportMode = 'day';
   var ooDay = OO ? OO.dayKey(Date.now()) : '';
   var ooDeliveryOn = true, ooDeliveryMsg = '';
@@ -1589,10 +1750,29 @@
     }).filter(Boolean).sort(function (a, b) { return b.ts - a.ts; });
     return ooCache;
   }
+  function ooStatusRank(raw) {
+    var st = String((raw && raw.status) || '');
+    if (st === 'completed' || st === 'cancelled') return 4;
+    if (raw && raw.sentToDriver) return 3;
+    if (st === 'ready') return 2;
+    if (st === 'preparing') return 1;
+    return 0;
+  }
   function ooMergeRaw(map) {
     var changed = false;
     Object.keys(map || {}).forEach(function (k) {
       if (!map[k] || typeof map[k] !== 'object') return;
+      var cur = ooRaw[k];
+      /* No status regression (audit bug 16): a late/stale snapshot
+         must never move a delivered/rejected order back to Ready
+         (popup + voice again) or overwrite a newer statusAt. */
+      if (cur && typeof cur === 'object') {
+        var curAt = Number(cur.statusAt || cur.updatedAt || 0);
+        var newAt = Number(map[k].statusAt || map[k].updatedAt || 0);
+        if (ooStatusRank(cur) > ooStatusRank(map[k]) &&
+            !(newAt > curAt && ooStatusRank(map[k]) >= 4)) return;
+        if (curAt && newAt && newAt < curAt) return;
+      }
       if (JSON.stringify(ooRaw[k]) !== JSON.stringify(map[k])) {
         ooRaw[k] = map[k]; changed = true;
       }
@@ -1602,23 +1782,40 @@
   }
   /* days=40 full report fetch; days=3 light safety check. Merges
      into ooRaw so a light fetch never drops older history. */
-  var ooFetchWork = null;
+  var ooFetchWork = null; /* {full, promise, token} */
   function ooFetch(days) {
     if (!OO || !live.transport || !live.transport._get)
       return Promise.resolve(ooCache);
-    /* Single-flight + hard timeout (live 2026-12-16: list stuck on
-       Searching, driver popup never came): a hung session/fetch
-       must resolve to the cached list within seconds so draw()
-       and the popup always run; next poll retries fresh. */
-    if (ooFetchWork) return ooFetchWork;
-    var work = ooFetchNow(days);
-    ooFetchWork = Promise.race([work, new Promise(function (res) {
-      setTimeout(function () { res(ooCache); }, 12000);
-    })]).then(function (r) { ooFetchWork = null; return r; },
-      function () { ooFetchWork = null; return ooCache; });
-    return ooFetchWork;
+    /* Single-flight BY RANGE + hard timeout (audit bug 16): a
+       40-day report fetch must never be answered by an in-flight
+       3-day light fetch (or vice versa); it queues behind it.
+       A timed-out fetch is cancelled: its late result must not
+       merge over fresher data. Next poll retries fresh. */
+    var full = !days || days >= 40;
+    if (ooFetchWork) {
+      if (ooFetchWork.full || !full) return ooFetchWork.promise;
+      return ooFetchWork.promise.then(function () {
+        return ooFetch(days);
+      });
+    }
+    var token = { cancelled: false };
+    var work = ooFetchNow(days, token);
+    var promise = Promise.race([work, new Promise(function (res) {
+      setTimeout(function () { token.cancelled = true; res(ooCache); },
+        12000);
+    })]).then(function (r) {
+      if (ooFetchWork && ooFetchWork.promise === promise)
+        ooFetchWork = null;
+      return r;
+    }, function () {
+      if (ooFetchWork && ooFetchWork.promise === promise)
+        ooFetchWork = null;
+      return ooCache;
+    });
+    ooFetchWork = { full: full, promise: promise, token: token };
+    return promise;
   }
-  function ooFetchNow(days) {
+  function ooFetchNow(days, token) {
     var full = !days || days >= 40;
     var ready = (live.ensureDriverSession || live.ensureStaffSession)
       ? (live.ensureDriverSession || live.ensureStaffSession)()
@@ -1637,6 +1834,7 @@
         live.transport._get('publicSettings/itemOff').catch(function () { return null; })
       ]);
     }).then(function (r) {
+      if (token && token.cancelled) return ooCache;
       if (r[2] !== null && r[2] !== undefined) ooDeliveryOn = r[2] !== false;
       if (typeof r[3] === 'string') ooDeliveryMsg = r[3];
       if (r[4] && typeof r[4] === 'object') ooBlocked = r[4];
@@ -1721,9 +1919,22 @@
     var rejected = OO.displayStatus(o) === 'cancelled';
     var sale = OO.buildSale(o, { ts: o.acceptedAt || o.ts,
       cashier: o.handledBy || 'Online' });
-    sale.invoice = o.invoice || null;
+    sale.invoice = rejected ? null : (o.invoice || null);
     sale.ticketNo = o.ticketNo || null;
     sale.paid = !rejected;
+    /* Rejected truth on the receipt itself (audit bug 17), plus the
+       clean-receipt order number / customer name / note fields. */
+    sale.rejected = rejected;
+    sale.status = rejected ? 'cancelled' : sale.status;
+    sale.rejectReason = o.rejectReason || '';
+    sale.rejectReasonText = o.rejectReason
+      ? OO.rejectReasonLabel(o.rejectReason, 'en') + ' / ' +
+        OO.rejectReasonLabel(o.rejectReason, 'ar') : '';
+    sale.onlineOrderKey = o.key;
+    sale.onlineOrderId = o.onlineOrderId || o.key;
+    sale.customerName = o.customerName || '';
+    sale.customerNote = o.customerNote || '';
+    sale.fulfillment = o.fulfillment || sale.fulfillment;
     var order = Object.assign({}, sale, { paid: !rejected });
     openSub(ooT('Online Order', 'طلب إلكتروني') + ' #' + OO.shortId(o),
       ooDisplayStatus(o) + ' \u2022 SAR ' + o.total.toFixed(2),
@@ -1806,7 +2017,8 @@
     (on?'#fff':'#7a1226')+'">'+label+'</button>';
   }
   return '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">'+
-   '<span style="font-weight:900;font-size:13px">Translate:</span>'+
+   '<span style="font-weight:900;font-size:13px">'+
+   ooT('Translate:','ترجمة:')+'</span>'+
    btn('bn','বাংলা')+(langs.indexOf('en')>-1?btn('en','English'):'')+'</div>'+
    '<div style="margin-top:7px;font-size:15px;font-weight:800;'+
    'line-height:1.55;color:#065f43">'+ooNoteTrLine(st,'bn')+
@@ -1815,7 +2027,7 @@
  function ooNoteTrPaint(key){
   var st=ooNoteTr[key];if(!st)return;
   document.querySelectorAll('[data-note-tr-box]').forEach(function(b){
-   if(b.dataset.ooNoteTrBox===key)
+   if(b.dataset.noteTrBox===key)
     b.innerHTML=ooNoteTrInner({key:key,customerNote:st.note});
   });
  }
@@ -2584,11 +2796,22 @@
       }
     } catch (e) {}
   }
+  function ooPopupSignature(o) {
+    return JSON.stringify([o.status, o.sentToDriver, o.items,
+      o.customerName, o.customerPhone, o.address, o.customerNote,
+      o.housePhotoUrl, o.total, o.paymentMethod, o.rejectReason]);
+  }
   function ooDriverPopup(o) {
     var old = document.getElementById('ooDriverPopup');
-    if (!o) { if (old) old.remove(); ooPopupKey = null; return; }
-    if (ooPopupKey === o.key && old) return;
-    ooPopupKey = o.key;
+    if (!o) {
+      if (old) old.remove(); ooPopupKey = null; ooPopupSig = '';
+      return;
+    }
+    /* Same order, changed content (translation/house photo/items):
+       re-render the open popup instead of showing stale (bug 15). */
+    var sig = ooPopupSignature(o);
+    if (ooPopupKey === o.key && old && ooPopupSig === sig) return;
+    ooPopupKey = o.key; ooPopupSig = sig;
     if (old) old.remove();
     var back = document.createElement('div');
     back.id = 'ooDriverPopup';
@@ -2609,7 +2832,8 @@
     document.body.appendChild(back);
     back.querySelector('[data-oo-later]').onclick = function () {
       ooPopupLater[o.key] = Date.now();
-      ooPopupKey = null; back.remove();
+      ooSaveMarks('cngDriverReadyLater', ooPopupLater);
+      ooPopupKey = null; ooPopupSig = ''; back.remove();
     };
     ooBind(back, function () { ooDriverPopup(null); ooAlertRender(); });
   }
@@ -2625,7 +2849,9 @@
   var ooEarlySeen = {};
   try { ooEarlySeen = JSON.parse(
     localStorage.getItem('cngDriverEarlySeen') || '{}') || {}; } catch (e) {}
-  var ooEarlyPopupKey = null, ooEarlyLater = {}, ooSpokeAt = {};
+  var ooEarlyPopupKey = null, ooEarlyPopupSig = '';
+  var ooEarlyLater = ooLoadMarks('cngDriverEarlyLater');
+  var ooSpokeAt = {};
   function ooEarlyMark(key) {
     ooEarlySeen[key] = Date.now();
     var keys = Object.keys(ooEarlySeen);
@@ -2645,9 +2871,14 @@
   }
   function ooEarlyPopup(o) {
     var old = document.getElementById('ooEarlyPopup');
-    if (!o) { if (old) old.remove(); ooEarlyPopupKey = null; return; }
-    if (ooEarlyPopupKey === o.key && old) return;
-    ooEarlyPopupKey = o.key;
+    if (!o) {
+      if (old) old.remove();
+      ooEarlyPopupKey = null; ooEarlyPopupSig = ''; return;
+    }
+    var sig = ooPopupSignature(o);
+    if (ooEarlyPopupKey === o.key && old && ooEarlyPopupSig === sig)
+      return;
+    ooEarlyPopupKey = o.key; ooEarlyPopupSig = sig;
     if (old) old.remove();
     var back = document.createElement('div');
     back.id = 'ooEarlyPopup';
@@ -2689,7 +2920,9 @@
     document.body.appendChild(back);
     back.querySelector('[data-oo-early-ok]').onclick = function () {
       ooEarlyLater[o.key] = Date.now();
-      ooEarlyPopupKey = null; back.remove(); ooAlertRender();
+      ooSaveMarks('cngDriverEarlyLater', ooEarlyLater);
+      ooEarlyPopupKey = null; ooEarlyPopupSig = '';
+      back.remove(); ooAlertRender();
     };
   }
   function ooAlertRender() {
@@ -2753,7 +2986,8 @@
       'justify-content:center;font-size:12px;padding:0 6px">' + ready.length + '</span>');
     var unseen = ready.filter(function (o) { return !ooSeen[o.key]; });
     if (unseen.length) {
-      unseen.forEach(function (o) { ooSeen[o.key] = 1; });
+      unseen.forEach(function (o) { ooSeen[o.key] = Date.now(); });
+      ooSaveMarks('cngDriverReadySeen', ooSeen);
       ooSpokeAt[unseen[0].key] = Date.now();
       try { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); } catch (e) {}
       ooSpeakDriver(unseen[0]);
@@ -2794,21 +3028,47 @@
     var parts = String(ev.path || '/').split('/').filter(Boolean);
     var changed = false;
     function one(k, raw) { var m = {}; m[k] = raw; return ooMergeRaw(m); }
+    function drop(k) {
+      if (ooRaw[k] !== undefined) {
+        delete ooRaw[k]; ooRebuild(); return true;
+      }
+      return false;
+    }
+    /* Deletions are real (audit bug 43): a cloud-deleted order
+       leaves the list/popup at once, not at the next poll; a
+       deleted field (e.g. house photo link) is removed, and a
+       patch field set to null deletes that field. */
     if (!parts.length) {
       if (ev.type === 'patch') {
         Object.keys(ev.data || {}).forEach(function (k) {
-          changed = one(k, Object.assign({}, ooRaw[k] || {},
-            ev.data[k] || {})) || changed;
+          if (ev.data[k] === null) { changed = drop(k) || changed; return; }
+          var merged = Object.assign({}, ooRaw[k] || {});
+          Object.keys(ev.data[k] || {}).forEach(function (f) {
+            if (ev.data[k][f] === null) delete merged[f];
+            else merged[f] = ev.data[k][f];
+          });
+          changed = one(k, merged) || changed;
         });
       } else if (ev.data) changed = ooMergeRaw(ev.data);
+      else if (ev.data === null) {
+        ooRaw = {}; ooRebuild(); changed = true;
+      }
     } else if (parts.length === 1) {
-      if (ev.data && typeof ev.data === 'object') {
-        changed = one(parts[0], ev.type === 'patch'
-          ? Object.assign({}, ooRaw[parts[0]] || {}, ev.data) : ev.data);
+      if (ev.data === null) changed = drop(parts[0]);
+      else if (ev.data && typeof ev.data === 'object') {
+        if (ev.type === 'patch') {
+          var merged1 = Object.assign({}, ooRaw[parts[0]] || {});
+          Object.keys(ev.data).forEach(function (f) {
+            if (ev.data[f] === null) delete merged1[f];
+            else merged1[f] = ev.data[f];
+          });
+          changed = one(parts[0], merged1);
+        } else changed = one(parts[0], ev.data);
       }
     } else {
       var raw = Object.assign({}, ooRaw[parts[0]] || {});
-      raw[parts[1]] = ev.data;
+      if (ev.data === null) delete raw[parts[1]];
+      else raw[parts[1]] = ev.data;
       changed = one(parts[0], raw);
     }
     if (changed) ooAlertRender();
@@ -2946,8 +3206,12 @@
               b.textContent = text;
             }
             function bannerFromOrder() {
-              if (order.status === 'printed_inside' || (!order.status && order.invoice))
+              /* Printed-inside only on a true ack (audit bug 42):
+                 an invoice / restored row alone never claims paper. */
+              if (order.status === 'printed_inside')
                 setBanner('ok', t('printedOk'));
+              else if (!order.status && order.invoice)
+                setBanner('ok', ooT('Saved in shop', 'محفوظ في المتجر'));
               else if (order.noPrintFinal ||
                   (order.status === 'received_by_shop' &&
                    live.autoPrintOff && live.autoPrintOff()))
@@ -2974,10 +3238,12 @@
                     String(r.result).indexOf('"printed":true') > -1);
                   if (r.status === 'applied' && printed) setBanner('ok', t('printedOk'));
                   else if (r.status === 'rejected' ||
-                           (r.status === 'applied' && r.result && !printed &&
-                            String(r.result).indexOf('printed') > -1))
+                           (r.status === 'applied' && r.result &&
+                            (r.result.printed === false ||
+                             String(r.result).indexOf('"printed":false') > -1)))
                     setBanner('err', t('printFailed'));
-                  else if (r.status === 'applied') setBanner('ok', t('printedOk'));
+                  /* applied without a printed ack: keep waiting,
+                     never claim Printed inside (bugs 26/42). */
                   if (bannerDone() && bannerTimer) {
                     clearInterval(bannerTimer); bannerTimer = null;
                   }
@@ -3014,7 +3280,10 @@
             }
             el2.insertAdjacentHTML('beforeend',
               '<div class="admMsg on" id="admReceiptStatus"></div>' +
-              (isOld ? '<p class="muted">Old / imported history — view only on phone. Reprint on the shop computer.</p>' : '') +
+              (isOld ? '<p class="muted">' +
+                ooT('History — view only on phone. Reprint on the shop computer.',
+                  'السجل — عرض فقط على الهاتف. أعد الطباعة على كمبيوتر المحل.') +
+                '</p>' : '') +
               '<div class="receiptWrap">' + receiptHtml + '</div>' +
               /* Mobile Admin/history: View, inside Save only —
                  no Print/Reprint inside, no Share (Mohammed
@@ -3031,9 +3300,11 @@
                   '<div class="admBtns one"><button class="admBtn primary" id="admReprint">' + t('reprint') + '</button></div>')) +
               (canCredit
                 ? '<div class="admBtns one"><button class="admBtn danger" id="admCreditNote">' +
-                  'Credit Note / Refund إشعار دائن</button></div>'
+                  ooT('Credit Note / Refund', 'إشعار دائن / استرداد') +
+                  '</button></div>'
                 : ''));
-            if (isOld) setBanner('ok', ooT('Printed inside', 'تمت الطباعة بالداخل'));
+            if (isOld) setBanner('ok', ooT('Saved in shop history',
+              'محفوظ في سجل المحل'));
             else bannerFromOrder();
             if (!isOld && !bannerDone()) startBannerPoll();
             var saveBtn = document.getElementById('admReceiptSave');
@@ -3051,18 +3322,23 @@
             };
             var creditBtn = document.getElementById('admCreditNote');
             if (creditBtn) creditBtn.onclick = function () {
-              openSub('Credit Note / Refund إشعار دائن',
+              openSub(ooT('Credit Note / Refund', 'إشعار دائن / استرداد'),
                 'Original invoice #' + order.invoice, function (el3) {
                 el3.insertAdjacentHTML('beforeend',
                   field(t('amount') + ' (SAR)', 'admCreditAmount',
                     Q.round2(Math.abs(order.total || 0)).toFixed(2), 'number',
                     'inputmode="decimal" step="0.01" min="0"') +
-                  field('Reason السبب', 'admCreditReason', '') +
-                  '<p class="muted">A credit note is a new negative document linked to ' +
-                  'invoice #' + esc(order.invoice) + '. The original invoice and reports ' +
-                  'are never deleted. Admin PIN again + shop computer confirmation required.</p>' +
+                  field(ooT('Reason', 'السبب'), 'admCreditReason', '') +
+                  '<p class="muted">' + ooT(
+                    'A credit note is a new negative document linked to invoice #',
+                    'الإشعار الدائن مستند سالب جديد مرتبط بالفاتورة #') +
+                  esc(order.invoice) + ooT(
+                    '. The original invoice and reports are never deleted. Admin PIN again + shop computer confirmation required.',
+                    '. الفاتورة الأصلية والتقارير لا تُحذف أبداً. يلزم رقم المدير مجدداً وتأكيد كمبيوتر المحل.') +
+                  '</p>' +
                   '<div class="admBtns one"><button class="admBtn danger" id="admCreditSend">' +
-                  'Request credit note</button></div>');
+                  ooT('Request credit note', 'طلب إشعار دائن') +
+                  '</button></div>');
                 document.getElementById('admCreditSend').onclick = function () {
                   var amount = Q.round2(num('admCreditAmount'));
                   var reason = val('admCreditReason');
@@ -3439,7 +3715,44 @@
          Save PDF, Share, WhatsApp: Admin only. */
       var SR = window.CNGStockReceive;
       var admin = isAdmin();
+      function stockSig(entries) {
+        var o = {};
+        Object.keys(entries || {}).sort().forEach(function (k) {
+          if (Number(entries[k]) > 0) o[k] = Number(entries[k]);
+        });
+        return JSON.stringify(o);
+      }
+      /* Reconcile pending (audit bug 10): catalog entries exactly
+         matching the pending date = computer confirmed, clear
+         pending so the catalog (incl. later corrections) wins.
+         Unconfirmed dates stay pending and resend. */
+      function reconcileStockPending() {
+        var st = local();
+        var pend = st.stockReceive || {};
+        var dates = Object.keys(pend.pendingDates || {});
+        if (!dates.length) return;
+        var cat = live.client.cachedCatalog();
+        if (!cat || !cat.stock || !cat.stock.receive) return;
+        var catRecords = SR.unpack(cat.stock.receive).records;
+        var changed = false;
+        dates.forEach(function (d) {
+          var localEntries = (pend.records || {})[d] || {};
+          if (stockSig(catRecords[d]) === stockSig(localEntries)) {
+            delete pend.pendingDates[d];
+            if (pend.pendingMeta) delete pend.pendingMeta[d];
+            if (pend.records) delete pend.records[d];
+            changed = true;
+          }
+        });
+        if (changed) { st.stockReceive = pend; saveLocal(st); }
+      }
+      function resendStockPending() {
+        if (admin) return;
+        reconcileStockPending();
+        if (live.resendStockPending) live.resendStockPending();
+      }
       function stockState() {
+        reconcileStockPending();
         var cat = live.client.cachedCatalog();
         var fromCat = SR.unpack(cat && cat.stock && cat.stock.receive);
         var cached = local().legacyStock;
@@ -3479,11 +3792,65 @@
       function saveLocalStock(state, pendingDate) {
         var st = local();
         var pend = st.stockReceive || { pendingDates: {} };
-        pend.headers = state.headers; pend.records = state.records;
+        pend.headers = state.headers;
         pend.threshold = state.threshold;
         pend.pendingDates = pend.pendingDates || {};
-        if (pendingDate) pend.pendingDates[pendingDate] = 1;
-        st.stockReceive = pend; saveLocal(st);
+        pend.pendingMeta = pend.pendingMeta || {};
+        if (pendingDate) {
+          pend.pendingDates[pendingDate] = 1;
+          pend.pendingMeta[pendingDate] = { at: Date.now(),
+            sig: stockSig(state.records[pendingDate]) };
+        }
+        /* Store ONLY pending dates locally (audit bug 10): the
+           whole union used to shadow catalog corrections forever. */
+        var keep = {};
+        Object.keys(pend.pendingDates).forEach(function (d) {
+          if (state.records[d]) keep[d] = state.records[d];
+          else if (pend.records && pend.records[d])
+            keep[d] = pend.records[d];
+        });
+        pend.records = keep;
+        st.stockReceive = pend;
+        return saveLocal(st);
+      }
+      function watchStockConfirm(date, cmd) {
+        var tries = 0;
+        (function check() {
+          reconcileStockPending();
+          var pend = (local().stockReceive || {}).pendingDates || {};
+          if (!pend[date]) {
+            msg(ooT('Stock saved and confirmed by shop computer: ',
+              'تم حفظ المخزون وتأكيده من كمبيوتر المحل: ') + date, 'ok');
+            return;
+          }
+          var r = (cmd && live.commandResult)
+            ? live.commandResult(cmd.commandKey) : null;
+          if (r && r.status === 'applied') {
+            var st = local();
+            if (st.stockReceive && st.stockReceive.pendingDates) {
+              delete st.stockReceive.pendingDates[date];
+              if (st.stockReceive.pendingMeta)
+                delete st.stockReceive.pendingMeta[date];
+              saveLocal(st);
+            }
+            msg(ooT('Stock saved and confirmed by shop computer: ',
+              'تم حفظ المخزون وتأكيده من كمبيوتر المحل: ') + date, 'ok');
+            return;
+          }
+          if (r && r.status === 'rejected') {
+            msg(ooT('Saved on this phone — shop computer has not accepted it yet. It will retry automatically; do not clear app data.',
+              'تم الحفظ على هذا الهاتف — لم يقبله كمبيوتر المحل بعد. ستتم إعادة المحاولة تلقائياً؛ لا تمسح بيانات التطبيق.'), 'err');
+            return;
+          }
+          if (++tries > 20) return;
+          setTimeout(function () {
+            var p = live.refreshCommands ? live.refreshCommands()
+              : Promise.resolve();
+            p.then(function () {
+              return live.syncCatalog ? live.syncCatalog() : null;
+            }).then(check, check);
+          }, 3000);
+        })();
       }
       function shopName() {
         var cat = live.client.cachedCatalog();
@@ -3521,10 +3888,33 @@
           (ar ? 'إضافة المخزون تتزامن مع تقرير مخزون المدير. تنزيل PDF للمدير فقط.'
               : 'Added stock syncs to the Admin stock report. PDF download is Admin only.') +
           '</p>'));
+      /* Unsaved typed quantities survive redraws (audit bug 19):
+         search / date / legacy-load / language rebuild the rows,
+         so capture inputs into a per-date draft first. */
+      var stockDrafts = {}, stockRenderedDate = null;
+      function captureStockDraft() {
+        if (!stockRenderedDate) return;
+        var rowsEl = document.getElementById('admStockRows');
+        if (!rowsEl) return;
+        var draft = stockDrafts[stockRenderedDate] ||
+          (stockDrafts[stockRenderedDate] = {});
+        rowsEl.querySelectorAll('[data-stock-input="1"]').forEach(
+          function (inp) {
+            if (inp.dataset.stockItem)
+              draft[inp.dataset.stockItem] = inp.value;
+          });
+      }
       function draw() {
+        captureStockDraft();
         var state = stockState();
         var date = val('admStockDate') || todayLocal();
-        var dayData = state.records[date] || {};
+        stockRenderedDate = date;
+        var dayData = Object.assign({}, state.records[date] || {});
+        var draft = stockDrafts[date] || {};
+        Object.keys(draft).forEach(function (item) {
+          if (draft[item] === '') delete dayData[item];
+          else dayData[item] = draft[item];
+        });
         var q = (val('admStockSearch') || '').toLowerCase();
         var threshold = state.threshold || 5;
         var totalItems = 0, lowCount = 0;
@@ -3546,18 +3936,20 @@
               '<span style="font-size:14px;font-weight:700;flex:1;">' +
               esc(item) + (low ? ' ⚠' : '') + '</span>' +
               '<input type="number" data-stock-input="1" data-stock-index="' +
-              idx + '" value="' + (v !== '' ? esc(v) : '') +
+              idx + '" data-stock-item="' + esc(item) + '" value="' +
+              (v !== '' ? esc(v) : '') +
               '" placeholder="0" min="0" step="1" inputmode="numeric" ' +
               '' +
               'style="width:82px;padding:8px;text-align:center;font-weight:900;' +
               'color:#7a1226;"></div>';
           }).join('');
         document.getElementById('admStockSummary').innerHTML =
-          'Items: <b>' + totalItems + '</b>' +
-          '<span style="margin-left:15px;">Low: <b style="color:#c0392b;">' +
-          lowCount + '</b></span>';
+          ooT('Items: ', 'الأصناف: ') + '<b>' + totalItems + '</b>' +
+          '<span style="margin-left:15px;">' + ooT('Low: ', 'منخفض: ') +
+          '<b style="color:#c0392b;">' + lowCount + '</b></span>';
       }
       if (!admin) draw();
+      resendStockPending();
       legacyReports().then(function (legacy) {
         if (!legacy || !legacy.stockRecords) return;
         var st = local();
@@ -3573,13 +3965,13 @@
       if (_save) _save.onclick = function () {
         var date = val('admStockDate');
         if (!date) { msg(ar ? 'اختر التاريخ أولاً' : 'Select Date first!', 'err'); return; }
+        captureStockDraft();
         var state = stockState();
         var nextDay = Object.assign({}, state.records[date] || {});
         var errors = [];
-        el.querySelectorAll('[data-stock-input="1"]').forEach(function (inp) {
-          var item = state.headers[Number(inp.dataset.stockIndex)];
-          if (!item) return;
-          var raw = inp.value.trim();
+        var draft = stockDrafts[date] || {};
+        Object.keys(draft).forEach(function (item) {
+          var raw = String(draft[item]).trim();
           if (raw !== '' && !/^\d+$/.test(raw)) { errors.push(item); return; }
           if (raw !== '' && Number(raw) > 0) nextDay[item] = Number(raw);
           else delete nextDay[item];
@@ -3592,58 +3984,22 @@
         });
         if (hasAny) state.records[date] = nextDay;
         else delete state.records[date];
-        saveLocalStock(state, date);
+        var stored = saveLocalStock(state, date);
         addAudit('stock.receive', { date: date });
-        send('stock.add', { kind: 'stock-receive', date: date,
+        var cmd = send('stock.add', { kind: 'stock-receive', date: date,
           entries: hasAny ? nextDay : {} });
-        msg((ar ? 'حُفظ لتاريخ ' : 'Saved for ') + date +
-          (ar ? '. يمكنك تعديل هذا التاريخ في أي وقت.'
-              : '. You can edit this date anytime.'), 'ok');
+        delete stockDrafts[date];
+        if (stored === false) {
+          /* saveLocal already warned plainly; command still sent. */
+        } else if (!cmd) {
+          msg(ooT('Saved on this phone — sending to the shop computer…',
+            'تم الحفظ على هذا الهاتف — جارٍ الإرسال إلى كمبيوتر المحل…'), 'err');
+        } else {
+          msg(ooT('Saved on this phone — sending to the shop computer…',
+            'تم الحفظ على هذا الهاتف — جارٍ الإرسال إلى كمبيوتر المحل…'), 'ok');
+          watchStockConfirm(date, cmd);
+        }
         draw();
-      };
-      if (false) document.getElementById('admStockNew').onclick = function () {
-        openSub(ar ? 'إضافة صنف مخزون' : 'Add Stock Item', '', function (el2) {
-          var state = stockState();
-          el2.insertAdjacentHTML('beforeend',
-            field(ar ? 'اسم الصنف' : 'Item Name', 'admStockNewName', '',
-              'text', 'placeholder="Item Name"') +
-            '<div class="admBtns one"><button class="admBtn primary" ' +
-            'id="admStockNewAdd">' + (ar ? 'إضافة صنف' : 'Add Item') +
-            '</button></div><div id="admStockHeaderList" ' +
-            'style="margin-top:14px;"></div>');
-          function drawHeaders() {
-            var st2 = stockState();
-            document.getElementById('admStockHeaderList').innerHTML =
-              st2.headers.map(function (h, i) {
-                return '<div class="admRow"><div class="admGrow"><b>' +
-                  esc(h) + '</b></div>' +
-                  '<button class="admBtn small danger" data-stock-del="' + i +
-                  '">' + t('del') + '</button></div>';
-              }).join('');
-            el2.querySelectorAll('[data-stock-del]').forEach(function (b) {
-              b.onclick = function () {
-                var st3 = stockState();
-                var removed = st3.headers.splice(Number(b.dataset.stockDel), 1)[0];
-                saveLocalStock(st3, null);
-                send('stock.add', { kind: 'stock-header-delete',
-                  name: removed });
-                drawHeaders();
-              };
-            });
-          }
-          drawHeaders();
-          document.getElementById('admStockNewAdd').onclick = function () {
-            var name = val('admStockNewName').trim();
-            var st4 = stockState();
-            if (name && st4.headers.indexOf(name) < 0) {
-              st4.headers.push(name);
-              saveLocalStock(st4, null);
-              send('stock.add', { kind: 'stock-header-add', name: name });
-              msg(ar ? 'أُضيف الصنف' : 'Item Added!', 'ok');
-              drawHeaders();
-            }
-          };
-        });
       };
       document.getElementById('admStockSheet').onclick = function () {
         openSub(ar ? 'جدول المخزون الشهري' : 'Monthly Stock Sheet', '',
@@ -3657,8 +4013,9 @@
               '<div style="margin:-2px 0 10px;padding:8px 10px;border:1px ' +
               'solid rgba(229,193,88,.5);border-radius:10px;color:#7a5a00;' +
               'background:rgba(229,193,88,.12);font-size:12px;">' +
-              'Lifetime archive: choose any month to view all saved ' +
-              'stock entries for that month.</div>' +
+              ooT('Lifetime archive: choose any month to view all saved stock entries for that month.',
+                'أرشيف دائم: اختر أي شهر لعرض كل إدخالات المخزون المحفوظة لذلك الشهر.') +
+              '</div>' +
               '<div style="overflow-x:auto;background:#fff;border-radius:10px;' +
               'padding:6px;" id="admStockSheetBody"></div>' +
               (admin
@@ -3706,7 +4063,7 @@
               var state = stockState();
               copyText(SR.whatsappText(state.headers, state.records,
                 val('admStockMonth') || month, shopName()),
-                'Stock report copied!');
+                ooT('Stock report copied!', 'تم نسخ تقرير المخزون!'));
             };
             document.getElementById('admStockWhatsApp').onclick = function () {
               var state = stockState();
@@ -3733,23 +4090,50 @@
         var fromCat = OR.unpack(cat && cat.stock && cat.stock.ownerReports);
         var cached = local().legacyOwner;
         if (cached) fromCat = OR.mergeImport(fromCat, cached).rows;
-        /* Union merge: catalog + Legacy Dec 1-13 + every local cashier
-           row. A local day (e.g. Dec 14) must never hide old reports;
-           local row wins only its own date. Nothing is deleted. */
+        /* Newer wins (audit bug 9): a local row shadows the catalog
+           ONLY while it is pending on this phone or strictly newer
+           (updatedAt) than the catalog row. A correction saved on
+           the computer / another phone therefore shows here instead
+           of stale local figures forever. Nothing is deleted. */
         var rows = fromCat.slice();
         var pend = local().ownerReport || null;
+        var pendDates = (pend && pend.pendingDates) || {};
         ((pend && pend.rows) || []).forEach(function (localRow) {
-          if (localRow && localRow.date) rows = OR.upsert(rows, localRow);
+          if (!localRow || !localRow.date) return;
+          var catRow = rows.find(function (r) {
+            return r.date === localRow.date;
+          });
+          if (!catRow || pendDates[localRow.date] ||
+              (Number(localRow.updatedAt) || 0) >
+                (Number(catRow.updatedAt) || 0))
+            rows = OR.upsert(rows, localRow);
         });
         return rows;
       }
       function saveLocalOwner(rows, pendingDate) {
         var st = local();
         var pend = st.ownerReport || { pendingDates: {} };
-        pend.rows = rows;
         pend.pendingDates = pend.pendingDates || {};
         if (pendingDate) pend.pendingDates[pendingDate] = 1;
-        st.ownerReport = pend; saveLocal(st);
+        /* Store only pending / newer-than-catalog rows locally
+           (audit bug 9): the whole union shadowed corrections. */
+        var catRows = [];
+        try {
+          catRows = OR.unpack(
+            (live.client.cachedCatalog() || {}).stock &&
+            live.client.cachedCatalog().stock.ownerReports);
+        } catch (e) {}
+        pend.rows = (rows || []).filter(function (r) {
+          if (!r || !r.date) return false;
+          if (pend.pendingDates[r.date]) return true;
+          var catRow = catRows.find(function (x) {
+            return x.date === r.date;
+          });
+          return !catRow ||
+            (Number(r.updatedAt) || 0) > (Number(catRow.updatedAt) || 0);
+        });
+        st.ownerReport = pend;
+        return saveLocal(st);
       }
       function shopName() {
         var cat = live.client.cachedCatalog();
@@ -3778,7 +4162,6 @@
       function reconcileOwnerPending() {
         var pendDates = ownerPending();
         var dates = Object.keys(pendDates);
-        if (!dates.length) return;
         var catRows = catalogOwnerRows();
         var localRows = (local().ownerReport || {}).rows || [];
         var changed = false;
@@ -3790,10 +4173,23 @@
             delete pendDates[d]; changed = true;
           }
         });
+        /* Prune stored local rows the catalog has caught up with
+           (old whole-union saves), keeping pending/newer rows. */
+        var kept = localRows.filter(function (r) {
+          if (!r || !r.date) return false;
+          if (pendDates[r.date]) return true;
+          var catRow = catRows.find(function (x) {
+            return x.date === r.date;
+          });
+          return !catRow ||
+            (Number(r.updatedAt) || 0) > (Number(catRow.updatedAt) || 0);
+        });
+        if (kept.length !== localRows.length) changed = true;
         if (changed) {
           var st = local();
           st.ownerReport = st.ownerReport || {};
           st.ownerReport.pendingDates = pendDates;
+          st.ownerReport.rows = kept;
           saveLocal(st);
         }
       }
@@ -3815,7 +4211,8 @@
             { kind: 'owner-report', date: d, report: row });
         });
       }
-      el.insertAdjacentHTML('beforeend', OR.formHTML('admOwner', admin, { adminPdf: true }));
+      el.insertAdjacentHTML('beforeend', OR.formHTML('admOwner', admin,
+        { adminPdf: true, lang: ui.getLang() }));
       function fieldEl(key) {
         return document.getElementById('admOwner-' + key);
       }
@@ -3843,25 +4240,62 @@
           OR.money(c.totalCash);
         return c;
       }
-      function loadDate(date) {
+      /* Unsaved typed figures survive redraws (audit bug 19):
+         per-date draft captured on input / date change, restored
+         when the date is shown again; legacy-load never wipes. */
+      var ownerDrafts = {}, ownerRenderedDate = null;
+      function captureOwnerDraft() {
+        if (admin || !ownerRenderedDate) return;
+        var draft = {};
+        OR.FIELDS.forEach(function (k) {
+          var f = fieldEl(k);
+          if (f) draft[k] = f.value;
+        });
+        ownerDrafts[ownerRenderedDate] = draft;
+      }
+      function ownerDirty() {
+        if (admin || !ownerRenderedDate) return false;
+        var row = ownerRows().find(function (r) {
+          return r.date === ownerRenderedDate;
+        });
+        return OR.FIELDS.some(function (k) {
+          var f = fieldEl(k);
+          var typed = f ? (parseFloat(f.value) || 0) : 0;
+          var saved = row ? (Number(row[k]) || 0) : 0;
+          return typed !== saved;
+        });
+      }
+      function loadDate(date, preserveTyped) {
+        if (!preserveTyped) captureOwnerDraft();
         var row = ownerRows().find(function (r) { return r.date === date; });
         adminRow = row || null;
-        if (!admin) OR.FIELDS.forEach(function (k) {
-          fieldEl(k).value = row && row[k] != null ? row[k] : '';
-        });
+        ownerRenderedDate = date;
+        if (!admin) {
+          /* A typed draft for this date wins over the saved row
+             until Save; otherwise the saved row loads. */
+          var draft = ownerDrafts[date];
+          OR.FIELDS.forEach(function (k) {
+            fieldEl(k).value = draft && draft[k] !== undefined
+              ? draft[k]
+              : (row && row[k] != null ? row[k] : '');
+          });
+        }
         reconcileOwnerPending();
         document.getElementById('admOwner-note').textContent =
           ownerPending()[date]
             ? ooT('Saved on this phone — sending to the shop computer…',
                 'تم الحفظ على هذا الهاتف — جارٍ الإرسال إلى كمبيوتر المحل…')
             : row
-              ? 'Saved report loaded: ' + date
-              : 'No saved report for ' + date + (admin
-                ? '. Cashiers enter the daily report.'
-                : '. Enter figures and tap Save Daily.');
+              ? ooT('Saved report loaded: ', 'تم تحميل التقرير المحفوظ: ') + date
+              : ooT('No saved report for ', 'لا تقرير محفوظ لـ ') + date +
+                (admin
+                  ? ooT('. Cashiers enter the daily report.',
+                      '. الكاشير يدخل التقرير اليومي.')
+                  : ooT('. Enter figures and tap Save Daily.',
+                      '. أدخل الأرقام واضغط حفظ اليومي.'));
         var listEl = document.getElementById('admOwner-daily-list');
         if (listEl) {
-          listEl.innerHTML = OR.dailyListHTML(ownerRows(), date);
+          listEl.innerHTML = OR.dailyListHTML(ownerRows(), date, ui.getLang());
           listEl.querySelectorAll('[data-owner-list-day]').forEach(function (b) {
             b.onclick = function () {
               dateEl.value = b.dataset.ownerListDay;
@@ -3877,11 +4311,17 @@
       legacyReports().then(function (legacy) {
         if (!legacy || !legacy.ownerReportsByDate) return;
         var st = local(); st.legacyOwner = legacy.ownerReportsByDate;
-        saveLocal(st); loadDate(dateEl.value);
+        saveLocal(st);
+        captureOwnerDraft();
+        loadDate(dateEl.value, true);
         if (redrawMonth && document.getElementById('admOwnerMonthBody')) redrawMonth();
       });
       dateEl.onchange = function () { loadDate(dateEl.value); };
-      if (!admin) OR.FIELDS.forEach(function (k) { fieldEl(k).oninput = recalc; });
+      if (!admin) OR.FIELDS.forEach(function (k) {
+        fieldEl(k).oninput = function () {
+          captureOwnerDraft(); recalc();
+        };
+      });
       function watchOwnerConfirm(date, cmd) {
         var tries = 0;
         (function check() {
@@ -3897,6 +4337,24 @@
           }
           var r = (cmd && live.commandResult)
             ? live.commandResult(cmd.commandKey) : null;
+          if (r && r.status === 'applied') {
+            /* Computer applied = confirmed (audit bug 18): clear
+               pending now instead of 'sending…' for 60s+ waiting
+               for the catalog round trip. The local row stays
+               (newer than catalog) until the catalog catches up. */
+            var st = local();
+            if (st.ownerReport && st.ownerReport.pendingDates) {
+              delete st.ownerReport.pendingDates[date];
+              saveLocal(st);
+            }
+            var noteA = document.getElementById('admOwner-note');
+            if (noteA && dateEl.value === date) noteA.textContent =
+              ooT('Saved report confirmed by shop computer: ',
+                'تم تأكيد التقرير من كمبيوتر المحل: ') + date;
+            msg(ooT('Daily report saved: ', 'تم حفظ التقرير اليومي: ') +
+              date, 'ok');
+            return;
+          }
           if (r && r.status === 'rejected') {
             var note2 = document.getElementById('admOwner-note');
             if (note2 && dateEl.value === date) note2.textContent =
@@ -3926,14 +4384,17 @@
         var row = OR.normalize(Object.assign({}, formValues(), {
           date: date, createdAt: (old && old.createdAt) || now,
           updatedAt: now, timestamp: now, savedBy: user.name || '' }));
-        saveLocalOwner(OR.upsert(ownerRows(), row), date);
+        var stored = saveLocalOwner(OR.upsert(ownerRows(), row), date);
+        delete ownerDrafts[date];
         addAudit('owner-report.save', { date: date });
         var cmd = send('stock.add',
           { kind: 'owner-report', date: date, report: row });
         var note = document.getElementById('admOwner-note');
-        if (note) note.textContent =
-          ooT('Saved on this phone — sending to the shop computer…',
-            'تم الحفظ على هذا الهاتف — جارٍ الإرسال إلى كمبيوتر المحل…');
+        if (note) note.textContent = stored === false
+          ? ooT('Not saved on this phone — storage is full. Sending to the shop computer…',
+              'لم يُحفظ على هذا الهاتف — التخزين ممتلئ. جارٍ الإرسال إلى كمبيوتر المحل…')
+          : ooT('Saved on this phone — sending to the shop computer…',
+              'تم الحفظ على هذا الهاتف — جارٍ الإرسال إلى كمبيوتر المحل…');
         watchOwnerConfirm(date, cmd);
         return row;
       }
@@ -3942,26 +4403,37 @@
       };
       resendOwnerPending();
       function dailyRow() {
-        /* Copy / WhatsApp / PDF save first (cashier): a copied
-           report must never be the only copy (Dec 14-15). Admin
-           stays view-only and copies the saved row as before. */
-        if (!admin) {
-          var hasFigures = OR.FIELDS.some(function (k) {
-            return (parseFloat(fieldEl(k).value) || 0) !== 0;
-          });
-          if (hasFigures) {
-            var saved = saveDaily();
-            if (saved) return saved;
-          }
+        /* Copy / WhatsApp / PDF save first (cashier, audit bug 18):
+           even all-zero figures save first, and an invalid date
+           aborts instead of copying an unsaved report. Admin stays
+           view-only and copies the saved row; invalid date aborts
+           there too. Returns null = do not proceed. */
+        if (!OR.validDate(dateEl.value)) {
+          msg(ooT('Select Date first!', 'اختر التاريخ أولاً!'), 'err');
+          return null;
         }
-        return OR.normalize(Object.assign({}, formValues(),
-          { date: dateEl.value || OR.todayRiyadh() }));
+        if (!admin) return saveDaily();
+        var row = ownerRows().find(function (r) {
+          return r.date === dateEl.value;
+        });
+        return row || OR.normalize(Object.assign({}, formValues(),
+          { date: dateEl.value }));
+      }
+      function saveFirstIfDirty() {
+        /* Monthly outputs include today's typed figures only after
+           saving them first (cashier); clean form = no new save. */
+        if (admin || !ownerDirty()) return true;
+        return !!saveDaily();
       }
       if (document.getElementById('admOwnerCopy')) document.getElementById('admOwnerCopy').onclick = function () {
-        copyText(OR.dailyText(dailyRow()), 'Report copied!');
+        var row = dailyRow();
+        if (row) copyText(OR.dailyText(row),
+          ooT('Report copied!', 'تم نسخ التقرير!'));
       };
       if (document.getElementById('admOwnerWhatsApp')) document.getElementById('admOwnerWhatsApp').onclick = function () {
-        var text = OR.dailyText(dailyRow()); /* exact screenshot format + emoji */
+        var row = dailyRow();
+        if (!row) return;
+        var text = OR.dailyText(row); /* exact screenshot format + emoji */
         window.open('https://wa.me/?text=' + encodeURIComponent(text),
           '_blank');
       };
@@ -3969,6 +4441,7 @@
         try {
           var date = dateEl.value || OR.todayRiyadh();
           var row = dailyRow(); /* cashier PDF also saves first */
+          if (!row) return;
           var bytes = OR.pdfBytes([row], date, false, shopName());
           var name = 'Owner-Daily-' + date + '.pdf';
           live.savePdfFile(name, bytes, false);
@@ -3977,7 +4450,7 @@
         } catch (e) { msg(t('sendFailed'), 'err'); }
       };
       document.getElementById('admOwnerMonthly').onclick = function () {
-        openSub('Monthly Owner Report', '', function (el2) {
+        openSub(ooT('Monthly Owner Report', 'تقرير المالك الشهري'), '', function (el2) {
           var month = OR.todayRiyadh().slice(0, 7);
           el2.insertAdjacentHTML('beforeend',
             '<input type="month" id="admOwnerMonth" value="' + month +
@@ -3991,20 +4464,24 @@
             '<button class="admBtn" id="admOwnerMonthShare">' +
             t('share') + '</button>' +
             '<button class="admBtn" id="admOwnerMonthWhatsApp">WhatsApp</button>' +
-            '<button class="admBtn" id="admOwnerMonthCopy">Copy</button>' +
-            '</div><p class="muted">Month-end: tap Share and send the ' +
-            'PDF to the owner. Print is on the shop computer ' +
-            '(Admin &gt; Owner Report).</p>'));
+            '<button class="admBtn" id="admOwnerMonthCopy">' +
+            ooT('Copy', 'نسخ') + '</button>' +
+            '</div><p class="muted">' + ooT(
+              'Month-end: tap Share and send the PDF to the owner. Print is on the shop computer (Admin > Owner Report).',
+              'نهاية الشهر: اضغط مشاركة وأرسل PDF إلى المالك. الطباعة على كمبيوتر المحل (المدير > تقرير المالك).') +
+            '</p>'));
           function drawMonth() {
             var mVal = val('admOwnerMonth') || month;
             var rows = OR.monthRows(ownerRows(), mVal);
             document.getElementById('admOwnerMonthStatus').textContent =
               rows.length
-                ? 'Saved days: ' + rows.length + ' · ' + mVal +
-                  '. Reports are never deleted.'
-                : 'No saved reports for ' + mVal + '.';
+                ? ooT('Saved days: ', 'الأيام المحفوظة: ') + rows.length +
+                  ' · ' + mVal + ooT('. Reports are never deleted.',
+                    '. التقارير لا تُحذف أبداً.')
+                : ooT('No saved reports for ', 'لا تقارير محفوظة لـ ') +
+                  mVal + '.';
             var body = document.getElementById('admOwnerMonthBody');
-            body.innerHTML = OR.monthlyHTML(ownerRows(), mVal);
+            body.innerHTML = OR.monthlyHTML(ownerRows(), mVal, ui.getLang());
             body.querySelectorAll('[data-owner-day]').forEach(function (b) {
               b.onclick = function () {
                 back();
@@ -4020,6 +4497,7 @@
           });
           document.getElementById('admOwnerMonth').onchange = drawMonth;
           function saveMonthPdf(share) {
+            if (!saveFirstIfDirty()) return;
             try {
               var mVal = val('admOwnerMonth') || month;
               var rows = OR.monthRows(ownerRows(), mVal);
@@ -4038,10 +4516,13 @@
             saveMonthPdf(true);
           };
           if (document.getElementById('admOwnerMonthCopy')) document.getElementById('admOwnerMonthCopy').onclick = function () {
+            if (!saveFirstIfDirty()) return;
             var mVal = val('admOwnerMonth') || month;
-            copyText(OR.monthlyText(ownerRows(), mVal), 'Monthly report copied!');
+            copyText(OR.monthlyText(ownerRows(), mVal),
+              ooT('Monthly report copied!', 'تم نسخ التقرير الشهري!'));
           };
           if (document.getElementById('admOwnerMonthWhatsApp')) document.getElementById('admOwnerMonthWhatsApp').onclick = function () {
+            if (!saveFirstIfDirty()) return;
             var mVal = val('admOwnerMonth') || month;
             window.open('https://wa.me/?text=' +
               encodeURIComponent(OR.monthlyText(ownerRows(), mVal)), '_blank');
@@ -4284,6 +4765,9 @@
               pinVerifier(pin, payload.name, payload.role).then(function (v) {
                 payload.pinVerifier = v;
                 finish();
+              }).catch(function () {
+                msg(ooT('PIN could not be saved — try again.',
+                  'تعذر حفظ الرقم السري — حاول مجدداً.'), 'err');
               });
             } else finish();
           };
@@ -4313,6 +4797,9 @@
             destructive('Admin PIN', function () {
               pinVerifier(pin, 'Admin', 'admin').then(function (v) {
                 send('change-admin-pin', { pinVerifier: v }, { pinConfirmed: true });
+              }).catch(function () {
+                msg(ooT('PIN could not be saved — try again.',
+                  'تعذر حفظ الرقم السري — حاول مجدداً.'), 'err');
               });
             });
           };
@@ -4354,8 +4841,10 @@
         '<button class="admBtn" id="admSyncNow">Sync now</button></div>' +
         '<h2 style="margin-top:18px">Pairing</h2>' +
         '<p class="muted">Device: ' + esc(live.client.deviceId) + '<br>' +
-        (pairing ? 'Paired with shop computer (' + esc(pairing.shopId) + ')'
-                 : 'Not paired yet — pairing opens with the Firebase deployment (Admin setup, one time).') +
+        (pairing ? ooT('Paired with shop computer (', 'مرتبط بكمبيوتر المحل (') +
+            esc(pairing.shopId) + ')'
+                 : ooT('Not paired yet — enter the pairing code from the shop computer (Admin setup, one time).',
+                     'غير مرتبط بعد — أدخل رمز الربط من كمبيوتر المحل (إعداد المدير، مرة واحدة).')) +
         '<br>Catalog: ' + (cat ? 'v' + cat.version + ' from shop computer' : 'bundled sample until first sync') +
         '<br>Pending orders: ' + live.client.outbox().length +
         ' · Pending Admin changes: ' + live.client.commandOutbox().length +
@@ -4398,9 +4887,38 @@
         });
       };
       document.getElementById('admPairBtn').onclick = function () {
-        live.pair(val('admPairCode')).then(function (r) {
-          if (r.ok) { msg(ooT('Paired', 'تم الربط'), 'ok'); renderPage(RENDER.settings); }
-          else msg(ooT('Pairing is not wired yet — it opens with the Firebase deployment.', 'الربط غير مفعّل بعد — يفتح مع نشر Firebase.'), 'err');
+        var btn = document.getElementById('admPairBtn');
+        if (btn.disabled) return;
+        var code = val('admPairCode').trim();
+        if (!/^\d{8}$/.test(code)) {
+          msg(ooT('Enter the 8-digit pairing code from the shop computer.',
+            'أدخل رمز الربط من 8 أرقام من كمبيوتر المحل.'), 'err');
+          return;
+        }
+        btn.disabled = true;
+        live.pair(code).then(function (r) {
+          btn.disabled = false;
+          if (r && r.ok) {
+            msg(ooT('Paired', 'تم الربط'), 'ok');
+            renderPage(RENDER.settings);
+          } else {
+            var reason = (r && r.reason) || '';
+            msg(reason === 'rejected'
+              ? ooT('Pairing rejected on the shop computer.',
+                  'رُفض الربط على كمبيوتر المحل.')
+              : reason === 'pairing-timeout'
+                ? ooT('Pairing timed out — approve it on the shop computer, then try again.',
+                    'انتهت مهلة الربط — وافق عليه على كمبيوتر المحل ثم حاول مجدداً.')
+                : reason === 'storage-full'
+                  ? ooT('Not saved on this phone — storage is full.',
+                      'لم يُحفظ على هذا الهاتف — التخزين ممتلئ.')
+                  : ooT('Pairing failed', 'فشل الربط') +
+                    (reason ? ' (' + reason + ')' : ''), 'err');
+          }
+        }).catch(function (e) {
+          btn.disabled = false;
+          msg(ooT('Pairing failed', 'فشل الربط') +
+            (e && e.message ? ' (' + e.message + ')' : ''), 'err');
         });
       };
     },
@@ -4834,7 +5352,13 @@
     if (window.MutationObserver && document.body) {
       obs = new MutationObserver(function (muts) {
         muts.forEach(function (m) {
-          if (pending.length > 4000) return;
+          /* Huge render: coalesce to one body walk instead of
+             dropping nodes (audit bug 35 — dropped nodes left
+             mixed EN/AR on screen). */
+          if (pending.length > 4000) {
+            pending = document.body ? [document.body] : pending;
+            return;
+          }
           if (m.type === 'childList') m.addedNodes.forEach(function (n) { pending.push(n); });
           else pending.push(m.target);
         });
@@ -4844,7 +5368,7 @@
     }
     return { applyAll: applyAll, translate: translate };
   }
-  window.__cngLangEngine = cngLangEngine({"Cup and Go POS System":"نظام نقاط بيع كوب أند جو","Coffee starts with a small seed.":"تبدأ القهوة بحبة صغيرة.","— Then it is made into a cup.":"— ثم تُصنع كوباً.","— Accompanying you all the time.":"— ترافقك طوال الوقت.","— From Cup And Go.":"— من كوب أند جو.","— Since 2025 · Saudi Arabia.":"— منذ 2025 · السعودية.","Developer by Mohammad Ashik":"تطوير محمد عاشق","Coffee starts with a small seed":"تبدأ القهوة بحبة صغيرة","Then it is made into a cup · Accompanying you all the time.":"ثم تُصنع كوباً · ترافقك طوال الوقت.","From Cup And Go · Since 2025 · Saudi Arabia.":"من كوب أند جو · منذ 2025 · السعودية.","Employee password = Sale, Stock & Delivery  •  Admin password = Full access":"كلمة مرور الموظف = بيع ومخزون وتوصيل  •  كلمة مرور المدير = صلاحية كاملة","Sample only — Employee: 1111  •  Admin: 1234  (Admin will set the real passwords)":"تجريبي فقط — الموظف: 1111  •  المدير: 1234  (المدير سيحدد كلمات المرور الحقيقية)","Mobile":"الجوال","Online orders":"الطلبات الإلكترونية","Online Orders":"الطلبات الإلكترونية","● Online • Local saved":"● متصل • محفوظ محلياً","● Offline • Sale continues":"● غير متصل • البيع مستمر","Accept + Print • Ready":"قبول + طباعة • جاهز","Receipt by number / date — print again":"إيصال بالرقم / التاريخ — طباعة مجدداً","Monthly Stock Sheet":"جدول المخزون الشهري","Stock Receive — add sweets":"استلام المخزون — إضافة حلويات","Stock Receive — sweets only":"استلام المخزون — حلويات فقط","Owner Report":"تقرير المالك","View, print, monthly":"عرض وطباعة وشهري","Date / Day Close":"التاريخ / إغلاق اليوم","OPEN":"مفتوح","LOCKED":"مقفل","Orders, money, invoices — report only":"الطلبات والمبالغ والفواتير — تقرير فقط","Online Report":"تقرير الطلبات الإلكترونية","Last Receipt":"آخر إيصال","Admin":"المدير","Search":"بحث","Print Shop":"طباعة المحل","Print Delivery":"طباعة التوصيل","Print Shop + Delivery":"طباعة المحل + التوصيل","Business day:":"يوم العمل:","• Status:":"• الحالة:","Close Day":"إغلاق اليوم","Language":"اللغة","Menu":"القائمة","Close":"إغلاق","Back":"رجوع","Hafar Al-Batin":"حفر الباطن","Items ON / OFF":"تشغيل / إيقاف الأصناف","On-screen keyboard":"لوحة المفاتيح","History date":"تاريخ السجل","Wrong password":"كلمة مرور خاطئة","Owner Unlocked — Tap to Lock":"تم فتح منطقة المالك — اضغط للقفل","Lock Owner Area":"قفل منطقة المالك","Logged in as":"مسجل الدخول باسم","Welcome":"مرحباً","Welcome Back":"مرحباً بعودتك","OPENING SALE PAGE":"جارٍ فتح صفحة البيع","No items":"لا توجد أصناف","Cash covers the total — tap CASH":"النقد يغطي المجموع — اضغط نقداً","Bill held — tap Hold again to bring back":"تم تعليق الفاتورة — اضغط تعليق مجدداً لإرجاعها","Drawer kick sent to printer hook — opens on shop computer":"تم إرسال أمر فتح الدرج — يفتح على كمبيوتر المحل","Raw Stock":"المخزون الخام","Cups, coffee, 7Up, Mojito and other raw materials. Write quantity, tap Add. Low stock only warns — sale never stops.":"الأكواب والقهوة و7Up والموهيتو ومواد خام أخرى. اكتب الكمية واضغط إضافة. النقص تنبيه فقط — البيع لا يتوقف أبداً.","Add Stock":"إضافة مخزون","Low at":"الحد الأدنى","pcs":"حبة","+ Add":"+ إضافة","Out — order soon":"نفد — اطلب قريباً","Paper Cups":"أكواب ورقية","Cup Lids":"أغطية أكواب","Straws":"مصاصات","Milk":"حليب","Sugar":"سكر","Mojito Mix":"خلطة موهيتو","bottle":"قارورة","Ice":"ثلج","Chocolate":"شوكولاتة","Add New Raw Item":"إضافة مادة خام جديدة","Unit":"الوحدة","kg":"كجم","ml":"مل","box":"علبة","pack":"عبوة","carton":"كرتون","Custom unit (optional)":"وحدة مخصصة (اختياري)","Quantity":"الكمية","Cups":"أكواب","Cleaning":"تنظيف","Delivery fuel":"وقود التوصيل","Coffee":"قهوة","Lifetime archive: choose any month to view all saved stock entries for that month.":"أرشيف دائم: اختر أي شهر لعرض كل إدخالات المخزون المحفوظة لذلك الشهر.","Monthly Stock Report -":"تقرير المخزون الشهري -","Day":"اليوم","TOTAL":"المجموع","ITEM WISE TOTAL:":"مجموع كل صنف:","Total Days:":"مجموع الأيام:","Total Items:":"مجموع الأصناف:","Save":"حفظ","Add stock: write quantity, tap Add — stock increases and saves on this computer.":"إضافة مخزون: اكتب الكمية واضغط إضافة — يزيد المخزون ويُحفظ على هذا الكمبيوتر.","Stock added:":"تمت إضافة المخزون:","Summary":"الملخص","Items:":"الأصناف:","Low:":"منخفض:","Add stock — syncs to the Admin stock report. PDF is Admin only.":"أضف المخزون — يتزامن مع تقرير مخزون المدير. PDF للمدير فقط.","Item Name":"اسم الصنف","Add Stock Item":"إضافة صنف مخزون","Add Item":"إضافة صنف","Item Added!":"تمت إضافة الصنف!","Lifetime archive: choose any month to view all saved":"أرشيف دائم: اختر أي شهر لعرض كل المحفوظ","stock entries for that month.":"إدخالات المخزون لذلك الشهر.","Month-end: tap Share and send the PDF to the owner.":"نهاية الشهر: اضغط مشاركة وأرسل PDF إلى المالك.","PDF download is Admin only.":"تنزيل PDF للمدير فقط.","Stock report copied!":"تم نسخ تقرير المخزون!","Added stock syncs to the Admin stock report. PDF download is Admin only.":"المخزون المضاف يتزامن مع تقرير مخزون المدير. تنزيل PDF للمدير فقط.","Sale Today":"مبيعات اليوم","Extra & Cup Sales":"المبيعات الإضافية والأكواب","Total Expenses:":"مجموع المصروفات:","Total Cash:":"مجموع النقد:","Daily Reports":"التقارير اليومية","No saved daily reports yet.":"لا توجد تقارير يومية محفوظة بعد.","View only — cashiers enter and save the daily report.":"عرض فقط — الكاشير يدخل ويحفظ التقرير اليومي.","Monthly Owner Report":"تقرير المالك الشهري","Print Daily":"طباعة اليومي","Print Monthly":"طباعة الشهري","VAT 15%":"ضريبة 15٪","Expenses":"المصروفات","Sales − Expenses":"المبيعات − المصروفات","View and print only. Daily entry is on mobile cashier.":"عرض وطباعة فقط. الإدخال اليومي على كاشير الجوال.","Select Date first!":"اختر التاريخ أولاً!","Report copied!":"تم نسخ التقرير!","Monthly report copied!":"تم نسخ التقرير الشهري!","Month-end: tap Share and send the":"نهاية الشهر: اضغط مشاركة وأرسل","PDF to the owner. Print is on the shop computer":"PDF إلى المالك. الطباعة على كمبيوتر المحل","(Admin > Owner Report).":"(المدير > تقرير المالك).","Admin: add / edit item with photo — appears same on sale screen.":"المدير: إضافة / تعديل صنف بصورة — يظهر نفسه على شاشة البيع.","+ New category":"+ فئة جديدة","Supplier VAT No (optional)":"الرقم الضريبي للمورد (اختياري)","Input VAT SAR (optional)":"ضريبة المدخلات ر.س (اختياري)","Input VAT":"ضريبة المدخلات","Admin creates every employee password here and gives it to the employee. Employee = Sale, Stock & Delivery, reports stay locked. Admin = everything.":"المدير ينشئ كلمة مرور كل موظف هنا ويعطيها للموظف. الموظف = بيع ومخزون وتوصيل، والتقارير مقفلة. المدير = كل شيء.","New employee gets his own PIN. His sales record under his name.":"الموظف الجديد له رقمه الخاص. مبيعاته تُسجل باسمه.","Employee PIN (4 digit)":"رقم الموظف (4 أرقام)","Owner only. New password works from next login and for Day Closing.":"للمالك فقط. كلمة المرور الجديدة تعمل من الدخول التالي ولإغلاق اليوم.","New Admin password (4 digit)":"كلمة مرور مدير جديدة (4 أرقام)","Admin Name":"اسم المدير","Admin name shows on Admin sales/receipts.":"اسم المدير يظهر على مبيعات وإيصالات المدير.","Admin name":"اسم المدير","Save Admin Name":"حفظ اسم المدير","Employee":"موظف","PIN":"الرقم السري","Turn Off or Delete stops that PIN immediately. Past sales and reports stay saved, never deleted.":"الإيقاف أو الحذف يوقف الرقم فوراً. المبيعات والتقارير السابقة تبقى محفوظة ولا تُحذف أبداً.","This PIN is already used — choose another":"هذا الرقم مستخدم — اختر غيره","An employee uses this PIN — choose another":"موظف يستخدم هذا الرقم — اختر غيره","Admin PIN":"رقم المدير","PINs never travel as plain text — only a salted hash is sent to the shop computer.":"الأرقام السرية لا تُرسل كنص — يُرسل تشفيرها فقط إلى كمبيوتر المحل.","Admin PIN required for this sector.":"يلزم رقم المدير لهذا القسم.","Edit Item:":"تعديل صنف:","Item saved — now on sale screen":"تم حفظ الصنف — الآن على شاشة البيع","is Active":"نشط","is Off — PIN stopped":"متوقف — تم إيقاف الرقم","Delete employee":"حذف موظف","Employee deleted:":"تم حذف الموظف:","Category editor applies on the shop computer after sync.":"محرر الفئات يطبق على كمبيوتر المحل بعد المزامنة.","Target saved":"تم حفظ الهدف","ZATCA / Legal":"هيئة الزكاة / القانوني","Printer & Drawer":"الطابعة والدرج","Auto Day Close Print":"طباعة إغلاق اليوم تلقائياً","Backup & Restore":"النسخ والاستعادة","All data stays in this computer local storage, offline.":"كل البيانات تبقى في تخزين هذا الكمبيوتر، بدون إنترنت.","E-Invoice / VAT":"الفاتورة الإلكترونية / الضريبة","VAT 15% included • Simplified Tax Invoice • 80mm":"ضريبة 15٪ شاملة • فاتورة ضريبية مبسطة • 80مم","Reset Reports":"تصفير التقارير","Receipt Settings":"إعدادات الإيصال","Start Fresh (Cutover)":"بداية جديدة (التحول)","‹ Settings":"‹ الإعدادات","‹ Online Report":"‹ تقرير الطلبات الإلكترونية","← Back":"← رجوع","Printed on every tax invoice and inside the ZATCA QR. Enter exactly as on the VAT certificate.":"يُطبع على كل فاتورة ضريبية وداخل رمز هيئة الزكاة. أدخله كما في شهادة الضريبة تماماً.","Printed on every tax invoice and inside the QR code.":"يُطبع على كل فاتورة ضريبية وداخل رمز QR.","VAT number must be 15 digits.":"الرقم الضريبي يجب أن يكون 15 رقماً.","Arabic legal name":"الاسم القانوني بالعربية","VAT number (15 digits)":"الرقم الضريبي (15 رقماً)","CR number":"رقم السجل التجاري","Save Legal Settings":"حفظ الإعدادات القانونية","Print receipt after every sale":"طباعة الإيصال بعد كل عملية بيع","Open cash drawer on Cash sale":"فتح درج النقد عند البيع نقداً","Test Printer Sound":"اختبار صوت الطابعة","Print Day Close automatically every day":"طباعة إغلاق اليوم تلقائياً كل يوم","Time":"الوقت","ON — every day at 12:00 AM the Day Close account prints automatically and the day closes. Keep the computer and printer ON.":"مفتوح — كل يوم الساعة 12:00 ص يُطبع حساب إغلاق اليوم تلقائياً ويُغلق اليوم. أبقِ الكمبيوتر والطابعة مشغلين.","Print Day Close Now (test)":"طباعة إغلاق اليوم الآن (تجربة)","Download Backup":"تنزيل نسخة احتياطية","Restore Backup":"استعادة نسخة احتياطية","Only for an empty / test state with no real sales yet. Once real invoices exist, Reset locks forever and invoices are never deleted — use Credit Note for corrections.":"فقط لحالة فارغة / تجريبية بدون مبيعات حقيقية. بعد وجود فواتير حقيقية يُقفل التصفير للأبد ولا تُحذف الفواتير أبداً — استخدم إشعار دائن للتصحيح.","Admin password (confirm)":"كلمة مرور المدير (تأكيد)","Reset All Reports":"تصفير كل التقارير","Admin can edit the shop name, address, phone and footer printed on the receipt. Invoice no, date, cashier, items, total and QR come automatically. Receipt stays short — empty lines are not printed.":"المدير يمكنه تعديل اسم المحل والعنوان والجوال والتذييل المطبوع على الإيصال. رقم الفاتورة والتاريخ والكاشير والأصناف والمجموع والرمز تأتي تلقائياً. الإيصال يبقى قصيراً — الأسطر الفارغة لا تُطبع.","Shop name":"اسم المحل","Receipt address":"عنوان الإيصال","Footer (under Thank You)":"التذييل (تحت شكراً لكم)","Save Receipt Settings":"حفظ إعدادات الإيصال","Append-only record of logins, sales, credit notes, reprints, settings, backups, restores, resets and day close. Latest 50 shown.":"سجل لا يُعدل: الدخول والمبيعات والإشعارات الدائنة وإعادة الطباعة والإعدادات والنسخ والاستعادة والتصفير وإغلاق اليوم. يعرض أحدث 50.","Download Audit CSV":"تنزيل سجل التدقيق CSV","No entries yet.":"لا توجد إدخالات بعد.","Select the backup file (.bak). All invoices and reports come into this system in Cup and Go design. Importing again replaces the imported history — nothing doubles.":"اختر ملف النسخة الاحتياطية (.bak). تأتي كل الفواتير والتقارير إلى هذا النظام بتصميم كوب أند جو. الاستيراد مجدداً يستبدل السجل المستورد — لا شيء يتضاعف.","No history imported yet.":"لم يُستورد سجل بعد.","Select File":"اختر ملف","Import History":"استيراد السجل","Launch day only: clear test sales and reports, then import the fresh backup — history and invoice numbering start from that backup. Products, settings, users, printer and phone pairing stay.":"يوم الإطلاق فقط: امسح مبيعات وتقارير التجربة ثم استورد النسخة الجديدة — يبدأ السجل وترقيم الفواتير من تلك النسخة. المنتجات والإعدادات والمستخدمون والطابعة وربط الجوال تبقى.","Start Fresh…":"بداية جديدة…","Start Fresh — are you sure?":"بداية جديدة — هل أنت متأكد؟","This clears ONLY:":"هذا يمسح فقط:","test invoices,":"فواتير التجربة،","day closings,":"إغلاقات اليوم،","After restart: Admin → Settings → History Import → select the fresh backup → Import. The first new invoice then continues from that backup’s last number.":"بعد إعادة التشغيل: المدير → الإعدادات → استيراد السجل → اختر النسخة الجديدة → استيراد. أول فاتورة جديدة تكمل من آخر رقم في تلك النسخة.","Wrong Admin PIN — nothing cleared.":"رقم مدير خاطئ — لم يُمسح شيء.","Restart the system now. After restart, import the fresh backup (Admin → Settings → History Import) before the first sale — invoice numbering continues from that backup.":"أعد تشغيل النظام الآن. بعد إعادة التشغيل استورد النسخة الجديدة (المدير → الإعدادات → استيراد السجل) قبل أول عملية بيع — ترقيم الفواتير يكمل من تلك النسخة.","No history imported yet. Use History Import on this Settings page: Select File (.bak) → Import History. Import once; it stays saved on this computer.":"لم يُستورد سجل بعد. استخدم استيراد السجل في صفحة الإعدادات: اختر ملف (.bak) → استيراد السجل. استورد مرة واحدة؛ يبقى محفوظاً على هذا الكمبيوتر.","Search Day":"بحث يوم","Search Month":"بحث شهر","Search Year":"بحث سنة","All Months":"كل الأشهر","All Years":"كل السنوات","Search Receipt":"بحث إيصال","Admin sets the default discount % here. The Discount button on the sale page can change it for the current bill.":"المدير يحدد نسبة الخصم الافتراضية هنا. زر الخصم في صفحة البيع يمكنه تغييرها للفاتورة الحالية.","Discount % (0 = no discount)":"نسبة الخصم ٪ (0 = بدون خصم)","Save Discount":"حفظ الخصم","Held bill — bring it back to Sale.":"فاتورة معلقة — أرجعها إلى البيع.","Reset Reports — Locked":"تصفير التقارير — مقفل","Real invoices exist, so Reset is locked forever: invoices and reports are never deleted (ZATCA record keeping). For a wrong sale or refund, open Receipts and use Credit Note on that invoice — the original stays and the credit note corrects it.":"توجد فواتير حقيقية، لذا التصفير مقفل للأبد: الفواتير والتقارير لا تُحذف أبداً (حفظ سجلات هيئة الزكاة). لبيع خاطئ أو استرداد، افتح الإيصالات واستخدم إشعار دائن على تلك الفاتورة — الأصل يبقى والإشعار يصححه.","Reports reset — fresh start from today":"تم تصفير التقارير — بداية جديدة من اليوم","Reset locked — real invoices are never deleted. Use Credit Note in Receipts.":"التصفير مقفل — الفواتير الحقيقية لا تُحذف أبداً. استخدم إشعار دائن في الإيصالات.","Wrong Admin password — nothing deleted":"كلمة مرور مدير خاطئة — لم يُحذف شيء","Auto backup: ON — saved automatically to Documents / Cup and Go POS Backup":"النسخ التلقائي: مفتوح — يُحفظ تلقائياً في المستندات / Cup and Go POS Backup","Backup":"نسخة احتياطية","History Import":"استيراد السجل","History Search":"بحث السجل","Audit Log":"سجل التدقيق","E-Invoice":"فاتورة إلكترونية","Printer test":"اختبار الطابعة","Old version: install the FULL ZIP v1.4.70 once — small update cannot add printer sound.":"إصدار قديم: ثبّت الملف الكامل v1.4.70 مرة واحدة — التحديث الصغير لا يضيف صوت الطابعة.","Sending sound to printer…":"جارٍ إرسال الصوت إلى الطابعة…","Sound sent to:":"تم إرسال الصوت إلى:","Auto Day Close time:":"وقت إغلاق اليوم التلقائي:","Day Close printed (test) — day not closed":"تمت طباعة إغلاق اليوم (تجربة) — اليوم لم يُغلق","OFF — Day Close will not print automatically.":"مغلق — إغلاق اليوم لن يُطبع تلقائياً.","This day is already closed — next day is clean":"هذا اليوم مغلق — اليوم التالي نظيف","Enter Admin password to close":"أدخل كلمة مرور المدير للإغلاق","and print the Night Total Receipt.":"وطباعة إيصال مجموع الليل.","Cancel — do not close":"إلغاء — لا تغلق","Wrong Admin password — day NOT closed":"كلمة مرور مدير خاطئة — اليوم لم يُغلق","Google Drive backup":"نسخة Google Drive الاحتياطية","Connected:":"متصل:","Last Drive backup:":"آخر نسخة على Drive:","Connect once with the shop Google account. After that, backup goes to Google Drive automatically — nothing to do.":"اتصل مرة واحدة بحساب Google الخاص بالمحل. بعد ذلك تذهب النسخة الاحتياطية إلى Google Drive تلقائياً — لا شيء عليك.","Drive backup did not go — will retry automatically.":"لم تصل نسخة Drive — ستتم إعادة المحاولة تلقائياً.","Loading Drive backups…":"جارٍ تحميل نسخ Drive…","Downloading backup…":"جارٍ تنزيل النسخة…","Restoring…":"جارٍ الاستعادة…","Restore failed":"فشلت الاستعادة","Download failed":"فشل التنزيل","Drive list failed":"فشل تحميل قائمة Drive","Google sign-in opened in the browser…":"فُتح تسجيل دخول Google في المتصفح…","Connect failed":"فشل الاتصال","This backup replaces the imported history. Invoices in this system are merged — nothing is deleted, nothing doubles.":"هذه النسخة تستبدل السجل المستورد. فواتير هذا النظام تُدمج — لا شيء يُحذف ولا يتضاعف.","Saved:":"تم الحفظ:","Invoices:":"الفواتير:","Expenses:":"المصروفات:","Day closings:":"إغلاقات اليوم:","History:":"السجل:","Last invoice":"آخر فاتورة","next new invoice":"الفاتورة الجديدة التالية","Last ticket":"آخر تذكرة","next ticket":"التذكرة التالية","Saved on this computer — import once, no need to import again. Search it in Reports and Receipts.":"محفوظ على هذا الكمبيوتر — استورد مرة واحدة، لا حاجة للاستيراد مجدداً. ابحث عنه في التقارير والإيصالات.","Warning:":"تحذير:","Current invoice number is already":"رقم الفاتورة الحالي بالفعل","— sequence will not go back.":"— التسلسل لن يرجع.","Reading file…":"جارٍ قراءة الملف…","Downloading helper (one time)…":"جارٍ تنزيل المساعد (مرة واحدة)…","Reading backup…":"جارٍ قراءة النسخة…","Importing…":"جارٍ الاستيراد…","History imported:":"تم استيراد السجل:","Import failed — nothing was changed.":"فشل الاستيراد — لم يتغير شيء.","Searching…":"جارٍ البحث…","Checking…":"جارٍ التحقق…","No sales on this date. History:":"لا مبيعات في هذا التاريخ. السجل:","No sales in this period. History:":"لا مبيعات في هذه الفترة. السجل:","No receipt found for this search. History:":"لا إيصال لهذا البحث. السجل:","No receipt found for this date / search.":"لا إيصال لهذا التاريخ / البحث.","Backup merged —":"تم دمج النسخة —","new invoices added, nothing deleted":"فواتير جديدة أُضيفت، لا شيء حُذف","Update paused — tap Update to resume where it stopped":"توقف التحديث — اضغط التحديث للمتابعة من حيث توقف","Close Cup and Go POS System?":"إغلاق نظام نقاط بيع كوب أند جو؟","Update done — restarting":"اكتمل التحديث — إعادة التشغيل","Type here":"اكتب هنا","Keyboard":"لوحة المفاتيح","Next":"التالي","Space":"مسافة","Event":"حدث","Choose 1 flavor":"اختر نكهة واحدة","Choose any 2":"اختر أي اثنين","Saved — but VAT number is not 15 digits, please check":"تم الحفظ — لكن الرقم الضريبي ليس 15 رقماً، تحقق منه","Input VAT can only be claimed with valid supplier tax invoices showing their VAT number — keep those invoices.":"ضريبة المدخلات تُطالب فقط بفواتير ضريبية صحيحة من المورد يظهر فيها رقمه الضريبي — احتفظ بتلك الفواتير.","Amount must be more than 0 and not more than SAR":"المبلغ يجب أن يكون أكثر من 0 ولا يزيد عن ر.س","Credit note failed:":"فشل الإشعار الدائن:","Credit Note":"إشعار دائن","created and printed":"تم إنشاؤه وطباعته","Remaining SAR":"المتبقي ر.س","Refund — Invoice #":"استرداد — فاتورة #","Discount:":"الخصم:","Split Pay — Cash + Card":"دفع مقسم — نقداً + بطاقة","Half":"النصف","Card (rest — auto)":"بطاقة (الباقي — تلقائي)","PAY & PRINT":"ادفع واطبع","Employee can use Sale, Stock & Delivery.":"الموظف يستخدم البيع والمخزون والتوصيل.","Add one":"أضف واحداً","Customer app orders — Accept + Print, then Ready here. Delivery: driver taps On the way, then Delivered, on mobile. Pickup: Collected here at the counter.":"طلبات تطبيق العميل — قبول + طباعة، ثم جاهز هنا. التوصيل: السائق يضغط في الطريق ثم تم التوصيل على الجوال. الاستلام: يُستلم هنا عند الكاشير.","Online Delivery":"التوصيل الإلكتروني","ON — customers can order online":"مفتوح — يمكن للعملاء الطلب إلكترونياً","ON":"مفتوح","OFF":"مغلق","New":"جديد","Preparing":"قيد التحضير","Ready":"جاهز","On the way":"في الطريق","History":"السجل","No online orders here yet. New customer orders will appear with a popup and printer beep.":"لا توجد طلبات إلكترونية هنا بعد. طلبات العملاء الجديدة ستظهر بنافذة وصوت الطابعة.","Report only — orders are accepted and printed from the cashier side.":"تقرير فقط — الطلبات تُقبل وتُطبع من جهة الكاشير.","Report only — orders are accepted, printed and made Ready on the shop computer.":"تقرير فقط — الطلبات تُقبل وتُطبع وتُجهز على كمبيوتر المحل.","ONLINE ORDERS":"الطلبات الإلكترونية","ACCEPTED":"المقبولة","TOTAL SAR":"المجموع","CASH SAR":"نقداً","CARD SAR":"بطاقة","ITEMS":"الأصناف","WAITING":"بانتظار","ON THE WAY":"في الطريق","DELIVERED":"تم التوصيل","REJECTED":"المرفوضة","DELIVERY ITEMS SAR":"أصناف التوصيل","DELIVERY CHARGE SAR":"رسوم التوصيل","PICKUP SAR":"الاستلام من المتجر","Items sold online":"الأصناف المباعة إلكترونياً","No accepted online orders":"لا طلبات مقبولة","All online invoices":"كل الفواتير الإلكترونية","Order":"طلب","Pay":"الدفع","No online orders":"لا طلبات إلكترونية","New online order":"طلب إلكتروني جديد","New Online Order!":"طلب إلكتروني جديد!","Later":"لاحقاً","Accept + Print":"قبول + طباعة","Reject":"رفض","Print again":"طباعة مجدداً","Print receipt":"طباعة الإيصال","Collected by customer":"استلمها العميل","Driver on the way — Delivered from driver mobile":"السائق في الطريق — التسليم من جوال السائق","Ready — driver taps On the way on mobile":"جاهز — السائق يضغط في الطريق من الجوال","Online Order":"طلب إلكتروني","PICKUP":"استلام من المتجر","DELIVERY":"توصيل","SHOP":"المحل","ONLINE":"إلكتروني","Discount":"الخصم","Delivery charge":"رسوم التوصيل","Customer":"العميل","Location":"الموقع","House photo":"صورة المنزل","Note":"ملاحظة","Reject reason":"سبب الرفض","Invoice":"فاتورة","Ticket":"تذكرة","View":"عرض","Print":"طباعة","Extra time":"وقت إضافي","Normal":"عادي","min":"دقيقة","Reject this online order?":"رفض هذا الطلب الإلكتروني؟","Choose the reason — the customer sees it at once.":"اختر السبب — العميل يراه فوراً.","Cancel":"إلغاء","OFF — customers see the closed message":"مغلق — يرى العملاء رسالة الإغلاق","OFF — closed message showing to customers":"مغلق — تظهر رسالة الإغلاق للعملاء","Closed message for customers (optional)":"رسالة الإغلاق للعملاء (اختياري)","Admin only — blocking is done from Admin":"للمدير فقط — الحظر يتم من المدير","Blocked — delivery off for this number, pickup still allowed":"تم الحظر — التوصيل متوقف لهذا الرقم، الاستلام مسموح","Blocked on this computer. Cloud save needs the rules update — delivery orders from this number are auto-rejected here.":"تم الحظر على هذا الكمبيوتر. الحفظ السحابي يحتاج تحديث القواعد — طلبات التوصيل من هذا الرقم تُرفض تلقائياً هنا.","Unblocked — this number can order delivery again":"تم إلغاء الحظر — هذا الرقم يمكنه طلب التوصيل مجدداً","Name + number only. Block / Unblock is Admin only (Admin → Online Report → Customers).":"الاسم + الرقم فقط. الحظر / إلغاء الحظر للمدير فقط (المدير ← تقرير الطلبات الإلكترونية ← العملاء).","Loading items…":"جارٍ تحميل الأصناف…","No items found.":"لا توجد أصناف.","Could not load items — check internet, then tap Items ON / OFF again.":"تعذر تحميل الأصناف — تحقق من الإنترنت ثم اضغط تشغيل / إيقاف الأصناف مجدداً.","Order for delivery":"طلب للتوصيل","Tap On the way when you leave with the order.":"اضغط في الطريق عند مغادرتك بالطلب.","New order — come to the shop":"طلب جديد — تعال إلى المتجر","The shop is making it now. When it is ready, you will get the On the way button.":"المتجر يجهّزه الآن. سيصلك زر في الطريق بعد قليل.","OK — coming":"حسناً — قادم","On the way • Delivered":"في الطريق • تم التوصيل","On the way — customer sees it live":"في الطريق — العميل يراه مباشرة","Delivered — thank you":"تم التوصيل — شكراً لك","Could not save — check internet":"تعذر الحفظ — تحقق من الإنترنت","Could not save — check internet (cloud rules update may be needed)":"تعذر الحفظ — تحقق من الإنترنت (قد يلزم تحديث قواعد السحابة)","Could not accept — check internet and try again":"تعذر القبول — تحقق من الإنترنت وحاول مجدداً","Delivered":"تم التوصيل","Cashier":"الكاشير","Online":"إلكتروني","Mobile → online queue":"الجوال ← قائمة الانتظار","Saved once in master report":"حُفظ مرة واحدة في التقرير الرئيسي","Staff can start work":"يمكن للموظفين بدء العمل","Auto-print off":"الطباعة التلقائية متوقفة","Waiting…":"جارٍ الانتظار…","Shop computer online":"كمبيوتر المحل متصل","Shop computer offline":"كمبيوتر المحل غير متصل","No internet":"لا يوجد إنترنت","Mobile POS":"نقطة بيع متنقلة","Cup and Go Mobile POS":"نقطة بيع كوب أند جو المتنقلة","Payment successful":"تم الدفع بنجاح","Receipt ready":"الإيصال جاهز","Checking print status…":"جارٍ التحقق من حالة الطباعة…","Sending…":"جارٍ الإرسال…","Sending to shop…":"جارٍ الإرسال إلى المحل…","Shop":"المحل","Delivery":"توصيل","Grand":"المجموع الكلي","From":"من","To":"إلى","Refresh":"تحديث","Gross incl. VAT":"الإجمالي شامل الضريبة","Taxable (ex VAT)":"الخاضع للضريبة (بدون ضريبة)","Output VAT":"ضريبة المخرجات","Discounts":"الخصومات","Credit notes":"إشعارات دائنة","Invoices":"الفواتير","Cash / Card / Delivery":"نقداً / بطاقة / توصيل","Purchases":"المشتريات","Net VAT payable":"صافي الضريبة المستحقة","Item":"الصنف","Payment":"الدفع","Tax / Profit":"الضريبة / الربح","VAT":"الضريبة","VAT Period (ZATCA)":"فترة الضريبة (هيئة الزكاة)","More Reports":"تقارير أخرى","Locked: reports and order history are never deleted.":"مقفل: التقارير وسجل الطلبات لا تُحذف أبداً.","Corrections are made with a credit note, not by resetting reports.":"التصحيح يتم بإشعار دائن، وليس بتصفير التقارير.","Daily backup reminder: last backup":"تذكير النسخ اليومي: آخر نسخة","— please download a backup today (Backup / Restore).":"— نزّل نسخة احتياطية اليوم (النسخ / الاستعادة).","Backup OK — last backup":"النسخ جيد — آخر نسخة","never":"أبداً","ZATCA / VAT — فاتورة ضريبية":"هيئة الزكاة / الضريبة","Arabic legal name الاسم القانوني بالعربية":"الاسم القانوني بالعربية","VAT number الرقم الضريبي (15 digits)":"الرقم الضريبي (15 رقماً)","CR number السجل التجاري":"رقم السجل التجاري","Address":"العنوان","VAT %":"نسبة الضريبة ٪","Receipt footer":"تذييل الإيصال","Auto-print inside":"طباعة تلقائية بالداخل","Cash drawer (counter only)":"درج النقد (الكاشير فقط)","Open drawer":"فتح الدرج","Sync now":"مزامنة الآن","Pairing":"الربط","Device:":"الجهاز:","Not paired yet — pairing opens with the Firebase deployment (Admin setup, one time).":"غير مرتبط بعد — الربط يفتح مع نشر Firebase (إعداد المدير، مرة واحدة).","Catalog:":"الكتالوج:","bundled sample until first sync":"عينة مدمجة حتى أول مزامنة","from shop computer":"من كمبيوتر المحل","Pending orders:":"طلبات بانتظار:","· Pending Admin changes:":"· تغييرات مدير بانتظار:","App version:":"إصدار التطبيق:","· Transport:":"· النقل:","Pairing code":"رمز الربط","Pair with shop computer":"اربط بكمبيوتر المحل","VAT number الرقم الضريبي must be exactly 15 digits — check it before saving.":"الرقم الضريبي يجب أن يكون 15 رقماً بالضبط — تحقق منه قبل الحفظ.","Saved — warning: VAT number is empty, ZATCA invoices need the 15-digit VAT number.":"تم الحفظ — تحذير: الرقم الضريبي فارغ، فواتير هيئة الزكاة تحتاج الرقم الضريبي من 15 رقماً.","Sync done":"تمت المزامنة","Paired":"تم الربط","Pairing is not wired yet — it opens with the Firebase deployment.":"الربط غير مفعّل بعد — يفتح مع نشر Firebase.","Google Drive Backup":"نسخة Google Drive الاحتياطية","Mobile/PWA Admin also connects to Google Drive.":"مدير الجوال/PWA يتصل أيضاً بـ Google Drive.","The shop computer Drive backup stays exactly as it is — this does not replace it.":"نسخة Drive على كمبيوتر المحل تبقى كما هي — هذه لا تستبدلها.","Computer Drive backup stays as it is.":"نسخة Drive على الكمبيوتر تبقى كما هي.","Not connected on this phone yet.":"غير متصل على هذا الهاتف بعد.","Connect Google Drive":"ربط Google Drive","Backup to Drive now":"انسخ إلى Drive الآن","Disconnect":"قطع الاتصال","Download a backup every day and keep the file safe.":"نزّل نسخة احتياطية كل يوم واحفظ الملف بأمان.","The backup includes orders, settings and the audit log.":"النسخة تشمل الطلبات والإعدادات وسجل التدقيق.","Download backup":"تنزيل نسخة احتياطية","Restore file":"ملف الاستعادة","Restore phone data":"استعادة بيانات الهاتف","Restore shop":"استعادة المحل","Shop restore runs only on the shop computer screen after Admin confirmation there.":"استعادة المحل تتم فقط على شاشة كمبيوتر المحل بعد تأكيد المدير هناك.","Reports and order history are never deleted by a restore.":"التقارير وسجل الطلبات لا تُحذف أبداً بالاستعادة.","Backup saved to Downloads":"تم حفظ النسخة في التنزيلات","Opening Google sign-in…":"جارٍ فتح تسجيل دخول Google…","Backup saved to Google Drive":"تم حفظ النسخة على Google Drive","Google Drive disconnected on this phone":"تم قطع Google Drive على هذا الهاتف","Choose a backup file first":"اختر ملف نسخة احتياطية أولاً","Backup file is not valid":"ملف النسخة غير صالح","Phone data restored (merged, nothing deleted)":"تمت استعادة بيانات الهاتف (دمج، لا شيء حُذف)","Google sign-in could not load — check internet.":"تعذر تحميل تسجيل دخول Google — تحقق من الإنترنت.","Open cupandgoksa.com/pos/ in the browser to connect Google Drive.":"افتح cupandgoksa.com/pos/ في المتصفح لربط Google Drive.","Google Drive setup for mobile/PWA is not finished yet":"إعداد Google Drive للجوال/PWA لم يكتمل بعد","(Web sign-in client needed). Computer Drive backup stays as it is.":"(يلزم عميل تسجيل ويب). نسخة Drive على الكمبيوتر تبقى كما هي.","Google sign-in cancelled.":"تم إلغاء تسجيل دخول Google.","Connect Google Drive first.":"اربط Google Drive أولاً.","Google Drive error":"خطأ Google Drive","Check update":"التحقق من تحديث","Current version":"الإصدار الحالي","Already latest version":"لديك أحدث إصدار","New version":"إصدار جديد","Download & install":"تنزيل وتثبيت","Reload latest":"إعادة تحميل الأحدث","Downloading…":"جارٍ التنزيل…","Opening installer…":"جارٍ فتح المثبّت…","Search History — بحث في السجل":"بحث في السجل","Old / imported history — view only on phone. Reprint on the shop computer.":"سجل قديم / مستورد — عرض فقط على الهاتف. أعد الطباعة على كمبيوتر المحل.","Credit Note / Refund إشعار دائن":"إشعار دائن / استرداد","Credit Note / Refund":"إشعار دائن / استرداد","Printed inside — تمت الطباعة بالداخل":"تمت الطباعة بالداخل","Original invoice #":"الفاتورة الأصلية #","Reason السبب":"السبب","Request credit note":"طلب إشعار دائن","Invoice number — رقم الفاتورة":"رقم الفاتورة","Searching history…":"جارٍ البحث في السجل…","Receipt not found — shop computer must be online":"الإيصال غير موجود — يجب أن يكون كمبيوتر المحل متصلاً","Receipt not found":"الإيصال غير موجود","Hold":"تعليق","Sheet":"جدول","Copy":"نسخ","Copied!":"تم النسخ!","Copy failed — use WhatsApp":"فشل النسخ — استخدم واتساب","Shop computer":"كمبيوتر المحل","Total Quantity":"الكمية الكلية","Extra Charge":"رسوم إضافية","Shop Sales":"مبيعات المحل","Delivery Items":"أصناف التوصيل","Delivery Charge":"رسوم التوصيل","Pickup":"استلام من المتجر","Cash":"نقداً","Card":"بطاقة","Total":"المجموع","Date":"التاريخ","Phone":"الجوال","Points":"النقاط","Role":"الدور","Active":"نشط","Category":"الفئة","Photo (gallery)":"الصورة","Vendor / note":"المورد / ملاحظة","Name":"الاسم","Price":"السعر","Amount":"المبلغ","New PIN (4 digits, optional)":"رقم جديد (4 أرقام، اختياري)","Order number":"رقم الطلب","Item / cashier / payment":"صنف / كاشير / دفع","Cups / Coffee / 7Up":"أكواب / قهوة / 7Up","Coffee ...":"قهوة ...","Milk / cups":"حليب / أكواب","e.g. Raju":"مثال: راجو","Enter 4-digit PIN":"أدخل الرقم من 4 أرقام","e.g. Ahmed":"مثال: أحمد","Search name / phone":"بحث بالاسم / الجوال","Search name / phone / order #":"بحث بالاسم / الجوال / رقم الطلب","Mobile POS status — tap for pairing code (Admin)":"حالة نقطة بيع الجوال — اضغط لرمز الربط (المدير)","Add":"إضافة","Printed on every tax invoice and inside the ZATCA QR. Enter exactly as o…":"يُطبع على كل فاتورة ضريبية وداخل رمز هيئة الزكاة. أدخله كما في…","Only for an empty / test state with no real sales yet. Once real invoice…":"فقط لحالة فارغة / تجريبية بدون مبيعات حقيقية. بعد وجود فواتير…","Admin can edit the shop name, address, phone and footer printed on the r…":"المدير يمكنه تعديل اسم المحل والعنوان والجوال والتذييل المطبوع على…","Append-only record of logins, sales, credit notes, reprints, settings, b…":"سجل لا يُعدل: الدخول والمبيعات والإشعارات الدائنة وإعادة الطباعة والإعدادات…","Select the backup file (.bak). All invoices and reports come into this s…":"اختر ملف النسخة الاحتياطية (.bak). تأتي كل الفواتير والتقارير إلى هذا…","Launch day only: clear test sales and reports, then import the fresh bac…":"يوم الإطلاق فقط: امسح مبيعات وتقارير التجربة ثم استورد النسخة الجديدة…","No history imported yet. Use History Import on this Settings page: Selec…":"لم يُستورد سجل بعد. استخدم استيراد السجل في صفحة الإعدادات: اختر…","Admin sets the default discount % here. The Discount button on the sale …":"المدير يحدد نسبة الخصم الافتراضية هنا. زر الخصم في صفحة البيع…","Cup and Go POS System • نقطة بيع":"نظام كوب أند جو • كاشير ١","Cup and Go POS System • Counter 1":"نظام كوب أند جو • كاشير ١","MODERN POS • Counter 1":"نقطة بيع حديثة • كاشير ١","Counter 1":"كاشير ١","Waiting orders (book + print automatically)":"طلبات بانتظار (تُحجز وتُطبع تلقائياً)","Book today":"احجز اليوم","Print failed (same invoice)":"فشلت الطباعة (نفس الفاتورة)","Retry print":"إعادة الطباعة","Computer activation code":"رمز تفعيل الكمبيوتر","Connect mobile POS":"ربط نقطة بيع الجوال","Send this code to Lallu to finish activation":"أرسل هذا الرمز إلى لالو لإنهاء التفعيل","✓ Connected":"✓ متصل","✗ Failed — tap again":"✗ فشل — اضغط مجدداً","✗ No internet — tap again":"✗ لا يوجد إنترنت — اضغط مجدداً","✗ Mobile offline — tap again":"✗ الجوال غير متصل — اضغط مجدداً","✓ Code ready — send to Lallu":"✓ الرمز جاهز — أرسله إلى لالو","✓ Connected — restart POS":"✓ متصل — أعد تشغيل النظام","✗ Not activated yet — tap again":"✗ غير مفعّل بعد — اضغط مجدداً","Retry now":"حاول الآن","Retry":"إعادة المحاولة","✓ Phone paired:":"✓ تم ربط الهاتف:","Enter on the phone — pairs automatically. Expires in 10 minutes.":"أدخله على الهاتف — يرتبط تلقائياً. ينتهي بعد 10 دقائق.","Generate pairing code":"إنشاء رمز الربط","Paired phones":"الهواتف المرتبطة","Advanced":"متقدم","Transport":"النقل","Off (dormant)":"متوقف","Mock (local test only)":"تجريبي (محلي فقط)","Firebase (live)":"Firebase (مباشر)","Firebase apiKey (public)":"مفتاح Firebase (عام)","Firebase databaseURL":"رابط قاعدة Firebase","Computer account email":"بريد حساب الكمبيوتر","Computer account password (leave blank to keep)":"كلمة مرور حساب الكمبيوتر (اتركها فارغة للإبقاء)","Save & restart POS":"حفظ وإعادة تشغيل النظام","No paired phones yet.":"لا توجد هواتف مرتبطة بعد.","Mobile phone":"هاتف جوال","pairing…":"جارٍ الربط…","paired ✓":"مرتبط ✓","Revoke":"إلغاء الربط","Activation code copied":"تم نسخ رمز التفعيل","Phone paired":"تم ربط الهاتف","Held order booked into today":"تم حجز الطلب المعلق في اليوم","Saved — restart the POS to apply":"تم الحفظ — أعد تشغيل النظام للتطبيق","Catalog + reports published to phones":"تم نشر الكتالوج والتقارير إلى الهواتف","Admin login required":"يلزم دخول المدير","Check Advanced setup before connecting.":"تحقق من إعدادات متقدم قبل الاتصال.","No activation code yet":"لا يوجد رمز تفعيل بعد","Unknown device":"جهاز غير معروف","Mobile online":"الجوال متصل","Mobile offline":"الجوال غير متصل","Online orders connected":"الطلبات الإلكترونية متصلة","Online orders offline":"الطلبات الإلكترونية غير متصلة","offline":"غير متصل","online":"متصل","reconnecting":"جارٍ إعادة الاتصال","waiting for internet":"بانتظار الإنترنت","starting":"جارٍ البدء","activation code ready":"رمز التفعيل جاهز","restart POS":"أعد تشغيل النظام","config needed":"يلزم الإعداد","off":"متوقف","Allow this on the shop computer?":"السماح بهذا على كمبيوتر المحل؟","From:":"من:","Mobile Admin request:":"طلب مدير الجوال:","Print failed — check printer":"فشلت الطباعة — تحقق من الطابعة","Printed inside":"تمت الطباعة بالداخل","Received by shop":"تم الاستلام في المحل","Mobile order":"طلب من الجوال","Clear":"صافٍ","Partly cloudy":"غائم جزئياً","Cloudy":"غائم","Fog":"ضباب","Thunderstorm":"عاصفة رعدية","Snow":"ثلج","Rain":"مطر","Employee • Sale, Stock & Delivery":"موظف • بيع ومخزون وتوصيل","Admin • Full access":"مدير • صلاحية كاملة","Wrong password — try again":"كلمة مرور خاطئة — حاول مجدداً","Yes":"نعم","No":"لا","Confirm":"تأكيد","SAR":"ر.س","Done":"تم","Check internet":"تحقق من الإنترنت","Online delivery ON":"التوصيل الإلكتروني مفتوح","Online delivery OFF":"التوصيل الإلكتروني مغلق","Closed message saved":"تم حفظ رسالة الإغلاق","Enter a valid Saudi mobile number":"أدخل رقم جوال سعودي صحيح","Block number":"حظر الرقم","BLOCKED":"محظور","Unblock":"إلغاء الحظر","Block":"حظر","No customers yet. Online order customers (name + number only) will appear here.":"لا عملاء بعد. عملاء الطلبات الإلكترونية (الاسم + الرقم فقط) سيظهرون هنا.","Customer name (optional)":"اسم العميل (اختياري)","Mobile number 05xxxxxxxx":"رقم الجوال 05xxxxxxxx","Daily":"يومي","Monthly":"شهري","Customers":"العملاء","Items":"الأصناف","Online orders are on the cashier side. Admin: Online Report only.":"الطلبات الإلكترونية على جهة الكاشير. المدير: تقرير الطلبات الإلكترونية فقط.","Admin only":"للمدير فقط","Pick a date first":"اختر التاريخ أولاً","Pick a month first":"اختر الشهر أولاً","Customer updated: normal time":"تم تحديث العميل: الوقت العادي","Turn OFF":"إيقاف","Turn ON":"تشغيل","Invoice number":"رقم الفاتورة","Search History":"بحث في السجل","ZATCA / VAT":"هيئة الزكاة / الضريبة","Admin • Mobile POS":"المدير • نقطة بيع متنقلة","Save / Download PDF":"حفظ / تنزيل PDF","View + Save / Download PDF — cashiers enter the daily report.":"عرض + حفظ / تنزيل PDF — الكاشير يدخل التقرير اليومي.","Locked: reports and order history are never deleted. Corrections are made with a credit note, not by resetting reports.":"مقفل: التقارير وسجل الطلبات لا تُحذف أبداً. التصحيح يتم بإشعار دائن، وليس بتصفير التقارير.","Printed on every tax invoice and inside the QR code. VAT number must be 15 digits.":"يُطبع على كل فاتورة ضريبية وداخل رمز QR. الرقم الضريبي يجب أن يكون 15 رقماً.","Mobile/PWA Admin also connects to Google Drive. The shop computer Drive backup stays exactly as it is — this does not replace it.":"مدير الجوال/PWA يتصل أيضاً بـ Google Drive. نسخة Drive على كمبيوتر المحل تبقى كما هي — هذه لا تستبدلها.","Download a backup every day and keep the file safe. The backup includes orders, settings and the audit log.":"نزّل نسخة احتياطية كل يوم واحفظ الملف بأمان. النسخة تشمل الطلبات والإعدادات وسجل التدقيق.","Shop restore runs only on the shop computer screen after Admin confirmation there. Reports and order history are never deleted by a restore.":"استعادة المحل تتم فقط على شاشة كمبيوتر المحل بعد تأكيد المدير هناك. التقارير وسجل الطلبات لا تُحذف أبداً بالاستعادة.","VAT 15% شاملة • Simplified Tax Invoice • 80mm":"ضريبة 15٪ شاملة • فاتورة ضريبية مبسطة • 80مم","Water":"ماء","Lemon":"ليمون","Nana":"نعناع","More Today":"المزيد اليوم","Cup Plastic":"أكواب بلاستيك","Cup Small":"كوب صغير","Cup Big":"كوب كبير","Save Daily":"حفظ اليومي","Download PDF":"تنزيل PDF","Calculate, Save Daily, view daily / monthly, Copy, WhatsApp or PDF.":"احسب، احفظ اليومي، اعرض اليومي / الشهري، انسخ، واتساب أو PDF.","No saved reports for this month":"لا تقارير محفوظة لهذا الشهر","Final Cash":"النقد النهائي","Final cash:":"النقد النهائي:","Live Sales Analysis":"تحليل المبيعات المباشر","LIVE · updates with every sale":"مباشر · يتحدث مع كل عملية بيع","Invoices today":"فواتير اليوم","Items sold today":"أصناف بيعت اليوم","Sales target":"هدف المبيعات","Transactions target":"هدف العمليات","Transactions":"العمليات","Set Target":"تحديد الهدف","Save Target":"حفظ الهدف","TARGET":"الهدف","Your Insights":"رؤيتك","Today Sales":"مبيعات اليوم","Daily: this month, day 1 to today · scroll back for earlier days · tap a bar to see its amount.":"يومي: هذا الشهر، من اليوم 1 إلى اليوم · مرر للخلف للأيام السابقة · اضغط عموداً لرؤية مبلغه.","Active Days:":"الأيام النشطة:","No entries":"لا إدخالات","No stock items configured":"لا أصناف مخزون مُعدة","Quantities received during the selected month":"الكميات المستلمة خلال الشهر المختار","Invalid stock report month":"شهر تقرير مخزون غير صالح","DAY":"اليوم","MONTHLY STOCK REPORT":"تقرير المخزون الشهري","Admin • نقطة بيع متنقلة":"المدير • نقطة بيع متنقلة","Catalog: bundled sample until first sync":"الكتالوج: عينة مدمجة حتى أول مزامنة","الكتالوج: bundled sample until first sync":"الكتالوج: عينة مدمجة حتى أول مزامنة","Catalog: from shop computer":"الكتالوج: من كمبيوتر المحل","الكتالوج: from shop computer":"الكتالوج: من كمبيوتر المحل"},
+  window.__cngLangEngine = cngLangEngine({"Cup and Go POS System":"نظام نقاط بيع كوب أند جو","Coffee starts with a small seed.":"تبدأ القهوة بحبة صغيرة.","— Then it is made into a cup.":"— ثم تُصنع كوباً.","— Accompanying you all the time.":"— ترافقك طوال الوقت.","— From Cup And Go.":"— من كوب أند جو.","— Since 2025 · Saudi Arabia.":"— منذ 2025 · السعودية.","Developer by Mohammad Ashik":"تطوير محمد عاشق","Coffee starts with a small seed":"تبدأ القهوة بحبة صغيرة","Then it is made into a cup · Accompanying you all the time.":"ثم تُصنع كوباً · ترافقك طوال الوقت.","From Cup And Go · Since 2025 · Saudi Arabia.":"من كوب أند جو · منذ 2025 · السعودية.","Employee password = Sale, Stock & Delivery  •  Admin password = Full access":"كلمة مرور الموظف = بيع ومخزون وتوصيل  •  كلمة مرور المدير = صلاحية كاملة","Sample only — Employee: 1111  •  Admin: 1234  (Admin will set the real passwords)":"تجريبي فقط — الموظف: 1111  •  المدير: 1234  (المدير سيحدد كلمات المرور الحقيقية)","Mobile":"الجوال","Online orders":"الطلبات الإلكترونية","Online Orders":"الطلبات الإلكترونية","● Online • Local saved":"● متصل • محفوظ محلياً","● Offline • Sale continues":"● غير متصل • البيع مستمر","Accept + Print • Ready":"قبول + طباعة • جاهز","Receipt by number / date — print again":"إيصال بالرقم / التاريخ — طباعة مجدداً","Monthly Stock Sheet":"جدول المخزون الشهري","Stock Receive — add sweets":"استلام المخزون — إضافة حلويات","Stock Receive — sweets only":"استلام المخزون — حلويات فقط","Owner Report":"تقرير المالك","View, print, monthly":"عرض وطباعة وشهري","Date / Day Close":"التاريخ / إغلاق اليوم","OPEN":"مفتوح","LOCKED":"مقفل","Orders, money, invoices — report only":"الطلبات والمبالغ والفواتير — تقرير فقط","Online Report":"تقرير الطلبات الإلكترونية","Last Receipt":"آخر إيصال","Admin":"المدير","Search":"بحث","Print Shop":"طباعة المحل","Print Delivery":"طباعة التوصيل","Print Shop + Delivery":"طباعة المحل + التوصيل","Business day:":"يوم العمل:","• Status:":"• الحالة:","Close Day":"إغلاق اليوم","Language":"اللغة","Menu":"القائمة","Close":"إغلاق","Back":"رجوع","Hafar Al-Batin":"حفر الباطن","Items ON / OFF":"تشغيل / إيقاف الأصناف","On-screen keyboard":"لوحة المفاتيح","History date":"تاريخ السجل","Wrong password":"كلمة مرور خاطئة","Owner Unlocked — Tap to Lock":"تم فتح منطقة المالك — اضغط للقفل","Lock Owner Area":"قفل منطقة المالك","Logged in as":"مسجل الدخول باسم","Welcome":"مرحباً","Welcome Back":"مرحباً بعودتك","OPENING SALE PAGE":"جارٍ فتح صفحة البيع","No items":"لا توجد أصناف","Cash covers the total — tap CASH":"النقد يغطي المجموع — اضغط نقداً","Bill held — tap Hold again to bring back":"تم تعليق الفاتورة — اضغط تعليق مجدداً لإرجاعها","Drawer kick sent to printer hook — opens on shop computer":"تم إرسال أمر فتح الدرج — يفتح على كمبيوتر المحل","Raw Stock":"المخزون الخام","Cups, coffee, 7Up, Mojito and other raw materials. Write quantity, tap Add. Low stock only warns — sale never stops.":"الأكواب والقهوة و7Up والموهيتو ومواد خام أخرى. اكتب الكمية واضغط إضافة. النقص تنبيه فقط — البيع لا يتوقف أبداً.","Add Stock":"إضافة مخزون","Low at":"الحد الأدنى","pcs":"حبة","+ Add":"+ إضافة","Out — order soon":"نفد — اطلب قريباً","Paper Cups":"أكواب ورقية","Cup Lids":"أغطية أكواب","Straws":"مصاصات","Milk":"حليب","Sugar":"سكر","Mojito Mix":"خلطة موهيتو","bottle":"قارورة","Ice":"ثلج","Chocolate":"شوكولاتة","Add New Raw Item":"إضافة مادة خام جديدة","Unit":"الوحدة","kg":"كجم","ml":"مل","box":"علبة","pack":"عبوة","carton":"كرتون","Custom unit (optional)":"وحدة مخصصة (اختياري)","Quantity":"الكمية","Cups":"أكواب","Cleaning":"تنظيف","Delivery fuel":"وقود التوصيل","Coffee":"قهوة","Lifetime archive: choose any month to view all saved stock entries for that month.":"أرشيف دائم: اختر أي شهر لعرض كل إدخالات المخزون المحفوظة لذلك الشهر.","Monthly Stock Report -":"تقرير المخزون الشهري -","Day":"اليوم","TOTAL":"المجموع","ITEM WISE TOTAL:":"مجموع كل صنف:","Total Days:":"مجموع الأيام:","Total Items:":"مجموع الأصناف:","Save":"حفظ","Add stock: write quantity, tap Add — stock increases and saves on this computer.":"إضافة مخزون: اكتب الكمية واضغط إضافة — يزيد المخزون ويُحفظ على هذا الكمبيوتر.","Stock added:":"تمت إضافة المخزون:","Summary":"الملخص","Items:":"الأصناف:","Low:":"منخفض:","Add stock — syncs to the Admin stock report. PDF is Admin only.":"أضف المخزون — يتزامن مع تقرير مخزون المدير. PDF للمدير فقط.","Item Name":"اسم الصنف","Add Stock Item":"إضافة صنف مخزون","Add Item":"إضافة صنف","Item Added!":"تمت إضافة الصنف!","Lifetime archive: choose any month to view all saved":"أرشيف دائم: اختر أي شهر لعرض كل المحفوظ","stock entries for that month.":"إدخالات المخزون لذلك الشهر.","Month-end: tap Share and send the PDF to the owner.":"نهاية الشهر: اضغط مشاركة وأرسل PDF إلى المالك.","PDF download is Admin only.":"تنزيل PDF للمدير فقط.","Stock report copied!":"تم نسخ تقرير المخزون!","Added stock syncs to the Admin stock report. PDF download is Admin only.":"المخزون المضاف يتزامن مع تقرير مخزون المدير. تنزيل PDF للمدير فقط.","Sale Today":"مبيعات اليوم","Extra & Cup Sales":"المبيعات الإضافية والأكواب","Total Expenses:":"مجموع المصروفات:","Total Cash:":"مجموع النقد:","Daily Reports":"التقارير اليومية","No saved daily reports yet.":"لا توجد تقارير يومية محفوظة بعد.","View only — cashiers enter and save the daily report.":"عرض فقط — الكاشير يدخل ويحفظ التقرير اليومي.","Monthly Owner Report":"تقرير المالك الشهري","Print Daily":"طباعة اليومي","Print Monthly":"طباعة الشهري","VAT 15%":"ضريبة 15٪","Expenses":"المصروفات","Sales − Expenses":"المبيعات − المصروفات","View and print only. Daily entry is on mobile cashier.":"عرض وطباعة فقط. الإدخال اليومي على كاشير الجوال.","Select Date first!":"اختر التاريخ أولاً!","Report copied!":"تم نسخ التقرير!","Monthly report copied!":"تم نسخ التقرير الشهري!","Month-end: tap Share and send the":"نهاية الشهر: اضغط مشاركة وأرسل","PDF to the owner. Print is on the shop computer":"PDF إلى المالك. الطباعة على كمبيوتر المحل","(Admin > Owner Report).":"(المدير > تقرير المالك).","Admin: add / edit item with photo — appears same on sale screen.":"المدير: إضافة / تعديل صنف بصورة — يظهر نفسه على شاشة البيع.","+ New category":"+ فئة جديدة","Supplier VAT No (optional)":"الرقم الضريبي للمورد (اختياري)","Input VAT SAR (optional)":"ضريبة المدخلات ر.س (اختياري)","Input VAT":"ضريبة المدخلات","Admin creates every employee password here and gives it to the employee. Employee = Sale, Stock & Delivery, reports stay locked. Admin = everything.":"المدير ينشئ كلمة مرور كل موظف هنا ويعطيها للموظف. الموظف = بيع ومخزون وتوصيل، والتقارير مقفلة. المدير = كل شيء.","New employee gets his own PIN. His sales record under his name.":"الموظف الجديد له رقمه الخاص. مبيعاته تُسجل باسمه.","Employee PIN (4 digit)":"رقم الموظف (4 أرقام)","Owner only. New password works from next login and for Day Closing.":"للمالك فقط. كلمة المرور الجديدة تعمل من الدخول التالي ولإغلاق اليوم.","New Admin password (4 digit)":"كلمة مرور مدير جديدة (4 أرقام)","Admin Name":"اسم المدير","Admin name shows on Admin sales/receipts.":"اسم المدير يظهر على مبيعات وإيصالات المدير.","Admin name":"اسم المدير","Save Admin Name":"حفظ اسم المدير","Employee":"موظف","PIN":"الرقم السري","Turn Off or Delete stops that PIN immediately. Past sales and reports stay saved, never deleted.":"الإيقاف أو الحذف يوقف الرقم فوراً. المبيعات والتقارير السابقة تبقى محفوظة ولا تُحذف أبداً.","This PIN is already used — choose another":"هذا الرقم مستخدم — اختر غيره","An employee uses this PIN — choose another":"موظف يستخدم هذا الرقم — اختر غيره","Admin PIN":"رقم المدير","PINs never travel as plain text — only a salted hash is sent to the shop computer.":"الأرقام السرية لا تُرسل كنص — يُرسل تشفيرها فقط إلى كمبيوتر المحل.","Admin PIN required for this sector.":"يلزم رقم المدير لهذا القسم.","Edit Item:":"تعديل صنف:","Item saved — now on sale screen":"تم حفظ الصنف — الآن على شاشة البيع","is Active":"نشط","is Off — PIN stopped":"متوقف — تم إيقاف الرقم","Delete employee":"حذف موظف","Employee deleted:":"تم حذف الموظف:","Category editor applies on the shop computer after sync.":"محرر الفئات يطبق على كمبيوتر المحل بعد المزامنة.","Target saved":"تم حفظ الهدف","ZATCA / Legal":"هيئة الزكاة / القانوني","Printer & Drawer":"الطابعة والدرج","Auto Day Close Print":"طباعة إغلاق اليوم تلقائياً","Backup & Restore":"النسخ والاستعادة","All data stays in this computer local storage, offline.":"كل البيانات تبقى في تخزين هذا الكمبيوتر، بدون إنترنت.","E-Invoice / VAT":"الفاتورة الإلكترونية / الضريبة","VAT 15% included • Simplified Tax Invoice • 80mm":"ضريبة 15٪ شاملة • فاتورة ضريبية مبسطة • 80مم","Reset Reports":"تصفير التقارير","Receipt Settings":"إعدادات الإيصال","Start Fresh (Cutover)":"بداية جديدة (التحول)","‹ Settings":"‹ الإعدادات","‹ Online Report":"‹ تقرير الطلبات الإلكترونية","← Back":"← رجوع","Printed on every tax invoice and inside the ZATCA QR. Enter exactly as on the VAT certificate.":"يُطبع على كل فاتورة ضريبية وداخل رمز هيئة الزكاة. أدخله كما في شهادة الضريبة تماماً.","Printed on every tax invoice and inside the QR code.":"يُطبع على كل فاتورة ضريبية وداخل رمز QR.","VAT number must be 15 digits.":"الرقم الضريبي يجب أن يكون 15 رقماً.","Arabic legal name":"الاسم القانوني بالعربية","VAT number (15 digits)":"الرقم الضريبي (15 رقماً)","CR number":"رقم السجل التجاري","Save Legal Settings":"حفظ الإعدادات القانونية","Print receipt after every sale":"طباعة الإيصال بعد كل عملية بيع","Open cash drawer on Cash sale":"فتح درج النقد عند البيع نقداً","Test Printer Sound":"اختبار صوت الطابعة","Print Day Close automatically every day":"طباعة إغلاق اليوم تلقائياً كل يوم","Time":"الوقت","ON — every day at 12:00 AM the Day Close account prints automatically and the day closes. Keep the computer and printer ON.":"مفتوح — كل يوم الساعة 12:00 ص يُطبع حساب إغلاق اليوم تلقائياً ويُغلق اليوم. أبقِ الكمبيوتر والطابعة مشغلين.","Print Day Close Now (test)":"طباعة إغلاق اليوم الآن (تجربة)","Download Backup":"تنزيل نسخة احتياطية","Restore Backup":"استعادة نسخة احتياطية","Only for an empty / test state with no real sales yet. Once real invoices exist, Reset locks forever and invoices are never deleted — use Credit Note for corrections.":"فقط لحالة فارغة / تجريبية بدون مبيعات حقيقية. بعد وجود فواتير حقيقية يُقفل التصفير للأبد ولا تُحذف الفواتير أبداً — استخدم إشعار دائن للتصحيح.","Admin password (confirm)":"كلمة مرور المدير (تأكيد)","Reset All Reports":"تصفير كل التقارير","Admin can edit the shop name, address, phone and footer printed on the receipt. Invoice no, date, cashier, items, total and QR come automatically. Receipt stays short — empty lines are not printed.":"المدير يمكنه تعديل اسم المحل والعنوان والجوال والتذييل المطبوع على الإيصال. رقم الفاتورة والتاريخ والكاشير والأصناف والمجموع والرمز تأتي تلقائياً. الإيصال يبقى قصيراً — الأسطر الفارغة لا تُطبع.","Shop name":"اسم المحل","Receipt address":"عنوان الإيصال","Footer (under Thank You)":"التذييل (تحت شكراً لكم)","Save Receipt Settings":"حفظ إعدادات الإيصال","Append-only record of logins, sales, credit notes, reprints, settings, backups, restores, resets and day close. Latest 50 shown.":"سجل لا يُعدل: الدخول والمبيعات والإشعارات الدائنة وإعادة الطباعة والإعدادات والنسخ والاستعادة والتصفير وإغلاق اليوم. يعرض أحدث 50.","Download Audit CSV":"تنزيل سجل التدقيق CSV","No entries yet.":"لا توجد إدخالات بعد.","Select the backup file (.bak). All invoices and reports come into this system in Cup and Go design. Importing again replaces the imported history — nothing doubles.":"اختر ملف النسخة الاحتياطية (.bak). تأتي كل الفواتير والتقارير إلى هذا النظام بتصميم كوب أند جو. الاستيراد مجدداً يستبدل السجل المستورد — لا شيء يتضاعف.","No history imported yet.":"لم يُستورد سجل بعد.","Select File":"اختر ملف","Import History":"استيراد السجل","Launch day only: clear test sales and reports, then import the fresh backup — history and invoice numbering start from that backup. Products, settings, users, printer and phone pairing stay.":"يوم الإطلاق فقط: امسح مبيعات وتقارير التجربة ثم استورد النسخة الجديدة — يبدأ السجل وترقيم الفواتير من تلك النسخة. المنتجات والإعدادات والمستخدمون والطابعة وربط الجوال تبقى.","Start Fresh…":"بداية جديدة…","Start Fresh — are you sure?":"بداية جديدة — هل أنت متأكد؟","This clears ONLY:":"هذا يمسح فقط:","test invoices,":"فواتير التجربة،","day closings,":"إغلاقات اليوم،","After restart: Admin → Settings → History Import → select the fresh backup → Import. The first new invoice then continues from that backup’s last number.":"بعد إعادة التشغيل: المدير → الإعدادات → استيراد السجل → اختر النسخة الجديدة → استيراد. أول فاتورة جديدة تكمل من آخر رقم في تلك النسخة.","Wrong Admin PIN — nothing cleared.":"رقم مدير خاطئ — لم يُمسح شيء.","Restart the system now. After restart, import the fresh backup (Admin → Settings → History Import) before the first sale — invoice numbering continues from that backup.":"أعد تشغيل النظام الآن. بعد إعادة التشغيل استورد النسخة الجديدة (المدير → الإعدادات → استيراد السجل) قبل أول عملية بيع — ترقيم الفواتير يكمل من تلك النسخة.","No history imported yet. Use History Import on this Settings page: Select File (.bak) → Import History. Import once; it stays saved on this computer.":"لم يُستورد سجل بعد. استخدم استيراد السجل في صفحة الإعدادات: اختر ملف (.bak) → استيراد السجل. استورد مرة واحدة؛ يبقى محفوظاً على هذا الكمبيوتر.","Search Day":"بحث يوم","Search Month":"بحث شهر","Search Year":"بحث سنة","All Months":"كل الأشهر","All Years":"كل السنوات","Search Receipt":"بحث إيصال","Admin sets the default discount % here. The Discount button on the sale page can change it for the current bill.":"المدير يحدد نسبة الخصم الافتراضية هنا. زر الخصم في صفحة البيع يمكنه تغييرها للفاتورة الحالية.","Discount % (0 = no discount)":"نسبة الخصم ٪ (0 = بدون خصم)","Save Discount":"حفظ الخصم","Held bill — bring it back to Sale.":"فاتورة معلقة — أرجعها إلى البيع.","Reset Reports — Locked":"تصفير التقارير — مقفل","Real invoices exist, so Reset is locked forever: invoices and reports are never deleted (ZATCA record keeping). For a wrong sale or refund, open Receipts and use Credit Note on that invoice — the original stays and the credit note corrects it.":"توجد فواتير حقيقية، لذا التصفير مقفل للأبد: الفواتير والتقارير لا تُحذف أبداً (حفظ سجلات هيئة الزكاة). لبيع خاطئ أو استرداد، افتح الإيصالات واستخدم إشعار دائن على تلك الفاتورة — الأصل يبقى والإشعار يصححه.","Reports reset — fresh start from today":"تم تصفير التقارير — بداية جديدة من اليوم","Reset locked — real invoices are never deleted. Use Credit Note in Receipts.":"التصفير مقفل — الفواتير الحقيقية لا تُحذف أبداً. استخدم إشعار دائن في الإيصالات.","Wrong Admin password — nothing deleted":"كلمة مرور مدير خاطئة — لم يُحذف شيء","Auto backup: ON — saved automatically to Documents / Cup and Go POS Backup":"النسخ التلقائي: مفتوح — يُحفظ تلقائياً في المستندات / Cup and Go POS Backup","Backup":"نسخة احتياطية","History Import":"استيراد السجل","History Search":"بحث السجل","Audit Log":"سجل التدقيق","E-Invoice":"فاتورة إلكترونية","Printer test":"اختبار الطابعة","Old version: install the FULL ZIP v1.4.70 once — small update cannot add printer sound.":"إصدار قديم: ثبّت الملف الكامل v1.4.70 مرة واحدة — التحديث الصغير لا يضيف صوت الطابعة.","Sending sound to printer…":"جارٍ إرسال الصوت إلى الطابعة…","Sound sent to:":"تم إرسال الصوت إلى:","Auto Day Close time:":"وقت إغلاق اليوم التلقائي:","Day Close printed (test) — day not closed":"تمت طباعة إغلاق اليوم (تجربة) — اليوم لم يُغلق","OFF — Day Close will not print automatically.":"مغلق — إغلاق اليوم لن يُطبع تلقائياً.","This day is already closed — next day is clean":"هذا اليوم مغلق — اليوم التالي نظيف","Enter Admin password to close":"أدخل كلمة مرور المدير للإغلاق","and print the Night Total Receipt.":"وطباعة إيصال مجموع الليل.","Cancel — do not close":"إلغاء — لا تغلق","Wrong Admin password — day NOT closed":"كلمة مرور مدير خاطئة — اليوم لم يُغلق","Google Drive backup":"نسخة Google Drive الاحتياطية","Connected:":"متصل:","Last Drive backup:":"آخر نسخة على Drive:","Connect once with the shop Google account. After that, backup goes to Google Drive automatically — nothing to do.":"اتصل مرة واحدة بحساب Google الخاص بالمحل. بعد ذلك تذهب النسخة الاحتياطية إلى Google Drive تلقائياً — لا شيء عليك.","Drive backup did not go — will retry automatically.":"لم تصل نسخة Drive — ستتم إعادة المحاولة تلقائياً.","Loading Drive backups…":"جارٍ تحميل نسخ Drive…","Downloading backup…":"جارٍ تنزيل النسخة…","Restoring…":"جارٍ الاستعادة…","Restore failed":"فشلت الاستعادة","Download failed":"فشل التنزيل","Drive list failed":"فشل تحميل قائمة Drive","Google sign-in opened in the browser…":"فُتح تسجيل دخول Google في المتصفح…","Connect failed":"فشل الاتصال","This backup replaces the imported history. Invoices in this system are merged — nothing is deleted, nothing doubles.":"هذه النسخة تستبدل السجل المستورد. فواتير هذا النظام تُدمج — لا شيء يُحذف ولا يتضاعف.","Saved:":"تم الحفظ:","Invoices:":"الفواتير:","Expenses:":"المصروفات:","Day closings:":"إغلاقات اليوم:","History:":"السجل:","Last invoice":"آخر فاتورة","next new invoice":"الفاتورة الجديدة التالية","Last ticket":"آخر تذكرة","next ticket":"التذكرة التالية","Saved on this computer — import once, no need to import again. Search it in Reports and Receipts.":"محفوظ على هذا الكمبيوتر — استورد مرة واحدة، لا حاجة للاستيراد مجدداً. ابحث عنه في التقارير والإيصالات.","Warning:":"تحذير:","Current invoice number is already":"رقم الفاتورة الحالي بالفعل","— sequence will not go back.":"— التسلسل لن يرجع.","Reading file…":"جارٍ قراءة الملف…","Downloading helper (one time)…":"جارٍ تنزيل المساعد (مرة واحدة)…","Reading backup…":"جارٍ قراءة النسخة…","Importing…":"جارٍ الاستيراد…","History imported:":"تم استيراد السجل:","Import failed — nothing was changed.":"فشل الاستيراد — لم يتغير شيء.","Searching…":"جارٍ البحث…","Checking…":"جارٍ التحقق…","No sales on this date. History:":"لا مبيعات في هذا التاريخ. السجل:","No sales in this period. History:":"لا مبيعات في هذه الفترة. السجل:","No receipt found for this search. History:":"لا إيصال لهذا البحث. السجل:","No receipt found for this date / search.":"لا إيصال لهذا التاريخ / البحث.","Backup merged —":"تم دمج النسخة —","new invoices added, nothing deleted":"فواتير جديدة أُضيفت، لا شيء حُذف","Update paused — tap Update to resume where it stopped":"توقف التحديث — اضغط التحديث للمتابعة من حيث توقف","Close Cup and Go POS System?":"إغلاق نظام نقاط بيع كوب أند جو؟","Update done — restarting":"اكتمل التحديث — إعادة التشغيل","Type here":"اكتب هنا","Keyboard":"لوحة المفاتيح","Next":"التالي","Space":"مسافة","Event":"حدث","Choose 1 flavor":"اختر نكهة واحدة","Choose any 2":"اختر أي اثنين","Saved — but VAT number is not 15 digits, please check":"تم الحفظ — لكن الرقم الضريبي ليس 15 رقماً، تحقق منه","Input VAT can only be claimed with valid supplier tax invoices showing their VAT number — keep those invoices.":"ضريبة المدخلات تُطالب فقط بفواتير ضريبية صحيحة من المورد يظهر فيها رقمه الضريبي — احتفظ بتلك الفواتير.","Amount must be more than 0 and not more than SAR":"المبلغ يجب أن يكون أكثر من 0 ولا يزيد عن ر.س","Credit note failed:":"فشل الإشعار الدائن:","Credit Note":"إشعار دائن","created and printed":"تم إنشاؤه وطباعته","Remaining SAR":"المتبقي ر.س","Refund — Invoice #":"استرداد — فاتورة #","Discount:":"الخصم:","Split Pay — Cash + Card":"دفع مقسم — نقداً + بطاقة","Half":"النصف","Card (rest — auto)":"بطاقة (الباقي — تلقائي)","PAY & PRINT":"ادفع واطبع","Employee can use Sale, Stock & Delivery.":"الموظف يستخدم البيع والمخزون والتوصيل.","Add one":"أضف واحداً","Customer app orders — Accept + Print, then Ready here. Delivery: driver taps On the way, then Delivered, on mobile. Pickup: Collected here at the counter.":"طلبات تطبيق العميل — قبول + طباعة، ثم جاهز هنا. التوصيل: السائق يضغط في الطريق ثم تم التوصيل على الجوال. الاستلام: يُستلم هنا عند الكاشير.","Online Delivery":"التوصيل الإلكتروني","ON — customers can order online":"مفتوح — يمكن للعملاء الطلب إلكترونياً","ON":"مفتوح","OFF":"مغلق","New":"جديد","Preparing":"قيد التحضير","Ready":"جاهز","On the way":"في الطريق","History":"السجل","No online orders here yet. New customer orders will appear with a popup and printer beep.":"لا توجد طلبات إلكترونية هنا بعد. طلبات العملاء الجديدة ستظهر بنافذة وصوت الطابعة.","Report only — orders are accepted and printed from the cashier side.":"تقرير فقط — الطلبات تُقبل وتُطبع من جهة الكاشير.","Report only — orders are accepted, printed and made Ready on the shop computer.":"تقرير فقط — الطلبات تُقبل وتُطبع وتُجهز على كمبيوتر المحل.","ONLINE ORDERS":"الطلبات الإلكترونية","ACCEPTED":"المقبولة","TOTAL SAR":"المجموع","CASH SAR":"نقداً","CARD SAR":"بطاقة","ITEMS":"الأصناف","WAITING":"بانتظار","ON THE WAY":"في الطريق","DELIVERED":"تم التوصيل","REJECTED":"المرفوضة","DELIVERY ITEMS SAR":"أصناف التوصيل","DELIVERY CHARGE SAR":"رسوم التوصيل","PICKUP SAR":"الاستلام من المتجر","Items sold online":"الأصناف المباعة إلكترونياً","No accepted online orders":"لا طلبات مقبولة","All online invoices":"كل الفواتير الإلكترونية","Order":"طلب","Pay":"الدفع","No online orders":"لا طلبات إلكترونية","New online order":"طلب إلكتروني جديد","New Online Order!":"طلب إلكتروني جديد!","Later":"لاحقاً","Accept + Print":"قبول + طباعة","Reject":"رفض","Print again":"طباعة مجدداً","Print receipt":"طباعة الإيصال","Collected by customer":"استلمها العميل","Driver on the way — Delivered from driver mobile":"السائق في الطريق — التسليم من جوال السائق","Ready — driver taps On the way on mobile":"جاهز — السائق يضغط في الطريق من الجوال","Online Order":"طلب إلكتروني","PICKUP":"استلام من المتجر","DELIVERY":"توصيل","SHOP":"المحل","ONLINE":"إلكتروني","Discount":"الخصم","Delivery charge":"رسوم التوصيل","Customer":"العميل","Location":"الموقع","House photo":"صورة المنزل","Note":"ملاحظة","Reject reason":"سبب الرفض","Invoice":"فاتورة","Ticket":"تذكرة","View":"عرض","Print":"طباعة","Extra time":"وقت إضافي","Normal":"عادي","min":"دقيقة","Reject this online order?":"رفض هذا الطلب الإلكتروني؟","Choose the reason — the customer sees it at once.":"اختر السبب — العميل يراه فوراً.","Cancel":"إلغاء","OFF — customers see the closed message":"مغلق — يرى العملاء رسالة الإغلاق","OFF — closed message showing to customers":"مغلق — تظهر رسالة الإغلاق للعملاء","Closed message for customers (optional)":"رسالة الإغلاق للعملاء (اختياري)","Admin only — blocking is done from Admin":"للمدير فقط — الحظر يتم من المدير","Blocked — delivery off for this number, pickup still allowed":"تم الحظر — التوصيل متوقف لهذا الرقم، الاستلام مسموح","Blocked on this computer. Cloud save needs the rules update — delivery orders from this number are auto-rejected here.":"تم الحظر على هذا الكمبيوتر. الحفظ السحابي يحتاج تحديث القواعد — طلبات التوصيل من هذا الرقم تُرفض تلقائياً هنا.","Unblocked — this number can order delivery again":"تم إلغاء الحظر — هذا الرقم يمكنه طلب التوصيل مجدداً","Name + number only. Block / Unblock is Admin only (Admin → Online Report → Customers).":"الاسم + الرقم فقط. الحظر / إلغاء الحظر للمدير فقط (المدير ← تقرير الطلبات الإلكترونية ← العملاء).","Loading items…":"جارٍ تحميل الأصناف…","No items found.":"لا توجد أصناف.","Could not load items — check internet, then tap Items ON / OFF again.":"تعذر تحميل الأصناف — تحقق من الإنترنت ثم اضغط تشغيل / إيقاف الأصناف مجدداً.","Order for delivery":"طلب للتوصيل","Tap On the way when you leave with the order.":"اضغط في الطريق عند مغادرتك بالطلب.","New order — come to the shop":"طلب جديد — تعال إلى المتجر","The shop is making it now. When it is ready, you will get the On the way button.":"المتجر يجهّزه الآن. سيصلك زر في الطريق بعد قليل.","OK — coming":"حسناً — قادم","On the way • Delivered":"في الطريق • تم التوصيل","On the way — customer sees it live":"في الطريق — العميل يراه مباشرة","Delivered — thank you":"تم التوصيل — شكراً لك","Could not save — check internet":"تعذر الحفظ — تحقق من الإنترنت","Could not save — check internet (cloud rules update may be needed)":"تعذر الحفظ — تحقق من الإنترنت (قد يلزم تحديث قواعد السحابة)","Could not accept — check internet and try again":"تعذر القبول — تحقق من الإنترنت وحاول مجدداً","Delivered":"تم التوصيل","Cashier":"الكاشير","Online":"إلكتروني","Mobile → online queue":"الجوال ← قائمة الانتظار","Saved once in master report":"حُفظ مرة واحدة في التقرير الرئيسي","Staff can start work":"يمكن للموظفين بدء العمل","Auto-print off":"الطباعة التلقائية متوقفة","Waiting…":"جارٍ الانتظار…","Shop computer online":"كمبيوتر المحل متصل","Shop computer offline":"كمبيوتر المحل غير متصل","No internet":"لا يوجد إنترنت","Mobile POS":"نقطة بيع متنقلة","Cup and Go Mobile POS":"نقطة بيع كوب أند جو المتنقلة","Payment successful":"تم الدفع بنجاح","Receipt ready":"الإيصال جاهز","Checking print status…":"جارٍ التحقق من حالة الطباعة…","Sending…":"جارٍ الإرسال…","Sending to shop…":"جارٍ الإرسال إلى المحل…","Shop":"المحل","Delivery":"توصيل","Grand":"المجموع الكلي","From":"من","To":"إلى","Refresh":"تحديث","Gross incl. VAT":"الإجمالي شامل الضريبة","Taxable (ex VAT)":"الخاضع للضريبة (بدون ضريبة)","Output VAT":"ضريبة المخرجات","Discounts":"الخصومات","Credit notes":"إشعارات دائنة","Invoices":"الفواتير","Cash / Card / Delivery":"نقداً / بطاقة / توصيل","Purchases":"المشتريات","Net VAT payable":"صافي الضريبة المستحقة","Item":"الصنف","Payment":"الدفع","Tax / Profit":"الضريبة / الربح","VAT":"الضريبة","VAT Period (ZATCA)":"فترة الضريبة (هيئة الزكاة)","More Reports":"تقارير أخرى","Locked: reports and order history are never deleted.":"مقفل: التقارير وسجل الطلبات لا تُحذف أبداً.","Corrections are made with a credit note, not by resetting reports.":"التصحيح يتم بإشعار دائن، وليس بتصفير التقارير.","Daily backup reminder: last backup":"تذكير النسخ اليومي: آخر نسخة","— please download a backup today (Backup / Restore).":"— نزّل نسخة احتياطية اليوم (النسخ / الاستعادة).","Backup OK — last backup":"النسخ جيد — آخر نسخة","never":"أبداً","ZATCA / VAT — فاتورة ضريبية":"هيئة الزكاة / الضريبة","Arabic legal name الاسم القانوني بالعربية":"الاسم القانوني بالعربية","VAT number الرقم الضريبي (15 digits)":"الرقم الضريبي (15 رقماً)","CR number السجل التجاري":"رقم السجل التجاري","Address":"العنوان","VAT %":"نسبة الضريبة ٪","Receipt footer":"تذييل الإيصال","Auto-print inside":"طباعة تلقائية بالداخل","Cash drawer (counter only)":"درج النقد (الكاشير فقط)","Open drawer":"فتح الدرج","Sync now":"مزامنة الآن","Pairing":"الربط","Device:":"الجهاز:","Not paired yet — pairing opens with the Firebase deployment (Admin setup, one time).":"غير مرتبط بعد — الربط يفتح مع نشر Firebase (إعداد المدير، مرة واحدة).","Catalog:":"الكتالوج:","bundled sample until first sync":"عينة مدمجة حتى أول مزامنة","from shop computer":"من كمبيوتر المحل","Pending orders:":"طلبات بانتظار:","· Pending Admin changes:":"· تغييرات مدير بانتظار:","App version:":"إصدار التطبيق:","· Transport:":"· النقل:","Pairing code":"رمز الربط","Pair with shop computer":"اربط بكمبيوتر المحل","VAT number الرقم الضريبي must be exactly 15 digits — check it before saving.":"الرقم الضريبي يجب أن يكون 15 رقماً بالضبط — تحقق منه قبل الحفظ.","Saved — warning: VAT number is empty, ZATCA invoices need the 15-digit VAT number.":"تم الحفظ — تحذير: الرقم الضريبي فارغ، فواتير هيئة الزكاة تحتاج الرقم الضريبي من 15 رقماً.","Sync done":"تمت المزامنة","Paired":"تم الربط","Google Drive Backup":"نسخة Google Drive الاحتياطية","Mobile/PWA Admin also connects to Google Drive.":"مدير الجوال/PWA يتصل أيضاً بـ Google Drive.","The shop computer Drive backup stays exactly as it is — this does not replace it.":"نسخة Drive على كمبيوتر المحل تبقى كما هي — هذه لا تستبدلها.","Computer Drive backup stays as it is.":"نسخة Drive على الكمبيوتر تبقى كما هي.","Not connected on this phone yet.":"غير متصل على هذا الهاتف بعد.","Connect Google Drive":"ربط Google Drive","Backup to Drive now":"انسخ إلى Drive الآن","Disconnect":"قطع الاتصال","Download a backup every day and keep the file safe.":"نزّل نسخة احتياطية كل يوم واحفظ الملف بأمان.","The backup includes orders, settings and the audit log.":"النسخة تشمل الطلبات والإعدادات وسجل التدقيق.","Download backup":"تنزيل نسخة احتياطية","Restore file":"ملف الاستعادة","Restore phone data":"استعادة بيانات الهاتف","Restore shop":"استعادة المحل","Shop restore runs only on the shop computer screen after Admin confirmation there.":"استعادة المحل تتم فقط على شاشة كمبيوتر المحل بعد تأكيد المدير هناك.","Reports and order history are never deleted by a restore.":"التقارير وسجل الطلبات لا تُحذف أبداً بالاستعادة.","Backup saved to Downloads":"تم حفظ النسخة في التنزيلات","Opening Google sign-in…":"جارٍ فتح تسجيل دخول Google…","Backup saved to Google Drive":"تم حفظ النسخة على Google Drive","Google Drive disconnected on this phone":"تم قطع Google Drive على هذا الهاتف","Choose a backup file first":"اختر ملف نسخة احتياطية أولاً","Backup file is not valid":"ملف النسخة غير صالح","Phone data restored (merged, nothing deleted)":"تمت استعادة بيانات الهاتف (دمج، لا شيء حُذف)","Google sign-in could not load — check internet.":"تعذر تحميل تسجيل دخول Google — تحقق من الإنترنت.","Open cupandgoksa.com/pos/ in the browser to connect Google Drive.":"افتح cupandgoksa.com/pos/ في المتصفح لربط Google Drive.","Google Drive setup for mobile/PWA is not finished yet":"إعداد Google Drive للجوال/PWA لم يكتمل بعد","(Web sign-in client needed). Computer Drive backup stays as it is.":"(يلزم عميل تسجيل ويب). نسخة Drive على الكمبيوتر تبقى كما هي.","Google sign-in cancelled.":"تم إلغاء تسجيل دخول Google.","Connect Google Drive first.":"اربط Google Drive أولاً.","Google Drive error":"خطأ Google Drive","Check update":"التحقق من تحديث","Current version":"الإصدار الحالي","Already latest version":"لديك أحدث إصدار","New version":"إصدار جديد","Download & install":"تنزيل وتثبيت","Reload latest":"إعادة تحميل الأحدث","Downloading…":"جارٍ التنزيل…","Opening installer…":"جارٍ فتح المثبّت…","Search History — بحث في السجل":"بحث في السجل","Credit Note / Refund إشعار دائن":"إشعار دائن / استرداد","Credit Note / Refund":"إشعار دائن / استرداد","Printed inside — تمت الطباعة بالداخل":"تمت الطباعة بالداخل","Original invoice #":"الفاتورة الأصلية #","Reason السبب":"السبب","Request credit note":"طلب إشعار دائن","Invoice number — رقم الفاتورة":"رقم الفاتورة","Searching history…":"جارٍ البحث في السجل…","Receipt not found — shop computer must be online":"الإيصال غير موجود — يجب أن يكون كمبيوتر المحل متصلاً","Receipt not found":"الإيصال غير موجود","Hold":"تعليق","Sheet":"جدول","Copy":"نسخ","Copied!":"تم النسخ!","Copy failed — use WhatsApp":"فشل النسخ — استخدم واتساب","Shop computer":"كمبيوتر المحل","Total Quantity":"الكمية الكلية","Extra Charge":"رسوم إضافية","Shop Sales":"مبيعات المحل","Delivery Items":"أصناف التوصيل","Delivery Charge":"رسوم التوصيل","Pickup":"استلام من المتجر","Cash":"نقداً","Card":"بطاقة","Total":"المجموع","Date":"التاريخ","Phone":"الجوال","Points":"النقاط","Role":"الدور","Active":"نشط","Category":"الفئة","Photo (gallery)":"الصورة","Vendor / note":"المورد / ملاحظة","Name":"الاسم","Price":"السعر","Amount":"المبلغ","New PIN (4 digits, optional)":"رقم جديد (4 أرقام، اختياري)","Order number":"رقم الطلب","Item / cashier / payment":"صنف / كاشير / دفع","Cups / Coffee / 7Up":"أكواب / قهوة / 7Up","Coffee ...":"قهوة ...","Milk / cups":"حليب / أكواب","e.g. Raju":"مثال: راجو","Enter 4-digit PIN":"أدخل الرقم من 4 أرقام","e.g. Ahmed":"مثال: أحمد","Search name / phone":"بحث بالاسم / الجوال","Search name / phone / order #":"بحث بالاسم / الجوال / رقم الطلب","Mobile POS status — tap for pairing code (Admin)":"حالة نقطة بيع الجوال — اضغط لرمز الربط (المدير)","Add":"إضافة","Printed on every tax invoice and inside the ZATCA QR. Enter exactly as o…":"يُطبع على كل فاتورة ضريبية وداخل رمز هيئة الزكاة. أدخله كما في…","Only for an empty / test state with no real sales yet. Once real invoice…":"فقط لحالة فارغة / تجريبية بدون مبيعات حقيقية. بعد وجود فواتير…","Admin can edit the shop name, address, phone and footer printed on the r…":"المدير يمكنه تعديل اسم المحل والعنوان والجوال والتذييل المطبوع على…","Append-only record of logins, sales, credit notes, reprints, settings, b…":"سجل لا يُعدل: الدخول والمبيعات والإشعارات الدائنة وإعادة الطباعة والإعدادات…","Select the backup file (.bak). All invoices and reports come into this s…":"اختر ملف النسخة الاحتياطية (.bak). تأتي كل الفواتير والتقارير إلى هذا…","Launch day only: clear test sales and reports, then import the fresh bac…":"يوم الإطلاق فقط: امسح مبيعات وتقارير التجربة ثم استورد النسخة الجديدة…","No history imported yet. Use History Import on this Settings page: Selec…":"لم يُستورد سجل بعد. استخدم استيراد السجل في صفحة الإعدادات: اختر…","Admin sets the default discount % here. The Discount button on the sale …":"المدير يحدد نسبة الخصم الافتراضية هنا. زر الخصم في صفحة البيع…","Cup and Go POS System • نقطة بيع":"نظام كوب أند جو • كاشير ١","Cup and Go POS System • Counter 1":"نظام كوب أند جو • كاشير ١","MODERN POS • Counter 1":"نقطة بيع حديثة • كاشير ١","Counter 1":"كاشير ١","Waiting orders (book + print automatically)":"طلبات بانتظار (تُحجز وتُطبع تلقائياً)","Book today":"احجز اليوم","Print failed (same invoice)":"فشلت الطباعة (نفس الفاتورة)","Retry print":"إعادة الطباعة","Computer activation code":"رمز تفعيل الكمبيوتر","Connect mobile POS":"ربط نقطة بيع الجوال","Send this code to Lallu to finish activation":"أرسل هذا الرمز إلى لالو لإنهاء التفعيل","✓ Connected":"✓ متصل","✗ Failed — tap again":"✗ فشل — اضغط مجدداً","✗ No internet — tap again":"✗ لا يوجد إنترنت — اضغط مجدداً","✗ Mobile offline — tap again":"✗ الجوال غير متصل — اضغط مجدداً","✓ Code ready — send to Lallu":"✓ الرمز جاهز — أرسله إلى لالو","✓ Connected — restart POS":"✓ متصل — أعد تشغيل النظام","✗ Not activated yet — tap again":"✗ غير مفعّل بعد — اضغط مجدداً","Retry now":"حاول الآن","Retry":"إعادة المحاولة","✓ Phone paired:":"✓ تم ربط الهاتف:","Enter on the phone — pairs automatically. Expires in 10 minutes.":"أدخله على الهاتف — يرتبط تلقائياً. ينتهي بعد 10 دقائق.","Generate pairing code":"إنشاء رمز الربط","Paired phones":"الهواتف المرتبطة","Advanced":"متقدم","Transport":"النقل","Off (dormant)":"متوقف","Mock (local test only)":"تجريبي (محلي فقط)","Firebase (live)":"Firebase (مباشر)","Firebase apiKey (public)":"مفتاح Firebase (عام)","Firebase databaseURL":"رابط قاعدة Firebase","Computer account email":"بريد حساب الكمبيوتر","Computer account password (leave blank to keep)":"كلمة مرور حساب الكمبيوتر (اتركها فارغة للإبقاء)","Save & restart POS":"حفظ وإعادة تشغيل النظام","No paired phones yet.":"لا توجد هواتف مرتبطة بعد.","Mobile phone":"هاتف جوال","pairing…":"جارٍ الربط…","paired ✓":"مرتبط ✓","Revoke":"إلغاء الربط","Activation code copied":"تم نسخ رمز التفعيل","Phone paired":"تم ربط الهاتف","Held order booked into today":"تم حجز الطلب المعلق في اليوم","Saved — restart the POS to apply":"تم الحفظ — أعد تشغيل النظام للتطبيق","Catalog + reports published to phones":"تم نشر الكتالوج والتقارير إلى الهواتف","Admin login required":"يلزم دخول المدير","Check Advanced setup before connecting.":"تحقق من إعدادات متقدم قبل الاتصال.","No activation code yet":"لا يوجد رمز تفعيل بعد","Unknown device":"جهاز غير معروف","Mobile online":"الجوال متصل","Mobile offline":"الجوال غير متصل","Online orders connected":"الطلبات الإلكترونية متصلة","Online orders offline":"الطلبات الإلكترونية غير متصلة","offline":"غير متصل","online":"متصل","reconnecting":"جارٍ إعادة الاتصال","waiting for internet":"بانتظار الإنترنت","starting":"جارٍ البدء","activation code ready":"رمز التفعيل جاهز","restart POS":"أعد تشغيل النظام","config needed":"يلزم الإعداد","off":"متوقف","Allow this on the shop computer?":"السماح بهذا على كمبيوتر المحل؟","From:":"من:","Mobile Admin request:":"طلب مدير الجوال:","Print failed — check printer":"فشلت الطباعة — تحقق من الطابعة","Printed inside":"تمت الطباعة بالداخل","Received by shop":"تم الاستلام في المحل","Mobile order":"طلب من الجوال","Clear":"صافٍ","Partly cloudy":"غائم جزئياً","Cloudy":"غائم","Fog":"ضباب","Thunderstorm":"عاصفة رعدية","Snow":"ثلج","Rain":"مطر","Employee • Sale, Stock & Delivery":"موظف • بيع ومخزون وتوصيل","Admin • Full access":"مدير • صلاحية كاملة","Wrong password — try again":"كلمة مرور خاطئة — حاول مجدداً","Yes":"نعم","No":"لا","Confirm":"تأكيد","SAR":"ر.س","Done":"تم","Check internet":"تحقق من الإنترنت","Online delivery ON":"التوصيل الإلكتروني مفتوح","Online delivery OFF":"التوصيل الإلكتروني مغلق","Closed message saved":"تم حفظ رسالة الإغلاق","Enter a valid Saudi mobile number":"أدخل رقم جوال سعودي صحيح","Block number":"حظر الرقم","BLOCKED":"محظور","Unblock":"إلغاء الحظر","Block":"حظر","No customers yet. Online order customers (name + number only) will appear here.":"لا عملاء بعد. عملاء الطلبات الإلكترونية (الاسم + الرقم فقط) سيظهرون هنا.","Customer name (optional)":"اسم العميل (اختياري)","Mobile number 05xxxxxxxx":"رقم الجوال 05xxxxxxxx","Daily":"يومي","Monthly":"شهري","Customers":"العملاء","Items":"الأصناف","Online orders are on the cashier side. Admin: Online Report only.":"الطلبات الإلكترونية على جهة الكاشير. المدير: تقرير الطلبات الإلكترونية فقط.","Admin only":"للمدير فقط","Pick a date first":"اختر التاريخ أولاً","Pick a month first":"اختر الشهر أولاً","Customer updated: normal time":"تم تحديث العميل: الوقت العادي","Turn OFF":"إيقاف","Turn ON":"تشغيل","Invoice number":"رقم الفاتورة","Search History":"بحث في السجل","ZATCA / VAT":"هيئة الزكاة / الضريبة","Admin • Mobile POS":"المدير • نقطة بيع متنقلة","Save / Download PDF":"حفظ / تنزيل PDF","View + Save / Download PDF — cashiers enter the daily report.":"عرض + حفظ / تنزيل PDF — الكاشير يدخل التقرير اليومي.","Locked: reports and order history are never deleted. Corrections are made with a credit note, not by resetting reports.":"مقفل: التقارير وسجل الطلبات لا تُحذف أبداً. التصحيح يتم بإشعار دائن، وليس بتصفير التقارير.","Printed on every tax invoice and inside the QR code. VAT number must be 15 digits.":"يُطبع على كل فاتورة ضريبية وداخل رمز QR. الرقم الضريبي يجب أن يكون 15 رقماً.","Mobile/PWA Admin also connects to Google Drive. The shop computer Drive backup stays exactly as it is — this does not replace it.":"مدير الجوال/PWA يتصل أيضاً بـ Google Drive. نسخة Drive على كمبيوتر المحل تبقى كما هي — هذه لا تستبدلها.","Download a backup every day and keep the file safe. The backup includes orders, settings and the audit log.":"نزّل نسخة احتياطية كل يوم واحفظ الملف بأمان. النسخة تشمل الطلبات والإعدادات وسجل التدقيق.","Shop restore runs only on the shop computer screen after Admin confirmation there. Reports and order history are never deleted by a restore.":"استعادة المحل تتم فقط على شاشة كمبيوتر المحل بعد تأكيد المدير هناك. التقارير وسجل الطلبات لا تُحذف أبداً بالاستعادة.","VAT 15% شاملة • Simplified Tax Invoice • 80mm":"ضريبة 15٪ شاملة • فاتورة ضريبية مبسطة • 80مم","Water":"ماء","Lemon":"ليمون","Nana":"نعناع","More Today":"المزيد اليوم","Cup Plastic":"أكواب بلاستيك","Cup Small":"كوب صغير","Cup Big":"كوب كبير","Save Daily":"حفظ اليومي","Download PDF":"تنزيل PDF","Calculate, Save Daily, view daily / monthly, Copy, WhatsApp or PDF.":"احسب، احفظ اليومي، اعرض اليومي / الشهري، انسخ، واتساب أو PDF.","No saved reports for this month":"لا تقارير محفوظة لهذا الشهر","Final Cash":"النقد النهائي","Final cash:":"النقد النهائي:","Live Sales Analysis":"تحليل المبيعات المباشر","LIVE · updates with every sale":"مباشر · يتحدث مع كل عملية بيع","Invoices today":"فواتير اليوم","Items sold today":"أصناف بيعت اليوم","Sales target":"هدف المبيعات","Transactions target":"هدف العمليات","Transactions":"العمليات","Set Target":"تحديد الهدف","Save Target":"حفظ الهدف","TARGET":"الهدف","Your Insights":"رؤيتك","Today Sales":"مبيعات اليوم","Daily: this month, day 1 to today · scroll back for earlier days · tap a bar to see its amount.":"يومي: هذا الشهر، من اليوم 1 إلى اليوم · مرر للخلف للأيام السابقة · اضغط عموداً لرؤية مبلغه.","Active Days:":"الأيام النشطة:","No entries":"لا إدخالات","No stock items configured":"لا أصناف مخزون مُعدة","Quantities received during the selected month":"الكميات المستلمة خلال الشهر المختار","Invalid stock report month":"شهر تقرير مخزون غير صالح","DAY":"اليوم","MONTHLY STOCK REPORT":"تقرير المخزون الشهري","Admin • نقطة بيع متنقلة":"المدير • نقطة بيع متنقلة","Catalog: bundled sample until first sync":"الكتالوج: عينة مدمجة حتى أول مزامنة","الكتالوج: bundled sample until first sync":"الكتالوج: عينة مدمجة حتى أول مزامنة","Catalog: from shop computer":"الكتالوج: من كمبيوتر المحل","الكتالوج: from shop computer":"الكتالوج: من كمبيوتر المحل"},
     function () { return ui.getLang(); });
   window.__cngLangEngine.applyAll();
 

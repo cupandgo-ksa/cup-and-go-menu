@@ -611,8 +611,10 @@
   function noteTranslateLangs(note) {
     var n = str(note, 300);
     if (!n) return [];
-    if (/[\u0980-\u09FF]/.test(n)) return []; /* already Bangla */
-    if (/[\u0600-\u06FF]/.test(n)) return ['bn', 'en']; /* Arabic */
+    /* Arabic anywhere (even mixed with Bangla) still needs
+       translation for the Arabic part — Bangla first, then English. */
+    if (/[\u0600-\u06FF]/.test(n)) return ['bn', 'en'];
+    if (/[\u0980-\u09FF]/.test(n) && !/[A-Za-z]/.test(n)) return [];
     if (/[A-Za-z]/.test(n)) return ['bn']; /* English note -> Bangla */
     return [];
   }
@@ -624,18 +626,26 @@
      ربع ساعة is always 15 minutes, never one hour. */
   function cleanDialectNote(note) {
     var n = str(note, 300);
+    /* Word-boundary safe (audit bug 20): Arabic has no \b, so a
+       boundary is start/end/space/punctuation. A blanket عندي
+       rewrite corrupted allergy notes ('عندي حساسية' = I have an
+       allergy, NOT 'it reaches me'), and bare ابي mangled حسابي /
+       كتابي. Only the delivery phrase يكون عندي is rewritten, and
+       only as whole words. ربع ساعه stays pinned to 15 minutes and
+       الكوكيز (cookies) is pinned to a word translators keep. */
+    var B = "(^|[\\s،,؛;:.!?؟()\"'])";
+    var A = "(?=$|[\\s،,؛;:.!?؟()\"'])";
     var reps = [
-      [/ملاحظة\s*[:：]?/g, ''],
-      [/ربع\s*(ساعه|ساعة)/g, '15 دقيقة'],
-      [/نص\s*(ساعه|ساعة)/g, '30 دقيقة'],
+      [new RegExp(B + 'ملاحظة\\s*[:：]?' + A, 'g'), '$1'],
+      [new RegExp(B + 'ربع\\s*(?:ساعه|ساعة)' + A, 'g'), '$1' + '15 دقيقة'],
+      [new RegExp(B + 'نص\\s*(?:ساعه|ساعة)' + A, 'g'), '$1' + '30 دقيقة'],
       [/لا\s*تتأخرون\s*بالطلب/g, 'لا تتأخروا في الطلب'],
-      [/لا\s*تتأخرون/g, 'لا تتأخروا'],
-      [/ويكون\s*عندي/g, 'ويصلني'],
-      [/يكون\s*عندي/g, 'يصلني'],
-      [/عندي/g, 'يصلني'],
-      [/ابي|أبي|ابغى|أبغى/g, 'أريد'],
-      [/الكوكيز/g, 'الكوكيز'],
-      [/(\s)مو(?=\s|$)/g, '$1ليس'],
+      [new RegExp(B + 'لا\\s*تتأخرون' + A, 'g'), '$1' + 'لا تتأخروا'],
+      [new RegExp(B + 'ويكون\\s*عندي' + A, 'g'), '$1' + 'ويصلني'],
+      [new RegExp(B + 'يكون\\s*عندي' + A, 'g'), '$1' + 'يصلني'],
+      [new RegExp(B + '(?:ابي|أبي|ابغى|أبغى)' + A, 'g'), '$1' + 'أريد'],
+      [new RegExp(B + 'الكوكيز' + A, 'g'), '$1' + 'بسكويت الكوكيز'],
+      [new RegExp(B + 'مو' + A, 'g'), '$1' + 'ليس'],
       [/جديد\s*ليس\s*قديم/g, 'جديداً وليس قديماً']
     ];
     reps.forEach(function (r) { n = n.replace(r[0], r[1]); });
@@ -691,16 +701,31 @@
   /* fetchFn injectable for tests; defaults to global fetch.
      Resolves the translated text, rejects if every endpoint
      fails (offline / rate-limited) so the UI can say so plainly. */
+  var TRANSLATE_TIMEOUT_MS = 8000;
   function translateNote(note, lang, fetchFn) {
     var f = fetchFn || (typeof fetch !== 'undefined' ? fetch : null);
     if (!f || !str(note, 300) || (lang !== 'bn' && lang !== 'en'))
       return Promise.reject(new Error('translate-unavailable'));
     var tries = translateUrls(note, lang);
+    /* Hard 8s overall deadline (audit bug 20): a hung endpoint must
+       never leave the card on 'Translating…' forever or block retry.
+       AbortController cancels the real fetch; the race also bounds
+       injected fetches that ignore the signal. */
+    var deadline = Date.now() + TRANSLATE_TIMEOUT_MS;
     function attempt(i) {
-      if (i >= tries.length)
+      if (i >= tries.length || Date.now() >= deadline)
         return Promise.reject(new Error('translate-failed'));
-      return Promise.resolve()
-        .then(function () { return f(tries[i].url); })
+      var ctrl = (typeof AbortController !== 'undefined')
+        ? new AbortController() : null;
+      var left = Math.max(1, deadline - Date.now());
+      var timer = setTimeout(function () {
+        if (ctrl) try { ctrl.abort(); } catch (e) {}
+      }, left);
+      var work = Promise.resolve()
+        .then(function () {
+          return f(tries[i].url,
+            ctrl ? { signal: ctrl.signal } : undefined);
+        })
         .then(function (r) {
           if (!r || (r.ok === false)) throw new Error('http');
           return r.json();
@@ -709,8 +734,12 @@
           var text = tries[i].parse(data);
           if (!text) throw new Error('empty');
           return fixTranslatedNote(text, lang);
-        })
-        .catch(function () { return attempt(i + 1); });
+        });
+      return Promise.race([work, new Promise(function (res, rej) {
+        setTimeout(function () { rej(new Error('translate-timeout')); },
+          left);
+      })]).then(function (v) { clearTimeout(timer); return v; },
+        function () { clearTimeout(timer); return attempt(i + 1); });
     }
     return attempt(0);
   }
@@ -738,5 +767,6 @@
     cleanDialectNote: cleanDialectNote,
     fixTranslatedNote: fixTranslatedNote, parseGtx: parseGtx,
     parseMyMemory: parseMyMemory, translateUrls: translateUrls,
-    translateNote: translateNote };
+    translateNote: translateNote,
+    TRANSLATE_TIMEOUT_MS: TRANSLATE_TIMEOUT_MS };
 });

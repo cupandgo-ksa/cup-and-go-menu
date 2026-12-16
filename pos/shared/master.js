@@ -185,6 +185,14 @@
          up to 20s), 12 ack writes or an admin confirm dialog.
          Claim CAS + processed index keep background vs foreground
          from ever double-booking/double-printing. */
+      /* Audit 6: printed-ack must not lag paper in a background
+         chain — phone re-tap printed a second copy while the ack
+         waited. Flush ackPending acks (parallel, bounded) in the
+         foreground BEFORE starting the background chain, so a
+         backlog retry can never interleave ahead of the ack or
+         the next Print command. Legacy sweep + backlog retries
+         stay background; a failed flush keeps ackPending. */
+      await this._resyncAcks({ pendingOnly: true }).catch(() => {});
       this._bgCmds = (this._bgCmds || []).concat(otherCmds);
       if (!this._bgRunning) {
         this._bgRunning = true;
@@ -238,7 +246,7 @@
           const retried = await this.retryPrint(key, { automatic: true });
           return Object.assign({ duplicate: true }, retried);
         }
-        await this._writeStatusChain(key, { status: rec.status, invoice: rec.invoice }).catch(() => {});
+        await this._flushAck(key);
         return Object.assign({ duplicate: true }, rec);
       }
       const claim = await this.transport.claimOrder(key, this.computerId);
@@ -330,7 +338,16 @@
     async _printOnce(key, order, sale, opts) {
       const processed = this.processed();
       const rec = processed[key] || { status: 'received_by_shop', invoice: sale ? sale.invoice : null, printCount: 0 };
-      if (rec.printCount > 0) { rec.status = 'printed_inside'; return rec; }
+      if (rec.printCount > 0) {
+        /* Paper already out (printCount is the proof): status is
+           printed_inside, and the ack goes out NOW awaited —
+           never return a printed claim with the ack still lagging
+           in a background chain (audit 6/42). */
+        rec.status = 'printed_inside';
+        processed[key] = rec; this.storage.save(this.keys.processed, processed);
+        await this._flushAck(key);
+        return Object.assign({ sale: sale || null }, this.processed()[key] || rec);
+      }
       const holdPrint = !!(order && order.note === 'cng:hold-print');
       /* A human Print tap (reprint command) sets printWanted: from
          then on automatic retries print even with the auto-print
@@ -396,19 +413,13 @@
       rec.ackPending = true;
       processed[key] = rec; this.storage.save(this.keys.processed, processed);
       if (opts && opts.ackGate) await opts.ackGate.catch(() => {});
-      try {
-        await this._writeStatusChain(key, { status: rec.status, invoice: rec.invoice },
-          'received_by_shop');
-        delete rec.ackPending;
-        const fresh = this.processed();
-        if (fresh[key]) delete fresh[key].ackPending; else fresh[key] = rec;
-        this.storage.save(this.keys.processed, fresh);
-      } catch (e) { /* ackPending stays; _resyncAcks retries next poll */ }
+      await this._flushAck(key, 'received_by_shop');
       if (sale && this.transport.publishReceipt)
         this.transport.publishReceipt(sale).catch(e => {
             this.lastReceiptPublishError =
               String((e && e.message) || e); });
-      return Object.assign({ sale: sale || null, receiptHTML: html }, rec);
+      return Object.assign({ sale: sale || null, receiptHTML: html },
+        this.processed()[key] || rec);
     }
     /* Exact receipt template first; if it ever throws for one sale,
        a plain fallback receipt still prints (invoice/items/total)
@@ -453,6 +464,22 @@
     /* A manual reprint of a no-print / print-failed order finishes it:
        processed record + wire status move to printed_inside (allowed
        received_by_shop -> printed_inside transition), no second sale. */
+    /* Awaited ack flush (audit 6): write the local status to the
+       wire now and clear ackPending only on success. Failure
+       keeps ackPending — _resyncAcks retries, paper never
+       reprints for an ack. Returns true only when ack landed. */
+    async _flushAck(key, knownStatus) {
+      const rec = this.processed()[key];
+      if (!rec || !rec.status) return false;
+      try {
+        await this._writeStatusChain(key,
+          { status: rec.status, invoice: rec.invoice }, knownStatus);
+      } catch (e) { return false; }
+      const fresh = this.processed();
+      if (fresh[key]) { delete fresh[key].ackPending;
+        this.storage.save(this.keys.processed, fresh); }
+      return true;
+    }
     async _markPrinted(key, sale) {
       const processed = this.processed();
       const rec = processed[key];
@@ -463,15 +490,7 @@
       delete rec.printWanted;
       rec.ackPending = true;
       processed[key] = rec; this.storage.save(this.keys.processed, processed);
-      try {
-        await this._writeStatusChain(key,
-          { status: 'printed_inside', invoice: rec.invoice },
-          'received_by_shop');
-        delete rec.ackPending;
-        const fresh = this.processed();
-        if (fresh[key]) delete fresh[key].ackPending; else fresh[key] = rec;
-        this.storage.save(this.keys.processed, fresh);
-      } catch (e) { /* ackPending stays; _resyncAcks retries next poll */ }
+      await this._flushAck(key, 'received_by_shop');
     }
     async _writeStatus(key, patch) {
       try { await this.transport.writeOrderStatus(key, patch); }
@@ -506,40 +525,40 @@
       }
       return this.transport.writeOrderStatus(key, patch);
     }
-    async _resyncAcks() {
-      const processed = this.processed();
-      const keys = Object.keys(processed);
-      const pending = keys.filter(k => processed[k].ackPending);
-      const legacy = this._ackResyncDone ? []
-        : keys.filter(k => processed[k].status === 'printed_inside').slice(-100);
-      /* Bounded per poll: the legacy sweep rewrote up to 100 acks
-         (200 requests on weak internet) and, if any one failed,
-         repeated the whole sweep EVERY poll — the tick never
-         finished and print commands starved (live 2026-12-15).
-         Legacy runs once per start; ackPending records keep
-         retrying, at most 12 writes per poll. */
-      const targets = [...new Set(pending.concat(legacy))].slice(0, 12);
-      if (legacy.length) this._ackResyncDone = true;
-      let allOk = true;
-      for (const key of targets) {
-        const rec = this.processed()[key];
-        if (!rec) continue;
-        try {
-          if (!rec.ackPending) {
-            const remote = this.transport.getOrder
-              ? await this.transport.getOrder(key, 'computer') : null;
-            if (!remote || remote.status === rec.status) continue;
-          }
-          await this._writeStatusChain(key,
-            { status: rec.status, invoice: rec.invoice });
-          if (rec.ackPending) {
-            const fresh = this.processed();
-            if (fresh[key]) delete fresh[key].ackPending;
-            this.storage.save(this.keys.processed, fresh);
-          }
-        } catch (e) { allOk = false; /* retry next poll */ }
-      }
-      if (allOk) this._ackResyncDone = true;
+    async _resyncAcks(opts) {
+      /* Coalesce concurrent sweeps (foreground flush + background
+         chain): one sweep at a time, callers share its promise. */
+      if (this._ackSweep) return this._ackSweep;
+      const pendingOnly = !!(opts && opts.pendingOnly);
+      this._ackSweep = (async () => {
+        const processed = this.processed();
+        const keys = Object.keys(processed);
+        const pending = keys.filter(k => processed[k].ackPending);
+        const legacy = (pendingOnly || this._ackResyncDone) ? []
+          : keys.filter(k => processed[k].status === 'printed_inside').slice(-100);
+        /* Bounded per poll (legacy rewrote up to 100 acks and
+           starved print commands, live 2026-12-15): at most 12
+           writes, now in PARALLEL so a foreground ack flush
+           (audit 6) costs one round trip, not twelve serial. */
+        const targets = [...new Set(pending.concat(legacy))].slice(0, 12);
+        if (legacy.length) this._ackResyncDone = true;
+        let allOk = true;
+        await Promise.all(targets.map(async key => {
+          const rec = this.processed()[key];
+          if (!rec) return;
+          try {
+            if (!rec.ackPending) {
+              const remote = this.transport.getOrder
+                ? await this.transport.getOrder(key, 'computer') : null;
+              if (!remote || remote.status === rec.status) return;
+            }
+            const ok = await this._flushAck(key);
+            if (!ok) allOk = false;
+          } catch (e) { allOk = false; /* retry next poll */ }
+        }));
+        if (allOk && !pendingOnly) this._ackResyncDone = true;
+      })().finally(() => { this._ackSweep = null; });
+      return this._ackSweep;
     }
 
     async processCommand(key, opts) {
@@ -628,6 +647,20 @@
                 this._receiptHTMLSafe(order, sale),
                 { priority: true, key: rkey }));
           if (printed && rkey && !(opts && opts.skipPrint) && !justPrinted) await this._markPrinted(rkey, sale);
+          else if (printed && rkey &&
+              ((this.processed()[rkey] || {}).printCount > 0)) {
+            /* Duplicate/just-printed reprint: paper is already out
+               (printCount proof) — flush the ack awaited so the
+               phone sees Printed inside now, not after a
+               background sweep, and never prints a second copy. */
+            const proc0 = this.processed();
+            if (proc0[rkey] && proc0[rkey].status !== 'printed_inside') {
+              proc0[rkey].status = 'printed_inside';
+              proc0[rkey].ackPending = true;
+              this.storage.save(this.keys.processed, proc0);
+            }
+            await this._flushAck(rkey);
+          }
           else if (rkey) {
             /* Print failed: move to print-failed so the computer
                itself auto-retries with backoff (phone may close);
@@ -1024,7 +1057,7 @@
           vat: { rows: [row('VAT', day)] } },
         vatPeriod, creditNotes, audit, auditRecent: audit, backup,
         stock,
-        /* Old imported history aggregates (compact, ~30 KB) ride the
+        /* History aggregates (compact, ~30 KB) ride the
            Admin-only reports blob; the full archive stays on the
            computer and old invoices are fetched on demand. */
         archive: this._load(this.keys.archiveCompact, null)
