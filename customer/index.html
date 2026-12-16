@@ -10984,6 +10984,10 @@ html.cng-modal-open,body.cng-modal-open{overflow:hidden!important;overscroll-beh
 .cng-size-pill{min-width:0!important;width:100%!important;box-sizing:border-box!important;padding:10px 6px!important;text-align:center!important;white-space:normal!important;overflow-wrap:anywhere!important;line-height:1.35!important}
 .cng-flavour-row{flex-wrap:wrap!important;overflow-x:hidden!important}
 .cng-flavour-title,.cng-size-title{text-align:start!important}
+/* All popups exactly Order-placed width, equal side margins */
+.modal .modal-box,#cngTrackModal .modal-box,.ready-box,.cng-customer-popup-card{width:min(340px,calc(100vw - 40px))!important;max-width:340px!important;box-sizing:border-box!important}
+.modal .modal-box.cng-product-details-box{width:min(94vw,430px)!important;max-width:430px!important}
+#cngCustomerChatModal .modal-box{width:min(360px,calc(100vw - 28px))!important;max-width:360px!important}
 </style>
 <script id="cng-modal-scroll-lock-v109">
 (function(){
