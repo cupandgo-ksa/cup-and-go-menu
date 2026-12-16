@@ -403,7 +403,7 @@
         : payLabel === 'CASH' ? 'مدفوع نقداً' : '';
       return '<div class="rcpt" style="box-sizing:border-box;padding:0 1mm 5mm;line-height:1.45">'
         + '<div style="text-align:center;line-height:0;padding-top:2mm"><img src="' + SHOP_LOGO + '" alt="Cup and Go" style="width:12mm;height:auto"></div>'
-        + '<h3 style="font-size:24px;letter-spacing:1px;margin-top:4px">CUP AND GO</h3>'
+        + '<h3 style="font-size:24px;letter-spacing:1px;margin-top:4px;text-transform:none">' + esc(rs.name) + '</h3>'
         + '<div class="c" dir="rtl" style="font-size:15px;font-weight:900;line-height:1.7;padding:1px 0">كوب آند غو</div>'
         + '<div class="c">Al Muhammadiyah, Hafar Al-Batin</div>'
         + '<div class="c" dir="rtl">المحمدية، حفر الباطن، السعودية</div>'
@@ -440,7 +440,8 @@
         + '<div style="text-align:center;font-size:18px;font-weight:900;line-height:1.6;margin-top:6px;padding:4px 2px 5px;border-top:1px dashed #999">Thank You <span dir="rtl">شكراً لكم</span></div></div>';
     }
     return '<div class="rcpt">'
-      + '<h3>' + esc(rs.name) + '</h3>'
+      + (cleanReceipt ? '<div style="text-align:center;line-height:0;padding-top:2mm"><img src="' + SHOP_LOGO + '" alt="Cup and Go" style="width:10mm;height:auto"></div>' : '')
+      + '<h3 style="text-transform:none">' + esc(rs.name) + '</h3>'
       + (rs.legalNameAr ? '<div class="c" dir="rtl">' + esc(rs.legalNameAr) + '</div>' : '')
       + ((rs.address || rs.phone) ? '<div class="c">' + esc(rs.address) + (rs.address && rs.phone ? '<br>' : '') + esc(rs.phone) + '</div>' : '')
       + (rs.vatNo ? '<div class="c">VAT No الرقم الضريبي: ' + esc(rs.vatNo) + '</div>' : '')
@@ -690,5 +691,5 @@
       return results;
     }
   }
-  return { round2, money, esc, FLAVORS, SWEET_CHOICES, optionGroupFor, validSelection, splitOptionName, encodeOptionName, paymentParts, resolvePaymentAction, computeShowBalance, createOrder, receiptHTML, zatcaQR, zatcaQRPayload, vatPeriodReport, sourceLabel, ADMIN_SECTORS, EMPLOYEE_SECTORS, isStockCashier, sectorsForUser, resolvePinLogin, canAccess, adminActionGuard, MockOnlineQueue, ComputerReceiver, MobileOutbox };
+  return { round2, money, esc, FLAVORS, SWEET_CHOICES, optionGroupFor, validSelection, splitOptionName, encodeOptionName, paymentParts, resolvePaymentAction, computeShowBalance, createOrder, receiptHTML, SHOP_LOGO, zatcaQR, zatcaQRPayload, vatPeriodReport, sourceLabel, ADMIN_SECTORS, EMPLOYEE_SECTORS, isStockCashier, sectorsForUser, resolvePinLogin, canAccess, adminActionGuard, MockOnlineQueue, ComputerReceiver, MobileOutbox };
 });

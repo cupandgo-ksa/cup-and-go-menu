@@ -448,7 +448,7 @@ body.demo #posIntro .pos-intro-name,body.demo #posIntro .pos-system-name,body.de
    <div class="grand"><span data-i18n="total">Total</span><span id="grandTotal">SAR 0.00</span></div>
   </div>
   <div class="amtRow">
-   <div class="amtField"><label data-i18n="cardAmount">Card amount</label><input id="cardPartIn" inputmode="decimal" placeholder="0.00"></div>
+   <div class="amtField" id="cardPartWrap" style="display:none"><label data-i18n="cardAmount">Card amount</label><input id="cardPartIn" inputmode="decimal" placeholder="0.00"></div>
    <div class="amtField"><label data-i18n="cashReceived">Cash received</label><input id="received" inputmode="decimal" placeholder="0.00"></div>
   </div>
   <div class="chips" id="noteChips"></div>
@@ -1073,7 +1073,7 @@ function sendPrintInside(){
 function clearSaleToNewOrder(){
  rcClearTimers();receiptSubmitting=false;$('rcPopBack').classList.remove('on');
  cart={};currentOrder=null;cashNote=false;entryMode='cash';splitEntry='cash';cardManual=false;cashManual=false;cardManual=false;cashManual=false;
- ['received','cardPartIn','splitCash','splitCard'].forEach(id=>$(id).value='');
+ ['received','cardPartIn','splitCash','splitCard'].forEach(id=>$(id).value='');hideSplitCard();
  renderProducts();renderCart();show('saleScreen');$('cartBar').style.display='flex';
 }
 $('rcPrintBtn').onclick=()=>{
@@ -1156,7 +1156,9 @@ function renderSplitChips(){$('splitChips').innerHTML=[10,20,50,100,500].map(n=>
 $('splitChips').onclick=e=>{const n=e.target.dataset.note;if(!n)return;$('splitCash').value=n==='exact'?Q.round2(cartTotal()-amt('splitCard')).toFixed(2):n;updateSplit()};
 $('splitCash').oninput=()=>{updateSplit()};
 $('splitCard').oninput=()=>{updateSplit()};
+function hideSplitCard(){$('cardPartWrap').style.display='none'}
 $('splitBtn').onclick=()=>{
+ if($('cardPartWrap').style.display==='none'){$('cardPartWrap').style.display='';$('cardPartIn').value='';cardManual=false;entryMode='card';$('cardPartIn').focus();return}
  const total=cartTotal(),c=amt('received'),k=amt('cardPartIn');
  /* Home split (Mohammed 2026-12-16 23:17): card + cash already
     entered on this screen -> Split pays directly, no new page. */
@@ -1244,7 +1246,7 @@ $('reprintBtn').onclick=()=>{
  const r=receiver.reprint(currentOrder.idempotencyKey);
  $('receiptPreview').innerHTML=r.receiptHTML;renderStatus(currentOrder.status);
 };
-$('clearBtn').onclick=()=>{cart={};cashNote=false;entryMode='cash';splitEntry='cash';cardManual=false;cashManual=false;cardManual=false;cashManual=false;['received','cardPartIn','splitCash','splitCard'].forEach(id=>$(id).value='');renderProducts();renderCart();show('saleScreen')};
+$('clearBtn').onclick=()=>{cart={};cashNote=false;entryMode='cash';splitEntry='cash';cardManual=false;cashManual=false;cardManual=false;cashManual=false;['received','cardPartIn','splitCash','splitCard'].forEach(id=>$(id).value='');hideSplitCard();renderProducts();renderCart();show('saleScreen')};
 $('newOrderBtn').onclick=clearSaleToNewOrder;
 if($('netToggle'))$('netToggle').onclick=e=>{queue.online=!queue.online;e.target.textContent='Internet: '+(queue.online?'ON':'OFF');e.target.classList.toggle('off',!queue.online)};
 if($('printerToggle'))$('printerToggle').onclick=e=>{receiver.printerOnline=!receiver.printerOnline;e.target.textContent='Printer: '+(receiver.printerOnline?'ON':'OFF');e.target.classList.toggle('off',!receiver.printerOnline)};
@@ -1291,7 +1293,7 @@ if(demoScreen&&demoScreen!=='login'&&demoScreen!=='pair'){
 window.CNG_UI={
  getUser:()=>currentUser,setUser:u=>{currentUser=u;renderDrawer()},
  getLang:()=>lang,setLang:l=>{lang=l;applyLang()},
- getCart:()=>cart,setCart:c=>{cart=c||{};cashNote=false;entryMode='cash';splitEntry='cash';cardManual=false;cashManual=false;cardManual=false;cashManual=false;['received','cardPartIn','splitCash','splitCard'].forEach(id=>$(id).value='');renderProducts();renderCart()},
+ getCart:()=>cart,setCart:c=>{cart=c||{};cashNote=false;entryMode='cash';splitEntry='cash';cardManual=false;cashManual=false;cardManual=false;cashManual=false;['received','cardPartIn','splitCash','splitCard'].forEach(id=>$(id).value='');hideSplitCard();renderProducts();renderCart()},
  cartItems,cartTotal,products,catImgs,show,enterApp,logout,closeApp,liveStatus,
  getOrder:()=>currentOrder,setCurrentOrder:o=>{currentOrder=o;showReceiptPreview()},
  goSale:()=>{show('saleScreen');$('cartBar').style.display='flex'},
