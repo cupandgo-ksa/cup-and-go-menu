@@ -2808,13 +2808,13 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
             var b=document.getElementById('btnPlaceOrder');if(!b)return;
             if(b.classList.contains&&b.classList.contains('cng-order-sending')&&b.querySelector&&b.querySelector('.cng-three-dots')){
                 var lbl=b.querySelector('.cng-order-sending-label');
-                if(lbl)lbl.textContent=isArabic?'جاري المعالجة':'Processing';
+                if(lbl)lbl.innerHTML='<span class="cng-btn-ar">جاري المعالجة</span> <span class="cng-btn-en">Processing</span>';
                 return;
             }
             window.cngOrderAnimStart=Date.now();
             b.classList.add('cng-order-pressed','cng-order-sending');
             b.disabled=true;b.setAttribute('aria-busy','true');b.style.opacity='1';
-            b.innerHTML='<span class="cng-three-dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="cng-order-sending-label">'+(isArabic?'جاري المعالجة':'Processing')+'</span>';
+            b.innerHTML='<span class="cng-three-dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="cng-order-sending-label"><span class="cng-btn-ar">جاري المعالجة</span> <span class="cng-btn-en">Processing</span></span>';
         };
         window.cngWaitOrderAnimation=async function(){
             var start=window.cngOrderAnimStart||0;if(!start)return;
@@ -10763,13 +10763,16 @@ html[dir="rtl"] #cngBackArrow svg{transform:scaleX(-1)}
 #cngGoCheckout:active{transform:scale(.97)}
 #cngBackToCart{display:inline-flex;align-items:center;gap:6px;margin:2px 0 12px;padding:9px 14px;border:1px solid rgba(120,51,68,.28);border-radius:999px;background:rgba(255,255,255,.75);color:#783344;font-family:inherit;font-size:13px;font-weight:900;cursor:pointer}
 html[dir="rtl"] #cngBackToCart .cng-back-chev{transform:scaleX(-1)}
-/* Three dots (Mohammed 2026-12-16 22:16): no page animation;
-   dots inside the button box only. */
-.cng-three-dots{display:inline-flex;align-items:center;gap:5px;flex:none}
-.cng-three-dots i{width:8px;height:8px;border-radius:50%;background:#fff;animation:cng-dot-bounce .9s ease-in-out infinite}
+/* Three dots IN FRONT (Mohammed 2026-12-16 22:19): dots before the
+   label, clearly visible so customer knows the button worked.
+   order:-1 = first in flex = reading-start side (left LTR, right RTL). */
+.cng-three-dots{display:inline-flex;align-items:center;gap:6px;flex:none;order:-1;position:relative;z-index:2;margin-inline-end:2px}
+.cng-three-dots i{width:11px;height:11px;border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.35);animation:cng-dot-bounce .85s ease-in-out infinite}
 .cng-three-dots i:nth-child(2){animation-delay:.15s}
 .cng-three-dots i:nth-child(3){animation-delay:.3s}
-@keyframes cng-dot-bounce{0%,70%,100%{opacity:.35;transform:translateY(0)}35%{opacity:1;transform:translateY(-5px)}}
+@keyframes cng-dot-bounce{0%,70%,100%{opacity:.4;transform:translateY(0) scale(.85)}35%{opacity:1;transform:translateY(-7px) scale(1.15)}}
+.cng-btn-ar{font-weight:900}
+.cng-btn-en{font-weight:800;opacity:.92;font-size:.86em}
 #cngGoCheckout{display:flex;align-items:center;justify-content:center;gap:10px}
 #cngGoCheckout:disabled{opacity:.92;cursor:wait}
 @media(prefers-reduced-motion:reduce){.cng-three-dots i{animation:none;opacity:.8}}
@@ -10794,7 +10797,7 @@ html[dir="rtl"] #cngBackToCart .cng-back-chev{transform:scaleX(-1)}
   form.insertBefore(back,form.firstChild);
   function ar(){try{return !!isArabic;}catch(e){return document.documentElement.lang==='ar';}}
   function labels(){
-    go.textContent=ar()?'إتمام الطلب':'Checkout';
+    if(!go.disabled)go.innerHTML='<span class="cng-btn-ar">إتمام الطلب</span> <span class="cng-btn-en">Checkout</span>';
     back.innerHTML='<span class="cng-back-chev" aria-hidden="true">‹</span> '+(ar()?'رجوع إلى السلة':'Back to cart');
     var h=document.getElementById('lblYourOrder');
     if(h)h.textContent=tab.getAttribute('data-cng-step')==='checkout'
@@ -10819,12 +10822,12 @@ html[dir="rtl"] #cngBackToCart .cng-back-chev{transform:scaleX(-1)}
     if(goBusy||window.cngCheckoutBusy)return;
     if(typeof cart!=='undefined'&&!cart.length)return;
     goBusy=true;go.disabled=true;go.setAttribute('aria-busy','true');
-    go.innerHTML='<span class="cng-three-dots" aria-hidden="true"><i></i><i></i><i></i></span><span>'+(ar()?'إتمام الطلب':'Checkout')+'</span>';
+    go.innerHTML='<span class="cng-three-dots" aria-hidden="true"><i></i><i></i><i></i></span><span><span class="cng-btn-ar">إتمام الطلب</span> <span class="cng-btn-en">Checkout</span></span>';
     setTimeout(function(){
       window.cngSetCartStep('checkout');
       try{if(typeof window.cngApplyFulfillmentChoice==='function')window.cngApplyFulfillmentChoice();}catch(e){}
       go.disabled=false;go.removeAttribute('aria-busy');goBusy=false;labels();
-    },450);
+    },700);
   };
   back.onclick=function(){if(!window.cngCheckoutBusy)window.cngSetCartStep('cart');};
   /* Checkout layout (Mohammed 22:16): name -> location sector below
