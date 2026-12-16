@@ -67,7 +67,31 @@
     /* Process every queued mobile order + admin command once. Safe to call
        repeatedly / on reconnect: claim CAS + local processed index make
        duplicates no-ops even if status write-back failed last time. */
-    async pollOnce() {
+    /* Single-flight poll (live 2026-12-16 19:56): the listener
+       watchdog starts a fresh tick after 12s while a slow poll is
+       still running, so overlapping polls raced the same claims /
+       ack chains and fresh queued orders sat Waiting while
+       heartbeat + presence stayed green. One poll at a time; a
+       call during a poll queues exactly one rerun after it. */
+    pollOnce() {
+      if (this._pollRunning) {
+        this._pollAgain = true;
+        return this._pollRunning;
+      }
+      const run = (async () => {
+        let results;
+        do {
+          this._pollAgain = false;
+          results = await this._pollOnceInner();
+        } while (this._pollAgain);
+        return results;
+      })();
+      this._pollRunning = run.then(
+        r => { this._pollRunning = null; return r; },
+        e => { this._pollRunning = null; throw e; });
+      return this._pollRunning;
+    }
+    async _pollOnceInner() {
       const results = { orders: [], commands: [] };
       /* Instant happy path (Mohammed 2026-12-15 23:09: print used
          to be instant, now slow): fetch queued orders + every
@@ -144,13 +168,22 @@
         .sort((a, b) => (b.ts || 0) - (a.ts || 0));
       const otherCmds = allCmds.filter(c => c.type !== 'receipt.reprint');
       const printSeen = new Set();
+      const dupReprints = [];
       for (const c of reprints) {
         const pk = (c.payload && (c.payload.idempotencyKey ||
           ('inv:' + c.payload.invoice))) || c.commandKey;
-        const dup = printSeen.has(pk); printSeen.add(pk);
+        /* Duplicate/stale reprints for an order already handled in
+           this poll NEVER run in front of queued orders (live
+           2026-12-16 19:56: duplicates piled up during the broken
+           v1.4.113 listener period, each serial claim+ack delaying
+           fresh Waiting orders). Only the newest tap per order
+           prints in the foreground; duplicates resolve applied
+           (skipPrint, no second paper) in the background chain. */
+        if (printSeen.has(pk)) { dupReprints.push(c); continue; }
+        printSeen.add(pk);
         try { results.commands.push(
           await this.processCommand(c.commandKey,
-            { skipPrint: dup, commandType: c.type })); }
+            { commandType: c.type })); }
         catch (e) { results.commands.push({ commandKey: c.commandKey, status: 'error',
           errors: [String(e && e.message || e)] }); }
       }
@@ -171,10 +204,11 @@
           if (c.type === 'receipt.reprint') {
             const pk = (c.payload && (c.payload.idempotencyKey ||
               ('inv:' + c.payload.invoice))) || c.commandKey;
-            const dup = printSeen.has(pk); printSeen.add(pk);
+            if (printSeen.has(pk)) { dupReprints.push(c); continue; }
+            printSeen.add(pk);
             try { results.commands.push(
               await this.processCommand(c.commandKey,
-                { skipPrint: dup, commandType: c.type })); }
+                { commandType: c.type })); }
             catch (e) { results.commands.push({ commandKey: c.commandKey,
               status: 'error', errors: [String(e && e.message || e)] }); }
           } else otherCmds.push(c);
@@ -213,6 +247,7 @@
          stay background; a failed flush keeps ackPending. */
       await this._resyncAcks({ pendingOnly: true }).catch(() => {});
       this._bgCmds = (this._bgCmds || []).concat(otherCmds);
+      this._bgDupReprints = (this._bgDupReprints || []).concat(dupReprints);
       if (!this._bgRunning) {
         this._bgRunning = true;
         this._bgPromise = (async () => {
@@ -230,6 +265,17 @@
               for (const c of cmds) {
                 try { await this.processCommand(c.commandKey); } catch (e) {}
               }
+              /* Stale duplicate reprints: resolve applied in
+                 parallel batches, skipPrint — the newest tap already
+                 printed (or print-failed truthfully); never a
+                 second paper, never in front of a fresh order. */
+              const dups = this._bgDupReprints || [];
+              this._bgDupReprints = [];
+              for (let i = 0; i < dups.length; i += 6)
+                await Promise.all(dups.slice(i, i + 6).map(c =>
+                  this.processCommand(c.commandKey,
+                    { skipPrint: true, commandType: c.type })
+                    .catch(() => {})));
               await this._resyncAcks().catch(() => {});
             } while (this._bgAgain);
           } finally { this._bgRunning = false; }

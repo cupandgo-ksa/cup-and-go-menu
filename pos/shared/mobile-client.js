@@ -277,13 +277,19 @@
       const cmd = Schema.makeCommand({ type: 'receipt.reprint',
         payload, deviceId: this.deviceId,
         actor: this.session, pinVerifiedAt: this.session.pinVerifiedAt || Date.now() });
-      /* One pending reprint per order: refresh auto-recovery used
-         to queue another command every cycle, and the computer
-         then printed them serially (2-minute delay, 2026-12-15). */
-      const list = this.commandOutbox().filter(c =>
-        !(c.type === 'receipt.reprint' && c.payload &&
-          ((idempotencyKey && c.payload.idempotencyKey === String(idempotencyKey)) ||
-           (invoice && Number(c.payload.invoice) === Number(invoice)))));
+      /* One pending reprint per order, REUSED (live 2026-12-16
+         19:56: every repeated Print tap / refresh replaced the
+         pending command with a NEW key, so Firebase piled up stale
+         duplicate reprint commands and fresh queued orders sat
+         Waiting behind their serial claim/ack chain). A pending
+         command for this order is the same print request: return
+         it, never mint another. */
+      const list = this.commandOutbox();
+      const existing = list.find(c =>
+        c.type === 'receipt.reprint' && c.payload &&
+        ((idempotencyKey && c.payload.idempotencyKey === String(idempotencyKey)) ||
+         (invoice && Number(c.payload.invoice) === Number(invoice))));
+      if (existing) return existing;
       list.push(cmd);
       this.storage.save('cng_mobile_command_outbox', list);
       return cmd;

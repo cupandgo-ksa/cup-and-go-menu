@@ -2841,17 +2841,63 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
                 }catch(e){}
               }
             }
+            /* Item-changed false positive (live 2026-12-16 20:02,
+               pickup blocked, cart unchanged): the menu can render
+               from the cached products while cngCatalog is still
+               empty (snapshot slow/empty/denied), so every cart line
+               looked 'changed'. Before judging, refresh the catalog
+               once if any line is missing from it, fall back to the
+               menu the customer actually saw, compare prices rounded
+               to 2dp, and treat only a real fresh-catalog price /
+               sold-out / item-off difference as changed. A genuine
+               price change refreshes the cart line to the new price
+               so the next Order Now tap orders honestly. */
+            var _cngRound2=function(v){return Math.round(Number(v)*100)/100;};
+            var _cngTruthy=function(v){return v===true||v==='true'||v===1;};
+            var _cngCatalogEntry=function(it){
+              var e=Object.entries(cngCatalog||{}).find(function(pair){return pair[1]&&String(pair[1].id)===String(it.id);});
+              if(e)return e;
+              var p=(typeof menuProducts!=='undefined'&&Array.isArray(menuProducts))
+                ?menuProducts.find(function(x){return x&&String(x.id)===String(it.id);}):null;
+              return p?[String(p.id),p]:null;
+            };
+            if(cart.some(function(it){return it&&String(it.id||'').indexOf('offer-')!==0&&!Object.entries(cngCatalog||{}).some(function(pair){return pair[1]&&String(pair[1].id)===String(it.id);});})){
+              try{
+                var _cngProdSnap=await db.ref('/products').once('value');
+                var _cngProdData=(_cngProdSnap&&_cngProdSnap.val)?_cngProdSnap.val():null;
+                if(_cngProdData&&Object.values(_cngProdData).filter(function(p){return p!=null;}).length&&typeof window.cngApplyProducts==='function')
+                  window.cngApplyProducts(_cngProdData);
+              }catch(e){}
+            }
             for(const item of cart){
               if(item && String(item.id||'').indexOf('offer-')===0){
                 var _cngB20OKey = String(item.id).slice(6);
                 var _cngB20Off = (window.cngOffersMap||{})[_cngB20OKey];
                 var _cngB20OffEnabled = _cngB20Off && (_cngB20Off.enabled===true || _cngB20Off.enabled==='true' || _cngB20Off.enabled===1);
                 var _cngB20OffPrice = _cngB20Off ? Number(_cngB20Off.price||0) : NaN;
-                if(!_cngB20Off || !_cngB20OffEnabled || Number(_cngB20OffPrice)!==Number(item.price) || !Number.isInteger(Number(item.qty)) || Number(item.qty)<1 || Number(item.qty)>99){ showToast(isArabic?'تغيّر أحد الأصناف. حدّث القائمة وتحقق من سلتك.':'An item changed. Refresh the menu and check your cart.'); return; }
+                if(!_cngB20Off || !_cngB20OffEnabled || !Number.isInteger(Number(item.qty)) || Number(item.qty)<1 || Number(item.qty)>99){ showToast(isArabic?'تغيّر أحد الأصناف. حدّث القائمة وتحقق من سلتك.':'An item changed. Refresh the menu and check your cart.'); return; }
+                if(_cngRound2(_cngB20OffPrice)!==_cngRound2(item.price)){
+                  item.price=_cngRound2(_cngB20OffPrice);
+                  try{renderCartTab();updateCartBadge();}catch(e){}
+                  showToast(isArabic?'تغيّر أحد الأصناف. حدّث القائمة وتحقق من سلتك.':'An item changed. Refresh the menu and check your cart.'); return;
+                }
                 verifiedItems.push({id:String(item.id), name:String(_cngB20Off.name || _cngB20Off.nameAr || item.name || ''), price:Number(_cngB20OffPrice), qty:Number(item.qty), note:String(item.note||''), isOffer:true, offerKey:_cngB20OKey});
                 continue;
               }
-              const entry=Object.entries(cngCatalog).find(([key,p])=>p&&String(p.id)===String(item.id));/* FIX BATCH 11 — the expected price is size-aware: a Large Hot Chocolate is 13.75, not the catalog 10.00. */var _exp=Number(entry?entry[1].price:NaN);if(entry&&window.cngExpectedItemPrice){try{_exp=window.cngExpectedItemPrice(entry[1],item);}catch(e){}}if(!entry||Number(_exp)!==Number(item.price)||entry[1].soldOut===true||entry[1].customerUnavailable===true||(window.cngItemOff&&window.cngItemOff[entry[0]]&&(window.cngItemOff[entry[0]]===true||window.cngItemOff[entry[0]].off===true))||!Number.isInteger(Number(item.qty))||Number(item.qty)<1||Number(item.qty)>99){showToast(isArabic?'تغيّر أحد الأصناف. حدّث القائمة وتحقق من سلتك.':'An item changed. Refresh the menu and check your cart.');return;}verifiedItems.push({id:entry[1].id,productKey:entry[0],name:String(entry[1].name||item.name),price:Number(_exp),qty:Number(item.qty),note:String(item.note||''),...(item.flavour?{flavour:String(item.flavour)}:{}),...(item.size?{size:String(item.size)}:{})});
+              const entry=_cngCatalogEntry(item);/* FIX BATCH 11 — the expected price is size-aware: a Large Hot Chocolate is 13.75, not the catalog 10.00. */var _exp=Number(entry?entry[1].price:NaN);if(entry&&window.cngExpectedItemPrice){try{_exp=window.cngExpectedItemPrice(entry[1],item);}catch(e){}}
+              var _cngOffVal=null;
+              if(entry&&window.cngItemOff){
+                _cngOffVal=window.cngItemOff[entry[0]];
+                if(_cngOffVal==null)_cngOffVal=window.cngItemOff[String(entry[1].id)];
+              }
+              var _cngItemIsOff=!!(_cngOffVal&&(_cngTruthy(_cngOffVal)||_cngTruthy(_cngOffVal.off)));
+              if(!entry||_cngTruthy(entry[1].soldOut)||_cngTruthy(entry[1].customerUnavailable)||_cngItemIsOff||!Number.isInteger(Number(item.qty))||Number(item.qty)<1||Number(item.qty)>99){showToast(isArabic?'تغيّر أحد الأصناف. حدّث القائمة وتحقق من سلتك.':'An item changed. Refresh the menu and check your cart.');return;}
+              if(_cngRound2(_exp)!==_cngRound2(item.price)){
+                item.price=_cngRound2(_exp);
+                try{renderCartTab();updateCartBadge();}catch(e){}
+                showToast(isArabic?'تغيّر أحد الأصناف. حدّث القائمة وتحقق من سلتك.':'An item changed. Refresh the menu and check your cart.');return;
+              }
+              verifiedItems.push({id:entry[1].id,productKey:entry[0],name:String(entry[1].name||item.name),price:Number(_exp),qty:Number(item.qty),note:String(item.note||''),...(item.flavour?{flavour:String(item.flavour)}:{}),...(item.size?{size:String(item.size)}:{})});
             }
             if(!verifiedItems.length)return;
             let btn = document.getElementById('btnPlaceOrder'); btn.innerText = isArabic?"جاري المعالجة...":"Processing..."; btn.disabled = true;
