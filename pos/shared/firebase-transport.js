@@ -720,7 +720,20 @@
       const { rec } = await this._findCommand(key);
       return this._commandLocal(rec);
     }
-    async claimCommand(key, computerId) {
+    async claimCommand(key, computerId, commandType) {
+      /* Type known from the queued list: node is known, skip the
+         two find-GETs that sat in front of every Print tap. */
+      if (commandType && Schema.INTERNAL_COMMAND_TYPE) {
+        const node = this._commandNodeForType(commandType);
+        this._cmdNode = this._cmdNode || {};
+        this._cmdNode[key] = node;
+        const r = await this._claim(node + '/' + key, computerId);
+        if (r.claimed || (r.reason !== 'missing' &&
+            r.reason !== 'awaiting_computer_confirmation'))
+          return { claimed: r.claimed, resumed: !!r.resumed,
+            reason: r.reason, command: this._commandLocal(r.record) };
+        /* Missing in the expected node: fall through to the find. */
+      }
       const { node, rec } = await this._findCommand(key);
       if (!rec) return { claimed: false, reason: 'missing', command: null };
       if (rec.status === 'awaiting_computer_confirmation') {

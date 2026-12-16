@@ -14,7 +14,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'cng-pos-pwa-v1.0.95-devicepresence';
+var CACHE_VERSION = 'cng-pos-pwa-v1.0.96-housephoto';
 
 var APP_SHELL = [
   './',

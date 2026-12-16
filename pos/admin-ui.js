@@ -1738,6 +1738,23 @@
   var ooCardStyle = 'background-color:#fff;background-image:repeating-linear-gradient(90deg,rgba(122,18,38,.045) 0 1px,transparent 1px 26px);' +
     'border:1.5px solid rgba(201,162,75,.75);border-radius:18px;padding:14px;margin:0 0 12px;' +
     'box-shadow:0 10px 26px rgba(58,13,21,.10);color:#3a0d15;text-align:start';
+  /* House photo (Mohammed 2026-12-16): customer photo link goes
+     DIRECTLY to the driver — thumbnail + tap-to-open in the Ready
+     popup card, the order list card and the early alert, so the
+     driver can recognise the house. https only. */
+  function ooHousePhoto(o) {
+    var u = String((o && o.housePhotoUrl) || '');
+    if (!/^https:\/\//i.test(u)) return '';
+    return '<a target="_blank" rel="noopener" href="' + esc(u) + '" ' +
+      'style="display:block;margin-top:8px;text-decoration:none">' +
+      '<img src="' + esc(u) + '" alt="" loading="lazy" ' +
+      'style="display:block;width:100%;max-height:180px;object-fit:cover;' +
+      'border-radius:14px;border:1.5px solid rgba(201,162,75,.8)">' +
+      '<span style="display:block;margin-top:5px;color:#0a7a55;' +
+      'font-weight:900;font-size:14px">📷 ' +
+      ooT('House photo — tap to open', 'صورة المنزل — اضغط للفتح') +
+      '</span></a>';
+  }
   function ooCard(o, adminView) {
     var items = o.items.map(function (i) {
       return '<div class="admKV" style="display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid #f0dde2"><span style="flex:1;min-width:0"><b>' + i.qty + ' ×</b> ' + esc(i.name) +
@@ -1757,6 +1774,7 @@
         ooT('Location', 'الموقع') + '</a>' : '') +
       (o.customerNote ? '<br>' + ooT('Note', 'ملاحظة') + ': <b>' +
         esc(o.customerNote) + '</b>' : '') +
+      ooHousePhoto(o) +
       (o.invoice ? '<br>' + ooT('Invoice', 'فاتورة') + ' <b>#' + o.invoice + '</b>' : '') +
       (o.rejectReason ? '<br>' + ooT('Reject reason', 'سبب الرفض') + ': <b>' +
         esc(OO.rejectReasonLabel(o.rejectReason, ui.getLang())) + '</b>' : '') +
@@ -2560,7 +2578,7 @@
       '<small style="color:#7a6a6e;font-weight:700;display:block;margin-bottom:10px">' +
       ooT('The shop is making it now. When it is ready, you will get the On the way button.',
           'المتجر يجهّزه الآن. سيصلك زر في الطريق بعد قليل.') + '</small>' +
-      '<div style="text-align:start">' + items + '</div>' +
+      '<div style="text-align:start">' + items + ooHousePhoto(o) + '</div>' +
       '<button type="button" data-oo-early-ok="1" style="display:block;width:100%;' +
       'margin-top:16px;padding:14px;border:0;border-radius:16px;cursor:pointer;' +
       'background:linear-gradient(135deg,#0a7a55,#065f43);color:#fff;' +

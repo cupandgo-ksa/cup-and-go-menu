@@ -4,7 +4,7 @@
    paired by the shop computer and the merged rules are published.
    No secrets here, ever. appVersion must match the APK versionName. */
 window.CNG_CONFIG = {
-  appVersion: '1.0.95',
+  appVersion: '1.0.96',
   transport: 'firebase',
   firebase: {
     apiKey: 'AIzaSyAoYsT80oNc505TgobYwTv0T7YfUF_fWRs',

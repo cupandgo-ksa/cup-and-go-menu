@@ -72,19 +72,24 @@
          to be instant, now slow): fetch queued orders + every
          command list IN PARALLEL — the old serial chain put 4-5
          network round trips before a Print tap could print. */
-      const cmdLists = [
-        () => this.transport.listQueuedCommands(),
-        () => this.transport.listAwaitingCommands
-          ? this.transport.listAwaitingCommands() : [],
-        () => this.transport.listClaimedCommands
+      /* PRINT DELAY (Mohammed 2026-12-16 03:06, FULL v1.4.98 still
+         3-4s): the happy path waited for the SLOWEST of four list
+         queries. Awaiting-confirmation + claimed-command lists are
+         recovery work — fetch them beside the print, collect them
+         after queued orders/reprints have printed. */
+      const lateListsP = Promise.all([
+        (this.transport.listAwaitingCommands
+          ? this.transport.listAwaitingCommands() : [])
+          .then(v => ({ v }), e => ({ e })),
+        (this.transport.listClaimedCommands
           ? this.transport.listClaimedCommands()
               .then(list => list.filter(c => c.claimedBy === this.computerId))
-          : []];
+          : []).then(v => ({ v }), e => ({ e }))]);
       const fetched = await Promise.all([
         this.transport.listQueuedOrders()
           .then(v => ({ v }), e => ({ e })),
-        ...cmdLists.map(fn => Promise.resolve().then(fn)
-          .then(v => ({ v }), e => ({ e })))]);
+        this.transport.listQueuedCommands()
+          .then(v => ({ v }), e => ({ e }))]);
       if (fetched[0].e) {
         if (fetched[0].e.code === 'offline') { this.online = false; return results; }
         throw fetched[0].e;
@@ -143,7 +148,8 @@
           ('inv:' + c.payload.invoice))) || c.commandKey;
         const dup = printSeen.has(pk); printSeen.add(pk);
         try { results.commands.push(
-          await this.processCommand(c.commandKey, { skipPrint: dup })); }
+          await this.processCommand(c.commandKey,
+            { skipPrint: dup, commandType: c.type })); }
         catch (e) { results.commands.push({ commandKey: c.commandKey, status: 'error',
           errors: [String(e && e.message || e)] }); }
       }
@@ -155,6 +161,23 @@
         for (const o of claimed)
           if (o.claimedBy === this.computerId) await run(o.idempotencyKey);
       }
+      /* Recovery command lists, collected only now that the fresh
+         Print tap / queued order has printed. */
+      for (const f of await lateListsP)
+        for (const c of f.v || []) {
+          if (!c || !c.commandKey || cmdSeen.has(c.commandKey)) continue;
+          cmdSeen.add(c.commandKey);
+          if (c.type === 'receipt.reprint') {
+            const pk = (c.payload && (c.payload.idempotencyKey ||
+              ('inv:' + c.payload.invoice))) || c.commandKey;
+            const dup = printSeen.has(pk); printSeen.add(pk);
+            try { results.commands.push(
+              await this.processCommand(c.commandKey,
+                { skipPrint: dup, commandType: c.type })); }
+            catch (e) { results.commands.push({ commandKey: c.commandKey,
+              status: 'error', errors: [String(e && e.message || e)] }); }
+          } else otherCmds.push(c);
+        }
       /* Backlog retries + ack sweep + non-print commands run in a
          guarded BACKGROUND chain, never awaited by the poll: the
          tick finishes in seconds, so the next Print tap's stream
@@ -208,11 +231,11 @@
           /* Sale saved + received written, print never finished
              (crash, hang, update restart): resume the print now,
              same invoice, no second sale. */
-          const retried = await this.retryPrint(key);
+          const retried = await this.retryPrint(key, { automatic: true });
           return Object.assign({ duplicate: true, resumed: true }, retried);
         }
         if (rec.status === 'received_print_failed') {
-          const retried = await this.retryPrint(key);
+          const retried = await this.retryPrint(key, { automatic: true });
           return Object.assign({ duplicate: true }, retried);
         }
         await this._writeStatusChain(key, { status: rec.status, invoice: rec.invoice }).catch(() => {});
@@ -274,8 +297,22 @@
       const rec = { status: 'received_by_shop', invoice: sale ? sale.invoice : null, printCount: 0, sale };
       processed[key] = { status: rec.status, invoice: rec.invoice, printCount: 0 };
       this.storage.save(this.keys.processed, processed);
-      await this._writeStatus(key, { status: 'received_by_shop', invoice: rec.invoice });
-      return this._printOnce(key, order, sale);
+      /* Paper must not wait for the received_by_shop round trip
+         (weak shop net: that write alone could hold the receipt
+         1s+). Print starts now, beside the write; the printed
+         ack inside _printOnce waits on ackGate so status can
+         never regress printed_inside -> received_by_shop. Local
+         processed index above already prevents any double sale. */
+      let releaseAck;
+      const ackGate = new Promise(r => { releaseAck = r; });
+      const printP = this._printOnce(key, order, sale, { ackGate });
+      printP.catch(() => {});
+      try {
+        await this._writeStatus(key,
+          { status: 'received_by_shop', invoice: rec.invoice });
+      } catch (e) { /* ack chain walks the steps itself */ }
+      releaseAck();
+      return printP;
     }
 
     /* One setting, two places: computer Settings tick = mobile Admin
@@ -358,6 +395,7 @@
       else rec.status = 'received_print_failed';   // sale stays saved; retry same invoice
       rec.ackPending = true;
       processed[key] = rec; this.storage.save(this.keys.processed, processed);
+      if (opts && opts.ackGate) await opts.ackGate.catch(() => {});
       try {
         await this._writeStatusChain(key, { status: rec.status, invoice: rec.invoice },
           'received_by_shop');
@@ -404,9 +442,13 @@
       const order = await this.transport.getOrder(key, 'computer');
       if (!order) throw new Error('Unknown order ' + key);
       const sale = this.sales().find(s => s.idempotencyKey === key) || null;
-      /* Automatic resume respects the auto-print tick; a human tap
-         (computer panel Retry / Reprint) passes {manual:true}. */
-      return this._printOnce(key, order, sale, opts);
+      /* Automatic resume respects the auto-print tick + backoff;
+         a direct retryPrint call is a human tap and must never
+         sit behind the automatic-retry backoff (background retry
+         could otherwise consume the attempts and block the tap). */
+      const o = Object.assign({}, opts);
+      if (!o.automatic && o.manual === undefined) o.manual = true;
+      return this._printOnce(key, order, sale, o);
     }
     /* A manual reprint of a no-print / print-failed order finishes it:
        processed record + wire status move to printed_inside (allowed
@@ -503,7 +545,8 @@
     async processCommand(key, opts) {
       const applied = this._load(this.keys.appliedCommands, {});
       if (applied[key]) return Object.assign({ duplicate: true }, applied[key]);
-      const claim = await this.transport.claimCommand(key, this.computerId);
+      const claim = await this.transport.claimCommand(key, this.computerId,
+        opts && opts.commandType);
       if (!claim.claimed) return { duplicate: true, status: claim.reason };
       const cmd = claim.command;
       const v = Schema.validateCommand(cmd);
@@ -551,16 +594,22 @@
           if (!sale && rkey)
             sale = this.sales().find(s => s.idempotencyKey === rkey) || null;
           let order = sale;
-          if (!order && rkey && this.transport.getOrder)
-            order = await this.transport.getOrder(rkey, 'computer').catch(() => null);
-          /* Commands run before queued orders now: if this sale is
-             not booked yet, book it first (same invoice path), then
-             print — never reject a Print tap as invoice-not-found. */
-          if (!sale && rkey && order &&
-              (order.status === 'queued' || order.status === 'claimed')) {
-            await this.processOrder(rkey).catch(() => {});
+          let justPrinted = false;
+          /* No getOrder round trip in front of the paper (03:06
+             delay stack): book+print the queued order directly.
+             If that print already put the receipt out (not a
+             hold-print), the manual print below is skipped — one
+             paper, never two. Rare unbooked/rejected slips fall
+             back to the fetch only then. */
+          if (!sale && rkey) {
+            const res = await this.processOrder(rkey).catch(() => null);
             sale = this.sales().find(s => s.idempotencyKey === rkey) || sale;
             if (sale) order = sale;
+            if (res && !res.duplicate && res.printCount > 0)
+              justPrinted = true;
+            if (!order && this.transport.getOrder)
+              order = await this.transport.getOrder(rkey, 'computer')
+                .catch(() => null);
           }
           if (!order) throw new Error('invoice-not-found');
           /* Human Print tap: remember print is wanted so automatic
@@ -573,12 +622,12 @@
           }
           /* Duplicate reprint for the same order in the same poll:
              resolve applied without a second serial print attempt. */
-          const printed = (opts && opts.skipPrint)
+          const printed = ((opts && opts.skipPrint) || justPrinted)
             ? true
             : !!(await this.printer.print(
                 this._receiptHTMLSafe(order, sale),
                 { priority: true, key: rkey }));
-          if (printed && rkey && !(opts && opts.skipPrint)) await this._markPrinted(rkey, sale);
+          if (printed && rkey && !(opts && opts.skipPrint) && !justPrinted) await this._markPrinted(rkey, sale);
           else if (rkey) {
             /* Print failed: move to print-failed so the computer
                itself auto-retries with backoff (phone may close);

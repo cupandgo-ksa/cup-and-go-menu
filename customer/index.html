@@ -3131,8 +3131,11 @@ var diff = targetTime - Date.now();
         window.cngRejectReason=cngRejectReason;
         function triggerRejectNotification(o){
             let notifiedList = JSON.parse(localStorage.getItem('cng_reject_notified') || '[]');
-            if(notifiedList.includes(o.id)) return;
-            notifiedList.push(o.id);
+            if(!Array.isArray(notifiedList)) notifiedList=[];
+            notifiedList=notifiedList.map(String);
+            if(notifiedList.includes(String(o.id))) return;
+            notifiedList.push(String(o.id));
+            if(notifiedList.length>30) notifiedList=notifiedList.slice(-30);
             localStorage.setItem('cng_reject_notified', JSON.stringify(notifiedList));
             try{if(window.__cngStatusPopup&&String(window.__cngStatusPopup.orderId)===String(o.id))closeReadyPopup();}catch(e){}
             var _rts=Number(o.statusAt||o.timestamp||o.id||0);
@@ -7470,6 +7473,23 @@ if(cngReceivedAsked(o))return;
   var fbOrders=[], curState='none', curOrder=null, tickTimer=null,
       rotTimer=null, rotFadeTimer=null, rotIndex=0, rotActive=false,
       lastLang=isAr()?'ar':'en';
+  /* Mohammed 2026-12-16: a rejected order is a ONE-TIME popup, never a
+     tracking state that comes back on every entry. The seen marker is
+     written when the popup is actually shown; rejShowingId only keeps
+     that same open popup alive until it is closed. After close, reload
+     or re-entry it is gone for good (History keeps the record). */
+  var rejShowingId='';
+  function rejSeenList(){
+    try{ var v=JSON.parse(localStorage.getItem('cng_rejected_seen')||'[]');
+      return Array.isArray(v)?v.map(String):[]; }catch(e){ return []; }
+  }
+  function rejMarkSeen(id){
+    if(id==null||id==='') return;
+    try{ var v=rejSeenList(), k=String(id);
+      if(v.indexOf(k)===-1){ v.push(k); if(v.length>30)v=v.slice(-30);
+        localStorage.setItem('cng_rejected_seen',JSON.stringify(v)); }
+    }catch(e){}
+  }
 
   /* ---------- order sources (Firebase is authoritative; local copies only
      cover the Received tap before its Firebase echo arrives) ---------- */
@@ -7510,12 +7530,26 @@ if(cngReceivedAsked(o))return;
       var _st=String(o.status||'new').toLowerCase();
       return {order:o, state:o.sentToDriver?'ontheway':_st==='ready'?'ready':_st==='new'?'new':'preparing'};
     }
-    /* Rejected with a reason: show it live in the tracking frame
-       (newest order, last 12h) instead of silently hiding. */
+    /* Rejected with a reason: ONE-TIME popup only (Mohammed
+       2026-12-16). It must never resurrect in tracking on re-entry:
+       only a fresh rejection (last 2h, same window as the reject
+       notification), never one already seen, and never when a newer
+       order exists after it (e.g. a later order already delivered —
+       the old rejection is finished business, History only). */
+    var _seen=rejSeenList();
     var rej=dels.filter(function(o){
-      return String(o.status||'').toLowerCase()==='cancelled'&&
-        Date.now()-Number(o.timestamp||o.id||0)<12*3600*1000&&
-        (o.rejectReason||/\|reject:[a-z_]+$/.test(String(o.handledBy||'')));
+      if(String(o.status||'').toLowerCase()!=='cancelled') return false;
+      if(!(o.rejectReason||/\|reject:[a-z_]+$/.test(String(o.handledBy||'')))) return false;
+      var _k=String(o.id);
+      var _showing=(_k===rejShowingId&&typeof trackIsOpen==='function'&&trackIsOpen());
+      if(!_showing&&_seen.indexOf(_k)!==-1) return false;
+      var _rts=Number(o.statusAt||o.timestamp||o.id||0);
+      if(!_showing&&(!_rts||Date.now()-_rts>2*3600*1000)) return false;
+      var _ts=Number(o.timestamp||o.id||0);
+      var _newer=orders.some(function(x){
+        return x&&String(x.id)!==_k&&Number(x.timestamp||x.id||0)>_ts;
+      });
+      return _showing||!_newer;
     }).sort(function(a,b){return Number(b.timestamp||b.id||0)-Number(a.timestamp||a.id||0);});
     if(rej.length) return {order:rej[0], state:'rejected'};
     /* completed / received orders NEVER show here: once Received, the
@@ -7771,6 +7805,11 @@ if(cngReceivedAsked(o))return;
       if(state==='rejected'&&window.__cngPrevTrackState!=='rejected'){_rejArt.classList.remove('cng-seq-rej');void _rejArt.offsetWidth;_rejArt.classList.add('cng-seq-rej');}}
     window.__cngPrevTrackState=state;
     if(state==='rejected'){
+      /* Actually on screen inside the open popup: consume the one
+         showing now, so close/reload/re-entry never brings it back. */
+      if(typeof trackIsOpen==='function'&&trackIsOpen()){
+        rejShowingId=String(order.id); rejMarkSeen(order.id);
+      }
       var _reason=(typeof window.cngRejectReason==='function')
         ?window.cngRejectReason(order):'';
       _setT(titleEl,isAr()?'تم رفض طلبك':'Your order was rejected');
@@ -7891,6 +7930,7 @@ if(cngReceivedAsked(o))return;
   }
   function syncTrackScrollLock(){
     var on=trackIsOpen();
+    if(!on&&rejShowingId){ rejShowingId=''; try{ render(); }catch(e){} }
     try{ document.documentElement.classList.toggle('cng-track-open',on); }catch(e){}
     try{ document.body.classList.toggle('cng-track-open',on); }catch(e){}
   }
@@ -7912,6 +7952,7 @@ if(cngReceivedAsked(o))return;
   try{ document.addEventListener('wheel',blockBackgroundScroll,{passive:false}); }catch(e){}
   window.cngOpenTrackModal=function(){
     if(curState==='none'||!curOrder) return;
+    if(curState==='rejected'){ rejShowingId=String(curOrder.id); rejMarkSeen(curOrder.id); }
     try{ if(typeof window.openModal==='function') window.openModal('cngTrackModal'); }catch(e){}
     syncTrackScrollLock();
     render();
