@@ -10973,8 +10973,8 @@ html[dir="rtl"] #cngBackToCart .cng-back-chev{transform:scaleX(-1)}
    overflow or clip (Arabic Sweet Mix, English size buttons).
    One light blur only (double blur flickered while scrolling). */
 html.cng-modal-open,body.cng-modal-open{overflow:hidden!important;overscroll-behavior:none!important}
-.modal{overscroll-behavior:contain!important;-webkit-backdrop-filter:blur(8px)!important;backdrop-filter:blur(8px)!important}
-.modal .modal-box{overscroll-behavior:contain!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;touch-action:pan-y}
+.modal{overscroll-behavior:contain!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+.modal .modal-box{overscroll-behavior:contain!important;-webkit-backdrop-filter:blur(14px) saturate(160%)!important;backdrop-filter:blur(14px) saturate(160%)!important;touch-action:pan-y}
 .cng-product-details-box{box-sizing:border-box!important}
 .cng-product-details-body{box-sizing:border-box!important;min-width:0!important}
 .cng-detail-meta>div{min-width:0!important;overflow-wrap:anywhere!important}
@@ -10992,6 +10992,10 @@ html.cng-modal-open,body.cng-modal-open{overflow:hidden!important;overscroll-beh
 .cng-trk-btnrow{justify-content:center!important;flex-wrap:wrap!important}
 .cng-trk-wa{flex:0 1 auto!important;min-height:38px!important;padding:0 20px!important;font-size:13px!important;border-radius:11px!important;margin:0 auto!important}
 .cng-blocked-line{text-align:center!important;overflow-wrap:anywhere!important;line-height:1.55!important}
+/* Round X everywhere (except Order placed), preview/chat padding kept */
+.modal .close-sheet-btn{position:absolute!important;top:12px!important;inset-inline-end:12px!important;width:34px!important;height:34px!important;min-height:34px!important;padding:0!important;border-radius:50%!important;border:1px solid rgba(201,162,39,.55)!important;background:rgba(255,255,255,.72)!important;color:#783344!important;font-size:15px!important;line-height:1!important;z-index:5!important;display:flex!important;align-items:center!important;justify-content:center!important;box-shadow:0 6px 16px rgba(90,7,22,.18),inset 0 1px 0 #fff!important}
+.modal .modal-box.cng-product-details-box{padding:0!important}
+#cngCustomerChatModal .modal-box{padding:0!important}
 </style>
 <script id="cng-modal-scroll-lock-v109">
 (function(){
