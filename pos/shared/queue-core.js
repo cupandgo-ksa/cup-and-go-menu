@@ -410,17 +410,17 @@
         + '<div class="c">' + esc(rs.phone || '0554998306') + '</div>'
         + (taxMode && rs.legalNameAr ? '<div class="c" dir="rtl"><b>' + esc(rs.legalNameAr) + '</b></div>' : '')
         + (taxMode ? '<div class="c">VAT No الرقم الضريبي: <b>' + esc(rs.vatNo) + '</b></div>' : '')
-        + '<div style="display:flex;justify-content:space-between;gap:8px;background:#eee;border:1px solid #bbb;border-radius:8px;padding:4px 8px;margin:5px 0;font-size:12px;font-weight:900;line-height:1.45;white-space:nowrap"><span>Simplified Tax Invoice</span><span dir="rtl">فاتورة ضريبية مبسطة</span></div>'
+        + '<div style="display:flex;justify-content:space-between;gap:6px;background:#eee;border:1px solid #bbb;border-radius:8px;padding:4px 6px;margin:5px 0;font-size:11px;font-weight:900;line-height:1.45;white-space:nowrap;overflow:hidden"><span>Simplified Tax Invoice</span><span dir="rtl">فاتورة ضريبية مبسطة</span></div>'
         + meta('Invoice No', '<b>' + (sale && sale.invoice ? esc(sale.invoice) : '—') + '</b>', 'رقم الفاتورة', true)
         + (s.ticketNo ? meta('Ticket No', '<b>' + esc(s.ticketNo) + '</b>', 'رقم التذكرة') : '')
         + meta('Invoice Date', fmt(d), 'تاريخ الفاتورة')
         + meta('Cashier', esc(s.cashier || ''), 'أمين الصندوق')
         + '<div style="text-align:center;margin:3px 0 1px"><span style="display:inline-block;border:1.5px solid #000;border-radius:999px;padding:1px 14px;font-size:11px;font-weight:900;letter-spacing:3px;line-height:1.45">SHOP <span dir="rtl" style="letter-spacing:0">محل</span></span></div>'
         + '<table style="width:100%;border-collapse:collapse;table-layout:fixed;margin-top:5px"><colgroup><col style="width:52%"><col style="width:16%"><col style="width:11%"><col style="width:21%"></colgroup><tr>'
-        + '<th style="' + box + ';background:#eee;text-align:center;font-size:11px;white-space:nowrap">Name <span dir="rtl" style="font-size:10px">اسم</span></th>'
-        + '<th style="' + box + ';background:#eee;text-align:center;font-size:11px;white-space:nowrap">Price <span dir="rtl" style="font-size:10px">سعر</span></th>'
-        + '<th style="' + box + ';background:#eee;text-align:center;font-size:11px;white-space:nowrap">Qty <span dir="rtl" style="font-size:10px">الكمية</span></th>'
-        + '<th style="' + box + ';background:#eee;text-align:center;font-size:11px;white-space:nowrap">Amount <span dir="rtl" style="font-size:10px">المبلغ</span></th></tr>'
+        + '<th style="' + box + ';background:#eee;text-align:center;font-size:11px;white-space:nowrap;overflow:hidden;padding:2px 1px">Name<span dir="rtl" style="display:block;font-size:9px;line-height:1.3">اسم</span></th>'
+        + '<th style="' + box + ';background:#eee;text-align:center;font-size:11px;white-space:nowrap;overflow:hidden;padding:2px 1px">Price<span dir="rtl" style="display:block;font-size:9px;line-height:1.3">سعر</span></th>'
+        + '<th style="' + box + ';background:#eee;text-align:center;font-size:11px;white-space:nowrap;overflow:hidden;padding:2px 1px">Qty<span dir="rtl" style="display:block;font-size:8.5px;line-height:1.3">الكمية</span></th>'
+        + '<th style="' + box + ';background:#eee;text-align:center;font-size:11px;white-space:nowrap;overflow:hidden;padding:2px 1px">Amount<span dir="rtl" style="display:block;font-size:9px;line-height:1.3">المبلغ</span></th></tr>'
         + shopRows + '</table>'
         + (s.discount ? '<div class="r"><span>Discount الخصم</span><span>-' + money(Math.abs(s.discount)) + '</span></div>' : '')
         + '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:4px;padding:1px"><span style="line-height:1.3"><span style="display:block;font-size:12.5px">Total Taxable Amount</span><span dir="rtl" style="display:block;text-align:left;font-size:12px">إجمالي المبلغ الخاضع للضريبة</span></span><span style="font-size:13px;white-space:nowrap">' + money(taxableAmt) + '</span></div>'
