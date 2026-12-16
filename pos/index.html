@@ -567,7 +567,7 @@ function applyLang(){
  if(curSector){let item=null;SECTORS.forEach(g=>g.items.forEach(i=>{if(i[0]===curSector)item=i}));
   const tx=lang==='ar'&&SECTOR_AR[curSector]?SECTOR_AR[curSector]:[item?item[1]:curSector,item?item[2]:''];
   $('sectorTitle').textContent=tx[0];$('sectorDesc').textContent=tx[1];}
- if(window.CNG_LIVE&&CNG_LIVE.refreshHeaderStatus)CNG_LIVE.refreshHeaderStatus();
+ if(window.CNG_LIVE&&CNG_LIVE.refreshHeaderLang)CNG_LIVE.refreshHeaderLang();if(window.CNG_LIVE&&CNG_LIVE.refreshHeaderStatus)CNG_LIVE.refreshHeaderStatus();
  if(window.CNG_ADMIN&&CNG_ADMIN.refreshLang)CNG_ADMIN.refreshLang();
  if(typeof renderQueued==='function')renderQueued();
  const rp=$('rcPopTitle');if(rp)rp.textContent=currentOrder&&currentOrder.paid===false?t('slipReady'):t('paymentSuccessful');

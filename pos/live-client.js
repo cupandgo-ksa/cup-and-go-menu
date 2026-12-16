@@ -1427,6 +1427,7 @@
         Date.now() - lastFreshOnlineAt < 20000) return;
     headerState(state);
   }
+  function refreshHeaderLang() { if (headerStateNow) headerState(headerStateNow); }
   function refreshHeaderStatus() {
     if (headerWork) return headerWork;   // no overlapping polls
     var work = refreshHeaderStatusNow();
@@ -1759,7 +1760,7 @@
     setPrintChoice: setPrintChoice,
     isOnline: isOnline, pair: pair, isPaired: function () { return client.isPaired(); }, checkUpdate: checkUpdate,
     installUpdate: installUpdate, saveTextFile: saveTextFile, savePdfFile: savePdfFile,
-    refreshHeaderStatus: refreshHeaderStatus, sha256Hex: sha256Hex,
+    refreshHeaderStatus: refreshHeaderStatus, refreshHeaderLang: refreshHeaderLang, sha256Hex: sha256Hex,
     secureStore: secureStore, bundle: bundle, verifiers: verifiers,
     storageError: storageError,
     resendStockPending: resendStockPending,

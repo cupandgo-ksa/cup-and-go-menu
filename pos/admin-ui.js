@@ -516,11 +516,12 @@
     var help = document.getElementById('statusHelp');
     if (help) help.textContent = text;
   }
-  function renderPage(render) {
+  function renderPage(render, keepScroll) {
+    var y = window.scrollY || 0;
     body().innerHTML = '<div class="admMsg" id="admMsg"></div>';
     render(body());
     restoreMsg();
-    window.scrollTo(0, 0);
+    window.scrollTo(0, keepScroll ? y : 0);
   }
   function openSub(title, desc, render) {
     stack.push({ title: document.getElementById('sectorTitle').textContent,
@@ -548,20 +549,23 @@
         function (inp) {
           var key = inp.id || (inp.dataset && inp.dataset.stockItem
             ? 'stock:' + inp.dataset.stockItem : '');
-          if (key) draft[key] = inp.type === 'checkbox'
+          if (key && inp.type !== 'file') draft[key] = inp.type === 'checkbox'
             ? inp.checked : inp.value;
         });
-      renderPage(currentRender);
+      renderPage(currentRender, true);
       body().querySelectorAll('input,select,textarea').forEach(
         function (inp) {
           var key = inp.id || (inp.dataset && inp.dataset.stockItem
             ? 'stock:' + inp.dataset.stockItem : '');
-          if (key && draft[key] !== undefined) {
-            if (inp.type === 'checkbox') inp.checked = !!draft[key];
-            else if (inp.value !== draft[key]) {
-              inp.value = draft[key];
-              inp.dispatchEvent(new Event('input', { bubbles: true }));
-            }
+          if (key && draft[key] !== undefined && inp.type !== 'file') {
+            try {
+              if (inp.type === 'checkbox') inp.checked = !!draft[key];
+              else if (inp.value !== draft[key]) {
+                inp.value = draft[key];
+                if (inp.id !== 'ooItemSearch' && inp.id !== 'ooCustSearch')
+                  inp.dispatchEvent(new Event('input', { bubbles: true }));
+              }
+            } catch (e) {}
           }
         });
     }
@@ -2329,7 +2333,7 @@
         (ooItemsView ? 'background:#7a1226;color:#fff' : '') + '">' +
         ooT('Items ON / OFF', 'تشغيل / إيقاف الأصناف') +
         (OO.itemOffCount(ooItemOff)
-          ? ' • ' + OO.itemOffCount(ooItemOff) + ' OFF' : '') +
+          ? ooT(' • ' + OO.itemOffCount(ooItemOff) + ' OFF', ' • ' + OO.itemOffCount(ooItemOff) + ' مغلق') : '') +
         '</button></div>' +
         (ooItemsView ? ooItemsHtml()
         : '<div style="display:grid;grid-template-columns:repeat(2,1fr);gap:7px;margin-bottom:12px">' +
@@ -5149,7 +5153,7 @@
      rotating status, re-rendered sectors) via MutationObserver.
      Receipt/print areas are skipped: receipts stay bilingual. */
   function cngLangEngine(dict, getLang) {
-    var SKIP = '#printArea,.receipt,.receiptWrap,#rcPaper,#ohReceipt,#clock,#shopStatusText,script,style,[data-no-i18n]';
+    var SKIP = '#printArea,.receipt,.receiptWrap,.cngrep,#rcPaper,#ohReceipt,#clock,#shopStatusText,script,style,[data-no-i18n]';
     function norm(s) { return String(s).replace(/\s+/g, ' ').trim(); }
     var fwd = {}, rev = {};
     Object.keys(dict).forEach(function (k) {
