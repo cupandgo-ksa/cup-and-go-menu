@@ -116,12 +116,18 @@
           .then(v => ({ v }), e => ({ e })),
         this.transport.listQueuedCommands()
           .then(v => ({ v }), e => ({ e }))]);
+      /* Orders-list failure is ISOLATED (live 2026-12-16 20:55:
+         a fatal orders-list error before commands meant a waiting
+         Print command never ran). Queued orders retry next poll;
+         print commands, claimed/unfinished resume and ack sweeps
+         below still run this poll. */
+      const queued = fetched[0].e ? [] : fetched[0].v;
       if (fetched[0].e) {
-        if (fetched[0].e.code === 'offline') { this.online = false; return results; }
-        throw fetched[0].e;
-      }
-      const queued = fetched[0].v;
-      this.online = true;
+        results.ordersError =
+          String((fetched[0].e && fetched[0].e.message) || fetched[0].e);
+        this.online = fetched[0].e.code !== 'offline' ||
+          !!(fetched[1] && fetched[1].v);
+      } else this.online = true;
       /* Legacy held orders auto-release on the next poll (no Admin
          permission hold): they book today at master prices/VAT and
          print once, even though their remote status is held_for_admin
@@ -170,23 +176,40 @@
       const otherCmds = allCmds.filter(c => c.type !== 'receipt.reprint');
       const printSeen = new Set();
       const dupReprints = [];
+      /* Group duplicates per order, newest first. Only the newest
+         tap prints in the foreground; duplicates resolve applied
+         (skipPrint, no second paper) in the background — UNLESS
+         the newest did NOT print (rejected / printed:false /
+         error, e.g. its ack was lost or it raced the booking):
+         then the next duplicate is PROMOTED to a real print
+         attempt in this same poll instead of being skipPrint-
+         resolved while no paper ever came out. At most one
+         promotion per order per poll (printer-down must not
+         serial-hang on every duplicate). */
+      const reprintGroups = new Map();
       for (const c of reprints) {
         const pk = (c.payload && (c.payload.idempotencyKey ||
           ('inv:' + c.payload.invoice))) || c.commandKey;
-        /* Duplicate/stale reprints for an order already handled in
-           this poll NEVER run in front of queued orders (live
-           2026-12-16 19:56: duplicates piled up during the broken
-           v1.4.113 listener period, each serial claim+ack delaying
-           fresh Waiting orders). Only the newest tap per order
-           prints in the foreground; duplicates resolve applied
-           (skipPrint, no second paper) in the background chain. */
-        if (printSeen.has(pk)) { dupReprints.push(c); continue; }
+        if (!reprintGroups.has(pk)) reprintGroups.set(pk, []);
+        reprintGroups.get(pk).push(c);
+      }
+      const cmdPrinted = r => !!(r && r.status === 'applied' &&
+        r.result && r.result.printed);
+      for (const [pk, group] of reprintGroups) {
         printSeen.add(pk);
-        try { results.commands.push(
-          await this.processCommand(c.commandKey,
-            { commandType: c.type })); }
-        catch (e) { results.commands.push({ commandKey: c.commandKey, status: 'error',
-          errors: [String(e && e.message || e)] }); }
+        let printed = false, attempts = 0;
+        for (const c of group) {
+          if (printed || attempts >= 2) { dupReprints.push(c); continue; }
+          attempts++;
+          try {
+            const r = await this.processCommand(c.commandKey,
+              { commandType: c.type });
+            results.commands.push(r);
+            if (cmdPrinted(r)) printed = true;
+          } catch (e) { results.commands.push(
+            { commandKey: c.commandKey, status: 'error',
+              errors: [String(e && e.message || e)] }); }
+        }
       }
       for (const o of queued) await run(o.idempotencyKey);
       // Crash recovery: orders claimed by this computer but not
@@ -211,7 +234,18 @@
           if (c.type === 'receipt.reprint') {
             const pk = (c.payload && (c.payload.idempotencyKey ||
               ('inv:' + c.payload.invoice))) || c.commandKey;
-            if (printSeen.has(pk)) { dupReprints.push(c); continue; }
+            /* Promote a late duplicate when the foreground tap
+               never printed this order (printCount proof). */
+            const rkey = c.payload && c.payload.idempotencyKey;
+            const alreadyPrinted = rkey &&
+              (((this.processed()[rkey] || {}).printCount > 0) ||
+               (this._printedKeys && this._printedKeys.has(rkey)));
+            if (printSeen.has(pk) && alreadyPrinted) {
+              dupReprints.push(c); continue;
+            }
+            if (printSeen.has(pk) && !rkey) {
+              dupReprints.push(c); continue;
+            }
             printSeen.add(pk);
             try { results.commands.push(
               await this.processCommand(c.commandKey,
@@ -253,6 +287,7 @@
          the next Print command. Legacy sweep + backlog retries
          stay background; a failed flush keeps ackPending. */
       await this._resyncAcks({ pendingOnly: true }).catch(() => {});
+      await this._resyncCommandAcks().catch(() => {});
       this._bgCmds = (this._bgCmds || []).concat(otherCmds);
       this._bgDupReprints = (this._bgDupReprints || []).concat(dupReprints);
       if (!this._bgRunning) {
@@ -264,10 +299,22 @@
               const cmds = this._bgCmds || []; this._bgCmds = [];
               /* Print-failed retries before admin commands: paper
                  + its ack never wait behind a confirm dialog. */
-              for (const u of this.unfinishedOrders()
-                  .filter(x => x.status === 'received_print_failed')
-                  .slice(0, 2)) {
-                try { await this.processOrder(u.idempotencyKey); } catch (e) {}
+              /* Rotating backlog window: slice(0,2) forever starved
+                 every print-failed order past the first two. Each
+                 background pass takes the next 2 (wrapping), so
+                 all of them retry in turn, zero taps. */
+              const backlog = this.unfinishedOrders()
+                .filter(x => x.status === 'received_print_failed');
+              if (backlog.length) {
+                const off = (this._backlogOffset || 0) % backlog.length;
+                const window2 = backlog.slice(off, off + 2)
+                  .concat(backlog.slice(0,
+                    Math.max(0, off + 2 - backlog.length)));
+                this._backlogOffset = off + window2.length;
+                for (const u of window2) {
+                  try { await this.processOrder(u.idempotencyKey); }
+                  catch (e) {}
+                }
               }
               for (const c of cmds) {
                 try { await this.processCommand(c.commandKey); } catch (e) {}
@@ -278,12 +325,33 @@
                  second paper, never in front of a fresh order. */
               const dups = this._bgDupReprints || [];
               this._bgDupReprints = [];
-              for (let i = 0; i < dups.length; i += 6)
-                await Promise.all(dups.slice(i, i + 6).map(c =>
-                  this.processCommand(c.commandKey,
-                    { skipPrint: true, commandType: c.type })
+              /* Background dup promotion: skipPrint only when the
+                 order's paper is proven (printCount > 0). If it
+                 never printed, the first duplicate per order runs
+                 for real; the rest skip. One paper, never zero. */
+              const bgSeen = new Set();
+              const bgJobs = dups.map(c => {
+                const rkey = c.payload && c.payload.idempotencyKey;
+                const pk = rkey || ('inv:' +
+                  (c.payload && c.payload.invoice)) || c.commandKey;
+                const proven = rkey &&
+                  (((this.processed()[rkey] || {}).printCount > 0) ||
+                   (this._printedKeys && this._printedKeys.has(rkey)));
+                const promote = !proven && rkey && !bgSeen.has(pk);
+                if (promote) bgSeen.add(pk);
+                return { c, skipPrint: !promote };
+              });
+              for (const job of bgJobs.filter(j => !j.skipPrint))
+                await this.processCommand(job.c.commandKey,
+                  { commandType: job.c.type }).catch(() => {});
+              const skips = bgJobs.filter(j => j.skipPrint);
+              for (let i = 0; i < skips.length; i += 6)
+                await Promise.all(skips.slice(i, i + 6).map(j =>
+                  this.processCommand(j.c.commandKey,
+                    { skipPrint: true, commandType: j.c.type })
                     .catch(() => {})));
               await this._resyncAcks().catch(() => {});
+              await this._resyncCommandAcks().catch(() => {});
             } while (this._bgAgain);
           } finally { this._bgRunning = false; }
         })();
@@ -661,29 +729,88 @@
       return this._ackSweep;
     }
 
+    /* Command ack healing (live 2026-12-16 20:55 deadlock): the
+       applied record was saved locally BEFORE the ack write, an
+       ack failure was swallowed/thrown, and the applied[key]
+       short-circuit then never re-wrote the ack — the command
+       stayed 'claimed' forever and the phone waited with zero
+       taps able to fix it. Now every final record carries
+       ackPending until the ack lands; an applied hit re-writes
+       the ack (idempotent, never re-executes / re-prints), and
+       a bounded sweep retries pending acks every poll. */
+    async _ackCommand(key, rec) {
+      try {
+        await this.transport.writeCommandStatus(key,
+          { status: rec.status, result: rec.result });
+      } catch (e) { return false; }
+      const applied = this._load(this.keys.appliedCommands, {});
+      if (applied[key] && applied[key].ackPending) {
+        delete applied[key].ackPending;
+        this.storage.save(this.keys.appliedCommands, applied);
+      }
+      return true;
+    }
+    async _finalizeCommand(key, rec) {
+      rec.ackPending = true;
+      const applied = this._load(this.keys.appliedCommands, {});
+      applied[key] = rec;
+      this.storage.save(this.keys.appliedCommands, applied);
+      await this._ackCommand(key, rec);
+      const fresh = this._load(this.keys.appliedCommands, {})[key];
+      return fresh || rec;
+    }
+    async _resyncCommandAcks() {
+      if (this._cmdAckSweep) return this._cmdAckSweep;
+      this._cmdAckSweep = (async () => {
+        const applied = this._load(this.keys.appliedCommands, {});
+        const pending = Object.keys(applied)
+          .filter(k => applied[k] && applied[k].ackPending);
+        if (!pending.length) return;
+        const off = (this._cmdAckOffset || 0) % pending.length;
+        const targets = pending.slice(off, off + 12)
+          .concat(pending.slice(0,
+            Math.max(0, off + 12 - pending.length)));
+        this._cmdAckOffset = off + targets.length;
+        await Promise.all(targets.map(k =>
+          this._ackCommand(k, applied[k]).catch(() => false)));
+      })().finally(() => { this._cmdAckSweep = null; });
+      return this._cmdAckSweep;
+    }
     async processCommand(key, opts) {
       const applied = this._load(this.keys.appliedCommands, {});
-      if (applied[key]) return Object.assign({ duplicate: true }, applied[key]);
+      if (applied[key]) {
+        /* Heal a lost ack; NEVER re-execute (one paper / one
+           admin action). Legacy records without ackPending heal
+           too — a claimed-forever command reaches here via the
+           claimed list. */
+        await this._ackCommand(key, applied[key]);
+        const fresh = this._load(this.keys.appliedCommands, {})[key] ||
+          applied[key];
+        return Object.assign({ duplicate: true }, fresh);
+      }
       const claim = await this.transport.claimCommand(key, this.computerId,
         opts && opts.commandType);
       if (!claim.claimed) return { duplicate: true, status: claim.reason };
       const cmd = claim.command;
       const v = Schema.validateCommand(cmd);
       if (!v.ok) {
-        await this._writeCommand(key, { status: 'rejected', result: v.errors.join(',') });
+        await this._finalizeCommand(key,
+          { status: 'rejected', result: v.errors.join(',') });
         return { status: 'rejected', errors: v.errors };
       }
       /* Raw PINs never travel from the phone: user.upsert /
          change-admin-pin carry a PBKDF2 pinVerifier only. */
       if (this._payloadHasRawPin(cmd.payload)) {
-        await this._writeCommand(key, { status: 'rejected', result: 'raw-pin-not-accepted' });
+        await this._finalizeCommand(key,
+          { status: 'rejected', result: 'raw-pin-not-accepted' });
         return { status: 'rejected', errors: ['raw-pin-not-accepted'] };
       }
       if (this.authorizeCommand) {
         const auth = this.authorizeCommand(cmd) || {};
         if (!auth.ok) {
           const errors = auth.errors || ['not-authorized'];
-          await this._writeCommand(key, { status: 'rejected', result: errors.join(',') });
+          await this._finalizeCommand(key,
+            { status: 'rejected', result: errors.join(',') });
           return { status: 'rejected', errors };
         }
       }
@@ -820,12 +947,18 @@
         } else if (this.applyAdmin[cmd.type]) result = await this.applyAdmin[cmd.type](cmd.payload, this, cmd);
         else throw new Error('no-applier-for-' + cmd.type);
       } catch (e) {
-        await this._writeCommand(key, { status: 'rejected', result: String(e.message || e) });
+        await this._finalizeCommand(key,
+          { status: 'rejected', result: String(e.message || e) });
         return { status: 'rejected', errors: [String(e.message || e)] };
       }
-      const rec = { status: 'applied', result: result == null ? 'ok' : result };
-      applied[key] = rec; this.storage.save(this.keys.appliedCommands, applied);
-      await this._writeCommand(key, rec);
+      /* Remember proven paper for background dup promotion. */
+      if (cmd.type === 'receipt.reprint' && result && result.printed &&
+          cmd.payload && cmd.payload.idempotencyKey) {
+        this._printedKeys = this._printedKeys || new Set();
+        this._printedKeys.add(cmd.payload.idempotencyKey);
+      }
+      const rec = await this._finalizeCommand(key,
+        { status: 'applied', result: result == null ? 'ok' : result });
       /* Catalog publish is background work: time-box it so a slow
          publish can never block the tick / next print command.
          The listener background chain republishes on change. */
@@ -837,8 +970,11 @@
       return rec;
     }
     async _writeCommand(key, patch) {
-      try { await this.transport.writeCommandStatus(key, patch); }
-      catch (e) { if (e.code !== 'offline') throw e; }
+      /* Non-final status writes (awaiting/confirmed): failure is
+         retried by the next poll's claimed/awaiting lists; never
+         throw and kill the poll. Final acks use _ackCommand. */
+      try { await this.transport.writeCommandStatus(key, patch); return true; }
+      catch (e) { return false; }
     }
 
     _masterVatRate() {

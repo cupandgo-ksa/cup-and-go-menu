@@ -26,24 +26,59 @@
       this.session = null;   // {role, name, sectors} after PIN login
     }
     _load(k, d) { const v = this.storage.load(k, d); return v == null ? d : v; }
-    /* One hung request must never freeze the queue as Sending
-       forever (live 2026-12-16 20:37: refresh joined a dead
-       promise, received order never printed, next stayed Waiting).
-       Every submit/read races a 10s timeout; the record stays
-       queued and the next flush retries the same key. */
+    /* One hung request must never freeze the queue forever, but the
+       race must OUTLAST the transport's own retry (~31s: 10s +
+       retry 20s + body windows) — the old 10s race labelled a
+       still-retrying submit 'No internet' while the header was
+       green (live 2026-12-16 20:55). 45s: only a truly dead
+       request times out here, and per-order parallel attempts
+       below mean one slow order never starves the next. */
     _timed(promise, ms) {
-      return Promise.race([promise, new Promise((_, rej) =>
-        setTimeout(() => { const e = new Error('request-timeout');
-          e.code = 'timeout'; rej(e); }, ms || 10000))]);
+      let timer = null;
+      const timeout = new Promise((_, rej) => {
+        timer = setTimeout(() => { const e = new Error('request-timeout');
+          e.code = 'timeout'; rej(e); }, ms || 45000);
+        if (timer && timer.unref) timer.unref();
+      });
+      return Promise.race([promise, timeout]).then(
+        r => { clearTimeout(timer); return r; },
+        e => { clearTimeout(timer); throw e; });
     }
-    /* Flushes never overlap: concurrent flushes each saved a whole
-       outbox snapshot and deleted/resurrected each other's records
-       (a Print command queued mid-flush vanished). Chain them. */
-    _chain(kind, fn) {
-      const prev = this['_flushChain_' + kind] || Promise.resolve();
-      const run = prev.catch(() => {}).then(fn);
-      this['_flushChain_' + kind] = run.catch(() => {});
-      return run;
+    /* Error classification: ONLY network/timeout is offline.
+       Permission/auth/identity failures are auth-wait (queued,
+       auto-retry when staff sign-in lands) — never 'No internet'
+       while online. Anything else is plain queued/retrying. */
+    classifyError(e) {
+      const code = String((e && e.code) || '');
+      const msg = String((e && e.message) || e || '');
+      if (code === 'permission-denied' || code === 'auth' ||
+          code === 'auth-rate-limited' ||
+          code === 'auth-identity-mismatch' ||
+          /permission denied|identity-required|staff-session|auth-|unauthor|login required|uid mismatch|TOO_MANY_ATTEMPTS/i.test(msg))
+        return 'auth';
+      if (code === 'offline' || code === 'timeout' ||
+          /offline|timed? ?out|unknownhost|unable to resolve|no address|network|failed to fetch|socket|ECONN|ETIMEDOUT|dns|abort/i.test(msg))
+        return 'offline';
+      return 'other';
+    }
+    queuedStatusFor(e) {
+      const kind = this.classifyError(e);
+      return kind === 'offline' ? 'queued_offline'
+        : kind === 'auth' ? 'queued_auth' : 'queued';
+    }
+    /* Flushes coalesce: concurrent callers (startup, 20s timer,
+       Print Status, online event) share ONE in-flight flush
+       instead of chaining serial duplicates behind each other.
+       The flush loop re-checks the outbox, so work queued
+       mid-flush is picked up by the same run. */
+    _coalesce(kind, fn) {
+      const slot = '_flushPromise_' + kind;
+      if (this[slot]) return this[slot];
+      const run = Promise.resolve().then(fn);
+      this[slot] = run.then(
+        r => { this[slot] = null; return r; },
+        e => { this[slot] = null; throw e; });
+      return this[slot];
     }
 
     /* ---- pairing (one-time, Admin setup; daily login is PIN only) ---- */
@@ -170,52 +205,102 @@
     /* Flush queued orders; offline keeps them queued with visible status.
        Returns per-order {key, status, invoice} as last known. */
     flushOrders(priorityKey) {
-      return this._chain('orders', () => this._flushOrders(priorityKey));
+      return this._coalesce('orders', () => this._flushOrders(priorityKey));
     }
     async _flushOrders(priorityKey) {
       const results = [];
-      let list = this.outbox();
-      const ordered = [...list].sort((a, b) =>
-        (b.idempotencyKey === priorityKey) - (a.idempotencyKey === priorityKey));
-      for (const order of ordered) {
-        order.attempts = (order.attempts || 0) + 1;
+      const attempted = new Set();
+      /* Rounds: pick up orders queued while this flush ran
+         (coalesced callers rely on it), bounded. */
+      for (let round = 0; round < 4; round++) {
+        const list = this.outbox();
+        const ordered = [...list]
+          .filter(o => !attempted.has(o.idempotencyKey))
+          .sort((a, b) =>
+            (b.idempotencyKey === priorityKey) -
+            (a.idempotencyKey === priorityKey));
+        if (!ordered.length) break;
+        ordered.forEach(o => attempted.add(o.idempotencyKey));
+        /* Per-order attempts IN PARALLEL: a slow/failing first
+           order (28.25 Retrying) can never starve the second
+           (32.25 Waiting) behind a serial chain. */
+        const outcomes = await Promise.all(ordered.map(order =>
+          this._attemptOrder(order)));
+        /* Merge into the LATEST outbox: orders queued mid-flush
+           survive; attempted ones update/remove in place. */
+        let latest = this.outbox();
+        for (const out of outcomes) {
+          results.push(out.result);
+          if (out.remove)
+            latest = latest.filter(o =>
+              o.idempotencyKey !== out.order.idempotencyKey);
+          else {
+            const idx = latest.findIndex(o =>
+              o.idempotencyKey === out.order.idempotencyKey);
+            if (idx > -1) latest[idx] = out.order;
+            else latest.push(out.order);
+          }
+        }
+        this._saveOutbox(latest);
+      }
+      return results;
+    }
+    async _attemptOrder(order) {
+      order.attempts = (order.attempts || 0) + 1;
+      /* Already received by the shop (hold-print / print-failed /
+         claimed): POLL ONLY, never resubmit. Resubmitting a
+         received order blocked the queue behind its duplicate
+         write + read-back while fresh orders waited. */
+      if (order.invoice ||
+          ['received_by_shop', 'received_print_failed', 'claimed',
+           'held_for_admin'].indexOf(order.status) > -1) {
         try {
-          const sent = await this._timed(this.transport.submitOrder(order));
-          order.status = sent.order.status; order.invoice = sent.order.invoice;
-          if (this.isFinalOrder(order.status))
-            list = list.filter(o => o.idempotencyKey !== order.idempotencyKey);
-          results.push({ key: order.idempotencyKey, status: order.status, invoice: order.invoice, duplicate: sent.duplicate, error: sent.order.errorCode || '' });
-        } catch (e) {
-          /* Submit failed but the shop may already HAVE this sale
-             (received/printed, ack swept — live 2026-12-15 Print
-             status (3) stuck 'No internet' while online): read the
-             real record back and adopt it instead of stale offline. */
-          let rec = null;
-          try { rec = await this._timed(this.transport.getOrder(order.idempotencyKey, 'phone')); } catch (e2) {}
+          const rec = await this._timed(
+            this.transport.getOrder(order.idempotencyKey, 'phone'));
           if (rec && rec.status) {
             order.status = rec.status; order.invoice = rec.invoice;
             order.error = rec.errorCode || rec.error || '';
-            if (this.isFinalOrder(order.status))
-              list = list.filter(o => o.idempotencyKey !== order.idempotencyKey);
-            results.push({ key: order.idempotencyKey, status: order.status,
-              invoice: order.invoice, duplicate: true, error: order.error });
-            const idx2 = list.findIndex(o => o.idempotencyKey === order.idempotencyKey);
-            if (idx2 > -1) list[idx2] = order;
-            this._saveOutbox(list);
-            continue;
           }
-          /* Keep queued + surface the EXACT error (permission/identity/
-             rules) instead of hiding it as generic offline. */
-          order.status = 'queued_offline';
+        } catch (e) {
+          /* Keep the received status; record why the poll failed
+             without downgrading to fake offline. */
           order.error = String((e && e.message) || e);
-          results.push({ key: order.idempotencyKey, status: 'queued_offline',
-            invoice: null, error: order.error });
         }
-        const idx = list.findIndex(o => o.idempotencyKey === order.idempotencyKey);
-        if (idx > -1) list[idx] = order;
-        this._saveOutbox(list);
+        return { order, remove: this.isFinalOrder(order.status),
+          result: { key: order.idempotencyKey, status: order.status,
+            invoice: order.invoice, duplicate: true,
+            error: order.error || '' } };
       }
-      return results;
+      try {
+        const sent = await this._timed(this.transport.submitOrder(order));
+        order.status = sent.order.status; order.invoice = sent.order.invoice;
+        order.error = sent.order.errorCode || '';
+        return { order, remove: this.isFinalOrder(order.status),
+          result: { key: order.idempotencyKey, status: order.status,
+            invoice: order.invoice, duplicate: sent.duplicate,
+            error: order.error } };
+      } catch (e) {
+        /* Submit failed but the shop may already HAVE this sale
+           (received/printed, ack swept): read the real record
+           back and adopt it instead of a stale queued label. */
+        let rec = null;
+        try { rec = await this._timed(
+          this.transport.getOrder(order.idempotencyKey, 'phone')); }
+        catch (e2) {}
+        if (rec && rec.status) {
+          order.status = rec.status; order.invoice = rec.invoice;
+          order.error = rec.errorCode || rec.error || '';
+          return { order, remove: this.isFinalOrder(order.status),
+            result: { key: order.idempotencyKey, status: order.status,
+              invoice: order.invoice, duplicate: true,
+              error: order.error } };
+        }
+        order.status = this.queuedStatusFor(e);
+        order.error = String((e && e.message) || e);
+        return { order, remove: false,
+          result: { key: order.idempotencyKey, status: order.status,
+            invoice: null, error: order.error } };
+      }
     }
     async orderStatus(key) {
       try {
@@ -317,8 +402,10 @@
          Print tap to a dead key — replace it with a new key.
          Duplicate paper is still impossible: computer printCount
          proof + applied index dedupe by order. */
-      if (existing && existing.status !== 'queued_offline' &&
-          Date.now() - (existing.ts || 0) < 90000) return existing;
+      if (existing && (existing.status === 'queued_auth' ||
+          existing.status === 'queued' ||
+          (existing.status !== 'queued_offline' &&
+           Date.now() - (existing.ts || 0) < 90000))) return existing;
       if (existing) list = list.filter(c => c !== existing);
       list.push(cmd);
       if (this.storage.save('cng_mobile_command_outbox', list) === false ||
@@ -327,35 +414,52 @@
       return cmd;
     }
     flushCommands(priorityKey) {
-      return this._chain('commands', () => this._flushCommands(priorityKey));
+      return this._coalesce('commands',
+        () => this._flushCommands(priorityKey));
     }
     async _flushCommands(priorityKey) {
       const results = [];
-      let list = this.commandOutbox();
-      const ordered = [...list].sort((a, b) =>
-        (b.commandKey === priorityKey) - (a.commandKey === priorityKey));
-      for (const cmd of ordered) {
-        cmd.attempts = (cmd.attempts || 0) + 1;
-        try {
-          const sent = await this._timed(this.transport.submitCommand(cmd));
-          cmd.status = sent.command.status;
-          if (['applied', 'rejected'].indexOf(cmd.status) > -1)
-            list = list.filter(c => c.commandKey !== cmd.commandKey);
-          results.push({ key: cmd.commandKey, type: cmd.type, status: cmd.status,
-            result: sent.command.result });
-        } catch (e) {
-          /* Never throw away the whole flush (phone sat on
-             'Checking print status' forever): keep this command
-             queued with its reason, continue the rest, retry on
-             the next refresh. */
-          cmd.status = 'queued_offline';
-          cmd.error = String(e && e.message || e);
-          results.push({ key: cmd.commandKey, type: cmd.type,
-            status: 'queued_offline', error: cmd.error });
+      const attempted = new Set();
+      for (let round = 0; round < 4; round++) {
+        const list = this.commandOutbox();
+        const ordered = [...list]
+          .filter(c => !attempted.has(c.commandKey))
+          .sort((a, b) =>
+            (b.commandKey === priorityKey) - (a.commandKey === priorityKey));
+        if (!ordered.length) break;
+        ordered.forEach(c => attempted.add(c.commandKey));
+        /* Parallel per-command attempts: one slow command never
+           starves the print command behind it. */
+        const outcomes = await Promise.all(ordered.map(async cmd => {
+          cmd.attempts = (cmd.attempts || 0) + 1;
+          try {
+            const sent = await this._timed(
+              this.transport.submitCommand(cmd));
+            cmd.status = sent.command.status; cmd.error = '';
+            return { cmd,
+              remove: ['applied', 'rejected'].indexOf(cmd.status) > -1,
+              result: { key: cmd.commandKey, type: cmd.type,
+                status: cmd.status, result: sent.command.result } };
+          } catch (e) {
+            cmd.status = this.queuedStatusFor(e);
+            cmd.error = String((e && e.message) || e);
+            return { cmd, remove: false,
+              result: { key: cmd.commandKey, type: cmd.type,
+                status: cmd.status, error: cmd.error } };
+          }
+        }));
+        let latest = this.commandOutbox();
+        for (const out of outcomes) {
+          results.push(out.result);
+          if (out.remove)
+            latest = latest.filter(c => c.commandKey !== out.cmd.commandKey);
+          else {
+            const idx = latest.findIndex(c =>
+              c.commandKey === out.cmd.commandKey);
+            if (idx > -1) latest[idx] = out.cmd; else latest.push(out.cmd);
+          }
         }
-        const idx = list.findIndex(c => c.commandKey === cmd.commandKey);
-        if (idx > -1) list[idx] = cmd;
-        this.storage.save('cng_mobile_command_outbox', list);
+        this.storage.save('cng_mobile_command_outbox', latest);
       }
       return results;
     }

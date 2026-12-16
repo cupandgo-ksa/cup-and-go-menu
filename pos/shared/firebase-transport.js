@@ -124,6 +124,52 @@
       if (!this.identity || !this.identity.uid) throw new Error('identity-required: sign in + setIdentity first');
       return this.identity;
     }
+    /* Staff-stamped writes must run under the STAFF token, never the
+       paired-device token (live 2026-12-16 20:55: header green on the
+       device session, order/command writes permission-denied and
+       mislabelled 'No internet'). transport.session is global and
+       presence/bundle work alternates device<->staff, so before a
+       submit adopt the cached session whose uid === identity.uid
+       (memory cache first, then the secure-store legacy slot);
+       refresh it if expired. No matching staff session = distinct
+       auth error, NEVER a device-token write. */
+    async _requireIdentitySession() {
+      const id = this._requireIdentity();
+      const candidates = [this.session]
+        .concat(Object.values(this._sessionsByEmail || {}));
+      let sess = candidates.find(x => x && x.uid === id.uid &&
+        (x.idToken || x.refreshToken)) || null;
+      if (!sess && this.secureStore) {
+        const saved = this.secureStore.load('cng_firebase_session');
+        if (saved && saved.uid === id.uid &&
+            (saved.idToken || saved.refreshToken))
+          sess = { uid: saved.uid, email: saved.email || null,
+            idToken: saved.idToken || null,
+            refreshToken: saved.refreshToken || null,
+            expiresAt: Number(saved.expiresAt) || 0 };
+      }
+      if (!sess) {
+        const e = new Error('staff-session-required: staff sign-in ' +
+          'not ready for ' + id.uid + ' (device session not used)');
+        e.code = 'auth-identity-mismatch'; throw e;
+      }
+      this.session = sess;
+      if (sess.email) this._sessionsByEmail[sess.email] = sess;
+      if (!sess.idToken || Date.now() >= (sess.expiresAt || 0)) {
+        if (!sess.refreshToken) {
+          const e = new Error('staff-session-required: staff token ' +
+            'expired for ' + id.uid);
+          e.code = 'auth-identity-mismatch'; throw e;
+        }
+        await this._refreshWith(sess);
+        if (!this.session || this.session.uid !== id.uid) {
+          const e = new Error('staff-session-required: refreshed ' +
+            'session uid mismatch for ' + id.uid);
+          e.code = 'auth-identity-mismatch'; throw e;
+        }
+      }
+      return this.session;
+    }
 
     /* Every request is time-boxed: a hung fetch (dead Wi-Fi, captive
        portal, stalled socket) must surface as offline within seconds,
@@ -670,6 +716,7 @@
 
     /* ---------- orders ---------- */
     async submitOrder(order) {
+      await this._requireIdentitySession();
       const wire = await this._orderWire(order);
       const r = await this._createOnly(P.orders + '/' + wire.idempotencyKey, wire);
       return { duplicate: r.duplicate, order: this._orderLocal(r.record) };
@@ -700,6 +747,7 @@
 
     /* ---------- admin + hardware commands ---------- */
     async submitCommand(cmd) {
+      await this._requireIdentitySession();
       const { wire, node } = await this._commandWire(cmd);
       const r = await this._createOnly(node + '/' + wire.idempotencyKey, wire);
       return { duplicate: r.duplicate, command: this._commandLocal(r.record) };

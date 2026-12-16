@@ -308,7 +308,7 @@
     if (transport.session && transport.session.uid &&
         transport.session.expiresAt > Date.now())
       staffSessionFailError = null;
-    if (staffSessionFailError && Date.now() - staffSessionFailAt < 30000)
+    if (staffSessionFailError && Date.now() - staffSessionFailAt < 8000)
       return Promise.reject(staffSessionFailError);
     var work = ensureStaffSessionNow().then(function (r) {
       staffSessionWork = null; staffSessionFailError = null;
@@ -359,6 +359,23 @@
       lastStaffError = '';
       return true;
     });
+  }
+  /* Truthful queued label for a staff-session failure: auth-wait
+     (queued_auth, auto-retry) vs real offline. Never fake
+     'No internet' while the header is green. */
+  function queuedStatusFor(e) {
+    if (client.classifyError) return client.classifyError(e) === 'offline'
+      ? 'queued_offline' : 'queued_auth';
+    return 'queued_auth';
+  }
+  function restoreSavedSession() {
+    if (!client.session) {
+      var saved = savedSession();
+      if (saved) client.session = { role: saved.role, name: saved.name,
+        sectors: sectorsFor(saved.name, saved.role),
+        pinVerifiedAt: Date.now() };
+    }
+    return client.session;
   }
   /* Returns Promise<user|null>. user = {name, role, sectors, uid...}.
      On failure lastLoginError carries the exact reason (lockout,
@@ -694,10 +711,29 @@
     order.error = error || '';
     if (noPrintFinal) order.noPrintFinal = true;
     if (status === 'printed_inside') delete order.noPrintFinal;
-    if (isFinalStatus(status, order) && client._saveOutbox) {
-      client._saveOutbox(client.outbox().filter(function (o) {
-        return o.idempotencyKey !== order.idempotencyKey;
-      }));
+    if (client._saveOutbox) {
+      if (isFinalStatus(status, order)) {
+        client._saveOutbox(client.outbox().filter(function (o) {
+          return o.idempotencyKey !== order.idempotencyKey;
+        }));
+      } else {
+        /* Keep the outbox copy's status/invoice in step with
+           history: a received hold-print order must be poll-only
+           on the next flush, never resubmitted blocking the queue
+           behind its duplicate write. */
+        var changed = false;
+        var list2 = client.outbox().map(function (o) {
+          if (o.idempotencyKey === order.idempotencyKey &&
+              (o.status !== status ||
+               (invoice && o.invoice !== invoice))) {
+            o.status = status;
+            if (invoice) o.invoice = invoice;
+            changed = true;
+          }
+          return o;
+        });
+        if (changed) client._saveOutbox(list2);
+      }
     }
     if (window.CNG_UI && window.CNG_UI.getOrder()
         && window.CNG_UI.getOrder().idempotencyKey === order.idempotencyKey) {
@@ -762,9 +798,47 @@
   var refreshWork = null;
   function refreshStatuses() {
     if (refreshWork) return refreshWork;
+    var staffReady = true, staffError = null;
     var work = ensureStaffSession().catch(function (e) {
+      /* Staff session failed: do NOT submit under the device
+         token (permission-denied mislabelled 'No internet').
+         Keep everything queued as auth-wait; the 10s timer /
+         auth recovery retries with zero taps. */
+      staffReady = false; staffError = e;
       lastStaffError = String((e && e.message) || e); return false;
-    }).then(function () { return client.flushOrders(); })
+    }).then(function () {
+      if (!staffReady) {
+        queuedOrders().forEach(function (o) {
+          if (o.status === 'received_by_shop' ||
+              o.status === 'received_print_failed' ||
+              o.status === 'claimed' || o.status === 'held_for_admin')
+            emitStatus(o, o.status, o.invoice, lastStaffError);
+          else emitStatus(o, queuedStatusFor(staffError), o.invoice,
+            lastStaffError);
+        });
+        return [];
+      }
+      /* Sync merged history status into outbox copies first, so
+         received orders flush poll-only. */
+      try {
+        var merged = {};
+        queuedOrders().forEach(function (o) {
+          merged[o.idempotencyKey] = o; });
+        var changed2 = false;
+        var synced = client.outbox().map(function (o) {
+          var m = merged[o.idempotencyKey];
+          if (m && (o.status !== m.status ||
+              (m.invoice && o.invoice !== m.invoice))) {
+            o.status = m.status;
+            if (m.invoice) o.invoice = m.invoice;
+            changed2 = true;
+          }
+          return o;
+        });
+        if (changed2 && client._saveOutbox) client._saveOutbox(synced);
+      } catch (e) {}
+      return client.flushOrders();
+    })
     .then(function (results) {
       (results || []).forEach(function (r) {
         var o = queuedOrders().find(function (x) { return x.idempotencyKey === r.key; })
@@ -772,6 +846,7 @@
           || { idempotencyKey: r.key };
         emitStatus(o, r.status, r.invoice, r.error);
       });
+      if (!staffReady) return [];
       var rest = queuedOrders();
       return Promise.all(rest.map(function (o) { return pollOrder(o); }));
     }).then(function () {
@@ -793,7 +868,7 @@
             return c.type === 'receipt.reprint' && c.payload &&
               c.payload.idempotencyKey === o.idempotencyKey;
           });
-          if (!exists && client.session) {
+          if (!exists && restoreSavedSession()) {
             try { client.queueReprint(o.invoice, o.idempotencyKey); } catch (e) {}
           }
         });
@@ -805,10 +880,11 @@
     refreshWork = work;
     /* Watchdog: a hung refresh must never be joined forever by
        the 20s timer / login / Print Status (live 20:37). After
-       30s the slot frees and the next trigger retries for real. */
+       55s the slot frees and the next trigger retries for real
+       (transport retry alone can take ~31s). */
     setTimeout(function () {
       if (refreshWork === work) refreshWork = null;
-    }, 30000);
+    }, 55000);
     return work;
   }
   function flushCurrent(order) {
@@ -835,7 +911,7 @@
       }, 800);
       return results;
     }).catch(function (e) {
-      emitStatus(order, 'queued_offline', null,
+      emitStatus(order, queuedStatusFor(e), order.invoice,
         String((e && e.message) || e) || lastStaffError);
       return [];
     });
@@ -1095,10 +1171,25 @@
        update/reopen the transport session can be the device
        account (presence fallback), and a device-token command
        write is denied while the header stays green. */
+    var staffReady = true, staffError = null;
     return ensureStaffSession().catch(function (e) {
+      /* Never submit a staff command under the device token. */
+      staffReady = false; staffError = e;
       lastStaffError = String((e && e.message) || e); return false;
-    }).then(function () { return client.flushCommands(priorityKey); })
+    }).then(function () {
+      if (!staffReady) {
+        var rows = (client.commandOutbox ? client.commandOutbox() : [])
+          .map(function (c) {
+            return { key: c.commandKey, type: c.type,
+              status: queuedStatusFor(staffError), error: lastStaffError };
+          });
+        rows.forEach(function (r) { lastCommandResults[r.key] = r; });
+        return rows;
+      }
+      return client.flushCommands(priorityKey);
+    })
       .then(function (rows) {
+        if (!staffReady) return rows;
         /* Submit result already carries status; the extra refresh
            round trip only delays the Print-tap answer. */
         if (skipRefresh) {
@@ -1231,12 +1322,10 @@
     } catch (e) {}
   }
   function flushAll() {
-    var ready = (cfg.transport === 'firebase' && (client.session || savedSession()))
-      ? ensureStaffSession().catch(function (e) {
-          lastStaffError = String((e && e.message) || e); return false;
-        })
-      : Promise.resolve(true);
-    return ready.then(function () { return refreshStatuses(); })
+    /* Zero-tap resume on reopen: refresh (orders + pending-print
+       recovery + commands) gates on the staff session itself and
+       retries on the timer/auth-recovery until it lands. */
+    return refreshStatuses()
       .catch(function () { return []; })
       .then(function () { return flushCommands(); })
       .then(function (rows) {
@@ -1679,7 +1768,12 @@
           (queuedOrders().length ||
            (client.commandOutbox && client.commandOutbox().length)))
         refreshStatuses();
-    }, 20000);
+    }, 10000);
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden && (queuedOrders().length ||
+          (client.commandOutbox && client.commandOutbox().length)))
+        flushAll();
+    });
     /* Phone presence heartbeat (15s): computer pill shows Mobile
        online ONLY while this is fresh — never fake green. */
     var presenceBusy = false;
@@ -1745,7 +1839,7 @@
       work.catch(function () {})
         .then(function () { presenceBusy = false; });
     }
-    authRecoveryExtra = sendPresence;
+    authRecoveryExtra = function () { sendPresence(); flushAll(); };
     sendPresence();
     setInterval(sendPresence, 5000);
     document.addEventListener('visibilitychange', function () {
