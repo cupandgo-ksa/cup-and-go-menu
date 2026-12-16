@@ -39,7 +39,9 @@
    order-placed popup once only at order time, never on refresh).
    Cache bumped v73-tick-once -> v74-round-x (2026-12-16, every
    popup close X round in the top side corner, glass maroon-gold). */
-const CNG_SW_CACHE = 'cng-shell-v86-itemchanged';
+/* Cache bumped v86-itemchanged -> v87-orderbutton (2026-12-16,
+   Order Now press animation + spinner/Sending inside button). */
+const CNG_SW_CACHE = 'cng-shell-v87-orderbutton';
 const CNG_IMG_CACHE = 'cng-img-v21n';
 const CNG_SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './icon-512-maskable.png', './cag-logo-circle.png', './cag-badge-circle.png', './assistant-character.png'];
 const CNG_STATIC = ['manifest.json', 'icon-192.png', 'icon-512.png', 'icon-512-maskable.png', 'assistant-character.png'];

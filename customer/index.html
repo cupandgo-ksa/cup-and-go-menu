@@ -2788,26 +2788,48 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
         window.editProfileUI = function() { document.getElementById('savedProfileView').style.display = 'none'; document.getElementById('manualProfileView').style.display = 'block'; }
 
         // PLACE ORDER WITH TIMER
+        /* Order Now button states (Mohammed 2026-12-16 20:42): press
+           animation + spinner/Sending from the FIRST tap, through
+           validation and saving, until the order-placed popup.
+           Every error/validation return restores the button. */
+        window.cngSetOrderButtonSending=function(){
+            var b=document.getElementById('btnPlaceOrder');if(!b)return;
+            b.classList.add('cng-order-pressed','cng-order-sending');
+            b.disabled=true;b.setAttribute('aria-busy','true');b.style.opacity='1';
+            b.innerHTML='<span class="cng-order-spinner" aria-hidden="true"></span><span>'+(isArabic?'جاري إرسال الطلب…':'Sending your order…')+'</span>';
+        };
+        window.cngResetOrderButton=function(){
+            var b=document.getElementById('btnPlaceOrder');if(!b)return;
+            b.classList.remove('cng-order-pressed','cng-order-sending');
+            b.disabled=false;b.removeAttribute('aria-busy');b.style.opacity='';
+            try{b.innerHTML=cngIcon('receipt')+' '+dict[isArabic?'ar':'en'].confirm;}catch(e){b.textContent=isArabic?'اطلب الآن':'Order Now';}
+            try{if(typeof window.cngApplyDeliveryHours==='function')window.cngApplyDeliveryHours();}catch(e){}
+        };
         window.placeOrder = async function() {
+            if(window.cngCheckoutBusy)return;window.cngCheckoutBusy=true;
+            window.cngLastOrderSaved=false;
+            window.cngSetOrderButtonSending();
             try{if('speechSynthesis' in window){var _pv=new SpeechSynthesisUtterance('');_pv.volume=0;window.speechSynthesis.speak(_pv);}}catch(e){}
             /* Closed-shop guard at ORDER time (not only entry popup): browsing
                allowed, ordering blocked for delivery AND pickup while closed
                (incl. Friday prayer break). Re-checked here so an app left open
                past closing, or Browse-menu tap, cannot place an order. */
             if(typeof window.cngIsShopOpen==='function'&&!window.cngIsShopOpen(new Date())){
+              window.cngCheckoutBusy=false;window.cngResetOrderButton();
               if(typeof window.cngShowClosedPopup==='function')window.cngShowClosedPopup();
               else await appDialog(isArabic?'المتجر مغلق الآن':'The shop is closed now',{icon:cngIcon('warn')});
               return;
             }
             if(typeof window.cngIsDeliveryOn==='function'&&!window.cngIsDeliveryOn(new Date())&&(typeof window.cngCurrentFulfillment!=='function'||window.cngCurrentFulfillment()!=='pickup')){
+              window.cngCheckoutBusy=false;window.cngResetOrderButton();
               if(typeof window.cngShowDeliveryOffPopup==='function')window.cngShowDeliveryOffPopup();
               else await appDialog(isArabic?'التوصيل غير متاح الآن. يمكنك الاستلام من المتجر.':'Delivery is not available right now. Pickup from the shop is available.',{icon:cngIcon('warn')});return;
             }
             if(typeof window.cngOnlineDeliveryOn==='function'&&!window.cngOnlineDeliveryOn()&&(typeof window.cngCurrentFulfillment!=='function'||window.cngCurrentFulfillment()!=='pickup')){
+              window.cngCheckoutBusy=false;window.cngResetOrderButton();
               if(typeof window.cngShowDeliveryOffPopup==='function')window.cngShowDeliveryOffPopup();
               else await appDialog(window.cngOnlineClosedMessage(),{icon:cngIcon('warn')});return;
             }
-            if(window.cngCheckoutBusy)return;window.cngCheckoutBusy=true;
             try {
             let isManual = document.getElementById('manualProfileView').style.display !== 'none'; let name, phone;
             if(isManual) { name = document.getElementById('custName').value.trim(); phone = document.getElementById('custPhone').value.trim(); if(!name || !phone) { await appDialog(isArabic ? "الاسم ورقم الجوال مطلوبان!" : "Name and Phone required!", {icon:cngIcon('warn')}); return; } try{localStorage.setItem('cng_name', name); localStorage.setItem('cng_phone', phone);}catch(e){} const tp=document.getElementById('trackPhone'); if(tp) tp.value = phone; listenForReadyNotification(); listenForCompletedNotification(); } else { name = localStorage.getItem('cng_name') || (isArabic?'ضيف':'Guest'); phone = localStorage.getItem('cng_phone'); }
@@ -2900,7 +2922,7 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
               verifiedItems.push({id:entry[1].id,productKey:entry[0],name:String(entry[1].name||item.name),price:Number(_exp),qty:Number(item.qty),note:String(item.note||''),...(item.flavour?{flavour:String(item.flavour)}:{}),...(item.size?{size:String(item.size)}:{})});
             }
             if(!verifiedItems.length)return;
-            let btn = document.getElementById('btnPlaceOrder'); btn.innerText = isArabic?"جاري المعالجة...":"Processing..."; btn.disabled = true;
+            let btn = document.getElementById('btnPlaceOrder'); window.cngSetOrderButtonSending();
             let _cngPhotoSnap={gen:-1,url:''};try{if(typeof window.cngEnsureHousePhotoUploaded==='function')await window.cngEnsureHousePhotoUploaded();if(typeof window.cngHousePhotoState==='function')_cngPhotoSnap=window.cngHousePhotoState();}catch(e){}
             let orderNote = (document.getElementById('checkoutOrderNote')?.value || '').trim().slice(0,500);
             let _cngSub = cart.reduce((s, c) => s + (c.price * c.qty), 0); let cashierInfo = name; let tNow = Date.now();
@@ -2938,7 +2960,7 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
             cart = [];
             try{const noteBox=document.getElementById('checkoutOrderNote'); if(noteBox) noteBox.value=''; try{localStorage.removeItem('cng_order_note_draft');}catch(e){} document.querySelectorAll('input[name="checkoutPaymentMethod"]').forEach(r=>r.checked=false); document.querySelectorAll('input[name="coCashNote"]').forEach(r=>r.checked=false); const cashWrap=document.getElementById('coCashNoteWrap'); if(cashWrap) cashWrap.hidden=true;}catch(e){}
             try{updateCartBadge();}catch(e){}
-            try{btn.innerHTML = cngIcon('receipt')+' '+dict[isArabic?'ar':'en'].confirm; btn.disabled = false;}catch(e){}
+            try{window.cngResetOrderButton();}catch(e){}
             try{document.querySelector('.bottom-nav .nav-item[data-tab="home"]').click();}catch(e){}
             // FIX BATCH 13.A — honest popup: never claim "Order Received!" when
             // the shop record does not have the order yet. FIX 13.H — live-location hint.
@@ -2956,7 +2978,9 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
             }
             if(!saved&&typeof window.cngOpenWhatsAppOrder==='function') window.cngOpenWhatsAppOrder(orderData);
             if(!saved) showToast(isArabic?'تم إرسال طلبك عبر واتساب. تعذّر حفظ نسخة في سجل المتجر الآن، وستُحفظ فور عودة الاتصال.':'Your order was sent via WhatsApp. It could not be saved to the shop record yet — it will be saved as soon as the connection returns.');
-            } finally {window.cngCheckoutBusy=false;const b=document.getElementById('btnPlaceOrder');if(b){b.disabled=false;b.innerHTML=cngIcon('receipt')+' '+dict[isArabic?'ar':'en'].confirm;}}
+            } catch(e){
+              if(!window.cngLastOrderSaved)showToast(isArabic?'تعذّر إرسال الطلب. حاول مرة أخرى.':'Could not send your order. Please try again.');
+            } finally {window.cngCheckoutBusy=false;window.cngResetOrderButton();}
         }
 
         function cngEtaMessage(remainingMs,waitMin,fulfillment){
@@ -3471,7 +3495,7 @@ var diff = targetTime - Date.now();
                the async callback, so it stayed stale Arabic whenever the read lagged. */
             document.getElementById('shopName').innerText = t.shopName;
             if(!isArabic) { db.ref('/publicSettings/shopName').once('value', s => { var v=s&&s.val(); if(v && !isArabic) document.getElementById('shopName').innerText = v; }); }
-            const setText=(id,v)=>{const e=document.getElementById(id);if(e)e.innerText=v}; const setPH=(id,v)=>{const e=document.getElementById(id);if(e)e.placeholder=v}; document.getElementById('lblPreferences') && (document.getElementById('lblPreferences').innerText=t.pref); document.getElementById('lblSpecialNote') && (document.getElementById('lblSpecialNote').innerText=t.note); setPH('sheetSpecialNote',t.phNote); if(document.getElementById('btnAddFinal')) document.getElementById('btnAddFinal').innerHTML = `${t.addFinal || (isArabic ? 'أضف إلى السلة - ' : 'Add to Cart - ')}<span id="sheetTotalPrice">${document.getElementById('sheetTotalPrice')?.innerText||'0.00'}</span> SR`; document.getElementById('lblYourOrder').innerText = t.orderTitle; document.getElementById('custName').placeholder = t.phName; document.getElementById('custPhone').placeholder = t.phPhone; document.getElementById('btnPlaceOrder').innerHTML = cngIcon('receipt')+' '+t.confirm; setText('lblMyOrders',t.myOrders); setText('lblHistory',t.history); setPH('trackPhone',t.phTrack); document.getElementById('lblNotif').innerText = t.notifTit; document.getElementById('navHome').innerText = t.navHome; setText('navCart',t.navCart); document.getElementById('navAbout').innerText = t.navAbout;   document.getElementById('aboutDesc').innerText = t.aboutDesc; document.getElementById('promoTitle').innerText = t.promoTit; document.getElementById('promoDesc').innerText = t.promoDesc; document.getElementById('succTitle').innerText = t.succTit; document.getElementById('succMsg').innerText = t.succMsg; document.getElementById('lblEta').innerText = t.lblEta; document.getElementById('lblMin').innerText = t.lblMin; document.getElementById('btnTrackNow').innerText = t.btnTrackNow; document.getElementById('btnPromoCont').innerText = t.btnPromoCont; setText('exploreMenuLabel',t.exploreMenu); setText('tapCategoryLabel',t.tapCategory); try{if(typeof window.cngRefreshSuccessState==='function')window.cngRefreshSuccessState();}catch(e){} if(!(typeof window.cngRefreshStatusPopupText==='function'&&window.cngRefreshStatusPopupText())){setText('lblReadyAlert',t.readyTit); setText('lblReadySub',t.readySub);}
+            const setText=(id,v)=>{const e=document.getElementById(id);if(e)e.innerText=v}; const setPH=(id,v)=>{const e=document.getElementById(id);if(e)e.placeholder=v}; document.getElementById('lblPreferences') && (document.getElementById('lblPreferences').innerText=t.pref); document.getElementById('lblSpecialNote') && (document.getElementById('lblSpecialNote').innerText=t.note); setPH('sheetSpecialNote',t.phNote); if(document.getElementById('btnAddFinal')) document.getElementById('btnAddFinal').innerHTML = `${t.addFinal || (isArabic ? 'أضف إلى السلة - ' : 'Add to Cart - ')}<span id="sheetTotalPrice">${document.getElementById('sheetTotalPrice')?.innerText||'0.00'}</span> SR`; document.getElementById('lblYourOrder').innerText = t.orderTitle; document.getElementById('custName').placeholder = t.phName; document.getElementById('custPhone').placeholder = t.phPhone; if(window.cngCheckoutBusy&&typeof window.cngSetOrderButtonSending==='function')window.cngSetOrderButtonSending();else document.getElementById('btnPlaceOrder').innerHTML = cngIcon('receipt')+' '+t.confirm; setText('lblMyOrders',t.myOrders); setText('lblHistory',t.history); setPH('trackPhone',t.phTrack); document.getElementById('lblNotif').innerText = t.notifTit; document.getElementById('navHome').innerText = t.navHome; setText('navCart',t.navCart); document.getElementById('navAbout').innerText = t.navAbout;   document.getElementById('aboutDesc').innerText = t.aboutDesc; document.getElementById('promoTitle').innerText = t.promoTit; document.getElementById('promoDesc').innerText = t.promoDesc; document.getElementById('succTitle').innerText = t.succTit; document.getElementById('succMsg').innerText = t.succMsg; document.getElementById('lblEta').innerText = t.lblEta; document.getElementById('lblMin').innerText = t.lblMin; document.getElementById('btnTrackNow').innerText = t.btnTrackNow; document.getElementById('btnPromoCont').innerText = t.btnPromoCont; setText('exploreMenuLabel',t.exploreMenu); setText('tapCategoryLabel',t.tapCategory); try{if(typeof window.cngRefreshSuccessState==='function')window.cngRefreshSuccessState();}catch(e){} if(!(typeof window.cngRefreshStatusPopupText==='function'&&window.cngRefreshStatusPopupText())){setText('lblReadyAlert',t.readyTit); setText('lblReadySub',t.readySub);}
             document.getElementById('tagIce').innerText = t.tagIce; document.getElementById('tagHot').innerHTML = cngIcon('flame')+' '+t.tagHot; document.getElementById('tagCold').innerHTML = cngIcon('snowflake')+' '+t.tagCold;
             
             if(sliderImages && sliderImages.length > 1) { let track = document.getElementById('sliderTrack'); track.style.transform = `translateX(${currentSlide * 100 * (isArabic?1:-1)}%)`; }
@@ -6086,7 +6110,7 @@ async function cngShortenUrl(u){
       ?tr('Delivery hours: '+cngFmtHour(_hh.from)+' – '+cngFmtHour(_hh.to)+'. Pickup from the shop is available.','ساعات التوصيل: '+cngFmtHour(_hh.from)+' – '+cngFmtHour(_hh.to)+'. الاستلام من المتجر متاح.')
       :window.cngOnlineClosedMessage();}}
     var btn=document.getElementById('btnPlaceOrder');
-    if(btn&&!window.cngOnlineDeliveryOn()&&window.cngFulfillmentChoice!=='pickup'){btn.style.opacity='.55';}
+    if(btn&&!window.cngCheckoutBusy&&!window.cngOnlineDeliveryOn()&&window.cngFulfillmentChoice!=='pickup'){btn.style.opacity='.55';}
     else if(btn){btn.style.opacity='';}
   };
   function escHtml(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
@@ -8450,6 +8474,19 @@ html .bottom-nav .nav-item.active:not(#cngNavHome) i{color:#783344!important;}</
    unmistakable: green gradient, white ring, deeper shadow, bigger logo. */
 #btnPlaceOrder{margin-bottom:32px!important;background:linear-gradient(135deg,#22c55e,#128c4a)!important;border:2px solid rgba(255,255,255,.65)!important;border-radius:16px!important;box-shadow:0 14px 32px rgba(18,140,74,.45),0 4px 12px rgba(18,140,74,.28)!important}
 #btnPlaceOrder .cng-ico{width:22px!important;height:22px!important}
+</style>
+<style id="cng-order-button-loading">
+/* Mohammed 2026-12-16 20:42: Order Now press must be unmistakable —
+   instant press shrink, then spinner + Sending inside the button until
+   the order-placed popup; duplicate taps blocked; error restores it. */
+#btnPlaceOrder{position:relative!important;overflow:hidden!important;display:flex!important;align-items:center!important;justify-content:center!important;gap:10px!important;transition:transform .12s ease,filter .12s ease,box-shadow .18s ease!important;-webkit-tap-highlight-color:transparent!important;touch-action:manipulation!important;will-change:transform}
+#btnPlaceOrder:active:not(:disabled),#btnPlaceOrder.cng-order-pressed{transform:scale(.965)!important;filter:brightness(.92)!important;box-shadow:0 5px 16px rgba(18,140,74,.4),inset 0 2px 8px rgba(0,0,0,.22)!important}
+#btnPlaceOrder.cng-order-sending{opacity:1!important;cursor:wait!important;filter:saturate(1.05)!important;box-shadow:0 10px 26px rgba(18,140,74,.42),inset 0 1px 0 rgba(255,255,255,.55)!important}
+#btnPlaceOrder.cng-order-sending::after{content:""!important;position:absolute!important;inset:0!important;background:linear-gradient(105deg,transparent 30%,rgba(255,255,255,.38) 50%,transparent 70%)!important;transform:translateX(-120%);animation:cng-order-shimmer 1.15s ease-in-out infinite!important;pointer-events:none!important}
+@keyframes cng-order-shimmer{to{transform:translateX(120%)}}
+.cng-order-spinner{width:22px!important;height:22px!important;flex:none!important;border-radius:50%!important;border:3px solid rgba(255,255,255,.35)!important;border-top-color:#fff!important;animation:cng-order-spin .7s linear infinite!important}
+@keyframes cng-order-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){#btnPlaceOrder{transition:none!important}#btnPlaceOrder.cng-order-sending::after{animation:none!important}.cng-order-spinner{animation-duration:1.6s!important}}
 </style>
 
 <style id="cng-v19f">
