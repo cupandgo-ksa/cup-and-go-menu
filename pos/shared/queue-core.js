@@ -397,7 +397,7 @@
       const shopRows = (s.items || []).map(i => { const p = splitOptionName(i);
         const fs = p.name.length > 30 ? 8.5 : p.name.length > 25 ? 9.5
           : p.name.length > 20 ? 10.5 : 12;
-        return '<tr><td style="' + box + ';white-space:nowrap;font-size:' + fs + 'px">' + esc(p.name) +
+        return '<tr><td style="' + box + ';' + (p.name.length > 28 ? 'white-space:normal;overflow-wrap:anywhere' : 'white-space:nowrap') + ';font-size:' + fs + 'px">' + esc(p.name) +
           (p.options.length ? '<br><span style="font-size:10px;white-space:normal">↳ ' + esc(p.options.join(' + ')) + '</span>' : '') +
           '</td><td style="' + box + ';text-align:center;font-size:12px">' + money(i.price) +
           '</td><td style="' + box + ';text-align:center;font-size:12px">' + i.qty +
@@ -433,7 +433,7 @@
         + '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:4px;padding:1px"><span style="line-height:1.3"><span style="display:block;font-size:12.5px">Total Taxable Amount</span><span dir="rtl" style="display:block;text-align:left;font-size:12px">إجمالي المبلغ الخاضع للضريبة</span></span><span style="font-size:13px;white-space:nowrap">' + money(taxableAmt) + '</span></div>'
         + (taxMode ? '<div style="display:flex;justify-content:space-between;font-size:13px"><span>VAT ' + vatRate + '% <span dir="rtl">ضريبة القيمة المضافة</span></span><span>' + money(dispVat) + '</span></div>' : '')
         + '<div style="background:#eee;border-top:2px solid #000;border-bottom:2px solid #000;border-radius:6px;padding:5px 9px;margin:5px 0">'
-        + '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-weight:900"><span style="line-height:1.3"><span style="display:block;font-size:15px">Total Amount Due</span><span dir="rtl" style="display:block;text-align:left;font-size:12.5px">إجمالي المبلغ المستحق</span></span><span style="font-size:16px;white-space:nowrap">SAR ' + money(dispTotal) + '</span></div></div>'
+        + '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-weight:900"><span style="line-height:1.3"><span style="display:block;font-size:12.5px;white-space:nowrap">Total Amount Due</span><span dir="rtl" style="display:block;text-align:left;font-size:11.5px">إجمالي المبلغ المستحق</span></span><span style="font-size:17px;white-space:nowrap">SAR ' + money(dispTotal) + '</span></div></div>'
         + (s.payment === 'Split'
           ? '<div class="r"><span><b>CARD PAID</b> <span dir="rtl">مدفوع بالبطاقة</span></span><span><b>' + money(s.cardPart || 0) + '</b></span></div><div class="r"><span><b>CASH PAID</b> <span dir="rtl">مدفوع نقداً</span></span><span><b>' + money(showBal ? (s.received || s.cashPart || 0) : (s.cashPart || 0)) + '</b></span></div>'
           : '<div style="display:flex;justify-content:space-between;font-size:13.5px;line-height:1.6;padding:1px"><span><b>' + payLabel + ' ' + (paid ? 'PAID' : 'NOT PAID') + '</b>' + (paidAr ? ' <span dir="rtl">' + paidAr + '</span>' : '') + '</span><span>' + money(dispTotal) + '</span></div>')
@@ -445,6 +445,67 @@
         /* Thank You exactly centered, aligned with the QR above
            (Mohammed 2026-12-16 20:39). */
         + '<div style="text-align:center;font-size:18px;font-weight:900;line-height:1.6;margin-top:6px;padding:4px 2px 5px;border-top:1px dashed #999">Thank You <span dir="rtl">شكراً لكم</span></div></div>';
+    }
+
+    if (cleanReceipt && !isCredit) {
+      /* Approved 2026-12-17: online delivery/pickup/rejected use the
+         same clean shop-receipt frame. Arabic under English (never
+         long mixed lines), boxed item table, Total Amount Due
+         English one line smaller + Arabic under + amount big. */
+      const box = 'border:1.5px solid #000;padding:2px 4px;line-height:1.25';
+      const onlineRows = (s.items || []).map(i => { const p = splitOptionName(i);
+        const fs = p.name.length > 30 ? 8.5 : p.name.length > 25 ? 9.5
+          : p.name.length > 20 ? 10.5 : 12;
+        return '<tr><td style="' + box + ';' + (p.name.length > 28 ? 'white-space:normal;overflow-wrap:anywhere' : 'white-space:nowrap') + ';font-size:' + fs + 'px">' + esc(p.name) +
+          (p.options.length ? '<br><span style="font-size:10px;white-space:normal">↳ ' + esc(p.options.join(' + ')) + '</span>' : '') +
+          '</td><td style="' + box + ';text-align:center;font-size:12px">' + money(i.price) +
+          '</td><td style="' + box + ';text-align:center;font-size:12px">' + i.qty +
+          '</td><td style="' + box + ';text-align:right;font-size:12px"><b>' + money(i.price * i.qty) + '</b></td></tr>'; }).join('');
+      const modeAr = isRejected ? 'مرفوض' : isPickup ? 'استلام من المتجر' : 'توصيل للمنزل';
+      const dateOnly = d.toLocaleDateString('en-GB');
+      const timeOnly = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
+      const metaRow = (en, ar, val) => '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;padding:1px"><span style="line-height:1.3"><span style="display:block;font-size:12.5px;font-weight:900;white-space:nowrap">' + en + '</span><span dir="rtl" style="display:block;text-align:left;font-size:11.5px">' + ar + '</span></span><span style="font-size:12.5px;white-space:nowrap">' + val + '</span></div>';
+      const totalRow = (en, ar, val) => '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:4px;padding:1px"><span style="line-height:1.3"><span style="display:block;font-size:12.5px;white-space:nowrap">' + en + '</span><span dir="rtl" style="display:block;text-align:left;font-size:11.5px">' + ar + '</span></span><span style="font-size:13px;white-space:nowrap">' + val + '</span></div>';
+      const paidLabel = isRejected || !paid ? 'NOT PAID'
+        : s.payment === 'Split' ? 'CARD + CASH PAID' : payLabel + ' PAID';
+      const paidAr2 = isRejected || !paid ? 'غير مدفوع'
+        : payLabel === 'CARD' ? 'مدفوع بالبطاقة'
+        : payLabel === 'CASH' ? 'مدفوع نقداً' : 'مدفوع';
+      return '<div class="rcpt" style="box-sizing:border-box;width:100%;max-width:72mm;margin:0 auto;padding:0 1mm 5mm;overflow:hidden;line-height:1.45">'
+        + '<div style="text-align:center;line-height:0;padding-top:2mm"><img src="' + SHOP_LOGO + '" alt="Cup and Go" style="width:14mm;height:auto"></div>'
+        + '<h3 style="font-size:21px;letter-spacing:.5px;margin-top:4px;text-transform:none">' + esc(rs.name) + '</h3>'
+        + '<div class="c" dir="rtl" style="font-size:14px;font-weight:900;line-height:1.7">كوب آند غو</div>'
+        + '<div class="c">Al Muhammadiyah, Hafar Al-Batin</div>'
+        + '<div class="c" dir="rtl">المحمدية، حفر الباطن، السعودية</div>'
+        + '<div class="c">' + esc(rs.phone || '0554998306') + '</div>'
+        + (taxMode && rs.legalNameAr ? '<div class="c" dir="rtl"><b>' + esc(rs.legalNameAr) + '</b></div>' : '')
+        + (taxMode ? '<div class="c">VAT No</div><div class="c" dir="rtl">الرقم الضريبي: <b>' + esc(rs.vatNo) + '</b></div>' : '')
+        + '<div style="background:#eee;border:1px solid #bbb;border-radius:8px;padding:4px 6px;margin:5px 0;text-align:center;line-height:1.4"><div style="font-size:12px;font-weight:900;white-space:nowrap">Simplified Tax Invoice</div><div dir="rtl" style="font-size:11.5px;font-weight:900">فاتورة ضريبية مبسطة</div></div>'
+        + '<div style="text-align:center;margin:4px 0"><span style="display:inline-block;border:1.5px solid #000;border-radius:999px;padding:2px 22px;line-height:1.35"><span style="display:block;font-size:15px;font-weight:900;letter-spacing:2px">' + modeLabel + '</span><span dir="rtl" style="display:block;font-size:11.5px">' + modeAr + '</span></span></div>'
+        + (orderNo ? '<div style="text-align:center;line-height:1.3;margin-top:3px"><div style="font-size:12px;font-weight:900">Order No.</div><div dir="rtl" style="font-size:11.5px">رقم الطلب</div><div style="font-size:26px;font-weight:900;line-height:1.15">#' + esc(orderNo) + '</div></div>' : '')
+        + (custName ? '<div style="text-align:center;line-height:1.3"><div style="font-size:' + custFs + 'px;font-weight:900;overflow-wrap:anywhere">' + esc(custName) + '</div><div dir="rtl" style="font-size:11.5px">العميل</div></div>' : '')
+        + '<hr class="dbl">'
+        + metaRow('Invoice No: ' + (sale && sale.invoice ? esc(sale.invoice) : '—'), 'رقم الفاتورة', dateOnly)
+        + metaRow('Invoice Date', 'تاريخ الفاتورة', timeOnly)
+        + (isRejected && s.rejectReasonText ? '<div style="margin:4px 0;padding:4px 6px;border:1.5px solid #000;border-radius:6px;line-height:1.4"><b>Reason</b><div dir="rtl" style="text-align:left">السبب</div><div>' + esc(s.rejectReasonText) + '</div></div>' : '')
+        + (s.customerNote ? '<div style="margin:4px 0;line-height:1.4"><b>Order note</b><br>' + esc(s.customerNote) + '</div>' : '')
+        + '<table style="width:100%;border-collapse:collapse;table-layout:fixed;margin-top:5px"><colgroup><col style="width:52%"><col style="width:16%"><col style="width:11%"><col style="width:21%"></colgroup><tr>'
+        + '<th style="' + box + ';background:#eee;text-align:center;font-size:11px;white-space:nowrap;overflow:hidden;padding:2px 1px">Name<span dir="rtl" style="display:block;font-size:9px;line-height:1.3">اسم</span></th>'
+        + '<th style="' + box + ';background:#eee;text-align:center;font-size:11px;white-space:nowrap;overflow:hidden;padding:2px 1px">Price<span dir="rtl" style="display:block;font-size:9px;line-height:1.3">سعر</span></th>'
+        + '<th style="' + box + ';background:#eee;text-align:center;font-size:11px;white-space:nowrap;overflow:hidden;padding:2px 1px">Qty<span dir="rtl" style="display:block;font-size:8.5px;line-height:1.3">الكمية</span></th>'
+        + '<th style="' + box + ';background:#eee;text-align:center;font-size:11px;white-space:nowrap;overflow:hidden;padding:2px 1px">Amount<span dir="rtl" style="display:block;font-size:9px;line-height:1.3">المبلغ</span></th></tr>'
+        + onlineRows + '</table>'
+        + (s.discount ? totalRow('Discount', 'الخصم', '-' + money(Math.abs(s.discount))) : '')
+        + (s.deliveryCharge ? totalRow('Delivery Charge', 'رسوم التوصيل', money(s.deliveryCharge)) : '')
+        + totalRow('Total Taxable Amount', 'إجمالي المبلغ الخاضع للضريبة', money(taxMode ? dispTotal / vatDiv : dispTotal))
+        + (taxMode ? totalRow('VAT ' + vatRate + '%', 'ضريبة القيمة المضافة', money(dispVat)) : '')
+        + '<div style="background:#eee;border:1.5px solid #000;border-radius:6px;padding:5px 9px;margin:5px 0"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-weight:900"><span style="line-height:1.3"><span style="display:block;font-size:12.5px;white-space:nowrap">Total Amount Due</span><span dir="rtl" style="display:block;text-align:left;font-size:11.5px">إجمالي المبلغ المستحق</span></span><span style="font-size:17px;white-space:nowrap">SAR ' + money(dispTotal) + '</span></div></div>'
+        + '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;padding:1px"><span style="line-height:1.3"><span style="display:block;font-size:12.5px;font-weight:900;white-space:nowrap">Customer Paid</span><span dir="rtl" style="display:block;text-align:left;font-size:11.5px">' + paidAr2 + '</span></span><span style="font-size:13px;font-weight:900;white-space:nowrap">' + paidLabel + '</span></div>'
+        + (showBal ? totalRow('Received', 'المستلم', money(s.received)) + totalRow('Balance / Change', 'الباقي', 'SAR ' + money(s.change || 0)) : '')
+        + '<div class="qr">' + (paid && sale && !isRejected ? receiptQR(sale, rs, '22mm') : '') + '</div>'
+        + (paid && sale && !isRejected ? '<div class="c" style="line-height:1.5">Scan for receipt information</div><div class="c" dir="rtl" style="line-height:1.7">امسح لعرض معلومات الفاتورة</div>' : '')
+        + '<div class="c">Print Date: ' + fmt(new Date()) + '</div>'
+        + '<div style="text-align:center;line-height:1.4;margin-top:6px;padding-top:4px;border-top:1px dashed #999"><div style="font-size:17px;font-weight:900">Thank You</div><div dir="rtl" style="font-size:14px;font-weight:900">شكراً لكم</div></div></div>';
     }
     return '<div class="rcpt" style="box-sizing:border-box;width:100%;max-width:72mm;margin:0 auto;padding:0 2mm 5mm;overflow:hidden">'
       + (cleanReceipt ? '<div style="text-align:center;line-height:0;padding-top:2mm"><img src="' + SHOP_LOGO + '" alt="Cup and Go" style="width:14mm;height:auto"></div>' : '')
