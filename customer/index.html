@@ -2808,13 +2808,13 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
             var b=document.getElementById('btnPlaceOrder');if(!b)return;
             if(b.classList.contains&&b.classList.contains('cng-order-sending')&&b.querySelector&&b.querySelector('.cng-three-dots')){
                 var lbl=b.querySelector('.cng-order-sending-label');
-                if(lbl)lbl.innerHTML='<span class="cng-btn-ar">جاري المعالجة</span> <span class="cng-btn-en">Processing</span>';
+                if(lbl)lbl.textContent=(typeof isArabic!=='undefined'&&isArabic)?'جاري المعالجة':'Processing';
                 return;
             }
             window.cngOrderAnimStart=Date.now();
             b.classList.add('cng-order-pressed','cng-order-sending');
             b.disabled=true;b.setAttribute('aria-busy','true');b.style.opacity='1';
-            b.innerHTML='<span class="cng-three-dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="cng-order-sending-label"><span class="cng-btn-ar">جاري المعالجة</span> <span class="cng-btn-en">Processing</span></span>';
+            b.innerHTML='<span class="cng-three-dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="cng-order-sending-label">'+((typeof isArabic!=='undefined'&&isArabic)?'جاري المعالجة':'Processing')+'</span>';
         };
         window.cngWaitOrderAnimation=async function(){
             var start=window.cngOrderAnimStart||0;if(!start)return;
@@ -10771,8 +10771,6 @@ html[dir="rtl"] #cngBackToCart .cng-back-chev{transform:scaleX(-1)}
 .cng-three-dots i:nth-child(2){animation-delay:.15s}
 .cng-three-dots i:nth-child(3){animation-delay:.3s}
 @keyframes cng-dot-bounce{0%,70%,100%{opacity:.4;transform:translateY(0) scale(.85)}35%{opacity:1;transform:translateY(-7px) scale(1.15)}}
-.cng-btn-ar{font-weight:900}
-.cng-btn-en{font-weight:800;opacity:.92;font-size:.86em}
 #cngGoCheckout{display:flex;align-items:center;justify-content:center;gap:10px}
 #cngGoCheckout:disabled{opacity:.92;cursor:wait}
 @media(prefers-reduced-motion:reduce){.cng-three-dots i{animation:none;opacity:.8}}
@@ -10797,7 +10795,8 @@ html[dir="rtl"] #cngBackToCart .cng-back-chev{transform:scaleX(-1)}
   form.insertBefore(back,form.firstChild);
   function ar(){try{return !!isArabic;}catch(e){return document.documentElement.lang==='ar';}}
   function labels(){
-    if(!go.disabled)go.innerHTML='<span class="cng-btn-ar">إتمام الطلب</span> <span class="cng-btn-en">Checkout</span>';
+    if(go.disabled)go.innerHTML='<span class="cng-three-dots" aria-hidden="true"><i></i><i></i><i></i></span><span>'+(ar()?'إتمام الطلب':'Checkout')+'</span>';
+    else go.textContent=ar()?'إتمام الطلب':'Checkout';
     back.innerHTML='<span class="cng-back-chev" aria-hidden="true">‹</span> '+(ar()?'رجوع إلى السلة':'Back to cart');
     var h=document.getElementById('lblYourOrder');
     if(h)h.textContent=tab.getAttribute('data-cng-step')==='checkout'
@@ -10822,7 +10821,7 @@ html[dir="rtl"] #cngBackToCart .cng-back-chev{transform:scaleX(-1)}
     if(goBusy||window.cngCheckoutBusy)return;
     if(typeof cart!=='undefined'&&!cart.length)return;
     goBusy=true;go.disabled=true;go.setAttribute('aria-busy','true');
-    go.innerHTML='<span class="cng-three-dots" aria-hidden="true"><i></i><i></i><i></i></span><span><span class="cng-btn-ar">إتمام الطلب</span> <span class="cng-btn-en">Checkout</span></span>';
+    go.innerHTML='<span class="cng-three-dots" aria-hidden="true"><i></i><i></i><i></i></span><span>'+(ar()?'إتمام الطلب':'Checkout')+'</span>';
     setTimeout(function(){
       window.cngSetCartStep('checkout');
       try{if(typeof window.cngApplyFulfillmentChoice==='function')window.cngApplyFulfillmentChoice();}catch(e){}
