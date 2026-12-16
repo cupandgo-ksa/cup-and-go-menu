@@ -5483,7 +5483,23 @@ button.item-img-wrap,.item-img-wrap{
 </script>
 <script id="cng-customer-image-cache-sw">
 if('serviceWorker' in navigator && location.protocol==='https:'){
-  window.addEventListener('load',()=>{navigator.serviceWorker.register('./sw.js').catch(()=>{})},{once:true});
+  window.addEventListener('load',()=>{
+    navigator.serviceWorker.register('./sw.js').then(function(reg){
+      /* Mohammed 2026-12-16 20:55: an already-open old page kept the
+         old popup. Check for a new shell on load and whenever the
+         customer returns to the tab; reload once when it takes over. */
+      try{reg.update();}catch(e){}
+      document.addEventListener('visibilitychange',function(){
+        if(document.visibilityState==='visible'){try{reg.update();}catch(e){}}
+      });
+    }).catch(()=>{});
+    var _cngSwReloaded=false;
+    var _cngHadController=!!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange',function(){
+      if(!_cngHadController||_cngSwReloaded) return; _cngSwReloaded=true;
+      try{location.reload();}catch(e){}
+    });
+  },{once:true});
 }
 </script>
 <!-- Account sign-in removed: customers order as guests via WhatsApp (no login). A silent per-device guest identity is provisioned in the main script so Firebase accepts the order. -->
@@ -8072,6 +8088,18 @@ if(cngReceivedAsked(o))return;
     _setD(frameEl,'');
     frameEl.classList.toggle('cng-trk-delivered', state==='delivered');
     frameEl.classList.toggle('cng-trk-rejected', state==='rejected');
+    /* Mohammed 2026-12-16 20:55: rejected emoji sits directly on the
+       ONE frosted-glass popup — no inner white box, ever. Inline
+       !important so no stylesheet order/cache can repaint it. */
+    if(state==='rejected'){
+      frameEl.style.setProperty('background','none','important');
+      frameEl.style.setProperty('border','none','important');
+      frameEl.style.setProperty('box-shadow','none','important');
+      frameEl.style.setProperty('backdrop-filter','none','important');
+      frameEl.style.setProperty('-webkit-backdrop-filter','none','important');
+    }else{
+      ['background','border','box-shadow','backdrop-filter','-webkit-backdrop-filter'].forEach(function(k){frameEl.style.removeProperty(k);});
+    }
     _setD($('cngTrackReassureRow'),(state==='ontheway'?'':'none'));
     var titleEl=$('cngTrackTitle'), subEl=$('cngTrackSub');
     var _rejArt=$('cngRejectedArt'); if(_rejArt){_setD(_rejArt,(state==='rejected'?'grid':'none'));
