@@ -11117,6 +11117,15 @@ body.cng-hidden *,body.cng-hidden *::before,body.cng-hidden *::after{animation-p
 #orderHistoryArea .cng-hist-order-again{background:linear-gradient(135deg,#ff8a22,#ffad48);color:#fff}
 #orderHistoryArea .cng-hist-order-again-solo{display:block;width:100%!important;margin-top:10px;min-height:42px;border:0;border-radius:12px;padding:11px;font-weight:800;font-family:inherit;cursor:pointer}
 </style>
+<style id="cng-preview-fixed-v114">
+/* Item preview: X locked top, Add/cart locked bottom inside frame;
+   photo + content + reviews scroll inside between them. */
+#cngProductDetailsModal .cng-product-details-box{position:relative!important;overflow-y:auto!important;overflow-x:hidden!important;overscroll-behavior:contain!important;-webkit-overflow-scrolling:touch!important;scrollbar-width:none}
+#cngProductDetailsModal .cng-product-details-box::-webkit-scrollbar{display:none}
+#cngProductDetailsModal .cng-feature-close{position:sticky!important;top:12px!important;float:right!important;margin:12px 12px -50px 0!important;z-index:20!important;width:38px!important;height:38px!important;border-radius:50%!important}
+[dir="rtl"] #cngProductDetailsModal .cng-feature-close{float:left!important;margin:12px 0 -50px 12px!important}
+#cngProductDetailsModal .cng-detail-actions{position:sticky!important;bottom:0!important;z-index:20!important;margin:13px -16px -16px!important;padding:10px 16px calc(12px + env(safe-area-inset-bottom,0px))!important;background:linear-gradient(180deg,rgba(255,252,248,.72),rgba(255,250,244,.96))!important;-webkit-backdrop-filter:blur(12px) saturate(150%);backdrop-filter:blur(12px) saturate(150%);border-top:1px solid rgba(201,162,75,.35)}
+</style>
 </body>
 </html>
 
