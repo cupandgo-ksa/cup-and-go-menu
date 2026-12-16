@@ -1258,7 +1258,7 @@
           : 'Al Muhammadiyah, Hafar Al-Batin, Saudi Arabia');
       var phone = rs.phone != null ? rs.phone
         : (rs.receiptPhone != null ? rs.receiptPhone : '0554998306');
-      var vatNo = String(rs.vatNo || '').replace(/\s+/g, '');
+      var vatNo = String(rs.vatNo || '').replace(/[\s-]+/g, '');
       var paid = !rejected && order.paid !== false;
       var total = Number(order.total) || 0;
       var vatRate = Number(order.vatRate == null ? 15 : order.vatRate);
@@ -4853,7 +4853,7 @@
         field('Pairing code', 'admPairCode', '') +
         '<div class="admBtns one"><button class="admBtn" id="admPairBtn">Pair with shop computer</button></div>');
       document.getElementById('admSetSave').onclick = function () {
-        var vatNo = val('admSetVatNo').replace(/\s+/g, '');
+        var vatNo = val('admSetVatNo').replace(/[\s-]+/g, '');
         if (vatNo && !/^\d{15}$/.test(vatNo)) {
           msg(ooT('VAT number must be exactly 15 digits — check it before saving.', 'الرقم الضريبي يجب أن يكون 15 رقماً بالضبط — تحقق منه قبل الحفظ.'), 'err');
           return;

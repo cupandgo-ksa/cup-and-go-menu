@@ -55,7 +55,15 @@
   var cfg = window.CNG_CONFIG || {};
   /* One language at a time (2026-12-16) for user-visible errors. */
   function lt(en, ar) {
-    return window.CNG_UI && window.CNG_UI.getLang() === 'ar' ? ar : en;
+    /* Guarded (re-audit N7): harness/no-DOM contexts may lack
+       document.documentElement or a working CNG_UI.getLang. */
+    try {
+      var lang = (window.CNG_UI && window.CNG_UI.getLang)
+        ? window.CNG_UI.getLang()
+        : (typeof document !== 'undefined' && document.documentElement
+            ? document.documentElement.lang : '');
+      return lang === 'ar' ? ar : en;
+    } catch (e) { return en; }
   }
   var adapter = window.CNG_ADAPTER || null;
   /* Secure store: Android Keystore-backed bridge in the APK
@@ -925,7 +933,12 @@
        a true applied+printed ack. */
     var rk = String(order.idempotencyKey || order.invoice || '');
     if (rk && reprintInflight[rk]) return reprintInflight[rk];
-    var work = reprintInner(order);
+    /* Register the in-flight entry BEFORE the inner work runs, so a
+       second tap (or any re-entry) joins this wait instead of
+       queueing a duplicate print. */
+    var work = Promise.resolve().then(function () {
+      return reprintInner(order);
+    });
     if (rk) {
       reprintInflight[rk] = work;
       work.then(function () { delete reprintInflight[rk]; },
@@ -951,12 +964,28 @@
         return new Promise(function (resolve) {
           var tries = 0;
           (function wait() {
-            if (order.invoice || order.status === 'received_by_shop' ||
+            if (order.invoice || order.noPrintFinal ||
+                order.status === 'received_by_shop' ||
                 order.status === 'received_print_failed' ||
                 order.status === 'printed_inside' || tries >= 45) {
               if (order.status === 'printed_inside')
                 return resolve({ ok: true, status: 'printed_inside' });
-              return resolve(reprint(order));
+              if (tries >= 45 && !order.invoice && !order.noPrintFinal &&
+                  order.status !== 'received_by_shop' &&
+                  order.status !== 'received_print_failed') {
+                /* Still queued/claimed after the wait: honest pending,
+                   nothing queued, in-flight entry clears so the next
+                   tap retries cleanly (never a duplicate, never a
+                   chaining cycle). Banner/status polling keeps
+                   watching the order itself. */
+                return resolve({ ok: true, pending: true,
+                  status: order.status || 'queued' });
+              }
+              /* Queue the real print command via the INNER path:
+                 this tap is already the registered in-flight entry,
+                 so calling reprint() here returned this very promise
+                 (chaining-cycle rejection, re-audit N1). */
+              return resolve(reprintInner(order));
             }
             tries += 1;
             setTimeout(function () { pollOrder(order).then(wait, wait); }, 500);

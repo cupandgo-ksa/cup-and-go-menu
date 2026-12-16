@@ -3159,17 +3159,56 @@ var diff = targetTime - Date.now();
             return isArabic?pair[1]:pair[0];
         }
         window.cngRejectReason=cngRejectReason;
+        /* Re-audit fix 2026-12-16 (bug 22/N3): the auto-open marker
+           cng_reject_notified is consumed ONLY once the rejected popup is
+           actually visible (not queue-held/suspended), or once the
+           tracking code's own seen-marker proves it was seen. Until then
+           it stays unwritten, so a reload while the popup queue holds it
+           re-fires this handler and auto-opens it once. An in-memory
+           pending set stops duplicate toasts/beeps on repeat snapshots
+           within this page load; manual Track recovery is unchanged. */
+        function cngRejectNotifiedList(){
+            try{ var v=JSON.parse(localStorage.getItem('cng_reject_notified')||'[]');
+              return Array.isArray(v)?v.map(String):[]; }catch(e){ return []; }
+        }
+        function cngRejectMarkNotified(id){
+            try{ var v=cngRejectNotifiedList(), k=String(id);
+              if(v.indexOf(k)===-1){ v.push(k); if(v.length>30)v=v.slice(-30);
+                localStorage.setItem('cng_reject_notified',JSON.stringify(v)); }
+            }catch(e){}
+        }
+        function cngRejectAlreadySeen(id){
+            try{ var v=JSON.parse(localStorage.getItem('cng_rejected_seen')||'[]');
+              return Array.isArray(v)&&v.map(String).indexOf(String(id))!==-1; }catch(e){ return false; }
+        }
+        function cngRejectPopupVisible(id){
+            /* Seen-marker is written by the tracking code only on real
+               visibility, so it is proof the popup was on screen. */
+            if(cngRejectAlreadySeen(id))return true;
+            try{
+              if(typeof window.cngTrackState==='function'){
+                var st=window.cngTrackState();
+                if(!st||st.state!=='rejected'||String(st.orderId)!==String(id))return false;
+              }
+              if(typeof window.cngPopupActuallyVisible==='function')
+                return !!window.cngPopupActuallyVisible('cngTrackModal');
+              var el=document.getElementById('cngTrackModal');
+              return !!(el&&(el.classList.contains('open')||el.style.display==='flex')
+                &&!el.classList.contains('cng-pop-held')
+                &&!el.classList.contains('modal-suspended'));
+            }catch(e){ return false; }
+        }
         function triggerRejectNotification(o){
-            let notifiedList = JSON.parse(localStorage.getItem('cng_reject_notified') || '[]');
-            if(!Array.isArray(notifiedList)) notifiedList=[];
-            notifiedList=notifiedList.map(String);
-            if(notifiedList.includes(String(o.id))) return;
-            notifiedList.push(String(o.id));
-            if(notifiedList.length>30) notifiedList=notifiedList.slice(-30);
-            localStorage.setItem('cng_reject_notified', JSON.stringify(notifiedList));
-            try{if(window.__cngStatusPopup&&String(window.__cngStatusPopup.orderId)===String(o.id))closeReadyPopup();}catch(e){}
+            if(cngRejectNotifiedList().includes(String(o.id))) return;
             var _rts=Number(o.statusAt||o.timestamp||o.id||0);
-            if(_rts&&Date.now()-_rts>2*3600*1000){return;}
+            if(_rts&&Date.now()-_rts>2*3600*1000){cngRejectMarkNotified(o.id);return;}
+            /* Already seen via manual Track: never resurrect it, just
+               consume the auto-open marker so this stops re-checking. */
+            if(cngRejectAlreadySeen(o.id)){cngRejectMarkNotified(o.id);return;}
+            window.__cngRejectPending=window.__cngRejectPending||{};
+            if(window.__cngRejectPending[String(o.id)])return;
+            window.__cngRejectPending[String(o.id)]=true;
+            try{if(window.__cngStatusPopup&&String(window.__cngStatusPopup.orderId)===String(o.id))closeReadyPopup();}catch(e){}
             var reason=cngRejectReason(o);
             var msg=isArabic?('تم رفض طلبك #'+o.id+(reason?(' — '+reason):''))
                             :('Your order #'+o.id+' was rejected'+(reason?(' — '+reason):''));
@@ -3179,6 +3218,24 @@ var diff = targetTime - Date.now();
             addNotification(msg);
             try{if(typeof window.cngTrackRefresh==='function')window.cngTrackRefresh();}catch(e){}
             setTimeout(function(){try{if(typeof window.cngOpenTrackModal==='function')window.cngOpenTrackModal(o.id);}catch(e){}},350);
+            /* Poll for real visibility; consume the marker only then.
+               Cap the poll at the 2h freshness window — if it never
+               became visible the
+               marker stays unwritten and a reload re-fires auto-open
+               while the rejection is still fresh; if it becomes visible
+               later anyway, the seen-check above consumes it then. */
+            var _polls=0;
+            var _iv=setInterval(function(){
+                _polls++;
+                if(cngRejectPopupVisible(o.id)){
+                    clearInterval(_iv);
+                    try{delete window.__cngRejectPending[String(o.id)];}catch(e){}
+                    cngRejectMarkNotified(o.id);
+                }else if(_polls>=14400){
+                    clearInterval(_iv);
+                    try{delete window.__cngRejectPending[String(o.id)];}catch(e){}
+                }
+            },500);
         }
         /* ---- Central order-status popup (glass, same card as the order
            tick). Kinds: pickupReady (counter text, pickup ONLY),
@@ -3256,13 +3313,32 @@ var diff = targetTime - Date.now();
             return false;
         };
         function triggerStatusPopup(o){
+            /* Re-audit fix 2026-12-16 (bug 44): merge the legacy
+               cng_notified ids into cng_status_notified once (a legacy id
+               meant that order's on-the-way popup was already shown, so
+               it becomes '<id>:onway' — same suppression and same
+               'earlier stage announced' meaning as before), then remove
+               the legacy key. Removal happens only after the merged list
+               is saved, so a storage failure keeps legacy for a retry. */
+            var list=[];try{list=JSON.parse(localStorage.getItem('cng_status_notified')||'[]');if(!Array.isArray(list))list=[];}catch(e){list=[];}
+            try{
+              var _legacyRaw=localStorage.getItem('cng_notified');
+              if(_legacyRaw!=null){
+                var _legacy=[];try{_legacy=JSON.parse(_legacyRaw);if(!Array.isArray(_legacy))_legacy=[];}catch(e){_legacy=[];}
+                _legacy.forEach(function(_lid){
+                  var _lk=String(_lid)+':onway';
+                  if(!list.includes(_lk))list.push(_lk);
+                });
+                list=list.slice(-60);
+                localStorage.setItem('cng_status_notified',JSON.stringify(list));
+                localStorage.removeItem('cng_notified');
+              }
+            }catch(e){}
             var kind=cngStatusPopupKind(o);
             if(!kind)return false;
             var terminal=(kind==='delivered'||kind==='collected');
             var key=String(o.id)+':'+kind;
-            var list=[];try{list=JSON.parse(localStorage.getItem('cng_status_notified')||'[]');if(!Array.isArray(list))list=[];}catch(e){list=[];}
-            var legacy=[];try{legacy=JSON.parse(localStorage.getItem('cng_notified')||'[]');if(!Array.isArray(legacy))legacy=[];}catch(e){legacy=[];}
-            var earlier=list.some(function(k){return String(k).indexOf(String(o.id)+':')===0;})||legacy.includes(o.id);
+            var earlier=list.some(function(k){return String(k).indexOf(String(o.id)+':')===0;});
             var open=window.__cngStatusPopup;
             var pop=document.getElementById('readyPopup');
             var openSame=!!(open&&pop&&pop.classList.contains('show')&&String(open.orderId)===String(o.id));
@@ -3272,13 +3348,8 @@ var diff = targetTime - Date.now();
             if(terminal){try{if(typeof window.cngStopEtaTimer==='function')window.cngStopEtaTimer(o.fulfillment,o.id);}catch(e){}}
             if(kind==='pickupReady'){try{if(typeof window.cngPickupReadyStopTimer==='function')window.cngPickupReadyStopTimer(o.id);}catch(e){}}
             if(list.includes(key)&&!(openSame&&open.kind!==kind))return false;
-            /* Legacy on-the-way popup already shown before this fix: do not
-               show it again after the update, but remember it so the
-               delivered popup still follows. */
-            if(kind==='onway'&&legacy.includes(o.id)&&!openSame){
-                if(!list.includes(key)){list.push(key);try{localStorage.setItem('cng_status_notified',JSON.stringify(list.slice(-60)));}catch(e){}}
-                return false;
-            }
+            /* Legacy on-the-way already shown: merged to '<id>:onway'
+               above, so the list.includes(key) check already returned. */
             /* Freshness: a first-seen status pops only while the order is
                fresh (terminal: ended recently, or an earlier stage of this
                same order was already announced). An open popup for this
@@ -8586,15 +8657,17 @@ html .bottom-nav .nav-item.active:not(#cngNavHome) i{color:#783344!important;}</
   /* Audit fix 2026-12-16 (bug 33): desktop gets desktop steps, not phone
      steps; and a remembered install is not forever (see BIP handler). */
   var isDesktop=!isIOS&&!/android|mobile/i.test(navigator.userAgent||'');
-  var actualStandalone=false;
-  try{actualStandalone=(window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches)||navigator.standalone===true;}catch(e){}
+  function currentStandalone(){
+    try{return !!((window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches)||navigator.standalone===true);}catch(e){return false;}
+  }
+  var actualStandalone=currentStandalone();
   var isStandalone=actualStandalone;
   var deferredPrompt=null;
   function ls(k){try{return localStorage.getItem(k);}catch(e){return null;}}
   function lsSet(k,v){try{localStorage.setItem(k,v);}catch(e){}}
   try{localStorage.removeItem('cng_pwa_dismissed');localStorage.removeItem('cng_pwa_banner_seen');}catch(e){}
   if(ls('cng_pwa_installed')==='1')isStandalone=true;
-  function markInstalled(){isStandalone=true;lsSet('cng_pwa_installed','1');syncInstallUI();}
+  function markInstalled(){isStandalone=true;deferredPrompt=null;lsSet('cng_pwa_installed','1');syncInstallUI();}
   function tr(en,ar){try{return (typeof isArabic!=='undefined'&&isArabic)?ar:en;}catch(e){return en;}}
   function toast(msg){try{if(typeof window.showToast==='function')window.showToast(msg);}catch(e){}}
   /* Install modal — two systems in one (2026-12-08): Android gets an
@@ -8665,18 +8738,48 @@ html .bottom-nav .nav-item.active:not(#cngNavHome) i{color:#783344!important;}</
     try{syncAndroidModal();if(typeof window.openModal==='function'){window.openModal('cngInstallAndroidModal');shown=true;}}catch(e){}
     if(!shown)toast(tr('To install: tap the ⋮ menu in Chrome, then "Add to Home screen", then "Install".','للتثبيت: اضغط على قائمة ⋮ في كروم، ثم "إضافة إلى الشاشة الرئيسية"، ثم "تثبيت".'));
   };
+  /* Re-audit fix 2026-12-16 (bug 33): bring the Account install card
+     back after an uninstall WHERE that is detectable. The browser only
+     fires beforeinstallprompt when the app is NOT installed, so that
+     event (Android/desktop Chrome) is proof of uninstall and clears the
+     remembered install. A non-standalone browser tab alone proves
+     nothing (the app may be installed and this is just a tab), and iOS
+     never fires beforeinstallprompt and exposes no installed-check, so
+     on iPhone an uninstall stays undetectable and the remembered
+     install is kept rather than nagging every Safari visit. */
+  function clearRememberedInstall(){
+    isStandalone=false;
+    try{localStorage.removeItem('cng_pwa_installed');}catch(err){}
+    syncInstallUI();
+  }
+  function recheckInstallState(){
+    actualStandalone=currentStandalone();
+    if(actualStandalone){if(!isStandalone)markInstalled();else syncInstallUI();return;}
+    /* Not standalone now, but a live install prompt is proof the app
+       is not installed (e.g. uninstalled while this tab was away). */
+    if(deferredPrompt&&isStandalone)clearRememberedInstall();
+  }
   window.addEventListener('beforeinstallprompt',function(e){
     try{e.preventDefault();}catch(err){}
-    /* The browser only offers install when the app is NOT installed, so
-       this event after an uninstall brings the Account card back. */
-    if(!actualStandalone&&isStandalone){isStandalone=false;try{localStorage.removeItem('cng_pwa_installed');}catch(err){}syncInstallUI();}
     deferredPrompt=e;
     try{window.__cngBipReady=true;}catch(err){}
+    actualStandalone=currentStandalone();
+    if(!actualStandalone&&isStandalone)clearRememberedInstall();
   });
   window.addEventListener('appinstalled',function(){markInstalled();});
+  /* Returning to the tab/app (back from home screen, bfcache restore,
+     refocus) re-checks standalone + any prompt that fired meanwhile. */
+  window.addEventListener('pageshow',recheckInstallState);
+  window.addEventListener('focus',recheckInstallState);
+  try{document.addEventListener('visibilitychange',function(){if(!document.hidden)recheckInstallState();});}catch(err){}
+  try{
+    var _dmq=window.matchMedia&&window.matchMedia('(display-mode: standalone)');
+    if(_dmq){if(_dmq.addEventListener)_dmq.addEventListener('change',recheckInstallState);
+             else if(_dmq.addListener)_dmq.addListener(recheckInstallState);}
+  }catch(err){}
   syncInstallUI();
   /* Probe hooks (harmless in production). */
-  window.cngPwa={state:function(){return {isIOS:isIOS,isStandalone:isStandalone,bip:!!deferredPrompt};},setBip:function(ev){deferredPrompt=ev;},sync:syncInstallUI};
+  window.cngPwa={state:function(){return {isIOS:isIOS,isStandalone:isStandalone,actualStandalone:actualStandalone,bip:!!deferredPrompt};},setBip:function(ev){deferredPrompt=ev;},sync:syncInstallUI,recheck:recheckInstallState};
 })();
 </script>
 <style id="cng-v19j">

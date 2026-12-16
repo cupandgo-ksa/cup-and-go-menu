@@ -39,14 +39,21 @@
    order-placed popup once only at order time, never on refresh).
    Cache bumped v73-tick-once -> v74-round-x (2026-12-16, every
    popup close X round in the top side corner, glass maroon-gold). */
-const CNG_SW_CACHE = 'cng-shell-v82-auditfix';
+const CNG_SW_CACHE = 'cng-shell-v83-reauditfix';
 const CNG_IMG_CACHE = 'cng-img-v21n';
 const CNG_SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './icon-512-maskable.png', './cag-logo-circle.png', './cag-badge-circle.png', './assistant-character.png'];
 const CNG_STATIC = ['manifest.json', 'icon-192.png', 'icon-512.png', 'icon-512-maskable.png', 'assistant-character.png'];
 /* Audit fix 2026-12-16 (bug 24): cache ONLY ok responses (an error page must
    never become the offline shell), image cache expires (30 days) and is
-   capped, old image caches are purged on activate. SW version unchanged —
-   the parent bumps it for release. */
+   capped, old image caches are purged on activate.
+   Re-audit fix 2026-12-16 (bug 24/N4): cache bumped v82-auditfix ->
+   v83-reauditfix. Opaque no-cors ImgBB responses carry no readable
+   headers/status, so the x-cng-cached-at stamp cannot be written into
+   them and they used to look expired on every load (refetch every time).
+   Their cache time now lives in a tiny sidecar meta cache keyed by image
+   URL; freshness checks the stamp header first, then the sidecar, and
+   the same 30-day expiry is enforced either way. */
+const CNG_IMG_META_CACHE = 'cng-img-meta-v1';
 const CNG_IMG_MAX_ENTRIES = 120;
 const CNG_IMG_MAX_AGE_MS = 30 * 24 * 3600 * 1000;
 function cngStamped(res) {
@@ -62,16 +69,46 @@ function cngImgFresh(res) {
     return !!at && (Date.now() - at) < CNG_IMG_MAX_AGE_MS;
   } catch (e) { return false; }
 }
+/* Sidecar timestamp for opaque responses (and a backup for stamped
+   ones): one tiny text entry per image URL in CNG_IMG_META_CACHE. */
+function cngImgMetaFresh(req) {
+  return caches.open(CNG_IMG_META_CACHE).then(function (mc) {
+    return mc.match(req.url);
+  }).then(function (hit) {
+    if (!hit) return false;
+    return hit.text().then(function (t) {
+      var at = Number(t || 0);
+      return !!at && (Date.now() - at) < CNG_IMG_MAX_AGE_MS;
+    });
+  }).catch(function () { return false; });
+}
+function cngImgMetaPut(req) {
+  return caches.open(CNG_IMG_META_CACHE).then(function (mc) {
+    return mc.put(req.url, new Response(String(Date.now())));
+  }).catch(function () {});
+}
+function cngImgMetaDelete(url) {
+  return caches.open(CNG_IMG_META_CACHE).then(function (mc) {
+    return mc.delete(url);
+  }).catch(function () {});
+}
 function cngTrimImgCache(c) {
   return c.keys().then(function (keys) {
     var excess = keys.length - CNG_IMG_MAX_ENTRIES;
     if (excess <= 0) return;
-    return Promise.all(keys.slice(0, excess).map(function (k) { return c.delete(k); }));
+    return Promise.all(keys.slice(0, excess).map(function (k) {
+      return c.delete(k).then(function () { return cngImgMetaDelete(k.url); });
+    }));
   }).catch(function () {});
 }
 function cngPutImg(c, req, res) {
   return c.delete(req).catch(function () {}).then(function () {
     return c.put(req, cngStamped(res));
+  }).then(function () {
+    /* Stamp the sidecar only after the image itself is stored, so a
+       failed put never leaves a fresh timestamp for a missing image.
+       For opaque responses this sidecar is the only timestamp. */
+    return cngImgMetaPut(req);
   }).then(function () { return cngTrimImgCache(c); }).catch(function () {});
 }
 
@@ -102,7 +139,7 @@ self.addEventListener('activate', function (e) {
     caches.keys().then(function (keys) {
       return Promise.all(keys.filter(function (k) {
         return (k.indexOf('cng-shell-') === 0 && k !== CNG_SW_CACHE) ||
-               (k.indexOf('cng-img-') === 0 && k !== CNG_IMG_CACHE);
+               (k.indexOf('cng-img-') === 0 && k !== CNG_IMG_CACHE && k !== CNG_IMG_META_CACHE);
       }).map(function (k) { return caches.delete(k); }));
     }).then(function () {
       return caches.open(CNG_IMG_CACHE).then(cngTrimImgCache).catch(function () {});
@@ -125,12 +162,20 @@ self.addEventListener('fetch', function (e) {
       caches.open(CNG_IMG_CACHE).then(function (c) {
         return c.match(req, { ignoreVary: true }).then(function (hit) {
           if (hit && cngImgFresh(hit)) return hit;
-          return fetch(req).then(function (res) {
-            if (res && (res.ok || res.type === 'opaque')) cngPutImg(c, req, res);
-            return (res && (res.ok || res.type === 'opaque')) ? res : (hit || res);
-          }).catch(function () {
-            if (hit) return hit; /* expired copy beats no picture offline */
-            throw new Error('image fetch failed');
+          /* Opaque hit has no stamp header: fall back to its sidecar
+             timestamp before deciding it is expired. Entries cached
+             before v83 have no sidecar, so they refetch once, get one,
+             and are cache-served from then on until the 30-day expiry. */
+          var metaCheck = hit ? cngImgMetaFresh(req) : Promise.resolve(false);
+          return metaCheck.then(function (metaFresh) {
+            if (hit && metaFresh) return hit;
+            return fetch(req).then(function (res) {
+              if (res && (res.ok || res.type === 'opaque')) cngPutImg(c, req, res);
+              return (res && (res.ok || res.type === 'opaque')) ? res : (hit || res);
+            }).catch(function () {
+              if (hit) return hit; /* expired copy beats no picture offline */
+              throw new Error('image fetch failed');
+            });
           });
         });
       })

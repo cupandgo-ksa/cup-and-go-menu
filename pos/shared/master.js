@@ -48,6 +48,7 @@
       }, opts.keys || {});
       this.online = true;
       this._ackResyncDone = false; // one legacy printed-ack sweep per start
+      this._printInFlight = {}; // key -> promise: one paper per order
     }
     _load(k, d) { const v = this.storage.load(k, d); return v == null ? d : v; }
     sales() { return this._load(this.keys.sales, []); }
@@ -178,13 +179,31 @@
               status: 'error', errors: [String(e && e.message || e)] }); }
           } else otherCmds.push(c);
         }
-      /* Backlog retries + ack sweep + non-print commands run in a
-         guarded BACKGROUND chain, never awaited by the poll: the
-         tick finishes in seconds, so the next Print tap's stream
-         tick is never stuck behind old print-failed retries (each
-         up to 20s), 12 ack writes or an admin confirm dialog.
-         Claim CAS + processed index keep background vs foreground
-         from ever double-booking/double-printing. */
+      /* Audit 6 (re-audit): held / crash-recovery resume runs
+         in the FOREGROUND, after fresh Print taps,
+         queued and claimed orders — never in the background chain
+         behind admin commands or a confirm dialog, where the
+         printed ack lagged the paper and a phone re-tap could
+         print a second copy. _printOnce awaits its ack flush, so
+         when this poll returns the phone already sees
+         printed_inside. The in-flight print guard keeps a
+         watchdog-overlapping tick from printing the same order
+         twice. Print-failed BACKLOG stays background below
+         (Mohammed 2026-12-15 print-delay rule: a hanging backlog
+         retry must never block the poll / next Print tap; its
+         failed status is already acked, and its retry ack
+         flushes awaited inside _printOnce when it runs). */
+      for (const u of this.unfinishedOrders())
+        if (u.status === 'held_for_admin' ||
+            u.status === 'received_by_shop')
+          await run(u.idempotencyKey);
+      /* Ack sweep + non-print commands run in a guarded
+         BACKGROUND chain, never awaited by the poll: the tick
+         finishes in seconds, so the next Print tap's stream tick
+         is never stuck behind 12 ack writes or an admin confirm
+         dialog. Claim CAS + processed index + the in-flight
+         print guard keep background vs foreground from ever
+         double-booking/double-printing. */
       /* Audit 6: printed-ack must not lag paper in a background
          chain — phone re-tap printed a second copy while the ack
          waited. Flush ackPending acks (parallel, bounded) in the
@@ -201,11 +220,15 @@
             do {
               this._bgAgain = false;
               const cmds = this._bgCmds || []; this._bgCmds = [];
+              /* Print-failed retries before admin commands: paper
+                 + its ack never wait behind a confirm dialog. */
+              for (const u of this.unfinishedOrders()
+                  .filter(x => x.status === 'received_print_failed')
+                  .slice(0, 2)) {
+                try { await this.processOrder(u.idempotencyKey); } catch (e) {}
+              }
               for (const c of cmds) {
                 try { await this.processCommand(c.commandKey); } catch (e) {}
-              }
-              for (const u of this.unfinishedOrders().slice(0, 2)) {
-                try { await this.processOrder(u.idempotencyKey); } catch (e) {}
               }
               await this._resyncAcks().catch(() => {});
             } while (this._bgAgain);
@@ -335,7 +358,31 @@
       const cs = (data && data.settings) || {};
       return cs.autoPrint !== false;
     }
+    /* One paper per order (audit 6): a watchdog-overlapping tick,
+       a background ack sweep or a phone re-tap racing a
+       crash-recovery resume joins the in-flight print instead of
+       starting a second copy. The joined caller gets the same
+       result — including its awaited ack flush. A manual tap that
+       joined an automatic backoff (no paper attempted) or a
+       failed automatic attempt retries for real once that answer
+       lands — the human tap is never silently swallowed. */
     async _printOnce(key, order, sale, opts) {
+      const existing = this._printInFlight[key];
+      if (existing) {
+        const joined = await existing.catch(() => null);
+        if (joined && opts && opts.manual &&
+            (joined.backoff || joined.status === 'received_print_failed'))
+          return this._printOnce(key, order, sale, opts);
+        return joined;
+      }
+      const p = this._printOnceInner(key, order, sale, opts);
+      this._printInFlight[key] = p;
+      try { return await p; }
+      finally {
+        if (this._printInFlight[key] === p) delete this._printInFlight[key];
+      }
+    }
+    async _printOnceInner(key, order, sale, opts) {
       const processed = this.processed();
       const rec = processed[key] || { status: 'received_by_shop', invoice: sale ? sale.invoice : null, printCount: 0 };
       if (rec.printCount > 0) {
@@ -640,13 +687,44 @@
               this.storage.save(this.keys.processed, proc); }
           }
           /* Duplicate reprint for the same order in the same poll:
-             resolve applied without a second serial print attempt. */
-          const printed = ((opts && opts.skipPrint) || justPrinted)
-            ? true
-            : !!(await this.printer.print(
+             resolve applied without a second serial print attempt.
+             A re-tap racing an in-flight crash-recovery/manual
+             print for the same order joins it (audit 6) — paper
+             already coming out is never duplicated; the ack flush
+             below then lands awaited. A fresh manual print is
+             registered in-flight through its _markPrinted ack so
+             a racing resume cannot slip a second copy between
+             paper-out and printCount being saved. */
+          let printed, manualMarked = false;
+          if ((opts && opts.skipPrint) || justPrinted) printed = true;
+          else if (rkey && this._printInFlight[rkey]) {
+            await this._printInFlight[rkey].catch(() => {});
+            printed = ((this.processed()[rkey] || {}).printCount > 0);
+            /* Joined attempt failed: this human tap still gets
+               its own attempt below, never silently swallowed. */
+          }
+          if (!printed && !((opts && opts.skipPrint) || justPrinted) && rkey) {
+            const p = (async () => {
+              const ok = !!(await this.printer.print(
                 this._receiptHTMLSafe(order, sale),
                 { priority: true, key: rkey }));
-          if (printed && rkey && !(opts && opts.skipPrint) && !justPrinted) await this._markPrinted(rkey, sale);
+              if (ok) { manualMarked = true; await this._markPrinted(rkey, sale); }
+              return ok;
+            })();
+            this._printInFlight[rkey] = p;
+            try { printed = await p; } catch (e) { printed = false; }
+            finally {
+              if (this._printInFlight[rkey] === p)
+                delete this._printInFlight[rkey];
+            }
+          } else if (!printed && !((opts && opts.skipPrint) || justPrinted))
+            printed = !!(await this.printer.print(
+              this._receiptHTMLSafe(order, sale),
+              { priority: true, key: rkey }));
+          if (printed && rkey && !manualMarked &&
+              !(opts && opts.skipPrint) && !justPrinted &&
+              !((this.processed()[rkey] || {}).printCount > 0))
+            await this._markPrinted(rkey, sale);
           else if (printed && rkey &&
               ((this.processed()[rkey] || {}).printCount > 0)) {
             /* Duplicate/just-printed reprint: paper is already out
