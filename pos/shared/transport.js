@@ -68,8 +68,14 @@
       this._computer();
       const r = this.orders.get(key);
       if (!r) return { claimed: false, reason: 'missing', order: null };
-      if (r.status !== 'queued') return { claimed: false, reason: r.status, order: clone(r) };
-      r.status = 'claimed'; r.claimedBy = computerId; r.updatedAt = Date.now();
+      if (r.status === 'claimed' && r.claimedBy === computerId)
+        return { claimed: true, resumed: true, order: clone(r) };
+      const stale = r.status === 'claimed' &&
+        Date.now() - (r.claimedAt || r.updatedAt || 0) > 60000;
+      if (r.status !== 'queued' && !stale)
+        return { claimed: false, reason: r.status, order: clone(r) };
+      r.status = 'claimed'; r.claimedBy = computerId;
+      r.claimedAt = Date.now(); r.updatedAt = Date.now();
       this._emit('order', key);
       return { claimed: true, order: clone(r) };
     }
@@ -99,8 +105,14 @@
       this._computer();
       const r = this.commands.get(key);
       if (!r) return { claimed: false, reason: 'missing', command: null };
-      if (r.status !== 'queued') return { claimed: false, reason: r.status, command: clone(r) };
-      r.status = 'claimed'; r.claimedBy = computerId; r.updatedAt = Date.now();
+      if (r.status === 'claimed' && r.claimedBy === computerId)
+        return { claimed: true, resumed: true, command: clone(r) };
+      const stale = r.status === 'claimed' &&
+        Date.now() - (r.claimedAt || r.updatedAt || 0) > 60000;
+      if (r.status !== 'queued' && !stale)
+        return { claimed: false, reason: r.status, command: clone(r) };
+      r.status = 'claimed'; r.claimedBy = computerId;
+      r.claimedAt = Date.now(); r.updatedAt = Date.now();
       return { claimed: true, command: clone(r) };
     }
     async writeCommandStatus(key, patch) {

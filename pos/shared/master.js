@@ -108,7 +108,8 @@
           .then(v => ({ v }), e => ({ e })),
         (this.transport.listClaimedCommands
           ? this.transport.listClaimedCommands()
-              .then(list => list.filter(c => c.claimedBy === this.computerId))
+              .then(list => list.filter(c => c.claimedBy === this.computerId ||
+                Date.now() - (c.claimedAt || c.updatedAt || 0) > 60000))
           : []).then(v => ({ v }), e => ({ e }))]);
       const fetched = await Promise.all([
         this.transport.listQueuedOrders()
@@ -193,7 +194,13 @@
       if (this.transport.listClaimedOrders) {
         const claimed = await this.transport.listClaimedOrders().catch(() => []);
         for (const o of claimed)
-          if (o.claimedBy === this.computerId) await run(o.idempotencyKey);
+          /* Own claims resume at once; a claim left by a previous
+             computerId / crashed session older than 60s is taken
+             over (transport claim CAS reassigns it) instead of
+             sitting invisible forever while the phone waits. */
+          if (o.claimedBy === this.computerId ||
+              Date.now() - (o.claimedAt || o.updatedAt || 0) > 60000)
+            await run(o.idempotencyKey);
       }
       /* Recovery command lists, collected only now that the fresh
          Print tap / queued order has printed. */

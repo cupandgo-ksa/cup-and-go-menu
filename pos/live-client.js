@@ -803,6 +803,12 @@
     .catch(function () { return queuedOrders(); })
     .then(function (r) { refreshWork = null; return r; });
     refreshWork = work;
+    /* Watchdog: a hung refresh must never be joined forever by
+       the 20s timer / login / Print Status (live 20:37). After
+       30s the slot frees and the next trigger retries for real. */
+    setTimeout(function () {
+      if (refreshWork === work) refreshWork = null;
+    }, 30000);
     return work;
   }
   function flushCurrent(order) {
@@ -947,6 +953,11 @@
     return work;
   }
   function reprintInner(order) {
+    /* Persist Print intent FIRST: if this tap lands before the
+       shop receives the order and the wait times out, the
+       refresh recovery still queues the print command when the
+       order is received — the tap is never consumed silently. */
+    try { setPrintChoice(order, 'print'); } catch (e) {}
     var user = window.CNG_UI && window.CNG_UI.getUser();
     if (adapter && adapter.employeeReprint && (!user || user.role !== 'admin')) {
       return adapter.employeeReprint(order.invoice || order.idempotencyKey)
@@ -1080,7 +1091,13 @@
   }
   var lastCommandResults = {};
   function flushCommands(priorityKey, skipRefresh) {
-    return client.flushCommands(priorityKey)
+    /* Print command must go out under the STAFF identity: after
+       update/reopen the transport session can be the device
+       account (presence fallback), and a device-token command
+       write is denied while the header stays green. */
+    return ensureStaffSession().catch(function (e) {
+      lastStaffError = String((e && e.message) || e); return false;
+    }).then(function () { return client.flushCommands(priorityKey); })
       .then(function (rows) {
         /* Submit result already carries status; the extra refresh
            round trip only delays the Print-tap answer. */

@@ -560,7 +560,14 @@
       if (!rec) return { claimed: false, reason: 'missing', record: null };
       if (rec.status === 'claimed' && rec.claimedBy === computerId)
         return { claimed: true, resumed: true, record: rec };  // crash recovery
-      if (rec.status !== 'queued') return { claimed: false, reason: rec.status, record: rec };
+      /* Stale claim takeover: claimed by a previous computerId /
+         dead session >60s ago. Rules allow claimed->claimed, and
+         the ETag CAS below keeps it single-winner. Without this
+         the record was invisible to every poll forever. */
+      const staleClaim = rec.status === 'claimed' &&
+        Date.now() - (rec.claimedAt || rec.updatedAt || 0) > 60000;
+      if (rec.status !== 'queued' && !staleClaim)
+        return { claimed: false, reason: rec.status, record: rec };
       const next = Object.assign({}, rec, { status: 'claimed', claimedBy: computerId,
         claimedAt: Date.now(), updatedAt: Date.now() });
       const r = await this._db('PUT', path, next, { ifMatch: cur.etag });

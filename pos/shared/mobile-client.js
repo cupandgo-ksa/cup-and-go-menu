@@ -26,6 +26,25 @@
       this.session = null;   // {role, name, sectors} after PIN login
     }
     _load(k, d) { const v = this.storage.load(k, d); return v == null ? d : v; }
+    /* One hung request must never freeze the queue as Sending
+       forever (live 2026-12-16 20:37: refresh joined a dead
+       promise, received order never printed, next stayed Waiting).
+       Every submit/read races a 10s timeout; the record stays
+       queued and the next flush retries the same key. */
+    _timed(promise, ms) {
+      return Promise.race([promise, new Promise((_, rej) =>
+        setTimeout(() => { const e = new Error('request-timeout');
+          e.code = 'timeout'; rej(e); }, ms || 10000))]);
+    }
+    /* Flushes never overlap: concurrent flushes each saved a whole
+       outbox snapshot and deleted/resurrected each other's records
+       (a Print command queued mid-flush vanished). Chain them. */
+    _chain(kind, fn) {
+      const prev = this['_flushChain_' + kind] || Promise.resolve();
+      const run = prev.catch(() => {}).then(fn);
+      this['_flushChain_' + kind] = run.catch(() => {});
+      return run;
+    }
 
     /* ---- pairing (one-time, Admin setup; daily login is PIN only) ---- */
     pairing() { return this._load('cng_mobile_pairing', null); }
@@ -150,7 +169,10 @@
     }
     /* Flush queued orders; offline keeps them queued with visible status.
        Returns per-order {key, status, invoice} as last known. */
-    async flushOrders(priorityKey) {
+    flushOrders(priorityKey) {
+      return this._chain('orders', () => this._flushOrders(priorityKey));
+    }
+    async _flushOrders(priorityKey) {
       const results = [];
       let list = this.outbox();
       const ordered = [...list].sort((a, b) =>
@@ -158,7 +180,7 @@
       for (const order of ordered) {
         order.attempts = (order.attempts || 0) + 1;
         try {
-          const sent = await this.transport.submitOrder(order);
+          const sent = await this._timed(this.transport.submitOrder(order));
           order.status = sent.order.status; order.invoice = sent.order.invoice;
           if (this.isFinalOrder(order.status))
             list = list.filter(o => o.idempotencyKey !== order.idempotencyKey);
@@ -169,7 +191,7 @@
              status (3) stuck 'No internet' while online): read the
              real record back and adopt it instead of stale offline. */
           let rec = null;
-          try { rec = await this.transport.getOrder(order.idempotencyKey, 'phone'); } catch (e2) {}
+          try { rec = await this._timed(this.transport.getOrder(order.idempotencyKey, 'phone')); } catch (e2) {}
           if (rec && rec.status) {
             order.status = rec.status; order.invoice = rec.invoice;
             order.error = rec.errorCode || rec.error || '';
@@ -284,17 +306,30 @@
          Waiting behind their serial claim/ack chain). A pending
          command for this order is the same print request: return
          it, never mint another. */
-      const list = this.commandOutbox();
+      let list = this.commandOutbox();
       const existing = list.find(c =>
         c.type === 'receipt.reprint' && c.payload &&
         ((idempotencyKey && c.payload.idempotencyKey === String(idempotencyKey)) ||
          (invoice && Number(c.payload.invoice) === Number(invoice))));
-      if (existing) return existing;
+      /* Reuse only a FRESH pending command. A stale/failed one
+         (submitted during a broken-listener period, ack lost,
+         computer dedupes the claimed key) pinned every later
+         Print tap to a dead key — replace it with a new key.
+         Duplicate paper is still impossible: computer printCount
+         proof + applied index dedupe by order. */
+      if (existing && existing.status !== 'queued_offline' &&
+          Date.now() - (existing.ts || 0) < 90000) return existing;
+      if (existing) list = list.filter(c => c !== existing);
       list.push(cmd);
-      this.storage.save('cng_mobile_command_outbox', list);
+      if (this.storage.save('cng_mobile_command_outbox', list) === false ||
+          !this.commandOutbox().some(c => c.commandKey === cmd.commandKey))
+        throw new Error('storage-full');
       return cmd;
     }
-    async flushCommands(priorityKey) {
+    flushCommands(priorityKey) {
+      return this._chain('commands', () => this._flushCommands(priorityKey));
+    }
+    async _flushCommands(priorityKey) {
       const results = [];
       let list = this.commandOutbox();
       const ordered = [...list].sort((a, b) =>
@@ -302,7 +337,7 @@
       for (const cmd of ordered) {
         cmd.attempts = (cmd.attempts || 0) + 1;
         try {
-          const sent = await this.transport.submitCommand(cmd);
+          const sent = await this._timed(this.transport.submitCommand(cmd));
           cmd.status = sent.command.status;
           if (['applied', 'rejected'].indexOf(cmd.status) > -1)
             list = list.filter(c => c.commandKey !== cmd.commandKey);
