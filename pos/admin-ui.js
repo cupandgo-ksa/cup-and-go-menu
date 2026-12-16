@@ -1755,6 +1755,89 @@
       ooT('House photo — tap to open', 'صورة المنزل — اضغط للفتح') +
       '</span></a>';
   }
+
+ /* Customer-note translation (Mohammed 2026-12-16): Arabic note
+    -> Bangla FIRST, then English, under the original note in the
+    popup/card. Display-only for the shop; receipt and order data
+    keep the customer's original note untouched. Auto-loads when
+    the card renders; buttons retry/highlight. data-no-i18n so the
+    EN/AR language sweep never rewrites the translation. */
+ var ooNoteTr={};
+ function ooNoteTrState(o){
+  var st=ooNoteTr[o.key];
+  if(!st||st.note!==o.customerNote)
+   st=ooNoteTr[o.key]={note:o.customerNote,sel:'bn',
+    bn:{st:'idle',text:''},en:{st:'idle',text:''}};
+  return st;
+ }
+ function ooNoteTrLine(st,lang){
+  var r=st[lang],label=lang==='bn'?'বাংলা':'English';
+  if(r.st==='ok')return '<div><b>'+label+':</b> '+esc(r.text)+'</div>';
+  if(r.st==='loading')return '<div><b>'+label+':</b> '+
+   (lang==='bn'?'অনুবাদ হচ্ছে…':'Translating…')+'</div>';
+  if(r.st==='err')return '<div style="color:#b3261e"><b>'+label+':</b> '+
+   (lang==='bn'?'অনুবাদ হয়নি — ইন্টারনেট দেখে আবার বাটনে চাপ দিন'
+    :'Could not translate — check internet, tap again')+'</div>';
+  return '';
+ }
+ function ooNoteTrInner(o){
+  var st=ooNoteTrState(o),langs=OO.ooNoteTranslateLangs(o.customerNote);
+  function btn(lang,label){
+   var on=st.sel===lang;
+   return '<button type="button" data-oo-tr="'+lang+'" data-k="'+esc(o.key)+
+    '" style="padding:7px 16px;border-radius:999px;cursor:pointer;'+
+    'font-size:14px;font-weight:900;border:1.5px solid '+
+    (on?'#7a1226':'rgba(122,18,38,.35)')+';background:'+
+    (on?'linear-gradient(135deg,#7a1226,#a31636)':'#fff')+';color:'+
+    (on?'#fff':'#7a1226')+'">'+label+'</button>';
+  }
+  return '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">'+
+   '<span style="font-weight:900;font-size:13px">Translate:</span>'+
+   btn('bn','বাংলা')+(langs.indexOf('en')>-1?btn('en','English'):'')+'</div>'+
+   '<div style="margin-top:7px;font-size:15px;font-weight:800;'+
+   'line-height:1.55;color:#065f43">'+ooNoteTrLine(st,'bn')+
+   (langs.indexOf('en')>-1?ooNoteTrLine(st,'en'):'')+'</div>';
+ }
+ function ooNoteTrPaint(key){
+  var st=ooNoteTr[key];if(!st)return;
+  document.querySelectorAll('[data-note-tr-box]').forEach(function(b){
+   if(b.dataset.ooNoteTrBox===key)
+    b.innerHTML=ooNoteTrInner({key:key,customerNote:st.note});
+  });
+ }
+ function ooNoteTrLoad(o,lang){
+  var st=ooNoteTrState(o);
+  if(st[lang].st==='loading'||st[lang].st==='ok')
+   return Promise.resolve();
+  st[lang].st='loading';ooNoteTrPaint(o.key);
+  return OO.translateNote(o.customerNote,lang).then(function(text){
+   st[lang]={st:'ok',text:text};
+  }).catch(function(){st[lang]={st:'err',text:''};})
+   .then(function(){ooNoteTrPaint(o.key);});
+ }
+ function ooNoteTrHTML(o){
+  if(!o.customerNote||!OO.ooNoteTranslateLangs(o.customerNote).length)
+   return '';
+  var st=ooNoteTrState(o);
+  if(st.bn.st==='idle')
+   ooNoteTrLoad(o,'bn').then(function(){
+    if(OO.ooNoteTranslateLangs(o.customerNote).indexOf('en')>-1)
+     ooNoteTrLoad(o,'en');
+   });
+  return '<div data-no-i18n data-note-tr-box="'+esc(o.key)+
+   '" style="flex-basis:100%;width:100%;box-sizing:border-box;'+
+   'background:#e9f7ee;border:1.5px solid rgba(10,122,85,.45);'+
+   'border-radius:14px;padding:10px 12px;text-align:start">'+
+   ooNoteTrInner(o)+'</div>';
+ }
+ document.addEventListener('click',function(e){
+  var b=e.target.closest&&e.target.closest('[data-oo-tr]');if(!b)return;
+  var st=ooNoteTr[b.dataset.k];if(!st)return;
+  st.sel=b.dataset.ooTr;
+  if(st[st.sel].st==='err')st[st.sel]={st:'idle',text:''};
+  ooNoteTrPaint(b.dataset.k);
+  ooNoteTrLoad({key:b.dataset.k,customerNote:st.note},st.sel);
+ });
   function ooCard(o, adminView) {
     var items = o.items.map(function (i) {
       return '<div class="admKV" style="display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid #f0dde2"><span style="flex:1;min-width:0"><b>' + i.qty + ' ×</b> ' + esc(i.name) +
@@ -1773,7 +1856,7 @@
         '" style="color:#0a7a55;font-weight:900;text-decoration:none">' +
         ooT('Location', 'الموقع') + '</a>' : '') +
       (o.customerNote ? '<br>' + ooT('Note', 'ملاحظة') + ': <b>' +
-        esc(o.customerNote) + '</b>' : '') +
+        esc(o.customerNote) + '</b>' + ooNoteTrHTML(o) : '') +
       ooHousePhoto(o) +
       (o.invoice ? '<br>' + ooT('Invoice', 'فاتورة') + ' <b>#' + o.invoice + '</b>' : '') +
       (o.rejectReason ? '<br>' + ooT('Reject reason', 'سبب الرفض') + ': <b>' +
@@ -2578,7 +2661,10 @@
       '<small style="color:#7a6a6e;font-weight:700;display:block;margin-bottom:10px">' +
       ooT('The shop is making it now. When it is ready, you will get the On the way button.',
           'المتجر يجهّزه الآن. سيصلك زر في الطريق بعد قليل.') + '</small>' +
-      '<div style="text-align:start">' + items + ooHousePhoto(o) + '</div>' +
+      '<div style="text-align:start">' + items +
+      (o.customerNote ? '<div style="margin-top:8px;font-size:15px">' +
+        ooT('Note', 'ملاحظة') + ': <b>' + esc(o.customerNote) + '</b></div>' +
+        ooNoteTrHTML(o) : '') + ooHousePhoto(o) + '</div>' +
       '<button type="button" data-oo-early-ok="1" style="display:block;width:100%;' +
       'margin-top:16px;padding:14px;border:0;border-radius:16px;cursor:pointer;' +
       'background:linear-gradient(135deg,#0a7a55,#065f43);color:#fff;' +

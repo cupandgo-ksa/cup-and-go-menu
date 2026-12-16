@@ -575,6 +575,80 @@
       return null;
     return statusPatch(o, to, by, now, reasonCode);
   }
+
+  /* Customer-note translation (Mohammed 2026-12-16): a Saudi
+     customer writes the order note in Arabic; the shop staff are
+     Bangladeshi and cannot read it. The note popup/card shows
+     Translate buttons — Bangla FIRST, then English — so staff
+     understand the note. Translation is display-only for the
+     shop: the original note stays on the order and prints on the
+     receipt exactly as the customer wrote it. Free no-key
+     endpoints, tried in order (Google translate_a, then
+     MyMemory); internet is needed, failure is shown plainly and
+     tapping again retries. Note text is sent to that translation
+     service only when staff tap / the popup auto-loads Bangla. */
+  function noteTranslateLangs(note) {
+    var n = str(note, 300);
+    if (!n) return [];
+    if (/[\u0980-\u09FF]/.test(n)) return []; /* already Bangla */
+    if (/[\u0600-\u06FF]/.test(n)) return ['bn', 'en']; /* Arabic */
+    if (/[A-Za-z]/.test(n)) return ['bn']; /* English note -> Bangla */
+    return [];
+  }
+  function parseGtx(data) {
+    if (!data || !data[0] || !data[0].length) return '';
+    return data[0].map(function (seg) {
+      return seg && seg[0] ? String(seg[0]) : '';
+    }).join('').trim();
+  }
+  function parseMyMemory(data) {
+    if (!data || Number(data.responseStatus) !== 200) return '';
+    var t = data.responseData &&
+      String(data.responseData.translatedText || '').trim();
+    if (!t || /QUERY LENGTH|INVALID|NO QUERY/i.test(t)) return '';
+    return t;
+  }
+  function translateUrls(note, lang) {
+    var q = encodeURIComponent(str(note, 300));
+    var src = /[\u0600-\u06FF]/.test(String(note || '')) ? 'ar' : 'en';
+    return [
+      { url: 'https://translate.googleapis.com/translate_a/single' +
+          '?client=dict-chrome-ex&sl=auto&tl=' + lang + '&dt=t&q=' + q,
+        parse: parseGtx },
+      { url: 'https://translate.googleapis.com/translate_a/single' +
+          '?client=gtx&sl=auto&tl=' + lang + '&dt=t&q=' + q,
+        parse: parseGtx },
+      { url: 'https://api.mymemory.translated.net/get?q=' + q +
+          '&langpair=' + src + '|' + lang,
+        parse: parseMyMemory }
+    ];
+  }
+  /* fetchFn injectable for tests; defaults to global fetch.
+     Resolves the translated text, rejects if every endpoint
+     fails (offline / rate-limited) so the UI can say so plainly. */
+  function translateNote(note, lang, fetchFn) {
+    var f = fetchFn || (typeof fetch !== 'undefined' ? fetch : null);
+    if (!f || !str(note, 300) || (lang !== 'bn' && lang !== 'en'))
+      return Promise.reject(new Error('translate-unavailable'));
+    var tries = translateUrls(note, lang);
+    function attempt(i) {
+      if (i >= tries.length)
+        return Promise.reject(new Error('translate-failed'));
+      return Promise.resolve()
+        .then(function () { return f(tries[i].url); })
+        .then(function (r) {
+          if (!r || (r.ok === false)) throw new Error('http');
+          return r.json();
+        })
+        .then(function (data) {
+          var text = tries[i].parse(data);
+          if (!text) throw new Error('empty');
+          return text;
+        })
+        .catch(function () { return attempt(i + 1); });
+    }
+    return attempt(0);
+  }
   return { round2: round2, STATUSES: STATUSES, normStatus: normStatus,
     canTransition: canTransition, allowedActions: allowedActions,
     driverVisible: driverVisible, driverPopupOrder: driverPopupOrder,
@@ -592,5 +666,8 @@
     itemAvailabilityRows: itemAvailabilityRows,
     rejectReasonLabel: rejectReasonLabel,
     sortReceipts: sortReceipts, dayBreakdown: dayBreakdown,
-    statusPatch: statusPatch, guardedStatusPatch: guardedStatusPatch };
+    statusPatch: statusPatch, guardedStatusPatch: guardedStatusPatch,
+    noteTranslateLangs: noteTranslateLangs, parseGtx: parseGtx,
+    parseMyMemory: parseMyMemory, translateUrls: translateUrls,
+    translateNote: translateNote };
 });

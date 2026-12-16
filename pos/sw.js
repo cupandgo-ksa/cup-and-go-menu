@@ -14,7 +14,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'cng-pos-pwa-v1.0.97-cleanreceipt';
+var CACHE_VERSION = 'cng-pos-pwa-v1.0.98-notetranslate';
 
 var APP_SHELL = [
   './',
