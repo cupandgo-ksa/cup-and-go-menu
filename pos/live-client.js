@@ -282,7 +282,13 @@
           : lt('bundle sync: ', 'مزامنة الحزمة: ') + String((e && e.message) || e);
         return false;
       })
-      .then(function (r) { bundleRefreshWork = null; return r; });
+      .then(function (r) { bundleRefreshWork = null;
+        /* Bundle fetch signs in as the DEVICE account, replacing the
+           staff token. Restore staff immediately when logged in, or
+           the next order poll/submit runs as device -> Permission
+           denied on posOrders (live 2026-12-17 00:08, 28.25). */
+        if (client.session) ensureStaffSession().catch(function () {});
+        return r; });
     bundleRefreshWork = work;
     return work;
   }
