@@ -5563,20 +5563,10 @@ button.item-img-wrap,.item-img-wrap{
 if('serviceWorker' in navigator && location.protocol==='https:'){
   window.addEventListener('load',()=>{
     navigator.serviceWorker.register('./sw.js').then(function(reg){
-      /* Mohammed 2026-12-16 20:55: an already-open old page kept the
-         old popup. Check for a new shell on load and whenever the
-         customer returns to the tab; reload once when it takes over. */
-      try{reg.update();}catch(e){}
-      document.addEventListener('visibilitychange',function(){
-        if(document.visibilityState==='visible'){try{reg.update();}catch(e){}}
-      });
+      /* Mohammed 2026-12-16 22:26: NO auto refresh/intro while using.
+         No update check on tab return, no reload on controllerchange.
+         A new shell waits and applies on next open; cart/page preserved. */
     }).catch(()=>{});
-    var _cngSwReloaded=false;
-    var _cngHadController=!!navigator.serviceWorker.controller;
-    navigator.serviceWorker.addEventListener('controllerchange',function(){
-      if(!_cngHadController||_cngSwReloaded) return; _cngSwReloaded=true;
-      try{location.reload();}catch(e){}
-    });
   },{once:true});
 }
 </script>
@@ -10778,7 +10768,7 @@ html[dir="rtl"] #cngBackToCart .cng-back-chev{transform:scaleX(-1)}
 #cngGoCheckout:disabled{opacity:.92;cursor:wait}
 @media(prefers-reduced-motion:reduce){.cng-three-dots i{animation:none;opacity:.8}}
 .cng-cart-with-photo{display:flex;gap:12px;align-items:stretch}
-.cng-cart-photo{width:84px;height:84px;flex:none;object-fit:cover;border-radius:14px;border:1px solid rgba(120,51,68,.18)}
+.cng-cart-photo{width:84px;height:84px;flex:none;object-fit:contain;background:#fff;border-radius:14px;border:1px solid rgba(120,51,68,.18)}
 .cng-cart-main{flex:1;min-width:0}
 @media(max-width:340px){.cng-cart-photo{width:64px;height:64px}}
 

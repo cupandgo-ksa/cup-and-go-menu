@@ -45,7 +45,7 @@
    stays until the shop computer acks the order — handledBy/statusAt —
    then tick popup + timing/tracking; ~8s timeout tick fallback,
    cancelled during wait shows no tick). */
-const CNG_SW_CACHE = 'cng-shell-v99-cartphoto';
+const CNG_SW_CACHE = 'cng-shell-v100-noautorefresh';
 const CNG_IMG_CACHE = 'cng-img-v21n';
 const CNG_SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './icon-512-maskable.png', './cag-logo-circle.png', './cag-badge-circle.png', './assistant-character.png'];
 const CNG_STATIC = ['manifest.json', 'icon-192.png', 'icon-512.png', 'icon-512-maskable.png', 'assistant-character.png'];
@@ -136,7 +136,7 @@ self.addEventListener('install', function (e) {
           if (url === './index.html' || url === './') throw err;
         });
       }));
-    }).then(function () { return self.skipWaiting(); })
+    }).then(function () { return Promise.resolve(); /* wait for next open, no auto refresh */ })
   );
 });
 
