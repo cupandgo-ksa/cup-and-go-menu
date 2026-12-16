@@ -2786,7 +2786,7 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
         }
         function renderCartTab() {
             let list = document.getElementById('checkoutList'); let form = document.getElementById('cartFormArea');
-            if(cart.length === 0) { list.innerHTML = isArabic ? 'السلة فارغة.' : 'Cart is empty.'; form.style.display = 'none'; list.scrollTop = 0; return; }
+            if(cart.length === 0) { if(window.cngCheckoutBusy){return;} list.innerHTML = isArabic ? 'السلة فارغة.' : 'Cart is empty.'; form.style.display = 'none'; list.scrollTop = 0; return; }
             form.style.display = 'block'; list.innerHTML = ''; let totalAmt = 0;
             cart.forEach((c, idx) => {
                 totalAmt += c.price * c.qty; let noteHtml = c.note ? `<div style="font-size:11px;color:var(--orange);margin-top:5px;"><span class="cng-note-ico">${cngIcon('pencil')}</span> ${c.note}</div>` : '';
@@ -3037,9 +3037,12 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
             try{var __myOrders=JSON.parse(localStorage.getItem('cng_my_orders')||'[]');if(!Array.isArray(__myOrders))__myOrders=[];__myOrders=__myOrders.filter(function(x){return x&&String(x.id)!==String(orderData.id);});__myOrders.unshift(orderData);if(__myOrders.length>20)__myOrders=__myOrders.slice(0,20);localStorage.setItem('cng_my_orders',JSON.stringify(__myOrders));}catch(e){}
             try{if(typeof cngUpdateWhatsAppConfirmButton==='function') cngUpdateWhatsAppConfirmButton();}catch(e){}
             try{if(typeof window.cngClearHousePhoto==='function')window.cngClearHousePhoto();}catch(e){}
-            cart = [];
-            try{const noteBox=document.getElementById('checkoutOrderNote'); if(noteBox) noteBox.value=''; try{localStorage.removeItem('cng_order_note_draft');}catch(e){} document.querySelectorAll('input[name="checkoutPaymentMethod"]').forEach(r=>r.checked=false); document.querySelectorAll('input[name="coCashNote"]').forEach(r=>r.checked=false); const cashWrap=document.getElementById('coCashNoteWrap'); if(cashWrap) cashWrap.hidden=true;}catch(e){}
-            try{updateCartBadge();}catch(e){}
+            /* Mohammed 2026-12-16 23:38: do NOT clear the cart here.
+               Clearing before the computer ack re-rendered the cart
+               tab empty and hid the whole checkout form (Processing
+               button included) — the white empty Checkout page he
+               photographed before the popup. Cart/form clear only
+               AFTER the tick popup is painted, behind the popup. */
             /* Ack gate: saved order keeps Processing until the shop
                computer acks it (or ~8s timeout). Cancelled during the
                wait: no tick, no ETA/tracking start — return now, the
@@ -3057,14 +3060,25 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
             /* Home + popup in the SAME synchronous frame (22:48):
                browser paints once — Home page with popup on it,
                never an empty page between Processing and popup. */
-            try{if(typeof window.cngSetCartStep==='function')window.cngSetCartStep('cart');}catch(e){}
-            try{document.querySelector('.bottom-nav .nav-item[data-tab="home"]').click();}catch(e){}
+            /* Popup FIRST, over the still-visible checkout (23:38):
+               no white/empty Checkout frame at any paint. Home
+               switch + cart clear happen only after the popup has
+               painted (double rAF), behind the popup. */
+            window.cngOrderPopupPending=true;
             if(saved&&typeof window.cngPlayOrderTick==='function'){
               window.cngPlayOrderTick(isArabic,{tracking:true,orderId:orderData.id});
             }else if(saved){
               try{ if(typeof window.openModal==='function')window.openModal('orderSuccessModal'); }catch(e){}
             }
-            try{window.cngResetOrderButton();}catch(e){}
+            requestAnimationFrame(function(){requestAnimationFrame(function(){
+              try{if(typeof window.cngSetCartStep==='function')window.cngSetCartStep('cart');}catch(e){}
+              try{document.querySelector('.bottom-nav .nav-item[data-tab="home"]').click();}catch(e){}
+              cart = [];
+              try{const noteBox=document.getElementById('checkoutOrderNote'); if(noteBox) noteBox.value=''; try{localStorage.removeItem('cng_order_note_draft');}catch(e){} document.querySelectorAll('input[name="checkoutPaymentMethod"]').forEach(r=>r.checked=false); document.querySelectorAll('input[name="coCashNote"]').forEach(r=>r.checked=false); const cashWrap=document.getElementById('coCashNoteWrap'); if(cashWrap) cashWrap.hidden=true;}catch(e){}
+              try{updateCartBadge();}catch(e){}
+              window.cngOrderPopupPending=false;
+              try{window.cngResetOrderButton();}catch(e){}
+            });});
             setTimeout(function(){
               try{const _st=document.getElementById('succTitle'),_sm=document.getElementById('succMsg'),_lh=document.getElementById('cngLiveLocHint'),_d=dict[isArabic?'ar':'en'];if(saved){if(_st)_st.innerText=_d.succTit;if(_sm)_sm.innerText=_d.succMsg;}else{if(_st)_st.innerText=_d.succTitUnsaved;if(_sm)_sm.innerText=_d.succMsgUnsaved;}if(_lh)_lh.innerText=_d.liveLocHint||'';}catch(e){}
               try{startEtaTimer(adminWaitTimeMin, orderData.fulfillment, tNow);}catch(e){}
@@ -3075,7 +3089,7 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
             if(!saved) showToast(isArabic?'تم إرسال طلبك عبر واتساب. تعذّر حفظ نسخة في سجل المتجر الآن، وستُحفظ فور عودة الاتصال.':'Your order was sent via WhatsApp. It could not be saved to the shop record yet — it will be saved as soon as the connection returns.');
             } catch(e){
               if(!window.cngLastOrderSaved)showToast(isArabic?'تعذّر إرسال الطلب. حاول مرة أخرى.':'Could not send your order. Please try again.');
-            } finally {window.cngCheckoutBusy=false;window.cngResetOrderButton();}
+            } finally {window.cngCheckoutBusy=false;if(!window.cngOrderPopupPending)window.cngResetOrderButton();}
         }
 
         function cngEtaMessage(remainingMs,waitMin,fulfillment){
