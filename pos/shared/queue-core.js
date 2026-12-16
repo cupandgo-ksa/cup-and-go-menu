@@ -263,32 +263,41 @@
     /* Credit-note money always prints negative, however it was stored. */
     const dispTotal = isCredit ? -Math.abs(Number(s.total) || 0) : Number(s.total) || 0;
     const dispVat = isCredit ? -Math.abs(Number(s.vat) || 0) : Number(s.vat) || 0;
-    /* Clean receipt v6 (Mohammed approved 2026-12-16, delivery and
-       pickup the same): qty in front, item on ONE line, amount right.
-       Long names shrink a step instead of wrapping or cutting. */
-    const rows = (s.items || []).map(i => { const p = splitOptionName(i);
-      const amt = isCredit ? -Math.abs(i.price * i.qty) : i.price * i.qty;
-      const fs = p.name.length > 30 ? 10.5 : p.name.length > 24 ? 12 : 13.5;
-      return '<tr><td style="text-align:left;width:78%;white-space:nowrap;font-size:' + fs + 'px"><b>' + i.qty + ' \u00d7</b> ' + esc(p.name) + (p.options.length ? '<br><span style="font-size:11px;white-space:normal">\u21b3 ' + esc(p.options.join(' + ')) + '</span>' : '') + '</td><td style="text-align:right;font-size:13.5px;font-weight:900">' + money(amt) + '</td></tr>'; }).join('');
-    const d = new Date(s.ts);
-    const fmt = x => x.toLocaleDateString('en-GB') + ' ' + x.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
     const isDelivery = (s.mode === 'delivery' || s.payment === 'Delivery');
     const isOnline = !!(s.onlineOrderKey || s.source === 'Online Order');
     const isRejected = !!(s.rejected || s.status === 'rejected' || s.status === 'cancelled');
     const isPickup = !isRejected && (s.fulfillment === 'pickup' || (isOnline && s.mode === 'shop'));
+    /* Mohammed 2026-12-16 15:55: clean v6 design is ONLY for online
+       customer orders (delivery + pickup, rejected online). Shop
+       counter sales (incl. mobile-origin, reprints, shop credit
+       notes) keep the OLD receipt design with Ticket No + Cashier. */
+    const cleanReceipt = isOnline || isRejected || s.fulfillment === 'pickup';
+    /* Clean receipt v6: qty in front, item on ONE line, amount right.
+       Long names shrink a step instead of wrapping or cutting.
+       Old shop rows: Name / Price / Qty / Amount columns. */
+    const rows = (s.items || []).map(i => { const p = splitOptionName(i);
+      const amt = isCredit ? -Math.abs(i.price * i.qty) : i.price * i.qty;
+      if (!cleanReceipt) return '<tr><td>' + esc(p.name) + (p.options.length ? '<br><span style="font-size:11px">\u21b3 ' + esc(p.options.join(' + ')) + '</span>' : '') + '</td><td>' + money(i.price) + '</td><td>' + i.qty + '</td><td>' + money(amt) + '</td></tr>';
+      const fs = p.name.length > 30 ? 10.5 : p.name.length > 24 ? 12 : 13.5;
+      return '<tr><td style="text-align:left;width:78%;white-space:nowrap;font-size:' + fs + 'px"><b>' + i.qty + ' \u00d7</b> ' + esc(p.name) + (p.options.length ? '<br><span style="font-size:11px;white-space:normal">\u21b3 ' + esc(p.options.join(' + ')) + '</span>' : '') + '</td><td style="text-align:right;font-size:13.5px;font-weight:900">' + money(amt) + '</td></tr>'; }).join('');
+    const d = new Date(s.ts);
+    const fmt = x => x.toLocaleDateString('en-GB') + ' ' + x.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
     const modeLabel = isCredit ? 'CREDIT NOTE' : isRejected ? 'REJECTED' : isPickup ? 'PICKUP' : isDelivery ? 'DELIVERY' : 'SHOP';
+    const typeLabel = isRejected ? 'REJECTED \u0645\u0631\u0641\u0648\u0636'
+      : isPickup ? 'PICKUP \u0627\u0633\u062a\u0644\u0627\u0645 \u0645\u0646 \u0627\u0644\u0645\u062a\u062c\u0631'
+      : isDelivery ? 'DELIVERY \u062a\u0648\u0635\u064a\u0644' : 'SHOP \u0645\u062d\u0644';
     /* Big order number under the mode pill, customer full name under
        it (v6). Phone + address NEVER print (driver mobile + computer
        only); cashier name and ticket number never print either. */
     const orderNo = isOnline && s.onlineOrderId ? String(s.onlineOrderId).slice(-6) : '';
     const custName = String(s.customerName || '').trim();
     const custFs = custName.length > 26 ? 15 : custName.length > 20 ? 17 : 20;
-    const orderBlock = (orderNo
+    const orderBlock = (!cleanReceipt ? '' : (orderNo
       ? '<div style="text-align:center;font-size:11px;letter-spacing:3px;margin-top:4px">ORDER NO. \u0631\u0642\u0645 \u0627\u0644\u0637\u0644\u0628</div>'
         + '<div style="text-align:center;font-size:34px;font-weight:900;line-height:1.1">#' + esc(orderNo) + '</div>' : '')
       + (custName
       ? '<div style="text-align:center;font-size:11px;letter-spacing:3px;margin-top:2px">CUSTOMER \u0627\u0644\u0639\u0645\u064a\u0644</div>'
-        + '<div style="text-align:center;font-size:' + custFs + 'px;font-weight:900;line-height:1.2;overflow-wrap:anywhere">' + esc(custName) + '</div>' : '');
+        + '<div style="text-align:center;font-size:' + custFs + 'px;font-weight:900;line-height:1.2;overflow-wrap:anywhere">' + esc(custName) + '</div>' : ''));
     const payLabel = (isDelivery && !isOnline) ? 'DELIVERY' : String(s.payment || 'Cash').toUpperCase();
     const paid = order.paid !== false && s.paid !== false;
     /* Approved rows: typed cash above total, cash note, or split tendered
@@ -316,21 +325,30 @@
          NOT PAID — WORK SLIP (see mobile-adapter unpaidSlipHTML). */
       + '<div class="inv">' + (isCredit ? 'Credit Note إشعار دائن' : 'Simplified Tax Invoice فاتورة ضريبية مبسطة') + '</div>'
       + '<div class="serve">QUICK SERVE</div>'
-      + '<div class="mode"><span>' + modeLabel + '</span></div>'
+      + '<div class="mode"><span>' + (cleanReceipt ? modeLabel : typeLabel) + '</span></div>'
       + orderBlock
       + '<hr class="dbl">'
-      + '<div class="r" style="font-size:11.5px;white-space:nowrap"><span>Invoice No رقم الفاتورة <b>' + (sale && sale.invoice ? sale.invoice : '—') + '</b></span><span>' + fmt(d) + '</span></div>'
+      + (cleanReceipt
+        ? '<div class="r" style="font-size:11.5px;white-space:nowrap"><span>Invoice No رقم الفاتورة <b>' + (sale && sale.invoice ? sale.invoice : '—') + '</b></span><span>' + fmt(d) + '</span></div>'
+        : '<div class="r"><span>Invoice No رقم الفاتورة <b>' + (sale && sale.invoice ? sale.invoice : '—') + '</b></span><span>' + fmt(d) + '</span></div>'
+          + (s.ticketNo ? '<div class="r"><span>Ticket No رقم التذكرة <b>' + esc(s.ticketNo) + '</b></span><span></span></div>' : '')
+          + '<div class="r"><span>Cashier الكاشير <b>' + esc(s.cashier || '') + '</b></span><span>' + typeLabel + '</span></div>')
       + (isCredit && origInv != null ? '<div class="r"><span>Original Invoice الفاتورة الأصلية <b>' + esc(origInv) + '</b></span><span></span></div>' : '')
       + (isCredit && s.reason ? '<div class="r"><span>Reason السبب</span><span>' + esc(s.reason) + '</span></div>' : '')
       + (isRejected ? '<div class="r"><span><b>REJECTED مرفوض</b>' + (s.rejectReasonText ? ' \u2022 ' + esc(s.rejectReasonText) : '') + '</span><span><b>NOT PAID</b></span></div>' : '')
-      + (s.customerNote ? '<div>Note ملاحظة: ' + esc(s.customerNote) + '</div>' : '')
+      + (cleanReceipt && s.customerNote ? '<div>Note ملاحظة: ' + esc(s.customerNote) + '</div>' : '')
       + '<hr>'
-      + '<table class="ritems"><tr><th style="text-align:left;width:78%;white-space:nowrap">Qty \u00d7 Item الكمية \u00d7 الاسم</th><th style="text-align:right;white-space:nowrap">Amount المبلغ</th></tr>' + rows + '</table>'
+      + (cleanReceipt
+        ? '<table class="ritems"><tr><th style="text-align:left;width:78%;white-space:nowrap">Qty \u00d7 Item الكمية \u00d7 الاسم</th><th style="text-align:right;white-space:nowrap">Amount المبلغ</th></tr>'
+        : '<table class="ritems"><tr><th>Name الاسم</th><th>Price السعر</th><th>Qty الكمية</th><th>Amount المبلغ</th></tr>') + rows + '</table>'
       + (s.discount ? '<div class="r"><span>Discount الخصم</span><span>-' + money(Math.abs(s.discount)) + '</span></div>' : '')
       + (s.deliveryCharge ? '<div class="r"><span>Delivery Charge رسوم التوصيل</span><span>' + money(s.deliveryCharge) + '</span></div>' : '')
-      + '<div class="r"><span>Taxable الخاضع للضريبة</span><span>' + money(dispTotal / vatDiv) + '</span></div>'
-      + '<div class="r"><span>VAT ' + vatRate + '% ضريبة القيمة المضافة</span><span>' + money(dispVat) + '</span></div>'
-      + '<div class="r big" style="font-size:13px;white-space:nowrap"><span>TOTAL DUE الإجمالي المستحق</span><span>SAR ' + money(dispTotal) + '</span></div>'
+      + (cleanReceipt
+        ? '<div class="r"><span>Taxable الخاضع للضريبة</span><span>' + money(dispTotal / vatDiv) + '</span></div>'
+          + '<div class="r"><span>VAT ' + vatRate + '% ضريبة القيمة المضافة</span><span>' + money(dispVat) + '</span></div>'
+          + '<div class="r big" style="font-size:13px;white-space:nowrap"><span>TOTAL DUE الإجمالي المستحق</span><span>SAR ' + money(dispTotal) + '</span></div>'
+        : '<div class="r"><span>Taxable الخاضع للضريبة ' + money(dispTotal / vatDiv) + '</span><span>VAT ضريبة القيمة المضافة ' + vatRate + '% ' + money(dispVat) + '</span></div>'
+          + '<div class="r big"><span>TOTAL DUE الإجمالي المستحق</span><span>SAR ' + money(dispTotal) + '</span></div>')
       + payLine
       + (showBal ? '<div class="r"><span>Received المستلم</span><span>' + money(s.received) + '</span></div><div class="r bal"><span>Balance / Change الباقي</span><span>SAR ' + money(s.change || 0) + '</span></div>' : '')
       + '<div class="qr">' + (paid && sale ? zatcaQR(sale, rs) : '') + '</div>'
