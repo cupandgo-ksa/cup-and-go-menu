@@ -1898,7 +1898,11 @@ function cngCustomerRef(path){
     off(event,callback){pending.forEach(item=>{if((!event||item.event===event)&&(!callback||item.callback===callback))item.active=false;});if(!needsAuth||cngCustomerUid)actual().off(event,callback);},
     once(...args){return ready().then(()=>actual().once(...args));},
     child(name){return {push(value){return cngCustomerReady.then(()=>actual().child(name).push(value));}};},
-    update(value){return cngCustomerReady.then(()=>actual().update(value));}
+    update(value){return cngCustomerReady.then(()=>actual().update(value));},
+    /* Rating save uses .set() — wrapper had no set, so every rating
+       threw TypeError and showed "Could not save rating" (2026-12-17). */
+    set(value){return cngCustomerReady.then(()=>actual().set(value));},
+    remove(){return cngCustomerReady.then(()=>actual().remove());}
   };
 }
 const db={ref:cngCustomerRef};
@@ -11084,6 +11088,14 @@ body.cng-hidden *,body.cng-hidden *::before,body.cng-hidden *::after{animation-p
  heal();
 })();
 </script>
+<style id="cng-history-overflow-v111">
+/* History popup: content must never spill past the glass card. */
+#orderHistoryModal .modal-box{overflow-x:hidden!important;overflow-y:auto!important}
+#orderHistoryArea{width:100%!important;max-width:100%!important;box-sizing:border-box!important;overflow-x:hidden!important;overflow-y:auto!important}
+#orderHistoryArea>div{width:100%!important;max-width:100%!important;box-sizing:border-box!important;min-width:0!important;overflow:hidden!important}
+#orderHistoryArea *{max-width:100%!important;box-sizing:border-box!important;min-width:0!important}
+#orderHistoryArea button,#orderHistoryArea textarea{width:100%!important}
+</style>
 </body>
 </html>
 
