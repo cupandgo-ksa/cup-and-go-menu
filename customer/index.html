@@ -2806,7 +2806,7 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
            button. Unsaved/WhatsApp path unchanged. */
         window.cngSetOrderButtonSending=function(){
             var b=document.getElementById('btnPlaceOrder');if(!b)return;
-            if(b.classList.contains&&b.classList.contains('cng-order-sending')&&b.querySelector&&b.querySelector('.cng-order-spinner')){
+            if(b.classList.contains&&b.classList.contains('cng-order-sending')&&b.querySelector&&b.querySelector('.cng-bean-orbit')){
                 var lbl=b.querySelector('.cng-order-sending-label');
                 if(lbl)lbl.textContent=isArabic?'جاري المعالجة…':'Processing…';
                 return;
@@ -2814,7 +2814,7 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
             window.cngOrderAnimStart=Date.now();
             b.classList.add('cng-order-pressed','cng-order-sending');
             b.disabled=true;b.setAttribute('aria-busy','true');b.style.opacity='1';
-            b.innerHTML='<span class="cng-order-spinner" aria-hidden="true"></span><span class="cng-order-sending-label">'+(isArabic?'جاري المعالجة…':'Processing…')+'</span><span class="cng-order-progress" aria-hidden="true"><span class="cng-order-progress-fill"></span></span>';
+            b.innerHTML='<span class="cng-bean-orbit" aria-hidden="true"><span class="cng-bean-ring"><i class="cng-bean b1"></i><i class="cng-bean b2"></i><i class="cng-bean b3"></i></span><svg class="cng-bean-cup" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9h13v5a5 5 0 0 1-5 5h-3a5 5 0 0 1-5-5z"/><path d="M17 10h1.5a2.5 2.5 0 0 1 0 5H17"/><path d="M8 3c0 1.2-1 1.6-1 2.8M12 3c0 1.2-1 1.6-1 2.8"/></svg></span><span class="cng-order-sending-label">'+(isArabic?'جاري المعالجة…':'Processing…')+'</span>';
         };
         window.cngWaitOrderAnimation=async function(){
             var start=window.cngOrderAnimStart||0;if(!start)return;
@@ -3030,7 +3030,10 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
             }
             await window.cngWaitOrderAnimation();
             try{window.cngResetOrderButton();}catch(e){}
-            try{document.querySelector('.bottom-nav .nav-item[data-tab="home"]').click();}catch(e){}
+            /* Mohammed 2026-12-16 21:57/21:58: NO cart/blank page between
+               Processing and the tick popup. The checkout page stays
+               visible, the glass popup crossfades over it in the same
+               frame, and only then does Home move in behind the popup. */
             // FIX BATCH 13.A — honest popup: never claim "Order Received!" when
             // the shop record does not have the order yet. FIX 13.H — live-location hint.
             try{const _st=document.getElementById('succTitle'),_sm=document.getElementById('succMsg'),_lh=document.getElementById('cngLiveLocHint'),_d=dict[isArabic?'ar':'en'];if(saved){if(_st)_st.innerText=_d.succTit;if(_sm)_sm.innerText=_d.succMsg;}else{if(_st)_st.innerText=_d.succTitUnsaved;if(_sm)_sm.innerText=_d.succMsgUnsaved;}if(_lh)_lh.innerText=_d.liveLocHint||'';}catch(e){}
@@ -3045,6 +3048,8 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
             }else if(saved){
               try{ if(typeof window.openModal==='function')window.openModal('orderSuccessModal'); }catch(e){}
             }
+            try{if(typeof window.cngSetCartStep==='function')window.cngSetCartStep('cart');}catch(e){}
+            try{document.querySelector('.bottom-nav .nav-item[data-tab="home"]').click();}catch(e){}
             if(!saved&&typeof window.cngOpenWhatsAppOrder==='function') window.cngOpenWhatsAppOrder(orderData);
             if(!saved) showToast(isArabic?'تم إرسال طلبك عبر واتساب. تعذّر حفظ نسخة في سجل المتجر الآن، وستُحفظ فور عودة الاتصال.':'Your order was sent via WhatsApp. It could not be saved to the shop record yet — it will be saved as soon as the connection returns.');
             } catch(e){
@@ -10656,6 +10661,12 @@ html[dir="rtl"] #cngBackArrow svg{transform:scaleX(-1)}
       return;
     }
     var cur=currentTab();
+    if(cur==='cart'&&typeof window.cngCheckoutStepBack==='function'&&window.cngCheckoutStepBack()){
+      armedUntil=0;hideExitToast();
+      if(fromSystem)pushTrap();
+      syncArrow();
+      return;
+    }
     if(cur!=='home'||tabStack.length){
       var target=null;
       while(tabStack.length){
@@ -10734,6 +10745,103 @@ html[dir="rtl"] #cngBackArrow svg{transform:scaleX(-1)}
   if(iosStandalone)setInterval(function(){if(!document.hidden)syncArrow();},1000);
   syncArrow();
   window.cngBackHandle=handleBack; /* test hook */
+})();
+</script>
+
+<style id="cng-cart-checkout-flow">
+/* Mohammed 2026-12-16 22:02 approved flow: Cart page (items+total)
+   -> Checkout page (delivery/pickup, location, payment, note)
+   -> Coffee Bean Orbit Processing -> tick popup same-frame. */
+#tab-cart[data-cng-step="cart"] #savedProfileView,#tab-cart[data-cng-step="cart"] #manualProfileView,
+#tab-cart[data-cng-step="cart"] #checkoutPrivacyNote,#tab-cart[data-cng-step="cart"] .co-delivery,
+#tab-cart[data-cng-step="cart"] .co-house-photo,#tab-cart[data-cng-step="cart"] #cngPaymentCard,
+#tab-cart[data-cng-step="cart"] .checkout-note-card,#tab-cart[data-cng-step="cart"] #btnPlaceOrder,
+#tab-cart[data-cng-step="cart"] #cngBackToCart{display:none!important}
+#tab-cart[data-cng-step="checkout"] #checkoutList,#tab-cart[data-cng-step="checkout"] #cngCartSuggestions,
+#tab-cart[data-cng-step="checkout"] #cngGoCheckout{display:none!important}
+#cngGoCheckout{width:100%;min-height:56px;margin:6px 0 32px;border:2px solid rgba(255,255,255,.65);border-radius:16px;background:linear-gradient(135deg,#22c55e,#128c4a);color:#fff;font-family:inherit;font-size:16px;font-weight:900;cursor:pointer;box-shadow:0 14px 32px rgba(18,140,74,.4);transition:transform .12s ease}
+#cngGoCheckout:active{transform:scale(.97)}
+#cngBackToCart{display:inline-flex;align-items:center;gap:6px;margin:2px 0 12px;padding:9px 14px;border:1px solid rgba(120,51,68,.28);border-radius:999px;background:rgba(255,255,255,.75);color:#783344;font-family:inherit;font-size:13px;font-weight:900;cursor:pointer}
+html[dir="rtl"] #cngBackToCart .cng-back-chev{transform:scaleX(-1)}
+#tab-cart .cng-step-fade{animation:cng-step-in .32s ease both}
+@keyframes cng-step-in{from{opacity:.25;transform:translateY(8px)}to{opacity:1;transform:none}}
+/* Coffee Bean Orbit (design 1): maroon glass, gold ring, beans orbit cup */
+#btnPlaceOrder.cng-order-sending{background:linear-gradient(145deg,rgba(94,20,38,.96),rgba(56,10,24,.96))!important;border:1.5px solid rgba(212,175,55,.85)!important;box-shadow:0 14px 34px rgba(70,8,26,.45),inset 0 1px 0 rgba(255,255,255,.35)!important}
+.cng-bean-orbit{position:relative;width:38px;height:38px;flex:none;display:inline-block}
+.cng-bean-ring{position:absolute;inset:0;border:2px solid rgba(212,175,55,.9);border-radius:50%;animation:cng-bean-orbit-spin 1.5s linear infinite}
+.cng-bean{position:absolute;width:9px;height:12px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#a06a3b,#5b3317 70%);box-shadow:inset 0 0 0 1px rgba(0,0,0,.25)}
+.cng-bean::after{content:"";position:absolute;left:50%;top:8%;width:1.6px;height:84%;background:rgba(30,15,5,.75);border-radius:99px;transform:translateX(-50%) rotate(8deg)}
+.cng-bean.b1{left:50%;top:-6px;transform:translateX(-50%)}
+.cng-bean.b2{left:-3px;bottom:1px;transform:rotate(120deg)}
+.cng-bean.b3{right:-3px;bottom:1px;transform:rotate(240deg)}
+.cng-bean-cup{position:absolute;left:50%;top:50%;width:19px;height:19px;transform:translate(-50%,-50%);color:#f3d27a}
+@keyframes cng-bean-orbit-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.cng-bean-ring{animation-duration:3s}#tab-cart .cng-step-fade{animation:none}}
+</style>
+<script id="cng-cart-checkout-flow-js">
+(function(){
+  /* Two-step cart/checkout inside the existing cart tab — every field,
+     id and validation stays exactly where placeOrder expects it; only
+     visibility changes. Cart step: items + suggestions + total +
+     Checkout. Checkout step: profile, delivery/pickup + location +
+     house photo, payment, note, Order Now. */
+  var tab=document.getElementById('tab-cart');
+  var form=document.getElementById('cartFormArea');
+  if(!tab||!form)return;
+  var go=document.createElement('button');
+  go.type='button';go.id='cngGoCheckout';go.className='notranslate';go.setAttribute('translate','no');
+  var offer=document.getElementById('cngOfferBreakdown');
+  if(offer&&offer.parentNode)offer.parentNode.insertBefore(go,offer.nextSibling);
+  else form.appendChild(go);
+  var back=document.createElement('button');
+  back.type='button';back.id='cngBackToCart';back.className='notranslate';back.setAttribute('translate','no');
+  form.insertBefore(back,form.firstChild);
+  function ar(){try{return !!isArabic;}catch(e){return document.documentElement.lang==='ar';}}
+  function labels(){
+    go.textContent=ar()?'إتمام الطلب':'Checkout';
+    back.innerHTML='<span class="cng-back-chev" aria-hidden="true">‹</span> '+(ar()?'رجوع إلى السلة':'Back to cart');
+    var h=document.getElementById('lblYourOrder');
+    if(h)h.textContent=tab.getAttribute('data-cng-step')==='checkout'
+      ?(ar()?'إتمام الطلب':'Checkout'):(ar()?'طلبك':'Your Order');
+  }
+  window.cngSetCartStep=function(step){
+    tab.setAttribute('data-cng-step',step==='checkout'?'checkout':'cart');
+    labels();
+    var inner=tab.firstElementChild;
+    if(inner){inner.classList.remove('cng-step-fade');void inner.offsetWidth;inner.classList.add('cng-step-fade');}
+    try{window.scrollTo({top:0,behavior:'smooth'});}catch(e){}
+  };
+  window.cngCheckoutStepBack=function(){
+    if(tab.getAttribute('data-cng-step')!=='checkout')return false;
+    if(window.cngCheckoutBusy)return true; /* processing: back does nothing */
+    window.cngSetCartStep('cart');
+    return true;
+  };
+  go.onclick=function(){
+    if(typeof cart!=='undefined'&&!cart.length)return;
+    window.cngSetCartStep('checkout');
+    try{if(typeof window.cngApplyFulfillmentChoice==='function')window.cngApplyFulfillmentChoice();}catch(e){}
+  };
+  back.onclick=function(){if(!window.cngCheckoutBusy)window.cngSetCartStep('cart');};
+  /* Entering Cart from the nav always lands on the Cart page first. */
+  var origSwitch=window.switchTab;
+  if(typeof origSwitch==='function'){
+    window.switchTab=function(tabId,btn){
+      var r=origSwitch.apply(this,arguments);
+      if(tabId==='cart'&&!window.cngCheckoutBusy)window.cngSetCartStep('cart');
+      return r;
+    };
+  }
+  var origLang=window.toggleLanguage;
+  if(typeof origLang==='function'){
+    window.toggleLanguage=function(){
+      var r=origLang.apply(this,arguments);
+      setTimeout(labels,0);
+      return r;
+    };
+  }
+  tab.setAttribute('data-cng-step','cart');
+  labels();
 })();
 </script>
 </body>
