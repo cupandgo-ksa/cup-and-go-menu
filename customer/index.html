@@ -2068,7 +2068,7 @@ const db={ref:cngCustomerRef};
             if(state==='completed')return pick?'تم استلام طلبك. شكراً لك، ونتمنى لك يوماً سعيداً.'
                                               :'تم توصيل طلبك. شكراً لك، ونتمنى لك يوماً سعيداً.';
             if(state==='cancelled'){
-              var labels={item_unavailable:'الصنف غير متوفر',shop_busy:'المحل مشغول أو مغلق',delivery_area:'منطقة التوصيل غير مشمولة',other:'سبب آخر',blocked:'تم حظر هذا الرقم من التوصيل لأنك ألغيت طلبك في المرة السابقة. يمكنك الطلب للاستلام من المتجر'};
+              var labels={item_unavailable:'الصنف غير متوفر',shop_busy:'المحل مشغول الآن وتم إلغاء طلبك',delivery_area:'منطقة التوصيل غير مشمولة',other:'سبب آخر',blocked:'تم حظر هذا الرقم من التوصيل لأنك ألغيت طلبك في المرة السابقة. يمكنك الطلب للاستلام من المتجر'};
               var code=String(o.rejectReason||'')||((String(o.handledBy||'').match(/\|reject:([a-z_]+)$/)||[])[1]||'');
               var r=labels[code]||'';
               return 'عذراً، تم رفض طلبك.'+(r?(' '+r+'.'):'');
@@ -3328,7 +3328,7 @@ var diff = targetTime - Date.now();
         }
         function cngRejectReason(o){
             var labels={item_unavailable:['Item unavailable','الصنف غير متوفر'],
-              shop_busy:['Shop busy / closed','المحل مشغول / مغلق'],
+              shop_busy:['Sorry, the shop is busy right now. Your order was cancelled.','عذراً، المحل مشغول الآن. تم إلغاء طلبك.'],
               delivery_area:['Delivery area not covered','منطقة التوصيل غير مشمولة'],
               other:['Other reason','سبب آخر'],
               blocked:['This number was blocked from delivery because you cancelled your previous order. You can still order for pickup from the shop','تم حظر هذا الرقم من التوصيل لأنك ألغيت طلبك في المرة السابقة. يمكنك الطلب للاستلام من المتجر']};
@@ -3390,8 +3390,12 @@ var diff = targetTime - Date.now();
             try{if(window.__cngStatusPopup&&String(window.__cngStatusPopup.orderId)===String(o.id))closeReadyPopup();}catch(e){}
             try{if(typeof window.closeModal==='function')window.closeModal('orderSuccessModal');}catch(e){}
             var reason=cngRejectReason(o);
-            var msg=isArabic?('تم رفض طلبك #'+o.id+(reason?(' — '+reason):''))
-                            :('Your order #'+o.id+' was rejected'+(reason?(' — '+reason):''));
+            var _code=String(o.rejectReason||'')||((String(o.handledBy||'').match(/\|reject:([a-z_]+)$/)||[])[1]||'');
+            var msg=_code==='shop_busy'
+              ?(isArabic?('عذراً، المحل مشغول الآن. تم إلغاء طلبك #'+o.id)
+                        :('Sorry, the shop is busy right now. Your order #'+o.id+' was cancelled.'))
+              :(isArabic?('تم رفض طلبك #'+o.id+(reason?(' — '+reason):''))
+                        :('Your order #'+o.id+' was rejected'+(reason?(' — '+reason):'')));
             try{showToast(msg);}catch(e){}
             try{playBeep();}catch(e){}
             /* voice: cngAnnounceOrderStatuses speaks the rejection */
@@ -8228,7 +8232,8 @@ if(cngReceivedAsked(o))return;
       }
       var _reason=(typeof window.cngRejectReason==='function')
         ?window.cngRejectReason(order):'';
-      _setT(titleEl,isAr()?'تم رفض طلبك':'Your order was rejected');
+      var _rejCode=String(order.rejectReason||'')||((String(order.handledBy||'').match(/\|reject:([a-z_]+)$/)||[])[1]||'');
+      _setT(titleEl,_rejCode==='shop_busy'?(isAr()?'عذراً، المحل مشغول':'Sorry, the shop is busy'):(isAr()?'تم رفض طلبك':'Your order was rejected'));
       _setT(subEl,(_reason||
         (isAr()?'عذراً، لا يمكننا تنفيذ هذا الطلب':'Sorry, we cannot take this order'))
         +' · #'+(window.cngOrderCode?window.cngOrderCode(order.id):String(order.id)));
@@ -10917,6 +10922,48 @@ html[dir="rtl"] #cngBackToCart .cng-back-chev{transform:scaleX(-1)}
   labels();
 })();
 </script>
+<style id="cng-bell-frame-v106">
+/* Mohammed 2026-12-17: whole bell button frame shakes, premium gold glow — not icon only. */
+#cngNotifBtn{position:relative!important;overflow:visible!important;transform-origin:50% 50%!important;will-change:transform,box-shadow}
+#cngNotifBtn.cng-bell-ring{animation:cngBellFrameShake 1.15s cubic-bezier(.36,.07,.19,.97) infinite!important;border-color:#c9a227!important;box-shadow:0 0 0 2px rgba(201,162,39,.35),0 8px 22px rgba(120,51,68,.28),inset 0 1px 0 rgba(255,255,255,.75)!important;background:linear-gradient(145deg,#fff7e6,#f4e9ec)!important}
+#cngNotifBtn.cng-bell-ring::after{content:"";position:absolute;inset:-5px;border:1.5px solid rgba(201,162,39,.65);border-radius:16px;pointer-events:none;animation:cngBellFramePulse 1.15s ease-out infinite}
+@keyframes cngBellFrameShake{0%,100%{transform:translate3d(0,0,0) rotate(0deg) scale(1)}10%{transform:translate3d(-2px,-1px,0) rotate(-7deg) scale(1.06)}20%{transform:translate3d(2px,0,0) rotate(7deg) scale(1.06)}30%{transform:translate3d(-2px,1px,0) rotate(-6deg) scale(1.05)}40%{transform:translate3d(2px,-1px,0) rotate(5deg) scale(1.04)}52%{transform:translate3d(-1px,0,0) rotate(-3deg) scale(1.03)}64%{transform:translate3d(1px,0,0) rotate(2deg) scale(1.02)}78%{transform:translate3d(0,0,0) rotate(-1deg) scale(1.01)}}
+@keyframes cngBellFramePulse{0%{opacity:.85;transform:scale(.96)}70%,100%{opacity:0;transform:scale(1.18)}}
+@media(prefers-reduced-motion:reduce){#cngNotifBtn.cng-bell-ring,#cngNotifBtn.cng-bell-ring::after{animation:none!important}}
+</style>
+<style id="cng-popup-unify-v107">
+/* Mohammed 2026-12-17: all customer popups same size/glass/style
+   as Order placed; minimal smaller buttons; round X top corner on
+   every popup EXCEPT first Order placed (Track/OK only, no X). */
+.modal .modal-box,#appDialogModal .app-dialog-card,.ready-box,.cng-customer-popup-card{
+ width:min(340px,calc(100vw - 40px))!important;max-width:340px!important;
+ max-height:calc(100dvh - 40px)!important;overflow-y:auto!important;
+ border-radius:32px!important;padding:28px 24px 24px!important;position:relative!important;
+ background:linear-gradient(155deg,rgba(255,255,255,.66),rgba(255,244,246,.40) 55%,rgba(255,255,255,.28))!important;
+ -webkit-backdrop-filter:blur(22px) saturate(185%)!important;backdrop-filter:blur(22px) saturate(185%)!important;
+ border:1px solid rgba(255,255,255,.75)!important;outline:1px solid rgba(201,162,39,.38)!important;
+ box-shadow:0 24px 60px rgba(90,7,22,.32),inset 0 1px 0 rgba(255,255,255,.95)!important}
+#cngOrderTick .cng-tick-card{width:min(340px,calc(100vw - 40px))!important;box-sizing:border-box!important}
+.modal .modal-box button:not(.cng-modal-close),.ready-box button,#appDialogModal .app-dialog-actions button{
+ min-height:42px!important;padding:10px 18px!important;border-radius:14px!important;
+ font-size:14px!important;font-weight:900!important}
+.cng-tick-btns{gap:8px!important;margin-top:16px!important}
+.cng-tick-track,.cng-tick-close{min-width:0!important;width:100%!important;min-height:42px!important;
+ padding:10px 18px!important;border-radius:14px!important;font-size:14px!important}
+.modal .cng-modal-close,.ready-box .cng-modal-close{
+ position:absolute!important;top:12px!important;inset-inline-end:12px!important;
+ width:34px!important;height:34px!important;min-height:34px!important;padding:0!important;
+ border-radius:50%!important;border:1px solid rgba(201,162,39,.55)!important;
+ background:rgba(255,255,255,.72)!important;color:#783344!important;
+ font-size:15px!important;line-height:1!important;z-index:5!important;
+ display:flex!important;align-items:center!important;justify-content:center!important;
+ box-shadow:0 6px 16px rgba(90,7,22,.18),inset 0 1px 0 #fff!important}
+#cngOrderTick .cng-modal-close,#orderSuccessModal .cng-modal-close{display:none!important}
+/* animated tick/cross already in tick/rejected art; keep pop-in */
+.modal.open .modal-box,.modal[style*="flex"] .modal-box{animation:cngPopupUnifyIn .32s cubic-bezier(.2,1.35,.35,1) both}
+@keyframes cngPopupUnifyIn{0%{transform:scale(.9) translateY(14px);opacity:0}100%{transform:scale(1) translateY(0);opacity:1}}
+@media(prefers-reduced-motion:reduce){.modal.open .modal-box{animation:none!important}}
+</style>
 </body>
 </html>
 

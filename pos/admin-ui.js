@@ -1908,7 +1908,7 @@
     return { new: ooT('NEW', 'جديد'), preparing: ooT('PREPARING', 'قيد التحضير'),
       ready: ooT('ON THE WAY', 'في الطريق'), on_the_way: ooT('ON THE WAY', 'في الطريق'),
       completed: ooT('DELIVERED', 'تم التوصيل'),
-      cancelled: ooT('REJECTED', 'مرفوض') }[s] || s;
+      cancelled: ooT('CANCELLED', 'ملغي') }[s] || s;
   }
   function ooDisplayStatus(o) { return ooStatus(OO.displayStatus(o)); }
   /* Dot status (Mohammed 2026-12-15): no long DELIVERED/REJECTED
@@ -2612,7 +2612,7 @@
         stat(ooT('WAITING', 'بانتظار'), agg.waiting) +
         stat(ooT('ON THE WAY', 'في الطريق'), agg.onTheWay || 0) +
         stat(ooT('DELIVERED', 'تم التوصيل'), agg.delivered || 0) +
-        stat(ooT('REJECTED', 'المرفوضة'), agg.cancelled) +
+        stat(ooT('CANCELLED', 'الملغية'), agg.cancelled) +
         stat(ooT('DELIVERY ITEMS SAR', 'أصناف التوصيل'), (agg.deliveryItems || 0).toFixed(2)) +
         stat(ooT('DELIVERY CHARGE SAR', 'رسوم التوصيل'), (agg.deliveryCharge || 0).toFixed(2)) +
         stat(ooT('PICKUP SAR', 'استلام من المتجر'), (agg.pickupTotal || 0).toFixed(2)) + '</div>' +

@@ -448,8 +448,8 @@ body.demo #posIntro .pos-intro-name,body.demo #posIntro .pos-system-name,body.de
    <div class="grand"><span data-i18n="total">Total</span><span id="grandTotal">SAR 0.00</span></div>
   </div>
   <div class="amtRow">
+   <div class="amtField"><label data-i18n="cardAmount">Card amount</label><input id="cardPartIn" inputmode="decimal" placeholder="0.00"></div>
    <div class="amtField"><label data-i18n="cashReceived">Cash received</label><input id="received" inputmode="decimal" placeholder="0.00"></div>
-   <div class="amtField"><label data-i18n="cardPart">Card part</label><input id="cardPartIn" inputmode="decimal" placeholder="0.00"></div>
   </div>
   <div class="chips" id="noteChips"></div>
   <div class="changeBar" id="changeBar"></div>
@@ -536,7 +536,7 @@ body.demo #posIntro .pos-intro-name,body.demo #posIntro .pos-system-name,body.de
 const $=id=>document.getElementById(id);
 const Q=window.CNGMobileQueue;
 const products=window.CNG_PRODUCTS||[];
-let lang=(function(){try{return localStorage.getItem('cng_pos_lang')==='ar'?'ar':'en'}catch(e){return 'en'}})(), pin='', source='outside', category='All Items', cart={}, cashNote=false, entryMode='cash', splitEntry='cash';
+let lang=(function(){try{return localStorage.getItem('cng_pos_lang')==='ar'?'ar':'en'}catch(e){return 'en'}})(), pin='', source='outside', category='All Items', cart={}, cashNote=false, entryMode='cash', splitEntry='cash', cardManual=false, cashManual=false;
 let currentUser={name:'Ashiq',role:'employee',sectors:Q.EMPLOYEE_SECTORS.slice()};
 let queue=new Q.MockOnlineQueue(), receiver=new Q.ComputerReceiver({seq:34341}), outbox=new Q.MobileOutbox(), currentOrder=null;
 const T={
@@ -818,6 +818,7 @@ const fmt=n=>'SAR '+Q.round2(n).toFixed(2);
 const fill=(k,o)=>t(k).replace(/\{(\w)\}/g,(m,x)=>o[x]);
 function syncAutoFields(){
  const total=cartTotal();
+ if(cardManual&&cashManual){$('cardPartIn').classList.remove('auto');$('received').classList.remove('auto');[...$('noteChips').children].forEach(b=>b.classList.toggle('on',cashNote&&b.dataset.note===String(amt('received'))));return}
  if(entryMode==='cash'){
   const c=amt('received');
   $('cardPartIn').value=(c>0&&c<total)?(total-c).toFixed(2):'';
@@ -840,6 +841,8 @@ function updatePreview(errCode){
  const bar=$('changeBar'),total=cartTotal();
  bar.className='changeBar';
  if(errCode){bar.classList.add('err');bar.textContent=previewError(errCode);return}
+ const dk=amt('cardPartIn'),dc=amt('received');
+ if(cardManual&&cashManual&&dk>0&&dk<total&&dc>=Q.round2(total-dk)){bar.classList.add('ready');bar.innerHTML=t('change')+' <b>'+fmt(dc-Q.round2(total-dk))+'</b>';return}
  if(entryMode==='card'){
   const k=amt('cardPartIn');
   if(k>0&&k<total){bar.classList.add('ready');bar.textContent=fill('cardPlusCash',{k:k.toFixed(2),c:(total-k).toFixed(2)});return}
@@ -853,9 +856,9 @@ function updatePreview(errCode){
  bar.textContent=t('tapToPay');
 }
 function renderChips(){$('noteChips').innerHTML=[10,20,50,100,500].map(n=>`<button data-note="${n}">${n}</button>`).join('')+`<button data-note="exact">${t('exact')}</button>`}
-$('noteChips').onclick=e=>{const n=e.target.dataset.note;if(!n)return;entryMode='cash';cashNote=n!=='exact';$('received').value=n==='exact'?cartTotal().toFixed(2):n;syncAutoFields();updatePreview()};
-$('received').oninput=()=>{entryMode='cash';cashNote=false;syncAutoFields();updatePreview()};
-$('cardPartIn').oninput=()=>{entryMode='card';cashNote=false;syncAutoFields();updatePreview()};
+$('noteChips').onclick=e=>{const n=e.target.dataset.note;if(!n)return;entryMode='cash';cashNote=n!=='exact';cashManual=true;$('received').value=n==='exact'?cartTotal().toFixed(2):n;syncAutoFields();updatePreview()};
+$('received').oninput=()=>{entryMode='cash';cashManual=true;cashNote=false;syncAutoFields();updatePreview()};
+$('cardPartIn').oninput=()=>{entryMode='card';cardManual=true;cashNote=false;syncAutoFields();updatePreview()};
 function receiptSettings(){return (window.CNG_LIVE&&CNG_LIVE.receiptSettings)?CNG_LIVE.receiptSettings():undefined}
 function showReceiptPreview(){
  if(!currentOrder)return;
@@ -1069,7 +1072,7 @@ function sendPrintInside(){
 }
 function clearSaleToNewOrder(){
  rcClearTimers();receiptSubmitting=false;$('rcPopBack').classList.remove('on');
- cart={};currentOrder=null;cashNote=false;entryMode='cash';splitEntry='cash';
+ cart={};currentOrder=null;cashNote=false;entryMode='cash';splitEntry='cash';cardManual=false;cashManual=false;cardManual=false;cashManual=false;
  ['received','cardPartIn','splitCash','splitCard'].forEach(id=>$(id).value='');
  renderProducts();renderCart();show('saleScreen');$('cartBar').style.display='flex';
 }
@@ -1162,9 +1165,8 @@ $('splitBtn').onclick=()=>{
    cashPart:Q.round2(total-k),cardPart:k,cashTendered:c});
   if(res.ok){if(receiptSubmitting)return;receiptSubmitting=true;submitOrder(res);return}
  }
- if(entryMode==='card'&&k>0&&k<total)$('splitCard').value=k.toFixed(2);
- if(c>0)$('splitCash').value=c.toFixed(2);
- updateSplit();show('splitScreen');
+ updatePreview('split-invalid');
+ const miss=(k>0&&k<total)?$('received'):$('cardPartIn');miss.focus();
 };
 $('splitBack').onclick=()=>show('paymentScreen');
 $('splitPayBtn').onclick=()=>{
@@ -1242,7 +1244,7 @@ $('reprintBtn').onclick=()=>{
  const r=receiver.reprint(currentOrder.idempotencyKey);
  $('receiptPreview').innerHTML=r.receiptHTML;renderStatus(currentOrder.status);
 };
-$('clearBtn').onclick=()=>{cart={};cashNote=false;entryMode='cash';splitEntry='cash';['received','cardPartIn','splitCash','splitCard'].forEach(id=>$(id).value='');renderProducts();renderCart();show('saleScreen')};
+$('clearBtn').onclick=()=>{cart={};cashNote=false;entryMode='cash';splitEntry='cash';cardManual=false;cashManual=false;cardManual=false;cashManual=false;['received','cardPartIn','splitCash','splitCard'].forEach(id=>$(id).value='');renderProducts();renderCart();show('saleScreen')};
 $('newOrderBtn').onclick=clearSaleToNewOrder;
 if($('netToggle'))$('netToggle').onclick=e=>{queue.online=!queue.online;e.target.textContent='Internet: '+(queue.online?'ON':'OFF');e.target.classList.toggle('off',!queue.online)};
 if($('printerToggle'))$('printerToggle').onclick=e=>{receiver.printerOnline=!receiver.printerOnline;e.target.textContent='Printer: '+(receiver.printerOnline?'ON':'OFF');e.target.classList.toggle('off',!receiver.printerOnline)};
@@ -1289,7 +1291,7 @@ if(demoScreen&&demoScreen!=='login'&&demoScreen!=='pair'){
 window.CNG_UI={
  getUser:()=>currentUser,setUser:u=>{currentUser=u;renderDrawer()},
  getLang:()=>lang,setLang:l=>{lang=l;applyLang()},
- getCart:()=>cart,setCart:c=>{cart=c||{};cashNote=false;entryMode='cash';splitEntry='cash';['received','cardPartIn','splitCash','splitCard'].forEach(id=>$(id).value='');renderProducts();renderCart()},
+ getCart:()=>cart,setCart:c=>{cart=c||{};cashNote=false;entryMode='cash';splitEntry='cash';cardManual=false;cashManual=false;cardManual=false;cashManual=false;['received','cardPartIn','splitCash','splitCard'].forEach(id=>$(id).value='');renderProducts();renderCart()},
  cartItems,cartTotal,products,catImgs,show,enterApp,logout,closeApp,liveStatus,
  getOrder:()=>currentOrder,setCurrentOrder:o=>{currentOrder=o;showReceiptPreview()},
  goSale:()=>{show('saleScreen');$('cartBar').style.display='flex'},

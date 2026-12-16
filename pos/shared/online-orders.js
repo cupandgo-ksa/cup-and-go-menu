@@ -627,6 +627,22 @@
     if (age > ACK_FRESH_MS || age < -5 * 60 * 1000) return null;
     return { handledBy: str(by, 80) || 'Cashier', statusAt: now };
   }
+  /* Auto-cancel (Mohammed 2026-12-17): an order still 'new'
+     (not Accepted/preparing) 15 minutes after placement is
+     cancelled as shop busy. Pure decision only; computer caller
+     CAS-patches expect 'new', so a just-Accepted order can never
+     be cancelled by a race. History stays, no sale/money booked. */
+  var AUTO_CANCEL_MS = 15 * 60 * 1000;
+  function autoCancelPatch(o, now, by) {
+    if (!o || normStatus(o.status) !== 'new') return null;
+    if (o.acceptedAt || o.sentToDriver || o.staleFinished || o.cloudGone) return null;
+    now = Number(now) || Date.now();
+    var ts = Number(o.ts || o.timestamp || o.id) || 0;
+    if (!ts || now - ts < AUTO_CANCEL_MS) return null;
+    var p = statusPatch(o, 'cancelled', by, now, 'shop_busy');
+    p.sentToDriver = false;
+    return p;
+  }
   function guardedStatusPatch(o, to, by, now, reasonCode, device) {
     if (!o || !canTransition(displayStatus(o), to, { device: device,
       fulfillment: o.fulfillment, sentToDriver: !!o.sentToDriver }))
@@ -800,6 +816,7 @@
     sortReceipts: sortReceipts, dayBreakdown: dayBreakdown,
     statusPatch: statusPatch, guardedStatusPatch: guardedStatusPatch,
     ackPatch: ackPatch, ACK_FRESH_MS: ACK_FRESH_MS,
+    autoCancelPatch: autoCancelPatch, AUTO_CANCEL_MS: AUTO_CANCEL_MS,
     noteTranslateLangs: noteTranslateLangs,
     ooNoteTranslateLangs: noteTranslateLangs,
     cleanDialectNote: cleanDialectNote,
