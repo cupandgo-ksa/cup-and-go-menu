@@ -14,7 +14,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'cng-pos-pwa-v1.0.122-splitfields';
+var CACHE_VERSION = 'cng-pos-pwa-v1.0.123-mobilerestore';
 
 var APP_SHELL = [
   './',

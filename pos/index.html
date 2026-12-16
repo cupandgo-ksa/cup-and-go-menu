@@ -71,9 +71,9 @@ select,input{width:100%;border:1.5px solid #e2ccd2;background:#fff;border-radius
 .payBtn.cash{background:linear-gradient(140deg,#1d9a5f,#0d5c37)}
 .payBtn.card{background:linear-gradient(140deg,#1c63d8,#0d3d8f)}
 .actionRow{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:9px;margin-top:10px}
-.actionBtn{height:54px;border-radius:15px;display:flex;align-items:center;justify-content:center;gap:6px;padding:0 3px;font-weight:900;font-size:13.5px;overflow:hidden}
-.actionBtn svg{width:19px;height:19px;flex:0 0 auto}
-.actionBtn span{overflow:hidden;text-overflow:ellipsis}
+.actionBtn{height:54px;border-radius:15px;display:flex;align-items:center;justify-content:center;gap:4px;padding:0 2px;font-weight:900;font-size:12.5px;overflow:hidden;white-space:nowrap}
+.actionBtn svg{width:17px;height:17px;flex:0 0 auto}
+.actionBtn span{white-space:nowrap}
 .actionBtn.split{background:linear-gradient(140deg,#8c1730,#5c0d1d);border:1.5px solid #c9a227;color:#fff;box-shadow:0 8px 18px rgba(122,18,38,.24)}
 .actionBtn.delivery{background:#fff;border:1.5px solid #7a1226;color:#7a1226}
 .actionBtn.print{background:#fff;border:1.5px dashed #b8862e;color:#7a5a00}
@@ -492,6 +492,7 @@ body.demo #posIntro .pos-intro-name,body.demo #posIntro .pos-system-name,body.de
  <div class="pageCard"><p class="muted" id="sectorDesc"></p><div id="sectorBody"></div></div>
 </section>
 </main>
+<div id="posToastM" style="position:fixed;left:50%;bottom:96px;transform:translateX(-50%) translateY(16px);background:#2b0d16;color:#fff;padding:10px 18px;border-radius:999px;font-weight:800;font-size:14px;opacity:0;pointer-events:none;transition:.25s;z-index:999;box-shadow:0 10px 24px rgba(0,0,0,.3)"></div>
 <button class="cartbar" id="cartBar" style="display:none">
  <span><span id="cartCount">0 items</span><small data-i18n="tapPayment">Tap for payment</small></span>
  <span class="total" id="cartTotal">SAR 0.00</span>
@@ -891,6 +892,7 @@ function friendlyStatus(o){
 /* Tap feedback (Mohammed 2026-12-15 21:54): every Retry/Reprint tap
    must visibly answer at once — spinner + Sending…, disabled so it can
    never double-send, then green tick Sent/Printed or red reason. */
+function toastM(msg){const el=$('posToastM');if(!el)return;el.textContent=msg;el.style.opacity='1';el.style.transform='translateX(-50%) translateY(0)';clearTimeout(el._t);el._t=setTimeout(()=>{el.style.opacity='0';el.style.transform='translateX(-50%) translateY(16px)'},2200)}
 function btnFeedback(btn,run){
  if(!btn||btn.disabled||btn.dataset.busy)return Promise.resolve(false);
  const orig=btn.innerHTML;btn.dataset.busy='1';btn.disabled=true;
@@ -1128,7 +1130,7 @@ function finalize(action){
  const res=Q.resolvePaymentAction({action,total:cartTotal(),cashEntered:amt('received'),
   cardEntered:amt('cardPartIn'),entry:entryMode,cashNote});
  if(!res.ok){updatePreview(res.error);return}
- receiptSubmitting=true;submitOrder(res);
+ receiptSubmitting=true;toastM(action==='Print'?(lang==='ar'?'جارٍ الطباعة…':'Printing…'):(lang==='ar'?'جارٍ الإرسال…':'Sending…'));submitOrder(res);
 }
 $('cashBtn').onclick=()=>finalize('Cash');
 $('cardBtn').onclick=()=>finalize('Card');
@@ -1158,17 +1160,13 @@ $('splitCash').oninput=()=>{updateSplit()};
 $('splitCard').oninput=()=>{updateSplit()};
 function hideSplitCard(){$('cardPartWrap').style.display='none'}
 $('splitBtn').onclick=()=>{
- if($('cardPartWrap').style.display==='none'){$('cardPartWrap').style.display='';$('cardPartIn').value='';cardManual=false;entryMode='card';$('cardPartIn').focus();return}
+ /* Mobile original flow (restored 2026-12-17): Split opens its own
+    Split Pay page, exactly as before — not the computer inline fields. */
  const total=cartTotal(),c=amt('received'),k=amt('cardPartIn');
- /* Home split (Mohammed 2026-12-16 23:17): card + cash already
-    entered on this screen -> Split pays directly, no new page. */
- if(k>0&&k<total&&c>=Q.round2(total-k)){
-  const res=Q.resolvePaymentAction({action:'Split',total,
-   cashPart:Q.round2(total-k),cardPart:k,cashTendered:c});
-  if(res.ok){if(receiptSubmitting)return;receiptSubmitting=true;submitOrder(res);return}
- }
- updatePreview('split-invalid');
- const miss=(k>0&&k<total)?$('received'):$('cardPartIn');miss.focus();
+ if(k>0&&k<total)$('splitCard').value=k.toFixed(2);
+ else if(c>0&&c<total)$('splitCard').value=Q.round2(total-c).toFixed(2);
+ if(c>0)$('splitCash').value=c.toFixed(2);
+ renderCart();updateSplit();toastM(t('splitPay'));show('splitScreen');$('cartBar').style.display='none';
 };
 $('splitBack').onclick=()=>show('paymentScreen');
 $('splitPayBtn').onclick=()=>{
@@ -1177,7 +1175,7 @@ $('splitPayBtn').onclick=()=>{
   cashPart:k>0?Q.round2(total-k):undefined,cardPart:k||undefined,
   cashTendered:c||undefined});
  if(!res.ok){updateSplit(res.error);return}
- if(receiptSubmitting)return;receiptSubmitting=true;submitOrder(res);
+ if(receiptSubmitting)return;receiptSubmitting=true;toastM(lang==='ar'?'جارٍ الإرسال…':'Sending…');submitOrder(res);
 };
 function statusModel(status){
  const steps=[
@@ -1246,7 +1244,7 @@ $('reprintBtn').onclick=()=>{
  const r=receiver.reprint(currentOrder.idempotencyKey);
  $('receiptPreview').innerHTML=r.receiptHTML;renderStatus(currentOrder.status);
 };
-$('clearBtn').onclick=()=>{cart={};cashNote=false;entryMode='cash';splitEntry='cash';cardManual=false;cashManual=false;cardManual=false;cashManual=false;['received','cardPartIn','splitCash','splitCard'].forEach(id=>$(id).value='');hideSplitCard();renderProducts();renderCart();show('saleScreen')};
+$('clearBtn').onclick=()=>{cart={};cashNote=false;entryMode='cash';splitEntry='cash';cardManual=false;cashManual=false;receiptSubmitting=false;['received','cardPartIn','splitCash','splitCard'].forEach(id=>$(id).value='');hideSplitCard();renderProducts();renderCart();show('saleScreen');$('cartBar').style.display='flex';toastM(t('clearedBtn'))};
 $('newOrderBtn').onclick=clearSaleToNewOrder;
 if($('netToggle'))$('netToggle').onclick=e=>{queue.online=!queue.online;e.target.textContent='Internet: '+(queue.online?'ON':'OFF');e.target.classList.toggle('off',!queue.online)};
 if($('printerToggle'))$('printerToggle').onclick=e=>{receiver.printerOnline=!receiver.printerOnline;e.target.textContent='Printer: '+(receiver.printerOnline?'ON':'OFF');e.target.classList.toggle('off',!receiver.printerOnline)};

@@ -270,11 +270,18 @@
     const when = new Date(sale.ts || Date.now());
     const fmt = x => x.toLocaleDateString('en-GB') + ' ' +
       x.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
+    const items = (sale.items || []).map(i => {
+      const qty = Number(i.qty) || 1;
+      const price = Number(i.price) || 0;
+      const opt = i.options && i.options.length ? ' (' + i.options.join(' + ') + ')' : '';
+      return '- ' + (i.name || 'Item') + opt + ' x' + qty + ' @ ' + money(price) + ' = ' + money(price * qty) + ' SAR';
+    });
     return 'Cup and Go\n' +
       'Simplified Tax Invoice\n' +
       'Invoice No: ' + (sale.invoice == null ? '-' : sale.invoice) + '\n' +
       (sale.ticketNo ? 'Ticket No: ' + sale.ticketNo + '\n' : '') +
       'Date: ' + fmt(when) + '\n' +
+      (items.length ? 'Items:\n' + items.join('\n') + '\n' : '') +
       'Total Taxable Amount: ' + money(total) + ' SAR\n' +
       'Total Amount Due: ' + money(total) + ' SAR';
   }
@@ -340,7 +347,7 @@
       const amt = isCredit ? -Math.abs(i.price * i.qty) : i.price * i.qty;
       if (!cleanReceipt) return '<tr><td>' + esc(p.name) + (p.options.length ? '<br><span style="font-size:11px">\u21b3 ' + esc(p.options.join(' + ')) + '</span>' : '') + '</td><td>' + money(i.price) + '</td><td>' + i.qty + '</td><td>' + money(amt) + '</td></tr>';
       const fs = p.name.length > 30 ? 10.5 : p.name.length > 24 ? 12 : 13.5;
-      return '<tr><td style="text-align:left;width:12%;font-size:13px;font-weight:900">' + i.qty + 'x</td><td style="text-align:left;white-space:nowrap;font-size:' + fs + 'px">' + esc(p.name) + (p.options.length ? '<br><span style="font-size:11px;white-space:normal">\u21b3 ' + esc(p.options.join(' + ')) + '</span>' : '') + '</td><td style="text-align:right;font-size:13px;font-weight:900">' + money(amt) + '</td></tr>'; }).join('');
+      return '<tr><td style="text-align:left;width:12%;font-size:13px;font-weight:900">' + i.qty + 'x</td><td style="text-align:left;white-space:normal;overflow-wrap:anywhere;line-height:1.25;font-size:' + fs + 'px">' + esc(p.name) + (p.options.length ? '<br><span style="font-size:11px;white-space:normal">\u21b3 ' + esc(p.options.join(' + ')) + '</span>' : '') + '</td><td style="text-align:right;font-size:13px;font-weight:900;white-space:nowrap;padding-right:2px">' + money(amt) + '</td></tr>'; }).join('');
     const d = new Date(s.ts);
     const fmt = x => x.toLocaleDateString('en-GB') + ' ' + x.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
     const modeLabel = isCredit ? 'CREDIT NOTE' : isRejected ? 'REJECTED' : isPickup ? 'PICKUP' : isDelivery ? 'DELIVERY' : 'SHOP';
@@ -439,8 +446,8 @@
            (Mohammed 2026-12-16 20:39). */
         + '<div style="text-align:center;font-size:18px;font-weight:900;line-height:1.6;margin-top:6px;padding:4px 2px 5px;border-top:1px dashed #999">Thank You <span dir="rtl">شكراً لكم</span></div></div>';
     }
-    return '<div class="rcpt">'
-      + (cleanReceipt ? '<div style="text-align:center;line-height:0;padding-top:2mm"><img src="' + SHOP_LOGO + '" alt="Cup and Go" style="width:10mm;height:auto"></div>' : '')
+    return '<div class="rcpt" style="box-sizing:border-box;width:100%;max-width:72mm;margin:0 auto;padding:0 2mm 5mm;overflow:hidden">'
+      + (cleanReceipt ? '<div style="text-align:center;line-height:0;padding-top:2mm"><img src="' + SHOP_LOGO + '" alt="Cup and Go" style="width:14mm;height:auto"></div>' : '')
       + '<h3 style="text-transform:none">' + esc(rs.name) + '</h3>'
       + (rs.legalNameAr ? '<div class="c" dir="rtl">' + esc(rs.legalNameAr) + '</div>' : '')
       + ((rs.address || rs.phone) ? '<div class="c">' + esc(rs.address) + (rs.address && rs.phone ? '<br>' : '') + esc(rs.phone) + '</div>' : '')
@@ -466,7 +473,7 @@
       + (cleanReceipt && s.customerNote ? '<div style="margin:4px 0"><b>Order note</b><br>' + esc(s.customerNote) + '</div>' : '')
       + '<hr>'
       + (cleanReceipt
-        ? '<table class="ritems"><tr><th style="text-align:left;width:12%">Qty</th><th style="text-align:left">Items</th><th style="text-align:right;white-space:nowrap">Price (SAR)</th></tr>'
+        ? '<table class="ritems" style="width:100%;table-layout:fixed;border-collapse:collapse"><colgroup><col style="width:12%"><col style="width:63%"><col style="width:25%"></colgroup><tr><th style="text-align:left">Qty</th><th style="text-align:left">Items</th><th style="text-align:right;white-space:nowrap;padding-right:2px">Price (SAR)</th></tr>'
         : '<table class="ritems"><tr><th>Name الاسم</th><th>Price السعر</th><th>Qty الكمية</th><th>Amount المبلغ</th></tr>') + rows + '</table>'
       + (s.discount ? '<div class="r"><span>Discount الخصم</span><span>-' + money(Math.abs(s.discount)) + '</span></div>' : '')
       + (s.deliveryCharge ? '<div class="r"><span>Delivery Charge رسوم التوصيل</span><span>' + money(s.deliveryCharge) + '</span></div>' : '')
