@@ -2771,7 +2771,10 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
             form.style.display = 'block'; list.innerHTML = ''; let totalAmt = 0;
             cart.forEach((c, idx) => {
                 totalAmt += c.price * c.qty; let noteHtml = c.note ? `<div style="font-size:11px;color:var(--orange);margin-top:5px;"><span class="cng-note-ico">${cngIcon('pencil')}</span> ${c.note}</div>` : '';
-                list.innerHTML += `<div class="cart-item premium-cart-row"><div class="cart-row-top"><div class="cart-row-name">${cngCartItemName(c)}${(c.flavour&&typeof window.cngFlavourChipHtml==='function')?window.cngFlavourChipHtml(c.flavour):''}${(c.size&&typeof window.cngSizeName==='function')?' <span class="cng-cart-size">— '+window.cngSizeName(c.size)+'</span>':''}</div><div class="cart-row-price">${(c.price * c.qty).toFixed(2)} ﷼</div></div><div class="cart-row-controls"><button onclick="changeCartQty(${idx},-1)">−</button><b>${c.qty}</b><button onclick="changeCartQty(${idx},1)">+</button><button class="cart-remove" onclick="removeCartItem(${idx})" aria-label="${isArabic?'إزالة':'Remove'}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px"><path d="M4 7h16"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/><path d="M6.5 7l.8 12a2 2 0 0 0 2 1.8h5.4a2 2 0 0 0 2-1.8l.8-12"/><path d="M10 11.5v5"/><path d="M14 11.5v5"/></svg></button></div>${noteHtml}</div>`;
+                const _cngProd=(typeof menuProducts!=='undefined'&&Array.isArray(menuProducts))?menuProducts.find(x=>String(x.id)===String(c.id)):null;
+                const _cngPhoto=String(c.icon||(_cngProd&&_cngProd.icon)||'');
+                const _cngPhotoHtml=(_cngPhoto.length>15)?`<img class="cng-cart-photo" src="${_cngPhoto.replace(/"/g,'&quot;')}" alt="" loading="lazy" decoding="async" onerror="this.remove()">`:'';
+                list.innerHTML += `<div class="cart-item premium-cart-row cng-cart-with-photo">${_cngPhotoHtml}<div class="cng-cart-main"><div class="cart-row-top"><div class="cart-row-name">${cngCartItemName(c)}${(c.flavour&&typeof window.cngFlavourChipHtml==='function')?window.cngFlavourChipHtml(c.flavour):''}${(c.size&&typeof window.cngSizeName==='function')?' <span class="cng-cart-size">— '+window.cngSizeName(c.size)+'</span>':''}</div><div class="cart-row-price">${(c.price * c.qty).toFixed(2)} ﷼</div></div><div class="cart-row-controls"><button onclick="changeCartQty(${idx},-1)">−</button><b>${c.qty}</b><button onclick="changeCartQty(${idx},1)">+</button><button class="cart-remove" onclick="removeCartItem(${idx})" aria-label="${isArabic?'إزالة':'Remove'}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px"><path d="M4 7h16"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/><path d="M6.5 7l.8 12a2 2 0 0 0 2 1.8h5.4a2 2 0 0 0 2-1.8l.8-12"/><path d="M10 11.5v5"/><path d="M14 11.5v5"/></svg></button></div>${noteHtml}</div></div>`;
             });
             const totalQty = cart.reduce((sum, item) => sum + (Number(item.qty) || 0), 0);
             const _cngOff=(typeof window.cngComputeOffer==='function')?window.cngComputeOffer(totalAmt,(typeof window.cngCurrentFulfillment==='function')?window.cngCurrentFulfillment():'delivery'):{subtotal:totalAmt,discount:0,delivery:0,total:totalAmt};
@@ -10774,6 +10777,11 @@ html[dir="rtl"] #cngBackToCart .cng-back-chev{transform:scaleX(-1)}
 #cngGoCheckout{display:flex;align-items:center;justify-content:center;gap:10px}
 #cngGoCheckout:disabled{opacity:.92;cursor:wait}
 @media(prefers-reduced-motion:reduce){.cng-three-dots i{animation:none;opacity:.8}}
+.cng-cart-with-photo{display:flex;gap:12px;align-items:stretch}
+.cng-cart-photo{width:84px;height:84px;flex:none;object-fit:cover;border-radius:14px;border:1px solid rgba(120,51,68,.18)}
+.cng-cart-main{flex:1;min-width:0}
+@media(max-width:340px){.cng-cart-photo{width:64px;height:64px}}
+
 </style>
 <script id="cng-cart-checkout-flow-js">
 (function(){
