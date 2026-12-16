@@ -3214,7 +3214,7 @@ var diff = targetTime - Date.now();
                 held.filter(o => cngOrderBelongsToThisCustomer(o,myPhone))
                     .sort((a,b)=>Number(b.timestamp||b.id||0)-Number(a.timestamp||a.id||0))
                     .some(o => triggerStatusPopup(o));
-                held.filter(o => cngOrderBelongsToThisCustomer(o,myPhone) && String(o.status||'').toLowerCase() === 'cancelled' && cngRejectReason(o)).forEach(o => triggerRejectNotification(o));
+                held.filter(o => cngOrderBelongsToThisCustomer(o,myPhone) && String(o.status||'').toLowerCase() === 'cancelled').forEach(o => triggerRejectNotification(o));
             });
         }
         function cngRejectReason(o){
@@ -3279,6 +3279,7 @@ var diff = targetTime - Date.now();
             if(window.__cngRejectPending[String(o.id)])return;
             window.__cngRejectPending[String(o.id)]=true;
             try{if(window.__cngStatusPopup&&String(window.__cngStatusPopup.orderId)===String(o.id))closeReadyPopup();}catch(e){}
+            try{if(typeof window.closeModal==='function')window.closeModal('orderSuccessModal');}catch(e){}
             var reason=cngRejectReason(o);
             var msg=isArabic?('تم رفض طلبك #'+o.id+(reason?(' — '+reason):''))
                             :('Your order #'+o.id+' was rejected'+(reason?(' — '+reason):''));
@@ -7829,7 +7830,9 @@ if(cngReceivedAsked(o))return;
     var _seen=rejSeenList();
     var rej=orders.filter(function(o){
       if(String(o.status||'').toLowerCase()!=='cancelled') return false;
-      if(!(o.rejectReason||/\|reject:[a-z_]+$/.test(String(o.handledBy||'')))) return false;
+      /* Mohammed 2026-12-16 21:00: PICKUP cancel too — a shop-cancelled
+         pickup may carry no rejectReason; it still gets the same
+         one-glass rejected popup as delivery (reason text optional). */
       var _k=String(o.id);
       var _showing=(_k===rejShowingId&&typeof trackIsOpen==='function'&&trackIsOpen());
       if(!_showing&&_seen.indexOf(_k)!==-1) return false;
@@ -8097,8 +8100,10 @@ if(cngReceivedAsked(o))return;
       frameEl.style.setProperty('box-shadow','none','important');
       frameEl.style.setProperty('backdrop-filter','none','important');
       frameEl.style.setProperty('-webkit-backdrop-filter','none','important');
+      frameEl.style.setProperty('outline','none','important');
+      frameEl.style.setProperty('border-radius','0','important');
     }else{
-      ['background','border','box-shadow','backdrop-filter','-webkit-backdrop-filter'].forEach(function(k){frameEl.style.removeProperty(k);});
+      ['background','border','box-shadow','backdrop-filter','-webkit-backdrop-filter','outline','border-radius'].forEach(function(k){frameEl.style.removeProperty(k);});
     }
     _setD($('cngTrackReassureRow'),(state==='ontheway'?'':'none'));
     var titleEl=$('cngTrackTitle'), subEl=$('cngTrackSub');
