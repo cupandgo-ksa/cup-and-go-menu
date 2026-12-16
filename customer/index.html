@@ -10066,6 +10066,196 @@ body.cng-pop-open .led-text{animation-play-state:paused!important}
 body.cng-pop-open .cng-img-loading::after{animation-play-state:paused!important}
 .item-card{content-visibility:auto;contain-intrinsic-size:auto 220px}
 </style>
+<style id="cng-back-nav-css">
+/* Back navigation (Mohammed 2026-12-16, sample approved): inner page
+   back = previous page, never exit; exit only from Home on double
+   back. iPhone Home-Screen shortcut has no Apple back button, so a
+   small round glass arrow shows there on inner pages only. */
+#cngBackArrow{position:fixed;top:calc(env(safe-area-inset-top,0px) + 96px);inset-inline-start:12px;z-index:900;
+  width:40px;height:40px;border-radius:50%;display:none;align-items:center;justify-content:center;
+  background:linear-gradient(155deg,rgba(255,255,255,.88),rgba(255,244,246,.62));
+  border:1px solid rgba(255,255,255,.9);outline:1px solid rgba(201,162,39,.38);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.95),0 8px 20px rgba(90,7,22,.18);
+  color:#783344;cursor:pointer;padding:0;-webkit-tap-highlight-color:transparent}
+#cngBackArrow.show{display:flex}
+#cngBackArrow:active{transform:scale(.92)}
+#cngBackArrow svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+html[dir="rtl"] #cngBackArrow svg{transform:scaleX(-1)}
+#cngBackExitToast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 104px);z-index:1200;
+  transform:translate(-50%,16px);opacity:0;pointer-events:none;transition:opacity .25s ease,transform .25s ease;
+  background:rgba(42,30,34,.94);color:#fff;border:1px solid rgba(229,193,88,.45);border-radius:999px;
+  padding:11px 20px;font-size:14px;font-weight:800;white-space:nowrap;box-shadow:0 12px 32px rgba(0,0,0,.35)}
+#cngBackExitToast.show{opacity:1;transform:translate(-50%,0)}
+</style>
+<script id="cng-back-nav-js">
+(function(){
+  /* One trap history entry stays on top. A phone back press pops it and
+     popstate decides what "back" means right now: close the open popup,
+     else go to the previous page, else (Home, nothing behind) first
+     press warns, second press within 2s leaves. The trap is re-pushed
+     after every handled press, so back can never dump the customer out
+     from an inner page. */
+  var PRIO={appDialogModal:95,cngBlockedModal:94,cngOrderTick:90,orderSuccessModal:88,
+    readyPopup:85,cngExtraTimePopup:80,cngReceivedModal:78,cngDeliveryOffModal:75,
+    cngClosedModal:70,cngTrackModal:65,welcomePromoModal:60,cngInstallIosModal:55,
+    cngInstallAndroidModal:55,cngCustomerPopup:50,hdProductImageModal:45,
+    cngReceiptModal:42,orderHistoryModal:40,notifModal:40,cngProductDetailsModal:40,
+    cngCustomerChatModal:40,itemSheet:35,cngAssistantOverlay:30};
+  var tabStack=[],backNav=false,armedUntil=0,exiting=false,toastTimer=null;
+  function currentTab(){
+    var a=document.querySelector('.tab-content.active');
+    return a&&a.id?a.id.replace(/^tab-/,''):'home';
+  }
+  function navBtn(tab){return document.querySelector('.bottom-nav .nav-item[data-tab="'+tab+'"]');}
+  function isVis(el){
+    if(!el||el.hidden||el.classList.contains('cng-pop-held'))return false;
+    if(el.classList.contains('co-map-dialog'))return !el.hidden;
+    if(el.id==='readyPopup'||el.id==='cngOrderTick'||el.id==='cngExtraTimePopup'||el.id==='cngAssistantOverlay')
+      return el.classList.contains('show');
+    if(el.id==='itemSheet')return el.classList.contains('open');
+    if(el.id==='cngCustomerPopup')return !el.hidden;
+    if(el.classList&&el.classList.contains('modal'))
+      return el.classList.contains('open')||el.style.display==='flex';
+    return false;
+  }
+  function visiblePopups(){
+    var out=[],seen={};
+    document.querySelectorAll('.modal,#readyPopup,#cngOrderTick,#cngExtraTimePopup,#cngCustomerPopup,#itemSheet,#cngAssistantOverlay,.co-map-dialog')
+      .forEach(function(el){if(el.id&&!seen[el.id]&&isVis(el)){seen[el.id]=1;out.push(el);}});
+    out.sort(function(a,b){return (PRIO[b.id]||44)-(PRIO[a.id]||44);});
+    return out;
+  }
+  function closeTopPopup(){
+    var top=visiblePopups()[0];
+    if(!top)return false;
+    try{
+      if(top.classList.contains('co-map-dialog')){var c=document.getElementById('coMapClose');if(c)c.click();else top.hidden=true;}
+      else if(top.id==='readyPopup'){if(typeof window.closeReadyPopup==='function')window.closeReadyPopup();else top.classList.remove('show');}
+      else if(top.id==='cngOrderTick'){var ok=document.getElementById('cngTickCloseBtn');if(ok)ok.click();else top.classList.remove('show');}
+      else if(top.id==='cngExtraTimePopup'){var b=top.querySelector('button');if(b)b.click();else top.classList.remove('show');}
+      else if(top.id==='cngCustomerPopup'){if(typeof window.cngCloseCustomerPopup==='function')window.cngCloseCustomerPopup();else top.hidden=true;}
+      else if(top.id==='itemSheet'){if(typeof window.closeItemSheet==='function')window.closeItemSheet();else top.classList.remove('open');}
+      else if(top.id==='cngAssistantOverlay'){var x=document.getElementById('cngAssistantClose');if(x)x.click();else top.classList.remove('show');}
+      else if(typeof window.closeModal==='function')window.closeModal(top.id);
+      else{top.classList.remove('open');top.style.display='none';}
+    }catch(e){}
+    return true;
+  }
+  function pushTrap(){
+    try{history.pushState({cngBackTrap:1},'',location.href);}catch(e){}
+  }
+  function toastEl(){
+    var t=document.getElementById('cngBackExitToast');
+    if(!t){
+      t=document.createElement('div');t.id='cngBackExitToast';
+      t.className='notranslate';t.setAttribute('translate','no');
+      t.setAttribute('role','status');document.body.appendChild(t);
+    }
+    return t;
+  }
+  function showExitToast(){
+    var ar=false;
+    try{ar=(typeof isArabic!=='undefined')?!!isArabic:document.documentElement.lang==='ar';}catch(e){}
+    var t=toastEl();
+    t.textContent=ar?'اضغط مرة أخرى للخروج':'Press back again to exit';
+    t.dir=ar?'rtl':'ltr';
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer=setTimeout(function(){t.classList.remove('show');},2000);
+  }
+  function hideExitToast(){var t=document.getElementById('cngBackExitToast');if(t)t.classList.remove('show');}
+  /* iPhone shortcut only: Apple gives it no back button or swipe. */
+  var iosStandalone=false;
+  try{
+    var ua=navigator.userAgent||'';
+    var ios=/iPhone|iPad|iPod/.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+    var standalone=window.navigator.standalone===true||
+      (window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches);
+    iosStandalone=ios&&standalone;
+  }catch(e){}
+  var arrow=null;
+  function syncArrow(){
+    if(!iosStandalone)return;
+    if(!arrow){
+      arrow=document.createElement('button');
+      arrow.id='cngBackArrow';arrow.type='button';
+      arrow.className='notranslate';arrow.setAttribute('translate','no');
+      arrow.setAttribute('aria-label','Back');
+      arrow.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 L8 12 L15 19"/></svg>';
+      arrow.addEventListener('click',function(){handleBack(false);});
+      document.body.appendChild(arrow);
+    }
+    var show=currentTab()!=='home'&&visiblePopups().length===0;
+    if(arrow.classList.contains('show')!==show)arrow.classList.toggle('show',show);
+  }
+  function handleBack(fromSystem){
+    if(closeTopPopup()){
+      armedUntil=0;hideExitToast();
+      if(fromSystem)pushTrap();
+      setTimeout(syncArrow,380);
+      return;
+    }
+    var cur=currentTab();
+    if(cur!=='home'||tabStack.length){
+      var target=null;
+      while(tabStack.length){
+        var t=tabStack.pop();
+        if(t&&t!==cur){target=t;break;}
+      }
+      if(!target)target='home';
+      armedUntil=0;hideExitToast();
+      backNav=true;
+      try{window.switchTab(target,navBtn(target));}catch(e){}
+      backNav=false;
+      if(fromSystem)pushTrap();
+      syncArrow();
+      return;
+    }
+    /* Home, nothing behind: double back to leave. */
+    if(!fromSystem)return;
+    if(Date.now()<armedUntil){
+      exiting=true;armedUntil=0;hideExitToast();
+      try{history.back();}catch(e){}
+      return;
+    }
+    armedUntil=Date.now()+2000;
+    showExitToast();
+    pushTrap();
+  }
+  /* Remember the page we came from on every real tab change. */
+  var origSwitch=window.switchTab;
+  if(typeof origSwitch==='function'){
+    window.switchTab=function(tab,btn){
+      var before=currentTab();
+      var r=origSwitch.apply(this,arguments);
+      var after=currentTab();
+      if(!backNav&&before!==after&&tabStack[tabStack.length-1]!==before){
+        tabStack.push(before);
+        if(tabStack.length>30)tabStack=tabStack.slice(-30);
+      }
+      syncArrow();
+      return r;
+    };
+  }
+  if(currentTab()!=='home')tabStack=['home'];
+  try{history.replaceState({cngBackRoot:1},'',location.href);}catch(e){}
+  pushTrap();
+  window.addEventListener('popstate',function(){
+    if(exiting){try{history.back();}catch(e){}return;}
+    handleBack(true);
+  });
+  window.addEventListener('pageshow',function(e){
+    if(e&&e.persisted){exiting=false;armedUntil=0;hideExitToast();syncArrow();}
+  });
+  try{
+    new MutationObserver(function(){syncArrow();})
+      .observe(document.body,{attributes:true,attributeFilter:['class']});
+  }catch(e){}
+  if(iosStandalone)setInterval(function(){if(!document.hidden)syncArrow();},1000);
+  syncArrow();
+  window.cngBackHandle=handleBack; /* test hook */
+})();
+</script>
 </body>
 </html>
 
