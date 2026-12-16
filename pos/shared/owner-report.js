@@ -165,6 +165,17 @@
     const final = r.totalCash == null ? cash + additions : n('totalCash');
     return { expenses, cash, additions, final };
   }
+  /* Mohammed 2026-12-16: monthly daily line = day number only,
+     Card + Cash + Total. Cash is the cash-sales portion
+     (Total - Card) so Card+Cash=Total exactly; expenses are
+     deducted below in CASH IN HAND, not in the daily Cash. */
+  function dailyLine(r) {
+    const d = stepData(r);
+    const total = round2((Number(r.sale) || 0) + d.additions);
+    const card = round2(Number(r.atm) || 0);
+    return { day: Number(String(r.date).slice(8, 10)) || 0,
+      card, cash: round2(total - card), total };
+  }
   function monthClosing(rows) {
     rows = rowsOf(rows);
     const sum = k => rows.reduce((a, r) => a + Number(r[k] || 0), 0);
@@ -258,7 +269,13 @@
       esc(month) + ' · ' + rows.length + ' saved days<br>' +
       esc(reportRange(rows)) + '</div>' +
       '<hr style="border:0;border-top:3px double #000;margin:6px 0;">' +
-      rows.map(r => line(r.date, stepData(r).final)).join('') +
+      '<div style="display:grid;grid-template-columns:8mm 1fr 1fr 1fr;gap:1mm;font-size:11px;font-weight:900;padding:2px 0;border-bottom:1px solid #000;"><span>Day</span><span style="text-align:right;">Card</span><span style="text-align:right;">Cash</span><span style="text-align:right;">Total</span></div>' +
+      rows.map(r => { const d = dailyLine(r);
+        return '<div style="display:grid;grid-template-columns:8mm 1fr 1fr 1fr;gap:1mm;font-size:11px;padding:2px 0;border-bottom:1px dotted #999;"><span>' + d.day + '</span><span style="text-align:right;">' + money(d.card) + '</span><span style="text-align:right;">' + money(d.cash) + '</span><span style="text-align:right;font-weight:900;">' + money(d.total) + '</span></div>'; }).join('') +
+      '<div style="font-size:12px;font-weight:900;margin:7px 0 2px;">Expenses for the month</div>' +
+      c.expenseItems.map(i => line(i.name + ' (' + i.days + ' days)', i.total)).join('') +
+      '<div style="font-size:12px;font-weight:900;margin:7px 0 2px;">Additional income</div>' +
+      c.additionItems.map(i => line(i.name + ' (' + i.days + ' days)', i.total)).join('') +
       '<hr style="border:0;border-top:1px dashed #000;margin:4px 0;">' +
       c.totals.map(t => line(t[0], t[1], t[0] === 'CASH IN HAND')).join('') +
       line('Total shop sales', c.totalSales, true) +
@@ -437,8 +454,11 @@
       'gap:8px;padding:7px 9px;margin-top:5px;border-radius:12px;' +
       'border:1px solid #e3d5da;background:#fff;color:#24313d;font:inherit;' +
       'text-align:left;cursor:pointer;box-sizing:border-box;"><span>' +
-      esc(r.date) + '</span><span>' + lt(lang, 'Final cash:', 'النقد النهائي:') +
-      ' <b>' + money(stepData(r).final) + ' ' +
+      dailyLine(r).day + '</span><span>' + lt(lang, 'Card', 'بطاقة') +
+      ' <b>' + money(dailyLine(r).card) + '</b> · ' +
+      lt(lang, 'Cash', 'نقد') + ' <b>' + money(dailyLine(r).cash) +
+      '</b> · ' + lt(lang, 'Total:', 'الإجمالي:') +
+      ' <b>' + money(dailyLine(r).total) + ' ' +
       lt(lang, 'SAR', 'ر.س') + '</b></span><span style="color:#B89730">›</span></button>').join('');
     return '<div dir="ltr" style="color:#24313d;font-size:12px;line-height:1.6;">' +
       '<p style="margin:0;color:#65727c;">' + rows.length +
@@ -446,11 +466,10 @@
       esc(reportRange(rows)) + lt(lang, ' · Currency: SAR', ' · العملة: ر.س') +
       '</p>' + h3(lt(lang, 'Daily statement', 'البيان اليومي')) +
       table(lang === 'ar'
-        ? ['التاريخ', 'المبيعات', 'الصراف', 'المصروفات', 'الإضافات', 'النقد النهائي']
-        : ['Date', 'Sale', 'ATM', 'Expenses', 'Additions', 'Final Cash'],
-        rows.map(r => { const d = stepData(r);
-          return '<tr>' + [r.date, money(r.sale), money(r.atm),
-            money(d.expenses), money(d.additions), money(d.final)]
+        ? ['اليوم', 'بطاقة', 'نقد', 'الإجمالي']
+        : ['Day', 'Card', 'Cash', 'Total'],
+        rows.map(r => { const d = dailyLine(r);
+          return '<tr>' + [d.day, money(d.card), money(d.cash), money(d.total)]
             .map((v, i) => '<td style="padding:4px 4px;border-bottom:1px ' +
               'solid #eee;text-align:' + (i ? 'right' : 'left') + ';">' +
               esc(v) + '</td>').join('') + '</tr>'; }).join('')) +
@@ -569,8 +588,9 @@
       pages.push(canvas);
     }
     header(monthly ? 'Daily statement - one line per date' : 'Daily statement');
-    const columns = [14, 46, 78, 106, 136, 166, 196];
-    const names = ['Date', 'Sale', 'ATM', 'Expenses', 'Additions', 'Final Cash'];
+    const columns = monthly ? [14, 34, 88, 142, 196] : [14, 46, 78, 106, 136, 166, 196];
+    const names = monthly ? ['Day', 'Card', 'Cash', 'Total']
+      : ['Date', 'Sale', 'ATM', 'Expenses', 'Additions', 'Final Cash'];
     function tableHead(ty) {
       x.fillStyle = '#f0e9ec';
       x.fillRect(margin * S, (ty - 5) * S, 182 * S, 8 * S);
@@ -583,9 +603,10 @@
         header('Daily statement - continued'); tableY = 54;
         tableHead(tableY); tableY += 9;
       }
-      const d = stepData(r);
-      [r.date, money(r.sale), money(r.atm), money(d.expenses),
-        money(d.additions), money(d.final)].forEach((v, i) =>
+      const d = stepData(r), dl = dailyLine(r);
+      (monthly ? [dl.day, money(dl.card), money(dl.cash), money(dl.total)]
+        : [r.date, money(r.sale), money(r.atm), money(d.expenses),
+          money(d.additions), money(d.final)]).forEach((v, i) =>
         text(v, i ? columns[i + 1] - 2 : 16, tableY, 9, false,
           i ? 'right' : 'left'));
       x.strokeStyle = '#aaaaaa'; x.lineWidth = 1;
@@ -651,6 +672,6 @@
 
   return { FIELDS, LABELS, esc, money, validDate, todayRiyadh, calc,
     normalize, rowsOf, mergeImport, upsert, pack, unpack, monthRows,
-    stepData, monthClosing, reportRange, dailyText, monthlyText, thermalHTML,
+    stepData, dailyLine, monthClosing, reportRange, dailyText, monthlyText, thermalHTML,
     thermalMonthlyHTML, formHTML, dailyListHTML, monthlyHTML, pdfBytes, pdfLabel };
 });

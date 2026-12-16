@@ -1790,8 +1790,9 @@ cngAuth.onAuthStateChanged(user=>{if(cngIsAdminAuthUser(user))setTimeout(()=>{fl
 
 const ownerEscape=t=>String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const ownerMoney=n=>Number(n||0).toFixed(2);
+function ownerDailyLine(r){const d=ownerStepData(r);const total=Math.round((Number(r.sale||0)+d.additions)*100)/100;const card=Math.round(Number(r.atm||0)*100)/100;return {day:Number(String(r.date).slice(8,10))||0,card,cash:Math.round((total-card)*100)/100,total};}
 function ownerCompactDayTableHTML(rows){
-  return `<h3>Daily statement</h3><p class="note">Swipe the table sideways to see all columns.</p><div style="overflow-x:auto;width:100%;-webkit-overflow-scrolling:touch"><table style="min-width:540px"><thead><tr>${['Date','Sale','ATM','Expenses','Additions','Final Cash'].map(name=>`<th>${name}</th>`).join('')}</tr></thead><tbody>${rows.slice().sort((a,b)=>String(a.date).localeCompare(String(b.date))).map(r=>{const d=ownerStepData(r);return `<tr><td>${ownerEscape(r.date)}</td>${[Number(r.sale||0),Number(r.atm||0),d.expenses,d.additions,d.final].map(v=>`<td>${ownerMoney(v)}</td>`).join('')}</tr>`;}).join('')}</tbody></table></div>`;
+  return `<h3>Daily statement</h3><div style="overflow-x:auto;width:100%;-webkit-overflow-scrolling:touch"><table><thead><tr>${['Day','Card','Cash','Total'].map(name=>`<th>${name}</th>`).join('')}</tr></thead><tbody>${rows.slice().sort((a,b)=>String(a.date).localeCompare(String(b.date))).map(r=>{const d=ownerDailyLine(r);return `<tr><td>${d.day}</td>${[d.card,d.cash,d.total].map(v=>`<td>${ownerMoney(v)}</td>`).join('')}</tr>`;}).join('')}</tbody></table></div>`;
 }
 function ownerReportRange(rows){
   const dates=rows.map(r=>String(r.date||'')).filter(ownerValidDate).sort();
@@ -1881,8 +1882,8 @@ function buildOwnerMonthlyPDF(jsPDF,rows,month,shopName){
   }
   function newPage(section){pdf.addPage();header(section);}
   header('Daily statement - one line per date');
-  const columns=[14,46,78,106,136,166,196];
-  const names=['Date','Sale','ATM','Expenses','Additions','Final Cash'];
+  const columns=[14,34,88,142,196];
+  const names=['Day','Card','Cash','Total'];
   function tableHead(y){
     pdf.setFillColor(240,233,236);pdf.rect(14,y-5,182,8,'F');
     names.forEach((name,i)=>text(name,i?columns[i+1]-2:16,y,8,true,i?'right':'left'));
@@ -1890,7 +1891,7 @@ function buildOwnerMonthlyPDF(jsPDF,rows,month,shopName){
   let tableY=54;tableHead(tableY);tableY+=9;
   rows.forEach(r=>{
     if(tableY>270){newPage('Daily statement - continued');tableY=54;tableHead(tableY);tableY+=9;}
-    const d=ownerStepData(r),values=[r.date,Number(r.sale||0),Number(r.atm||0),d.expenses,d.additions,d.final];
+    const d=ownerDailyLine(r),values=[d.day,d.card,d.cash,d.total];
     values.forEach((value,i)=>text(i?money(value):value,i?columns[i+1]-2:16,tableY,9,false,i?'right':'left'));
     pdf.setDrawColor(170,170,170);pdf.line(14,tableY+3,196,tableY+3);tableY+=6.5;
   });
@@ -2729,7 +2730,7 @@ function renderMonthlyOwnerReport() {
   if(!el)return;
   if(!rows.length){el.innerHTML=`<p class="note">No saved reports for ${ownerEscape(month)}. Reports are never deleted — if you expected some here, check the month above and your connection, then reopen this view.</p>`;return;}
   const days=rows.slice().sort((a,b)=>String(a.date).localeCompare(String(b.date)));
-  const dayRows=days.map(r=>{const d=ownerStepData(r);return `<button type="button" onclick="openSavedOwnerReport('${ownerEscape(r.date)}')" style="display:flex;width:100%;justify-content:space-between;align-items:center;gap:8px;padding:11px 12px;margin-top:8px;border-radius:12px;border:1px solid var(--glass-border);background:rgba(255,255,255,0.05);color:var(--text);font:inherit;text-align:left;cursor:pointer"><span>${CNGI.calendar} ${ownerEscape(r.date)}</span><span>Final cash: <b>${ownerMoney(d.final)} SAR</b></span><span style="color:var(--orange)">›</span></button>`;}).join('');
+  const dayRows=days.map(r=>{const d=ownerDailyLine(r);return `<button type="button" onclick="openSavedOwnerReport('${ownerEscape(r.date)}')" style="display:flex;width:100%;justify-content:space-between;align-items:center;gap:8px;padding:11px 12px;margin-top:8px;border-radius:12px;border:1px solid var(--glass-border);background:rgba(255,255,255,0.05);color:var(--text);font:inherit;text-align:left;cursor:pointer"><span>${CNGI.calendar} ${d.day}</span><span>Card <b>${ownerMoney(d.card)}</b> · Cash <b>${ownerMoney(d.cash)}</b> · Total: <b>${ownerMoney(d.total)} SAR</b></span><span style="color:var(--orange)">›</span></button>`;}).join('');
   el.innerHTML=`<style>
     .owner-month-summary{color:var(--text);font-size:12px;line-height:1.6}
     .owner-month-summary h3{margin:18px 0 8px;color:var(--orange);font-size:14px}
@@ -2738,7 +2739,7 @@ function renderMonthlyOwnerReport() {
     .owner-month-summary th:first-child,.owner-month-summary td:first-child{text-align:left}
     .owner-month-summary th{font-size:10px;color:var(--muted)!important}
     .owner-month-summary .note{font-size:10px;color:var(--muted)}
-  </style><div class="owner-month-summary" dir="ltr">${ownerMonthClosingHTML(rows)}</div><div class="owner-month-summary"><h3>Saved days — tap a day to open its report</h3>${dayRows}<p class="note">${days.length} saved day(s) in ${ownerEscape(month)}. Reports are never deleted; pick any month above to view it.</p></div>`;
+  </style><div class="owner-month-summary" dir="ltr">${ownerCompactDayTableHTML(rows)}${ownerMonthClosingHTML(rows)}</div><div class="owner-month-summary"><h3>Saved days — tap a day to open its report</h3>${dayRows}<p class="note">${days.length} saved day(s) in ${ownerEscape(month)}. Reports are never deleted; pick any month above to view it.</p></div>`;
 }
 
 function getMonthlyOwnerData() {
