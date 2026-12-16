@@ -10922,14 +10922,17 @@ html[dir="rtl"] #cngBackToCart .cng-back-chev{transform:scaleX(-1)}
   labels();
 })();
 </script>
-<style id="cng-bell-frame-v106">
-/* Mohammed 2026-12-17: whole bell button frame shakes, premium gold glow — not icon only. */
-#cngNotifBtn{position:relative!important;overflow:visible!important;transform-origin:50% 50%!important;will-change:transform,box-shadow}
-#cngNotifBtn.cng-bell-ring{animation:cngBellFrameShake 1.15s cubic-bezier(.36,.07,.19,.97) infinite!important;border-color:#c9a227!important;box-shadow:0 0 0 2px rgba(201,162,39,.35),0 8px 22px rgba(120,51,68,.28),inset 0 1px 0 rgba(255,255,255,.75)!important;background:linear-gradient(145deg,#fff7e6,#f4e9ec)!important}
-#cngNotifBtn.cng-bell-ring::after{content:"";position:absolute;inset:-5px;border:1.5px solid rgba(201,162,39,.65);border-radius:16px;pointer-events:none;animation:cngBellFramePulse 1.15s ease-out infinite}
-@keyframes cngBellFrameShake{0%,100%{transform:translate3d(0,0,0) rotate(0deg) scale(1)}10%{transform:translate3d(-2px,-1px,0) rotate(-7deg) scale(1.06)}20%{transform:translate3d(2px,0,0) rotate(7deg) scale(1.06)}30%{transform:translate3d(-2px,1px,0) rotate(-6deg) scale(1.05)}40%{transform:translate3d(2px,-1px,0) rotate(5deg) scale(1.04)}52%{transform:translate3d(-1px,0,0) rotate(-3deg) scale(1.03)}64%{transform:translate3d(1px,0,0) rotate(2deg) scale(1.02)}78%{transform:translate3d(0,0,0) rotate(-1deg) scale(1.01)}}
-@keyframes cngBellFramePulse{0%{opacity:.85;transform:scale(.96)}70%,100%{opacity:0;transform:scale(1.18)}}
-@media(prefers-reduced-motion:reduce){#cngNotifBtn.cng-bell-ring,#cngNotifBtn.cng-bell-ring::after{animation:none!important}}
+<style id="cng-bell-inner-v108">
+/* Mohammed 2026-12-17 (reversal): bell FRAME stays fixed in place;
+   only the inner bell icon shakes, and the 1/2 badge animates. */
+#cngNotifBtn{position:relative!important;overflow:visible!important}
+#cngNotifBtn.cng-bell-ring{animation:none!important;transform:none!important}
+#cngNotifBtn.cng-bell-ring::after{content:none!important;animation:none!important}
+#cngNotifBtn.cng-bell-ring>svg{transform-origin:50% 12%;animation:cngBellInnerShake 1.15s cubic-bezier(.36,.07,.19,.97) infinite;will-change:transform}
+#cngNotifBtn.cng-bell-ring #notifBadge{transform-origin:50% 50%;animation:cngBellBadgePulse 1.15s ease-in-out infinite;will-change:transform}
+@keyframes cngBellInnerShake{0%,100%{transform:rotate(0deg)}10%{transform:rotate(-18deg)}20%{transform:rotate(16deg)}30%{transform:rotate(-13deg)}40%{transform:rotate(10deg)}52%{transform:rotate(-7deg)}64%{transform:rotate(4deg)}78%{transform:rotate(-2deg)}}
+@keyframes cngBellBadgePulse{0%,100%{transform:scale(1)}18%{transform:scale(1.35)}36%{transform:scale(1.05)}54%{transform:scale(1.22)}72%{transform:scale(1)}}
+@media(prefers-reduced-motion:reduce){#cngNotifBtn.cng-bell-ring>svg,#cngNotifBtn.cng-bell-ring #notifBadge{animation:none!important}}
 </style>
 <style id="cng-popup-unify-v107">
 /* Mohammed 2026-12-17: all customer popups same size/glass/style
