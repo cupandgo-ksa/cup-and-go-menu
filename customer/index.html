@@ -2792,36 +2792,30 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
            animation + spinner/Sending from the FIRST tap, through
            validation and saving, until the order-placed popup.
            Every error/validation return restores the button. */
-        /* Scooter animation (Mohammed approved sample 2026-12-16 21:11):
-           delivery = scooter rides across the long button, pickup = bag;
-           RTL travels right-to-left. Save starts immediately; only the
-           popup waits for the minimum visible ride (~1.15s). */
-        window.cngOrderRiderSvg=function(pickup){
-            if(pickup)return '<svg viewBox="0 0 48 48" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M10 16h28l-2.5 26h-23z" fill="rgba(255,255,255,.22)"/><path d="M17 16v-3a7 7 0 0 1 14 0v3"/><path d="M17 25h14"/></svg>';
-            return '<svg viewBox="0 0 64 48" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><circle cx="14" cy="38" r="6" fill="rgba(255,255,255,.25)"/><circle cx="50" cy="38" r="6" fill="rgba(255,255,255,.25)"/><path d="M14 38h14l6-14h8l8 14"/><path d="M42 24l4-12h6"/><path d="M20 24h12l-4 14"/><rect x="2" y="10" width="16" height="13" rx="3" fill="rgba(255,255,255,.3)"/><path d="M6 16.5h8"/></svg>';
-        };
+        /* Processing animation (Mohammed reversed scooter 2026-12-16 21:29):
+           premium spinner + progress bar + Processing label in the long
+           button while the order saves to the shop computer first; glass
+           popup only after save success AND ~1.2s processing visible. */
         window.cngSetOrderButtonSending=function(){
             var b=document.getElementById('btnPlaceOrder');if(!b)return;
-            if(b.classList.contains&&b.classList.contains('cng-order-sending')&&b.querySelector&&b.querySelector('.cng-order-rider')){
+            if(b.classList.contains&&b.classList.contains('cng-order-sending')&&b.querySelector&&b.querySelector('.cng-order-spinner')){
                 var lbl=b.querySelector('.cng-order-sending-label');
-                if(lbl)lbl.textContent=isArabic?'جاري إرسال الطلب…':'Sending your order…';
+                if(lbl)lbl.textContent=isArabic?'جاري المعالجة…':'Processing…';
                 return;
             }
             window.cngOrderAnimStart=Date.now();
-            var pickup=false;try{pickup=(typeof window.cngCurrentFulfillment==='function'&&window.cngCurrentFulfillment()==='pickup');}catch(e){}
             b.classList.add('cng-order-pressed','cng-order-sending');
-            if(b.classList.toggle){b.classList.toggle('cng-order-rtl',!!isArabic);b.classList.toggle('cng-order-pickup',pickup);}
             b.disabled=true;b.setAttribute('aria-busy','true');b.style.opacity='1';
-            b.innerHTML='<span class="cng-order-road" aria-hidden="true"></span><span class="cng-order-rider" aria-hidden="true">'+(pickup?'<svg viewBox="0 0 48 48" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M10 16h28l-2.5 26h-23z" fill="rgba(255,255,255,.22)"/><path d="M17 16v-3a7 7 0 0 1 14 0v3"/><path d="M17 25h14"/></svg>':'<svg viewBox="0 0 64 48" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><circle cx="14" cy="38" r="6" fill="rgba(255,255,255,.25)"/><circle cx="50" cy="38" r="6" fill="rgba(255,255,255,.25)"/><path d="M14 38h14l6-14h8l8 14"/><path d="M42 24l4-12h6"/><path d="M20 24h12l-4 14"/><rect x="2" y="10" width="16" height="13" rx="3" fill="rgba(255,255,255,.3)"/><path d="M6 16.5h8"/></svg>')+'</span><span class="cng-order-sending-label">'+(isArabic?'جاري إرسال الطلب…':'Sending your order…')+'</span>';
+            b.innerHTML='<span class="cng-order-spinner" aria-hidden="true"></span><span class="cng-order-sending-label">'+(isArabic?'جاري المعالجة…':'Processing…')+'</span><span class="cng-order-progress" aria-hidden="true"><span class="cng-order-progress-fill"></span></span>';
         };
         window.cngWaitOrderAnimation=async function(){
             var start=window.cngOrderAnimStart||0;if(!start)return;
-            var remain=1150-(Date.now()-start);
+            var remain=1200-(Date.now()-start);
             if(remain>0)await new Promise(function(r){setTimeout(r,remain);});
         };
         window.cngResetOrderButton=function(){
             var b=document.getElementById('btnPlaceOrder');if(!b)return;
-            b.classList.remove('cng-order-pressed','cng-order-sending','cng-order-rtl','cng-order-pickup');window.cngOrderAnimStart=0;
+            b.classList.remove('cng-order-pressed','cng-order-sending');window.cngOrderAnimStart=0;
             b.disabled=false;b.removeAttribute('aria-busy');b.style.opacity='';
             try{b.innerHTML=cngIcon('receipt')+' '+dict[isArabic?'ar':'en'].confirm;}catch(e){b.textContent=isArabic?'اطلب الآن':'Order Now';}
             try{if(typeof window.cngApplyDeliveryHours==='function')window.cngApplyDeliveryHours();}catch(e){}
@@ -8542,16 +8536,10 @@ html .bottom-nav .nav-item.active:not(#cngNavHome) i{color:#783344!important;}</
 .cng-order-spinner{width:22px!important;height:22px!important;flex:none!important;border-radius:50%!important;border:3px solid rgba(255,255,255,.35)!important;border-top-color:#fff!important;animation:cng-order-spin .7s linear infinite!important}
 @keyframes cng-order-spin{to{transform:rotate(360deg)}}
 #btnPlaceOrder.cng-order-sending .cng-order-sending-label{position:relative!important;z-index:2!important;text-shadow:0 1px 6px rgba(0,0,0,.25)!important}
-.cng-order-road{position:absolute!important;left:10px!important;right:10px!important;bottom:7px!important;height:4px!important;border-radius:2px!important;background:repeating-linear-gradient(90deg,rgba(255,255,255,.85) 0 14px,transparent 14px 26px)!important;animation:cng-order-roadmove .45s linear infinite!important;pointer-events:none!important}
-@keyframes cng-order-roadmove{to{background-position-x:-26px}}
-.cng-order-rider{position:absolute!important;bottom:9px!important;left:8px!important;width:46px!important;height:34px!important;z-index:1!important;pointer-events:none!important;animation:cng-order-ride 1.15s cubic-bezier(.45,.05,.35,1) forwards,cng-order-bob .28s ease-in-out infinite alternate!important;filter:drop-shadow(0 3px 5px rgba(0,0,0,.3))!important}
-.cng-order-rider svg{width:100%!important;height:100%!important;display:block!important}
-#btnPlaceOrder.cng-order-pickup .cng-order-rider{width:34px!important}
-@keyframes cng-order-ride{from{left:8px}to{left:calc(100% - 56px)}}
-@keyframes cng-order-bob{from{margin-bottom:0}to{margin-bottom:2.5px}}
-#btnPlaceOrder.cng-order-rtl .cng-order-rider{animation-name:cng-order-ride-rtl,cng-order-bob!important}
-#btnPlaceOrder.cng-order-rtl .cng-order-rider svg{transform:scaleX(-1)!important}
-@keyframes cng-order-ride-rtl{from{left:calc(100% - 56px)}to{left:8px}}
+.cng-order-progress{position:absolute!important;left:14px!important;right:14px!important;bottom:7px!important;height:5px!important;border-radius:99px!important;background:rgba(255,255,255,.28)!important;overflow:hidden!important;pointer-events:none!important}
+.cng-order-progress-fill{display:block!important;height:100%!important;width:100%!important;border-radius:99px!important;background:linear-gradient(90deg,rgba(255,255,255,.75),#fff)!important;transform:scaleX(.08)!important;transform-origin:left!important;animation:cng-order-progress 1.2s cubic-bezier(.3,.7,.3,1) forwards!important}
+html[dir="rtl"] .cng-order-progress-fill{transform-origin:right!important}
+@keyframes cng-order-progress{0%{transform:scaleX(.08)}55%{transform:scaleX(.62)}100%{transform:scaleX(.94)}}
 @media(prefers-reduced-motion:reduce){#btnPlaceOrder{transition:none!important}#btnPlaceOrder.cng-order-sending::after{animation:none!important}.cng-order-spinner{animation-duration:1.6s!important}}
 </style>
 
