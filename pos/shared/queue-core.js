@@ -279,7 +279,7 @@
       const amt = isCredit ? -Math.abs(i.price * i.qty) : i.price * i.qty;
       if (!cleanReceipt) return '<tr><td>' + esc(p.name) + (p.options.length ? '<br><span style="font-size:11px">\u21b3 ' + esc(p.options.join(' + ')) + '</span>' : '') + '</td><td>' + money(i.price) + '</td><td>' + i.qty + '</td><td>' + money(amt) + '</td></tr>';
       const fs = p.name.length > 30 ? 10.5 : p.name.length > 24 ? 12 : 13.5;
-      return '<tr><td style="text-align:left;width:78%;white-space:nowrap;font-size:' + fs + 'px"><b>' + i.qty + ' \u00d7</b> ' + esc(p.name) + (p.options.length ? '<br><span style="font-size:11px;white-space:normal">\u21b3 ' + esc(p.options.join(' + ')) + '</span>' : '') + '</td><td style="text-align:right;font-size:13.5px;font-weight:900">' + money(amt) + '</td></tr>'; }).join('');
+      return '<tr><td style="text-align:left;width:12%;font-size:13px;font-weight:900">' + i.qty + 'x</td><td style="text-align:left;white-space:nowrap;font-size:' + fs + 'px">' + esc(p.name) + (p.options.length ? '<br><span style="font-size:11px;white-space:normal">\u21b3 ' + esc(p.options.join(' + ')) + '</span>' : '') + '</td><td style="text-align:right;font-size:13px;font-weight:900">' + money(amt) + '</td></tr>'; }).join('');
     const d = new Date(s.ts);
     const fmt = x => x.toLocaleDateString('en-GB') + ' ' + x.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
     const modeLabel = isCredit ? 'CREDIT NOTE' : isRejected ? 'REJECTED' : isPickup ? 'PICKUP' : isDelivery ? 'DELIVERY' : 'SHOP';
@@ -291,10 +291,11 @@
        only); cashier name and ticket number never print either. */
     const orderNo = isOnline && s.onlineOrderId ? String(s.onlineOrderId).slice(-6) : '';
     const custName = String(s.customerName || '').trim();
-    const custFs = custName.length > 26 ? 15 : custName.length > 20 ? 17 : 20;
+    const custFs = custName.length > 26 ? 13 : custName.length > 20 ? 14.5 : 16.5;
+    const totalPcs = (s.items || []).reduce((a, i) => a + (Number(i.qty) || 0), 0);
     const orderBlock = (!cleanReceipt ? '' : (orderNo
       ? '<div style="text-align:center;font-size:11px;letter-spacing:3px;margin-top:4px">ORDER NO. \u0631\u0642\u0645 \u0627\u0644\u0637\u0644\u0628</div>'
-        + '<div style="text-align:center;font-size:34px;font-weight:900;line-height:1.1">#' + esc(orderNo) + '</div>' : '')
+        + '<div style="text-align:center;font-size:26px;font-weight:900;line-height:1.15">#' + esc(orderNo) + '</div>' : '')
       + (custName
       ? '<div style="text-align:center;font-size:11px;letter-spacing:3px;margin-top:2px">CUSTOMER \u0627\u0644\u0639\u0645\u064a\u0644</div>'
         + '<div style="text-align:center;font-size:' + custFs + 'px;font-weight:900;line-height:1.2;overflow-wrap:anywhere">' + esc(custName) + '</div>' : ''));
@@ -336,17 +337,18 @@
       + (isCredit && origInv != null ? '<div class="r"><span>Original Invoice الفاتورة الأصلية <b>' + esc(origInv) + '</b></span><span></span></div>' : '')
       + (isCredit && s.reason ? '<div class="r"><span>Reason السبب</span><span>' + esc(s.reason) + '</span></div>' : '')
       + (isRejected ? '<div class="r"><span><b>REJECTED مرفوض</b>' + (s.rejectReasonText ? ' \u2022 ' + esc(s.rejectReasonText) : '') + '</span><span><b>NOT PAID</b></span></div>' : '')
-      + (cleanReceipt && s.customerNote ? '<div>Note ملاحظة: ' + esc(s.customerNote) + '</div>' : '')
+      + (cleanReceipt ? '<div style="text-align:center;font-weight:900;font-size:13px;margin:4px 0">' + (paid && !isRejected ? 'Paid' : 'NOT PAID') + ' \u2022 Total items: ' + totalPcs + ' pcs</div>' : '')
+      + (cleanReceipt && s.customerNote ? '<div style="margin:4px 0"><b>Order note</b><br>' + esc(s.customerNote) + '</div>' : '')
       + '<hr>'
       + (cleanReceipt
-        ? '<table class="ritems"><tr><th style="text-align:left;width:78%;white-space:nowrap">Qty \u00d7 Item الكمية \u00d7 الاسم</th><th style="text-align:right;white-space:nowrap">Amount المبلغ</th></tr>'
+        ? '<table class="ritems"><tr><th style="text-align:left;width:12%">Qty</th><th style="text-align:left">Items</th><th style="text-align:right;white-space:nowrap">Price (SAR)</th></tr>'
         : '<table class="ritems"><tr><th>Name الاسم</th><th>Price السعر</th><th>Qty الكمية</th><th>Amount المبلغ</th></tr>') + rows + '</table>'
       + (s.discount ? '<div class="r"><span>Discount الخصم</span><span>-' + money(Math.abs(s.discount)) + '</span></div>' : '')
       + (s.deliveryCharge ? '<div class="r"><span>Delivery Charge رسوم التوصيل</span><span>' + money(s.deliveryCharge) + '</span></div>' : '')
       + (cleanReceipt
         ? '<div class="r"><span>Taxable الخاضع للضريبة</span><span>' + money(dispTotal / vatDiv) + '</span></div>'
           + '<div class="r"><span>VAT ' + vatRate + '% ضريبة القيمة المضافة</span><span>' + money(dispVat) + '</span></div>'
-          + '<div class="r big" style="font-size:13px;white-space:nowrap"><span>TOTAL DUE الإجمالي المستحق</span><span>SAR ' + money(dispTotal) + '</span></div>'
+          + '<hr><div class="r" style="font-size:12.5px;white-space:nowrap;padding:0 6px;box-sizing:border-box"><span><b>' + (isRejected ? 'Total' : 'Customer paid') + '</b></span><span><b>SAR ' + money(dispTotal) + '</b></span></div>'
         : '<div class="r"><span>Taxable الخاضع للضريبة ' + money(dispTotal / vatDiv) + '</span><span>VAT ضريبة القيمة المضافة ' + vatRate + '% ' + money(dispVat) + '</span></div>'
           + '<div class="r big"><span>TOTAL DUE الإجمالي المستحق</span><span>SAR ' + money(dispTotal) + '</span></div>')
       + payLine

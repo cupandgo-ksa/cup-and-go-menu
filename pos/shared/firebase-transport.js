@@ -71,7 +71,7 @@
       this.session = null;                        // {uid,email,idToken,refreshToken,expiresAt}
       this._sessionsByEmail = {};                 // alternating device/staff reuse, no re-sign-in
       this._authInflight = {};                    // single-flight per account+endpoint
-      this._refreshInflight = null;
+      this._refreshInflight = {};
       this._authFail = {};                        // email -> {at,error} loop breaker
       this._pwBackoffUntil = 0; this._pwBackoffMs = 0;
       this._tokenBackoffUntil = 0; this._tokenBackoffMs = 0;
@@ -230,7 +230,8 @@
           body: JSON.stringify(body)
         });
       } catch (e) { throw new OfflineError(this.side, e); }
-      const data = await res.json().catch(() => ({}));
+      const data = await Promise.race([res.json().catch(() => ({})),
+        new Promise(r => setTimeout(() => r({}), this.timeoutMs + 2000))]);
       if (!res.ok) {
         const msg = (data.error && data.error.message) || ('auth-' + res.status);
         if (res.status === 429 || /TOO_MANY_ATTEMPTS/i.test(msg))
@@ -282,16 +283,17 @@
       return sess;
     }
     async _refreshWith(sess) {
-      if (this._refreshInflight) return this._refreshInflight;
+      const rkey = (sess && sess.email) || 'default';
+      if (this._refreshInflight[rkey]) return this._refreshInflight[rkey];
       const work = (async () => {
         const d = await this._authPost('https://securetoken.googleapis.com/v1/token',
           { grant_type: 'refresh_token', refresh_token: sess.refreshToken });
         return this._saveSession(d, sess.email);
       })();
-      this._refreshInflight = work.then(
-        r => { this._refreshInflight = null; return r; },
-        e => { this._refreshInflight = null; throw e; });
-      return this._refreshInflight;
+      this._refreshInflight[rkey] = work.then(
+        r => { delete this._refreshInflight[rkey]; return r; },
+        e => { delete this._refreshInflight[rkey]; throw e; });
+      return this._refreshInflight[rkey];
     }
     async signIn(email, password) {
       const key = 'signIn:' + email;
@@ -424,7 +426,11 @@
           body: body === undefined ? undefined : JSON.stringify(body) },
           opts.timeoutMs);
       } catch (e) { throw new OfflineError(this.side, e); }
-      const text = await res.text();
+      const text = await Promise.race([res.text(),
+        new Promise((_, rej) => setTimeout(() => {
+          const e = new Error('request-timeout-body');
+          e.code = 'timeout'; rej(e);
+        }, (opts.timeoutMs || this.timeoutMs) + 2000))]);
       let data = null;
       try { data = text ? JSON.parse(text) : null; } catch (e) { data = null; }
       if (res.status === 401 || res.status === 403) throw new PermissionError(path);

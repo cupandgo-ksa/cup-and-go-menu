@@ -1602,9 +1602,23 @@
   }
   /* days=40 full report fetch; days=3 light safety check. Merges
      into ooRaw so a light fetch never drops older history. */
+  var ooFetchWork = null;
   function ooFetch(days) {
     if (!OO || !live.transport || !live.transport._get)
       return Promise.resolve(ooCache);
+    /* Single-flight + hard timeout (live 2026-12-16: list stuck on
+       Searching, driver popup never came): a hung session/fetch
+       must resolve to the cached list within seconds so draw()
+       and the popup always run; next poll retries fresh. */
+    if (ooFetchWork) return ooFetchWork;
+    var work = ooFetchNow(days);
+    ooFetchWork = Promise.race([work, new Promise(function (res) {
+      setTimeout(function () { res(ooCache); }, 12000);
+    })]).then(function (r) { ooFetchWork = null; return r; },
+      function () { ooFetchWork = null; return ooCache; });
+    return ooFetchWork;
+  }
+  function ooFetchNow(days) {
     var full = !days || days >= 40;
     var ready = (live.ensureDriverSession || live.ensureStaffSession)
       ? (live.ensureDriverSession || live.ensureStaffSession)()
@@ -1781,7 +1795,7 @@
   return '';
  }
  function ooNoteTrInner(o){
-  var st=ooNoteTrState(o),langs=OO.ooNoteTranslateLangs(o.customerNote);
+  var st=ooNoteTrState(o),langs=OO.noteTranslateLangs(o.customerNote);
   function btn(lang,label){
    var on=st.sel===lang;
    return '<button type="button" data-oo-tr="'+lang+'" data-k="'+esc(o.key)+
@@ -1816,12 +1830,12 @@
    .then(function(){ooNoteTrPaint(o.key);});
  }
  function ooNoteTrHTML(o){
-  if(!o.customerNote||!OO.ooNoteTranslateLangs(o.customerNote).length)
+  if(!o.customerNote||!OO.noteTranslateLangs(o.customerNote).length)
    return '';
   var st=ooNoteTrState(o);
   if(st.bn.st==='idle')
    ooNoteTrLoad(o,'bn').then(function(){
-    if(OO.ooNoteTranslateLangs(o.customerNote).indexOf('en')>-1)
+    if(OO.noteTranslateLangs(o.customerNote).indexOf('en')>-1)
      ooNoteTrLoad(o,'en');
    });
   return '<div data-no-i18n data-note-tr-box="'+esc(o.key)+
@@ -2142,8 +2156,9 @@
           });
       };
     }
-    el.innerHTML = '<p class="muted">' + t('searching') + '</p>';
-    ooFetch().then(draw);
+    if (ooCache.length) draw();
+    else el.innerHTML = '<p class="muted">' + t('searching') + '</p>';
+    ooFetch().then(draw).catch(draw);
   }
   function ooSetBlocked(ph, name, block, redraw) {
     if (!isAdmin()) {
@@ -2410,8 +2425,9 @@
         };
       });
     }
-    el.innerHTML = '<p class="muted">' + t('searching') + '</p>';
-    ooFetch().then(draw);
+    if (ooCache.length) draw();
+    else el.innerHTML = '<p class="muted">' + t('searching') + '</p>';
+    ooFetch().then(draw).catch(draw);
   }
   /* Driver alert (Mohammed 2026-12-15 03:31): computer Ready on
      a DELIVERY order -> popup on this phone with the order card

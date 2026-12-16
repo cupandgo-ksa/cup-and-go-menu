@@ -14,7 +14,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'cng-pos-pwa-v1.0.100-shopreceipt';
+var CACHE_VERSION = 'cng-pos-pwa-v1.0.101-driverfix';
 
 var APP_SHELL = [
   './',

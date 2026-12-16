@@ -595,6 +595,50 @@
     if (/[A-Za-z]/.test(n)) return ['bn']; /* English note -> Bangla */
     return [];
   }
+
+  /* Saudi-dialect cleanup BEFORE translation + post-fix AFTER
+     (Mohammed 2026-12-16: ربع ساعه came out as one hour, Bangla
+     garbled). Dialect words are rewritten to plain Arabic the
+     translator understands; time phrases are pinned so
+     ربع ساعة is always 15 minutes, never one hour. */
+  function cleanDialectNote(note) {
+    var n = str(note, 300);
+    var reps = [
+      [/ملاحظة\s*[:：]?/g, ''],
+      [/ربع\s*(ساعه|ساعة)/g, '15 دقيقة'],
+      [/نص\s*(ساعه|ساعة)/g, '30 دقيقة'],
+      [/لا\s*تتأخرون\s*بالطلب/g, 'لا تتأخروا في الطلب'],
+      [/لا\s*تتأخرون/g, 'لا تتأخروا'],
+      [/ويكون\s*عندي/g, 'ويصلني'],
+      [/يكون\s*عندي/g, 'يصلني'],
+      [/عندي/g, 'يصلني'],
+      [/ابي|أبي|ابغى|أبغى/g, 'أريد'],
+      [/الكوكيز/g, 'الكوكيز'],
+      [/(\s)مو(?=\s|$)/g, '$1ليس'],
+      [/جديد\s*ليس\s*قديم/g, 'جديداً وليس قديماً']
+    ];
+    reps.forEach(function (r) { n = n.replace(r[0], r[1]); });
+    return n.replace(/\s+/g, ' ').trim();
+  }
+  function fixTranslatedNote(text, lang) {
+    var t = String(text || '').trim();
+    t = t.replace(/^(Note|দ্রষ্টব্য|নোট)\s*[:：]\s*/i, '');
+    if (lang === 'bn') {
+      t = t.replace(/এক\s*ঘণ্টার\s*এক\s*চতুর্থাংশ/g, '১৫ মিনিট')
+           .replace(/এক\s*ঘন্টার\s*এক\s*চতুর্থাংশ/g, '১৫ মিনিট')
+           .replace(/ঘণ্টার\s*চতুর্থাংশ/g, '১৫ মিনিট')
+           .replace(/15\s*মিনিট/g, '১৫ মিনিট')
+           .replace(/আপনার\s*অর্ডার\s*দেরি\s*করবেন\s*না/g, 'দেরি করবেন না')
+           .replace(/অর্ডার\s*দেরি\s*করবেন\s*না/g, 'দেরি করবেন না');
+    } else if (lang === 'en') {
+      t = t.replace(/a quarter of an hour/gi, '15 minutes')
+           .replace(/quarter of an hour/gi, '15 minutes')
+           .replace(/I will order 15 minutes and I will have it/gi,
+             'I need it within 15 minutes')
+           .replace(/do not delay your order/gi, "please don't delay");
+    }
+    return t;
+  }
   function parseGtx(data) {
     if (!data || !data[0] || !data[0].length) return '';
     return data[0].map(function (seg) {
@@ -609,7 +653,7 @@
     return t;
   }
   function translateUrls(note, lang) {
-    var q = encodeURIComponent(str(note, 300));
+    var q = encodeURIComponent(cleanDialectNote(note));
     var src = /[\u0600-\u06FF]/.test(String(note || '')) ? 'ar' : 'en';
     return [
       { url: 'https://translate.googleapis.com/translate_a/single' +
@@ -643,7 +687,7 @@
         .then(function (data) {
           var text = tries[i].parse(data);
           if (!text) throw new Error('empty');
-          return text;
+          return fixTranslatedNote(text, lang);
         })
         .catch(function () { return attempt(i + 1); });
     }
@@ -667,7 +711,10 @@
     rejectReasonLabel: rejectReasonLabel,
     sortReceipts: sortReceipts, dayBreakdown: dayBreakdown,
     statusPatch: statusPatch, guardedStatusPatch: guardedStatusPatch,
-    noteTranslateLangs: noteTranslateLangs, parseGtx: parseGtx,
+    noteTranslateLangs: noteTranslateLangs,
+    ooNoteTranslateLangs: noteTranslateLangs,
+    cleanDialectNote: cleanDialectNote,
+    fixTranslatedNote: fixTranslatedNote, parseGtx: parseGtx,
     parseMyMemory: parseMyMemory, translateUrls: translateUrls,
     translateNote: translateNote };
 });
