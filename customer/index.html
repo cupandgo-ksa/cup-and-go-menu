@@ -10812,7 +10812,7 @@ html[dir="rtl"] #cngBackToCart .cng-back-chev{transform:scaleX(-1)}
   form.insertBefore(back,form.firstChild);
   function ar(){try{return !!isArabic;}catch(e){return document.documentElement.lang==='ar';}}
   function labels(){
-    if(go.disabled)go.innerHTML='<span class="cng-three-dots" aria-hidden="true"><i></i><i></i><i></i></span><span>'+(ar()?'إتمام الطلب':'Checkout')+'</span>';
+    if(go.disabled)go.innerHTML='<span class="cng-three-dots" aria-hidden="true"><i></i><i></i><i></i></span>';
     else go.textContent=ar()?'إتمام الطلب':'Checkout';
     back.innerHTML='<span class="cng-back-chev" aria-hidden="true">‹</span> '+(ar()?'رجوع إلى السلة':'Back to cart');
     var h=document.getElementById('lblYourOrder');
@@ -10838,7 +10838,7 @@ html[dir="rtl"] #cngBackToCart .cng-back-chev{transform:scaleX(-1)}
     if(goBusy||window.cngCheckoutBusy)return;
     if(typeof cart!=='undefined'&&!cart.length)return;
     goBusy=true;go.disabled=true;go.setAttribute('aria-busy','true');
-    go.innerHTML='<span class="cng-three-dots" aria-hidden="true"><i></i><i></i><i></i></span><span>'+(ar()?'إتمام الطلب':'Checkout')+'</span>';
+    go.innerHTML='<span class="cng-three-dots" aria-hidden="true"><i></i><i></i><i></i></span>';
     setTimeout(function(){
       window.cngSetCartStep('checkout');
       try{if(typeof window.cngApplyFulfillmentChoice==='function')window.cngApplyFulfillmentChoice();}catch(e){}
