@@ -1530,14 +1530,14 @@ html.lang-ar .bottom-nav .nav-item span:last-child{direction:rtl!important;unico
                 <button onclick="openOrderHistoryModal()"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="cng-ico" aria-hidden="true"><path d="M3 3v5h5"/><path d="M3.05 13A9 9 0 1 0 6 5.3L3 8"/><path d="M12 7v5l4 2"/></svg></span><b id="profileHistoryBtn">Order History</b></button>
             </div>
 
-            <!-- FIX 19I — install the app: PWA card in Profile. ALWAYS present (until
-                 installed) so the customer can install any time; the ✕ hides it for
-                 this visit only — it is back on the next entry. -->
+            <!-- Install the app: PWA card in Account/Profile ONLY (2026-12-16, his
+                 instruction — no install banner/popup on Home). Locked in place:
+                 no dismiss ✕; it stays until the shortcut is installed
+                 (standalone / appinstalled), then it disappears for good. -->
             <div class="cng-install-card" id="cngInstallCard">
                 <img src="./icon-192.png" alt="Cup And Go" class="cng-install-icon" width="48" height="48">
                 <div class="cng-install-copy"><b id="cngInstallCardTitle">Install our app</b><small id="cngInstallCardSub">Add Cup And Go to your home screen</small></div>
                 <button type="button" class="cng-install-btn" id="cngInstallBtn" onclick="cngInstallApp()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg><span id="cngInstallBtnTxt">Install app</span></button>
-                <button type="button" class="cng-install-x" id="cngInstallCardX" onclick="cngDismissInstall()" aria-label="Dismiss">✕</button>
             </div>
 
             <div class="cng-saved-location-card" id="cngSavedLocationCard">
@@ -1570,15 +1570,6 @@ html.lang-ar .bottom-nav .nav-item span:last-child{direction:rtl!important;unico
         </div>
     </div>
 
-    <!-- FIX 19I — install banner: shows on EVERY fresh entry, above the bottom nav.
-         Dismissing it hides it for this visit only; it is back on the next entry.
-         Never blocks the page; never fires while intro/welcome is up. -->
-    <div class="cng-install-banner" id="cngInstallBanner" style="display:none">
-        <img src="./icon-192.png" alt="" class="cng-install-icon" width="40" height="40">
-        <div class="cng-install-copy"><b id="cngInstallBannerTitle">Install Cup And Go</b><small id="cngInstallBannerSub">One tap — order faster from your home screen</small></div>
-        <button type="button" class="cng-install-btn" onclick="cngInstallApp()"><span id="cngInstallBannerBtnTxt">Install</span></button>
-        <button type="button" class="cng-install-x" onclick="cngDismissInstall()" aria-label="Dismiss">✕</button>
-    </div>
 
     <!-- PREMIUM CUSTOMER BOTTOM DOCK -->
     <div class="bottom-nav notranslate" translate="no">
@@ -5593,7 +5584,7 @@ async function cngShortenUrl(u){
  window.cngUpdateWhatsAppConfirmButton=function(){};
  const oldConfirm=document.getElementById('cngWhatsAppConfirmBtn');if(oldConfirm)oldConfirm.remove();
  function language(){
-  const labels={coUseGPS:tr('Share my location','مشاركة موقعي'),coPickMap:tr('Choose on map','اختيار من الخريطة'),coClearLocation:tr('Clear pin','مسح الموقع'),coAddressLabel:tr('Address / building / apartment','العنوان / المبنى / الشقة'),coLocationConsent:tr('Confirming shares your delivery location with the shop for your driver.','عند التأكيد يُرسل موقع التوصيل للمتجر ليشاركه مع السائق.'),coDeliveryTerms:tr('Delivery availability and any fee are confirmed by the shop.','المتجر يؤكد توفر التوصيل وأي رسوم قبل التنفيذ.'),coMapTitle:tr('Choose your delivery location','حدد موقع التوصيل'),coMapCaption:tr('Tap the map to place your pin, then confirm.','اضغط على الخريطة لتحديد موقعك ثم أكد.'),coMapConfirm:tr('Confirm this location','تأكيد هذا الموقع'),coCashNoteTitle:tr('Which cash notes will you pay with?','ما فئة النقد التي ستدفع بها؟'),coCashNoteHint:tr('So the shop knows what change to bring.','ليعرف المتجر ما الصرف الذي يحضره.'),coCashNoteExact:tr('Exact amount','المبلغ بالضبط'),checkoutNoteTitle:tr('Order Note','ملاحظة الطلب'),cngPaymentTitle:tr('Payment Method','طريقة الدفع'),cngPayCash:tr('Cash','نقداً'),cngPayCard:tr('Card','بطاقة'),cngInstallCardTitle:tr('Install our app','ثبّت تطبيقنا'),cngInstallCardSub:tr('Add Cup And Go to your home screen','أضف كوب أند جو إلى شاشتك الرئيسية'),cngInstallBtnTxt:tr('Install app','تثبيت التطبيق'),cngInstallBannerTitle:tr('Install Cup And Go','ثبّت كوب أند جو'),cngInstallBannerSub:tr('One tap — order faster from your home screen','بضغطة واحدة — اطلب أسرع من شاشتك الرئيسية'),cngInstallBannerBtnTxt:tr('Install','تثبيت'),cngInstallIosTitle:tr('Install Cup And Go on your iPhone','ثبّت كوب أند جو على آيفونك'),cngInstallIosWorksOn:tr('Works on','يعمل على'),cngInstallIosStep1T:tr('Tap the Share button','اضغط زر المشاركة'),cngInstallIosStep1:tr('In Safari, tap the Share icon (the square with an arrow) at the bottom.','في سفاري، اضغط أيقونة المشاركة (مربع مع سهم) في الأسفل.'),cngInstallIosStep2T:tr('Add to Home Screen','إضافة إلى الشاشة الرئيسية'),cngInstallIosStep2:tr('Scroll down and tap "Add to Home Screen".','مرّر للأسفل واضغط "إضافة إلى الشاشة الرئيسية".'),cngInstallIosStep3T:tr('Tap Add','اضغط "إضافة"'),cngInstallIosStep3:tr('Tap "Add" at the top right — the app appears on your home screen.','اضغط "إضافة" في الأعلى — وسيظهر التطبيق على شاشتك الرئيسية.'),cngInstallIosClose:tr('Got it','حسناً')};Object.entries(labels).forEach(([id,text])=>{const el=document.getElementById(id); if(!el) return; if(id==='coUseGPS'){ el.innerHTML=cngIcon('pin')+' '+text; } else if(id==='coCashNoteTitle'){ el.innerHTML=cngIcon('cash')+' '+text; } else el.textContent=text;});address.placeholder=tr('Street, building, floor, delivery instructions…','الشارع، المبنى، الدور، تعليمات التوصيل…');var __coNote=document.getElementById('checkoutOrderNote');if(__coNote)__coNote.placeholder=tr('e.g. Less ice, no sugar, call when ready...','مثال: ثلج أقل، بدون سكر، اتصل بي عند التجهيز...');locationView();/* Instant language switch: the Delivery/Pickup buttons, heading and pickup note are rendered only by cngApplyFulfillmentChoice(), which the toggle never called, so they stayed in the old language until some later render. Re-run it synchronously here (selected state preserved). */try{cngApplyFulfillmentChoice();}catch(e){}}
+  const labels={coUseGPS:tr('Share my location','مشاركة موقعي'),coPickMap:tr('Choose on map','اختيار من الخريطة'),coClearLocation:tr('Clear pin','مسح الموقع'),coAddressLabel:tr('Address / building / apartment','العنوان / المبنى / الشقة'),coLocationConsent:tr('Confirming shares your delivery location with the shop for your driver.','عند التأكيد يُرسل موقع التوصيل للمتجر ليشاركه مع السائق.'),coDeliveryTerms:tr('Delivery availability and any fee are confirmed by the shop.','المتجر يؤكد توفر التوصيل وأي رسوم قبل التنفيذ.'),coMapTitle:tr('Choose your delivery location','حدد موقع التوصيل'),coMapCaption:tr('Tap the map to place your pin, then confirm.','اضغط على الخريطة لتحديد موقعك ثم أكد.'),coMapConfirm:tr('Confirm this location','تأكيد هذا الموقع'),coCashNoteTitle:tr('Which cash notes will you pay with?','ما فئة النقد التي ستدفع بها؟'),coCashNoteHint:tr('So the shop knows what change to bring.','ليعرف المتجر ما الصرف الذي يحضره.'),coCashNoteExact:tr('Exact amount','المبلغ بالضبط'),checkoutNoteTitle:tr('Order Note','ملاحظة الطلب'),cngPaymentTitle:tr('Payment Method','طريقة الدفع'),cngPayCash:tr('Cash','نقداً'),cngPayCard:tr('Card','بطاقة'),cngInstallCardTitle:tr('Install our app','ثبّت تطبيقنا'),cngInstallCardSub:tr('Add Cup And Go to your home screen','أضف كوب أند جو إلى شاشتك الرئيسية'),cngInstallBtnTxt:tr('Install app','تثبيت التطبيق'),cngInstallIosTitle:tr('Install Cup And Go on your iPhone','ثبّت كوب أند جو على آيفونك'),cngInstallIosWorksOn:tr('Works on','يعمل على'),cngInstallIosStep1T:tr('Tap the Share button','اضغط زر المشاركة'),cngInstallIosStep1:tr('In Safari, tap the Share icon (the square with an arrow) at the bottom.','في سفاري، اضغط أيقونة المشاركة (مربع مع سهم) في الأسفل.'),cngInstallIosStep2T:tr('Add to Home Screen','إضافة إلى الشاشة الرئيسية'),cngInstallIosStep2:tr('Scroll down and tap "Add to Home Screen".','مرّر للأسفل واضغط "إضافة إلى الشاشة الرئيسية".'),cngInstallIosStep3T:tr('Tap Add','اضغط "إضافة"'),cngInstallIosStep3:tr('Tap "Add" at the top right — the app appears on your home screen.','اضغط "إضافة" في الأعلى — وسيظهر التطبيق على شاشتك الرئيسية.'),cngInstallIosClose:tr('Got it','حسناً')};Object.entries(labels).forEach(([id,text])=>{const el=document.getElementById(id); if(!el) return; if(id==='coUseGPS'){ el.innerHTML=cngIcon('pin')+' '+text; } else if(id==='coCashNoteTitle'){ el.innerHTML=cngIcon('cash')+' '+text; } else el.textContent=text;});address.placeholder=tr('Street, building, floor, delivery instructions…','الشارع، المبنى، الدور، تعليمات التوصيل…');var __coNote=document.getElementById('checkoutOrderNote');if(__coNote)__coNote.placeholder=tr('e.g. Less ice, no sugar, call when ready...','مثال: ثلج أقل، بدون سكر، اتصل بي عند التجهيز...');locationView();/* Instant language switch: the Delivery/Pickup buttons, heading and pickup note are rendered only by cngApplyFulfillmentChoice(), which the toggle never called, so they stayed in the old language until some later render. Re-run it synchronously here (selected state preserved). */try{cngApplyFulfillmentChoice();}catch(e){}}
  const oldTranslations=applyTranslations;applyTranslations=function(...args){const value=oldTranslations.apply(this,args);language();return value;};
  // Cash-note section: show only when Cash is the chosen payment method.
  document.querySelectorAll('input[name="checkoutPaymentMethod"]').forEach(r=>r.addEventListener('change',()=>{const w=document.getElementById('coCashNoteWrap');if(w)w.hidden=document.querySelector('input[name="checkoutPaymentMethod"]:checked')?.value!=='Cash';}));
@@ -8479,26 +8470,22 @@ html .bottom-nav .nav-item.active:not(#cngNavHome) i{color:#783344!important;}</
 })();
 </script>
 <script id="cng-pwa-install">
-/* FIX 19I — PWA install (iPhone + Android). Captures beforeinstallprompt for
-   Android/Chrome; on iPhone (Safari, no prompt) shows Share → Add to Home Screen
-   steps. The banner shows on EVERY fresh entry, only after the intro + welcome
-   are gone, no modal is open, and the Home tab is active; it never covers the
-   nav, cart bar or WhatsApp button. Dismissing the banner/card hides it for
-   THIS VISIT ONLY (in-memory flag) — it is back on the next entry. The Profile
-   card is always there until the app is installed. Nothing here touches the
+/* PWA install (iPhone + Android) — Account/Profile card ONLY (2026-12-16).
+   No install banner/popup on Home. The card is locked in Account: no
+   dismiss; it stays until the shortcut is installed (standalone display,
+   appinstalled, or accepted prompt — remembered in localStorage so the
+   browser tab hides it too), then it is gone. Nothing here touches the
    order flow. */
 (function(){
   var isIOS=/iphone|ipad|ipod/i.test(navigator.userAgent||'');
   var isStandalone=false;
   try{isStandalone=(window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches)||navigator.standalone===true;}catch(e){}
   var deferredPrompt=null;
-  /* 19I: dismiss is per-visit only (in-memory). 19G stored a permanent
-     'cng_pwa_dismissed' / 'cng_pwa_banner_seen' — clear both so anyone who
-     dismissed under 19G gets the new every-entry behaviour. */
-  var dismissedThisLoad=false;
-  try{localStorage.removeItem('cng_pwa_dismissed');localStorage.removeItem('cng_pwa_banner_seen');}catch(e){}
   function ls(k){try{return localStorage.getItem(k);}catch(e){return null;}}
   function lsSet(k,v){try{localStorage.setItem(k,v);}catch(e){}}
+  try{localStorage.removeItem('cng_pwa_dismissed');localStorage.removeItem('cng_pwa_banner_seen');}catch(e){}
+  if(ls('cng_pwa_installed')==='1')isStandalone=true;
+  function markInstalled(){isStandalone=true;lsSet('cng_pwa_installed','1');syncInstallUI();}
   function tr(en,ar){try{return (typeof isArabic!=='undefined'&&isArabic)?ar:en;}catch(e){return en;}}
   function toast(msg){try{if(typeof window.showToast==='function')window.showToast(msg);}catch(e){}}
   /* Install modal — two systems in one (2026-12-08): Android gets an
@@ -8514,7 +8501,7 @@ html .bottom-nav .nav-item.active:not(#cngNavHome) i{color:#783344!important;}</
       var p=deferredPrompt;deferredPrompt=null;
       try{closeModal(modalId);}catch(e){}
       try{p.prompt();}catch(e){return;}
-      try{p.userChoice.then(function(choice){if(choice&&choice.outcome==='accepted'){isStandalone=true;}syncInstallUI();}).catch(function(){});}catch(e){}
+      try{p.userChoice.then(function(choice){if(choice&&choice.outcome==='accepted'){markInstalled();}else syncInstallUI();}).catch(function(){});}catch(e){}
       return;
     }
     try{closeModal(modalId);}catch(e){}
@@ -8536,40 +8523,15 @@ html .bottom-nav .nav-item.active:not(#cngNavHome) i{color:#783344!important;}</
     t.forEach(function(r){var el=document.getElementById(r[0]);if(el)el.textContent=tr(r[1],r[2]);});
   }
   function card(){return document.getElementById('cngInstallCard');}
-  function banner(){return document.getElementById('cngInstallBanner');}
   function syncInstallUI(){
-    var hide=isStandalone||dismissedThisLoad;
-    var c=card();if(c)c.style.display=hide?'none':'';
-    if(hide){var b=banner();if(b)b.style.display='none';}
-  }
-  function introGone(){
-    if(window.__cngIntroHidden)return true;
-    var s=document.getElementById('splash-screen');
-    if(!s)return true;
-    if(s.style.display==='none')return true;
-    if(s.classList.contains('hide'))return true;
-    return false;
-  }
-  function anyModalOpen(){return !!document.querySelector('.modal.open');}
-  function homeTabActive(){
-    var h=document.getElementById('cngNavHome');
-    if(!h)return true;
-    return h.classList.contains('active');
-  }
-  function maybeShowBanner(){
-    if(isStandalone)return false;
-    if(dismissedThisLoad)return false;
-    if(!introGone()||anyModalOpen()||!homeTabActive())return false;
-    var b=banner();if(!b)return false;
-    b.style.display='flex';
-    return true;
+    var c=card();if(c)c.style.display=isStandalone?'none':'';
   }
   window.cngInstallApp=function(){
     if(isStandalone)return;
     if(deferredPrompt){
       var p=deferredPrompt;deferredPrompt=null;
       try{p.prompt();}catch(e){return;}
-      try{p.userChoice.then(function(choice){if(choice&&choice.outcome==='accepted'){isStandalone=true;}syncInstallUI();}).catch(function(){});}catch(e){}
+      try{p.userChoice.then(function(choice){if(choice&&choice.outcome==='accepted'){markInstalled();}else syncInstallUI();}).catch(function(){});}catch(e){}
       return;
     }
     if(isIOS){
@@ -8584,36 +8546,15 @@ html .bottom-nav .nav-item.active:not(#cngNavHome) i{color:#783344!important;}</
     try{syncAndroidModal();if(typeof window.openModal==='function'){window.openModal('cngInstallAndroidModal');shown=true;}}catch(e){}
     if(!shown)toast(tr('To install: tap the ⋮ menu in Chrome, then "Add to Home screen", then "Install".','للتثبيت: اضغط على قائمة ⋮ في كروم، ثم "إضافة إلى الشاشة الرئيسية"، ثم "تثبيت".'));
   };
-  window.cngDismissInstall=function(){
-    dismissedThisLoad=true;
-    syncInstallUI();
-  };
   window.addEventListener('beforeinstallprompt',function(e){
     try{e.preventDefault();}catch(err){}
     deferredPrompt=e;
     try{window.__cngBipReady=true;}catch(err){}
   });
-  window.addEventListener('appinstalled',function(){isStandalone=true;syncInstallUI();});
-  /* Banner: every fresh entry, after intro + welcome are done. Poll every 2s
-     until the banner ACTUALLY shows — a modal (welcome, order-received) may
-     open at any moment, so the timer only stops once maybeShowBanner() really
-     shows it (or the banner is dismissed / the app is installed). The old
-     one-shot timer could be defeated by a modal opening in its 1.5s delay. */
-  var timer=setInterval(function(){
-    if(isStandalone||dismissedThisLoad){clearInterval(timer);return;}
-    if(maybeShowBanner())clearInterval(timer);
-  },2000);
-  try{
-    var _cngOrigSwitch=window.switchTab;
-    if(typeof _cngOrigSwitch==='function'&&!window.switchTab.__cngPwaHooked){
-      var _cngWrapped=function(tab,btn){var r=_cngOrigSwitch.apply(this,arguments);if(tab==='home'){setTimeout(maybeShowBanner,800);}return r;};
-      _cngWrapped.__cngPwaHooked=true;
-      window.switchTab=_cngWrapped;
-    }
-  }catch(e){}
+  window.addEventListener('appinstalled',function(){markInstalled();});
   syncInstallUI();
   /* Probe hooks (harmless in production). */
-  window.cngPwa={state:function(){return {isIOS:isIOS,isStandalone:isStandalone,bip:!!deferredPrompt,dismissed:dismissedThisLoad};},showBanner:maybeShowBanner,hideBanner:function(){var b=banner();if(b)b.style.display='none';},setBip:function(ev){deferredPrompt=ev;},sync:syncInstallUI};
+  window.cngPwa={state:function(){return {isIOS:isIOS,isStandalone:isStandalone,bip:!!deferredPrompt};},setBip:function(ev){deferredPrompt=ev;},sync:syncInstallUI};
 })();
 </script>
 <style id="cng-v19j">
@@ -9022,7 +8963,7 @@ function blocked(){return document.hidden||overlay.classList.contains('show')||i
 function syncLauncher(){try{launcher.style.visibility=''}catch(e){}}
 function showMessage(){syncLauncher();if(stopped)return;if(blocked()){timer=setTimeout(showMessage,1000);return}if(!shown){shown=true;launcher.classList.add('cng-welcoming')}sync();greeting.hidden=false;timer=setTimeout(function(){index=(index+1)%messages.en.length;showMessage()},6000)}
 document.getElementById('cngSaudiGreetingClose').addEventListener('click',dismiss);launcher.addEventListener('click',function(){launcher.classList.add('cng-welcoming');dismiss()});greeting.addEventListener('click',function(e){if(!e.target.closest('#cngSaudiGreetingClose'))launcher.click()});
-new MutationObserver(sync).observe(document.documentElement,{attributes:true,attributeFilter:['lang','dir']});new MutationObserver(sync).observe(overlay,{attributes:true,attributeFilter:['class']});sync();syncLauncher();var _bn=document.getElementById('cngInstallBanner');if(_bn)new MutationObserver(syncLauncher).observe(_bn,{attributes:true,attributeFilter:['style']});timer=setTimeout(showMessage,1200);
+new MutationObserver(sync).observe(document.documentElement,{attributes:true,attributeFilter:['lang','dir']});new MutationObserver(sync).observe(overlay,{attributes:true,attributeFilter:['class']});sync();syncLauncher();timer=setTimeout(showMessage,1200);
 })();
 </script>
 
