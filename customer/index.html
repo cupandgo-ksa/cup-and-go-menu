@@ -10233,6 +10233,13 @@ html[dir="rtl"] #cngBackArrow svg{transform:scaleX(-1)}
         tabStack.push(before);
         if(tabStack.length>30)tabStack=tabStack.slice(-30);
       }
+      /* Chrome skips history entries pushed without a user tap when the
+         phone back button is pressed (back-trap protection), so the
+         load-time trap alone let Home exit on one back. Re-push the
+         trap inside real taps (tab switch / first touch) so Chrome
+         honours it. Extra traps are harmless: the handler re-pushes
+         one after every handled back, and exit unwinds the rest. */
+      if(!backNav&&before!==after)pushTrap();
       syncArrow();
       return r;
     };
@@ -10240,6 +10247,14 @@ html[dir="rtl"] #cngBackArrow svg{transform:scaleX(-1)}
   if(currentTab()!=='home')tabStack=['home'];
   try{history.replaceState({cngBackRoot:1},'',location.href);}catch(e){}
   pushTrap();
+  var trapArmedByTap=false;
+  function armTrapByTap(){
+    if(trapArmedByTap)return;trapArmedByTap=true;
+    pushTrap();
+  }
+  document.addEventListener('pointerdown',armTrapByTap,{capture:true,passive:true});
+  document.addEventListener('touchend',armTrapByTap,{capture:true,passive:true});
+  document.addEventListener('click',armTrapByTap,{capture:true,passive:true});
   window.addEventListener('popstate',function(){
     if(exiting){try{history.back();}catch(e){}return;}
     handleBack(true);
