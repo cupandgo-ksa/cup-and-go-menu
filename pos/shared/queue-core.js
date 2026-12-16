@@ -386,7 +386,7 @@
          Amount Due, CARD/CASH PAID, Balance, QR receipt-info from
          the actual receipt, Print Date, Thank You / شكراً لكم.
          Thermal-safe black/grey only. Online Keeta unchanged. */
-      const box = 'border:1.5px solid #000;padding:5px 5px;line-height:1.55';
+      const box = 'border:1.5px solid #000;padding:2px 4px;line-height:1.25';
       const shopRows = (s.items || []).map(i => { const p = splitOptionName(i);
         const fs = p.name.length > 30 ? 8.5 : p.name.length > 25 ? 9.5
           : p.name.length > 20 ? 10.5 : 12;
@@ -395,7 +395,7 @@
           '</td><td style="' + box + ';text-align:center;font-size:12px">' + money(i.price) +
           '</td><td style="' + box + ';text-align:center;font-size:12px">' + i.qty +
           '</td><td style="' + box + ';text-align:right;font-size:12px"><b>' + money(i.price * i.qty) + '</b></td></tr>'; }).join('');
-      const meta = (en, val, ar, bold) => '<div style="display:flex;justify-content:space-between;gap:8px;font-size:12px;line-height:1.55;padding:2px 1px;white-space:nowrap"><span>' +
+      const meta = (en, val, ar, bold) => '<div style="display:flex;justify-content:space-between;gap:8px;font-size:12px;line-height:1.35;padding:0 1px;white-space:nowrap"><span>' +
         (bold ? '<b>' + en + ': ' + val + '</b>' : en + ': ' + val) +
         '</span><span dir="rtl">' + ar + '</span></div>';
       const taxableAmt = taxMode ? dispTotal / vatDiv : dispTotal;
@@ -410,23 +410,23 @@
         + '<div class="c">' + esc(rs.phone || '0554998306') + '</div>'
         + (taxMode && rs.legalNameAr ? '<div class="c" dir="rtl"><b>' + esc(rs.legalNameAr) + '</b></div>' : '')
         + (taxMode ? '<div class="c">VAT No الرقم الضريبي: <b>' + esc(rs.vatNo) + '</b></div>' : '')
-        + '<div style="display:flex;justify-content:space-between;gap:8px;background:#eee;border:1px solid #bbb;border-radius:8px;padding:6px 8px;margin:7px 0;font-size:12px;font-weight:900;line-height:1.65;white-space:nowrap"><span>Simplified Tax Invoice</span><span dir="rtl">فاتورة ضريبية مبسطة</span></div>'
+        + '<div style="display:flex;justify-content:space-between;gap:8px;background:#eee;border:1px solid #bbb;border-radius:8px;padding:4px 8px;margin:5px 0;font-size:12px;font-weight:900;line-height:1.45;white-space:nowrap"><span>Simplified Tax Invoice</span><span dir="rtl">فاتورة ضريبية مبسطة</span></div>'
         + meta('Invoice No', '<b>' + (sale && sale.invoice ? esc(sale.invoice) : '—') + '</b>', 'رقم الفاتورة', true)
         + (s.ticketNo ? meta('Ticket No', '<b>' + esc(s.ticketNo) + '</b>', 'رقم التذكرة') : '')
         + meta('Invoice Date', fmt(d), 'تاريخ الفاتورة')
         + meta('Cashier', esc(s.cashier || ''), 'أمين الصندوق')
-        + '<div style="text-align:center;margin:5px 0 1px"><span style="display:inline-block;border:1.5px solid #000;border-radius:999px;padding:2px 14px;font-size:11px;font-weight:900;letter-spacing:3px;line-height:1.6">SHOP <span dir="rtl" style="letter-spacing:0">محل</span></span></div>'
-        + '<table style="width:100%;border-collapse:collapse;table-layout:fixed;margin-top:7px"><colgroup><col style="width:52%"><col style="width:16%"><col style="width:11%"><col style="width:21%"></colgroup><tr>'
-        + '<th style="' + box + ';background:#eee;text-align:center;font-size:12px">Name<br><span dir="rtl" style="font-size:10.5px">اسم</span></th>'
-        + '<th style="' + box + ';background:#eee;text-align:center;font-size:12px">Price<br><span dir="rtl" style="font-size:10.5px">سعر</span></th>'
-        + '<th style="' + box + ';background:#eee;text-align:center;font-size:12px">Qty<br><span dir="rtl" style="font-size:10.5px">الكمية</span></th>'
-        + '<th style="' + box + ';background:#eee;text-align:center;font-size:12px">Amount<br><span dir="rtl" style="font-size:10.5px">المبلغ</span></th></tr>'
+        + '<div style="text-align:center;margin:3px 0 1px"><span style="display:inline-block;border:1.5px solid #000;border-radius:999px;padding:1px 14px;font-size:11px;font-weight:900;letter-spacing:3px;line-height:1.45">SHOP <span dir="rtl" style="letter-spacing:0">محل</span></span></div>'
+        + '<table style="width:100%;border-collapse:collapse;table-layout:fixed;margin-top:5px"><colgroup><col style="width:52%"><col style="width:16%"><col style="width:11%"><col style="width:21%"></colgroup><tr>'
+        + '<th style="' + box + ';background:#eee;text-align:center;font-size:11px;white-space:nowrap">Name <span dir="rtl" style="font-size:10px">اسم</span></th>'
+        + '<th style="' + box + ';background:#eee;text-align:center;font-size:11px;white-space:nowrap">Price <span dir="rtl" style="font-size:10px">سعر</span></th>'
+        + '<th style="' + box + ';background:#eee;text-align:center;font-size:11px;white-space:nowrap">Qty <span dir="rtl" style="font-size:10px">الكمية</span></th>'
+        + '<th style="' + box + ';background:#eee;text-align:center;font-size:11px;white-space:nowrap">Amount <span dir="rtl" style="font-size:10px">المبلغ</span></th></tr>'
         + shopRows + '</table>'
         + (s.discount ? '<div class="r"><span>Discount الخصم</span><span>-' + money(Math.abs(s.discount)) + '</span></div>' : '')
-        + '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px;padding:1px"><span style="line-height:1.35"><span dir="rtl" style="display:block;text-align:left;font-size:12px">إجمالي المبلغ الخاضع للضريبة</span><span style="display:block;font-size:12.5px">Total Taxable Amount</span></span><span style="font-size:13px;white-space:nowrap">' + money(taxableAmt) + '</span></div>'
+        + '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:4px;padding:1px"><span style="line-height:1.3"><span style="display:block;font-size:12.5px">Total Taxable Amount</span><span dir="rtl" style="display:block;text-align:left;font-size:12px">إجمالي المبلغ الخاضع للضريبة</span></span><span style="font-size:13px;white-space:nowrap">' + money(taxableAmt) + '</span></div>'
         + (taxMode ? '<div style="display:flex;justify-content:space-between;font-size:13px"><span>VAT ' + vatRate + '% <span dir="rtl">ضريبة القيمة المضافة</span></span><span>' + money(dispVat) + '</span></div>' : '')
-        + '<div style="background:#eee;border-top:2px solid #000;border-bottom:2px solid #000;border-radius:6px;padding:7px 9px;margin:7px 0">'
-        + '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-weight:900"><span style="line-height:1.35"><span dir="rtl" style="display:block;text-align:left;font-size:12.5px">إجمالي المبلغ المستحق</span><span style="display:block;font-size:15px">Total Amount Due</span></span><span style="font-size:16px;white-space:nowrap">SAR ' + money(dispTotal) + '</span></div></div>'
+        + '<div style="background:#eee;border-top:2px solid #000;border-bottom:2px solid #000;border-radius:6px;padding:5px 9px;margin:5px 0">'
+        + '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-weight:900"><span style="line-height:1.3"><span style="display:block;font-size:15px">Total Amount Due</span><span dir="rtl" style="display:block;text-align:left;font-size:12.5px">إجمالي المبلغ المستحق</span></span><span style="font-size:16px;white-space:nowrap">SAR ' + money(dispTotal) + '</span></div></div>'
         + (s.payment === 'Split'
           ? '<div class="r"><span><b>CASH PAID</b> <span dir="rtl">مدفوع نقداً</span></span><span><b>' + money(s.cashPart || 0) + '</b></span></div><div class="r"><span><b>CARD PAID</b> <span dir="rtl">مدفوع بالبطاقة</span></span><span><b>' + money(s.cardPart || 0) + '</b></span></div>'
           : '<div style="display:flex;justify-content:space-between;font-size:13.5px;line-height:1.6;padding:1px"><span><b>' + payLabel + ' ' + (paid ? 'PAID' : 'NOT PAID') + '</b>' + (paidAr ? ' <span dir="rtl">' + paidAr + '</span>' : '') + '</span><span>' + money(dispTotal) + '</span></div>')
@@ -437,7 +437,7 @@
         + '<div class="c">Print Date: ' + fmt(new Date()) + '</div>'
         /* Thank You exactly centered, aligned with the QR above
            (Mohammed 2026-12-16 20:39). */
-        + '<div style="text-align:center;font-size:18px;font-weight:900;line-height:1.6;margin-top:9px;padding:5px 2px 7px;border-top:1px dashed #999">Thank You <span dir="rtl">شكراً لكم</span></div></div>';
+        + '<div style="text-align:center;font-size:18px;font-weight:900;line-height:1.6;margin-top:6px;padding:4px 2px 5px;border-top:1px dashed #999">Thank You <span dir="rtl">شكراً لكم</span></div></div>';
     }
     return '<div class="rcpt">'
       + '<h3>' + esc(rs.name) + '</h3>'
