@@ -2838,11 +2838,9 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
             b.disabled=true;b.setAttribute('aria-busy','true');b.style.opacity='1';
             b.innerHTML='<span class="cng-three-dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="cng-order-sending-label">'+((typeof isArabic!=='undefined'&&isArabic)?'جاري المعالجة':'Processing')+'</span>';
         };
-        window.cngWaitOrderAnimation=async function(){
-            var start=window.cngOrderAnimStart||0;if(!start)return;
-            var remain=1200-(Date.now()-start);
-            if(remain>0)await new Promise(function(r){setTimeout(r,remain);});
-        };
+        /* Mohammed 2026-12-16 22:48: NO minimum delay — the moment
+           Processing ends (computer ack) the popup shows. */
+        window.cngWaitOrderAnimation=async function(){return;};
         /* Ack wait: fast-poll ONLY this customer's own order node until
            the shop computer acks it. Returns 'ack' (handledBy non-empty,
            statusAt>0, or status preparing/ready/completed), 'cancelled'
@@ -2853,7 +2851,7 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
            so tests can shrink the timings — production uses 8000/650. */
         window.cngWaitOrderAck=async function(key,savedAt,opts){
             var timeoutMs=(opts&&Number(opts.timeoutMs)>0)?Number(opts.timeoutMs):8000;
-            var pollMs=(opts&&Number(opts.pollMs)>0)?Number(opts.pollMs):650;
+            var pollMs=(opts&&Number(opts.pollMs)>0)?Number(opts.pollMs):250;
             if(!key||typeof cngCustomerRawDb==='undefined'||!cngCustomerRawDb)return 'error';
             var deadline=(Number(savedAt)>0?Number(savedAt):Date.now())+timeoutMs;
             while(true){
@@ -2889,6 +2887,7 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
             if(window.cngCheckoutBusy)return;window.cngCheckoutBusy=true;
             window.cngLastOrderSaved=false;
             window.cngSetOrderButtonSending();
+            try{if(typeof window.cngPrepareOrderTick==='function')window.cngPrepareOrderTick(isArabic);}catch(e){}
             try{if('speechSynthesis' in window){var _pv=new SpeechSynthesisUtterance('');_pv.volume=0;window.speechSynthesis.speak(_pv);}}catch(e){}
             /* Closed-shop guard at ORDER time (not only entry popup): browsing
                allowed, ordering blocked for delivery AND pickup while closed
@@ -3050,28 +3049,28 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
               const _cngAckResult=await window.cngWaitOrderAck(cngCustomerOrderKey(orderData),_cngSavedAt);
               if(_cngAckResult==='cancelled')return;
             }
-            await window.cngWaitOrderAnimation();
-            try{window.cngResetOrderButton();}catch(e){}
-            /* Mohammed 2026-12-16 21:57/21:58: NO cart/blank page between
-               Processing and the tick popup. The checkout page stays
-               visible, the glass popup crossfades over it in the same
-               frame, and only then does Home move in behind the popup. */
-            // FIX BATCH 13.A — honest popup: never claim "Order Received!" when
-            // the shop record does not have the order yet. FIX 13.H — live-location hint.
-            try{const _st=document.getElementById('succTitle'),_sm=document.getElementById('succMsg'),_lh=document.getElementById('cngLiveLocHint'),_d=dict[isArabic?'ar':'en'];if(saved){if(_st)_st.innerText=_d.succTit;if(_sm)_sm.innerText=_d.succMsg;}else{if(_st)_st.innerText=_d.succTitUnsaved;if(_sm)_sm.innerText=_d.succMsgUnsaved;}if(_lh)_lh.innerText=_d.liveLocHint||'';}catch(e){}
-            try{startEtaTimer(adminWaitTimeMin, orderData.fulfillment, tNow);}catch(e){} try{if(typeof window.cngTrackRefresh==='function')window.cngTrackRefresh();}catch(e){} try{addNotification(isArabic ? "تم استلام الطلب!" : "Order placed successfully!");}catch(e){}
-            /* Mohammed 2026-12-15 17:49: order-placed popup STAYS with a
-               Tracking button below it; tracking opens ONLY on tap,
-               never by itself. Pickup: popup + OK (no tracking frame);
-               the ready popup comes when ready.
-               Unsaved/WhatsApp fallback: toast + WhatsApp, no popup. */
+            /* Mohammed 2026-12-16 22:48: Processing ends -> popup
+               IMMEDIATELY, same frame, pre-rendered during Processing.
+               No min-delay, no blank background first, no bookkeeping
+               before the popup. ETA/tracking/Home move in BEHIND the
+               already-visible popup on the next frames. */
+            /* Home + popup in the SAME synchronous frame (22:48):
+               browser paints once — Home page with popup on it,
+               never an empty page between Processing and popup. */
+            try{if(typeof window.cngSetCartStep==='function')window.cngSetCartStep('cart');}catch(e){}
+            try{document.querySelector('.bottom-nav .nav-item[data-tab="home"]').click();}catch(e){}
             if(saved&&typeof window.cngPlayOrderTick==='function'){
               window.cngPlayOrderTick(isArabic,{tracking:true,orderId:orderData.id});
             }else if(saved){
               try{ if(typeof window.openModal==='function')window.openModal('orderSuccessModal'); }catch(e){}
             }
-            try{if(typeof window.cngSetCartStep==='function')window.cngSetCartStep('cart');}catch(e){}
-            try{document.querySelector('.bottom-nav .nav-item[data-tab="home"]').click();}catch(e){}
+            try{window.cngResetOrderButton();}catch(e){}
+            setTimeout(function(){
+              try{const _st=document.getElementById('succTitle'),_sm=document.getElementById('succMsg'),_lh=document.getElementById('cngLiveLocHint'),_d=dict[isArabic?'ar':'en'];if(saved){if(_st)_st.innerText=_d.succTit;if(_sm)_sm.innerText=_d.succMsg;}else{if(_st)_st.innerText=_d.succTitUnsaved;if(_sm)_sm.innerText=_d.succMsgUnsaved;}if(_lh)_lh.innerText=_d.liveLocHint||'';}catch(e){}
+              try{startEtaTimer(adminWaitTimeMin, orderData.fulfillment, tNow);}catch(e){}
+              try{if(typeof window.cngTrackRefresh==='function')window.cngTrackRefresh();}catch(e){}
+              try{addNotification(isArabic ? "تم استلام الطلب!" : "Order placed successfully!");}catch(e){}
+            },60);
             if(!saved&&typeof window.cngOpenWhatsAppOrder==='function') window.cngOpenWhatsAppOrder(orderData);
             if(!saved) showToast(isArabic?'تم إرسال طلبك عبر واتساب. تعذّر حفظ نسخة في سجل المتجر الآن، وستُحفظ فور عودة الاتصال.':'Your order was sent via WhatsApp. It could not be saved to the shop record yet — it will be saved as soon as the connection returns.');
             } catch(e){
@@ -5106,7 +5105,7 @@ html.lang-ar .cng-product-badges{left:auto;right:8px}
 .cng-detail-meta{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}.cng-detail-meta div{padding:9px;border-radius:12px;background:#f5f6f8;color:#262d3a;font-size:10px;line-height:1.45}.cng-detail-meta b{display:block;color:#8a919d;font-size:8px;margin-bottom:2px}
 .cng-detail-actions{display:grid;grid-template-columns:48px 1fr;gap:9px;margin-top:13px}.cng-detail-actions button{min-height:46px;border:0;border-radius:14px;font-weight:900}.cng-detail-fav{background:#fff0f3;color:#e53855;font-size:20px}.cng-detail-add{background:linear-gradient(135deg,#ff871d,#ffad43);color:#fff}.cng-detail-add:disabled{background:#c8cdd5}
 .cng-feature-close{position:absolute;top:12px;right:12px;z-index:3;width:38px;height:38px;border:0;border-radius:13px;background:rgba(20,27,43,.76);color:#fff}
-.cng-cart-suggestions{margin:12px 0;padding:12px;border-radius:17px;background:#fff7ed;border:1px solid #ffe2c1}.cng-cart-suggestions h4{margin:0 0 9px;color:#a94f00;font-size:11px}.cng-suggestion-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.cng-suggestion{display:grid;grid-template-columns:42px 1fr 28px;align-items:center;gap:6px;padding:7px;border-radius:12px;background:#fff;border:1px solid #f1e1d0}.cng-suggestion img{width:42px;height:42px;border-radius:9px;object-fit:contain;background:#f1f2f4}.cng-suggestion span{min-width:0;color:#222936;font-size:9px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cng-suggestion button{width:28px;height:28px;border:0;border-radius:9px;background:#ff941f;color:#fff;font-weight:900}
+.cng-cart-suggestions{margin:12px 0;padding:12px;border-radius:17px;background:#fff7ed;border:1px solid #ffe2c1}.cng-cart-suggestions h4{margin:0 0 9px;color:#a94f00;font-size:11px}.cng-suggestion-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.cng-suggestion{display:grid;grid-template-columns:42px 1fr 28px;align-items:center;gap:6px;padding:7px;border-radius:12px;background:#fff;border:1px solid #f1e1d0}.cng-suggestion img{width:42px;height:42px;border-radius:9px;object-fit:cover;object-position:center;background:#f1f2f4}.cng-suggestion span{min-width:0;color:#222936;font-size:9px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cng-suggestion button{width:28px;height:28px;border:0;border-radius:9px;background:#ff941f;color:#fff;font-weight:900}
 .cng-repeat-section{margin:8px 0 14px}.cng-repeat-title{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;color:#252c39;font-size:12px;font-weight:900}.cng-repeat-card{padding:10px;margin-bottom:8px;border:1px solid #e5e8ee;border-radius:14px;background:#f8f9fb}.cng-repeat-card-top{display:flex;justify-content:space-between;gap:8px;color:#252c39;font-size:10px;font-weight:800}.cng-repeat-card-items{margin:5px 0;color:#7b8491;font-size:9px;line-height:1.45}.cng-repeat-btn{width:100%;min-height:34px;border:0;border-radius:10px;background:#fff0df;color:#c75d00;font-size:10px;font-weight:900}
 #cngWhatsAppConfirmBtn{margin-top:9px;background:#21b865!important;color:#fff!important;box-shadow:0 9px 20px rgba(33,184,101,.24)!important}
 @media(max-width:370px){.cng-suggestion-grid{grid-template-columns:1fr}.cng-menu-tools{margin-left:8px;margin-right:8px}.cng-detail-meta{grid-template-columns:1fr}}
@@ -9557,31 +9556,31 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
 
 <!-- ORDER TICK ANIMATION (Mohammed 2026-12-15): beautiful tick first, then tracking popup -->
 <style id="cng-order-tick-css">
-#cngOrderTick{position:fixed;inset:0;z-index:99999;display:none;align-items:center;justify-content:center;background:rgba(38,19,23,.28);-webkit-backdrop-filter:blur(14px) saturate(160%);backdrop-filter:blur(14px) saturate(160%);opacity:0;transition:opacity .55s ease;padding:20px;box-sizing:border-box}
+#cngOrderTick{position:fixed;inset:0;z-index:99999;display:none;align-items:center;justify-content:center;background:rgba(38,19,23,.28);-webkit-backdrop-filter:blur(14px) saturate(160%);backdrop-filter:blur(14px) saturate(160%);opacity:0;transition:opacity .18s ease;padding:20px;box-sizing:border-box}
 #cngOrderTick.show{display:flex;opacity:1}
 #cngOrderTick.cng-closing{display:flex;opacity:0;pointer-events:none}
-#cngOrderTick .cng-tick-card{position:relative;overflow:hidden;background:linear-gradient(155deg,rgba(255,255,255,.72),rgba(255,244,246,.46) 55%,rgba(255,255,255,.34));-webkit-backdrop-filter:blur(24px) saturate(190%);backdrop-filter:blur(24px) saturate(190%);border:1px solid rgba(255,255,255,.75);outline:1px solid rgba(201,162,39,.38);border-radius:32px;padding:34px 42px 28px;text-align:center;box-shadow:0 24px 60px rgba(90,7,22,.32),inset 0 1px 0 rgba(255,255,255,.95),inset 0 -1px 0 rgba(255,255,255,.35);transform:scale(.92);transition:transform .65s cubic-bezier(.2,1.4,.4,1)}
+#cngOrderTick .cng-tick-card{position:relative;overflow:hidden;background:linear-gradient(155deg,rgba(255,255,255,.72),rgba(255,244,246,.46) 55%,rgba(255,255,255,.34));-webkit-backdrop-filter:blur(24px) saturate(190%);backdrop-filter:blur(24px) saturate(190%);border:1px solid rgba(255,255,255,.75);outline:1px solid rgba(201,162,39,.38);border-radius:32px;padding:34px 42px 28px;text-align:center;box-shadow:0 24px 60px rgba(90,7,22,.32),inset 0 1px 0 rgba(255,255,255,.95),inset 0 -1px 0 rgba(255,255,255,.35);transform:scale(.92);transition:transform .3s cubic-bezier(.2,1.4,.4,1)}
 #cngOrderTick .cng-tick-card::before{content:"";position:absolute;inset:0;border-radius:inherit;background:linear-gradient(115deg,rgba(255,255,255,.55) 0%,rgba(255,255,255,.08) 38%,transparent 60%);pointer-events:none}
 #cngOrderTick.show .cng-tick-card{transform:scale(1)}
 .cng-tick-wrap{position:relative;width:132px;height:132px;margin:0 auto}
 .cng-tick-ring{position:absolute;inset:0;border-radius:50%;border:3px solid rgba(0,200,110,.55);opacity:0}
-#cngOrderTick.play .cng-tick-ring{animation:cngTickRing 1.8s ease-out .8s 2}
+#cngOrderTick.play .cng-tick-ring{animation:cngTickRing 1.1s ease-out .35s 2}
 #cngOrderTick.play .cng-tick-ring.r2{animation-delay:1.3s}
 @keyframes cngTickRing{0%{transform:scale(.72);opacity:.9}100%{transform:scale(1.28);opacity:0}}
 .cng-tick-svg{width:132px;height:132px;overflow:visible}
 .cng-tick-circle{fill:rgba(0,200,110,.10);stroke:#00c86e;stroke-width:5;stroke-linecap:round;stroke-dasharray:302;stroke-dashoffset:302;transform:rotate(-90deg);transform-origin:50% 50%}
-#cngOrderTick.play .cng-tick-circle{animation:cngTickCircle 1.25s ease forwards}
+#cngOrderTick.play .cng-tick-circle{animation:cngTickCircle .45s ease forwards}
 @keyframes cngTickCircle{to{stroke-dashoffset:0}}
 .cng-tick-mark{fill:none;stroke:#00a85c;stroke-width:8;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:80;stroke-dashoffset:80}
-#cngOrderTick.play .cng-tick-mark{animation:cngTickMark .85s ease 1.1s forwards}
+#cngOrderTick.play .cng-tick-mark{animation:cngTickMark .35s ease .3s forwards}
 @keyframes cngTickMark{to{stroke-dashoffset:0}}
 .cng-tick-dot{position:absolute;left:50%;top:50%;width:9px;height:9px;border-radius:50%;opacity:0}
-#cngOrderTick.play .cng-tick-dot{animation:cngTickDot 1.3s ease-out 1.55s forwards}
+#cngOrderTick.play .cng-tick-dot{animation:cngTickDot .8s ease-out .55s forwards}
 @keyframes cngTickDot{0%{transform:translate(-50%,-50%) scale(1);opacity:1}100%{transform:translate(calc(-50% + var(--dx)),calc(-50% + var(--dy))) scale(.4);opacity:0}}
 .cng-tick-title{margin-top:16px;font-size:22px;font-weight:900;color:#14532d;opacity:0;transform:translateY(8px)}
 .cng-tick-sub{margin-top:5px;font-size:13px;font-weight:700;color:#7a5a62;opacity:0;transform:translateY(8px)}
-#cngOrderTick.play .cng-tick-title{animation:cngTickText .7s ease 1.7s forwards}
-#cngOrderTick.play .cng-tick-sub{animation:cngTickText .7s ease 1.95s forwards}
+#cngOrderTick.play .cng-tick-title{animation:cngTickText .35s ease .4s forwards}
+#cngOrderTick.play .cng-tick-sub{animation:cngTickText .35s ease .5s forwards}
 @keyframes cngTickText{to{opacity:1;transform:translateY(0)}}
 .cng-tick-btns{display:flex;flex-direction:column;gap:10px;margin-top:20px;opacity:0;transform:translateY(10px);pointer-events:none;transition:opacity .6s ease,transform .6s ease}
 #cngOrderTick.ready .cng-tick-btns{opacity:1;transform:translateY(0);pointer-events:auto}
@@ -9591,9 +9590,9 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
    kill on this popup, and restore the strong frosted-glass look. */
 #cngOrderTick.show{background:rgba(38,19,23,.30)!important;-webkit-backdrop-filter:blur(14px) saturate(160%)!important;backdrop-filter:blur(14px) saturate(160%)!important}
 #cngOrderTick.show .cng-tick-card{background:linear-gradient(155deg,rgba(255,255,255,.66),rgba(255,244,246,.40) 55%,rgba(255,255,255,.28))!important;-webkit-backdrop-filter:blur(22px) saturate(185%)!important;backdrop-filter:blur(22px) saturate(185%)!important}
-#cngOrderTick.play .cng-tick-card{animation:cngTickCardIn .8s cubic-bezier(.2,1.35,.35,1) both}
+#cngOrderTick.play .cng-tick-card{animation:cngTickCardIn .32s cubic-bezier(.2,1.35,.35,1) both}
 @keyframes cngTickCardIn{0%{transform:scale(.88) translateY(18px);opacity:0}100%{transform:scale(1) translateY(0);opacity:1}}
-#cngOrderTick.play .cng-tick-card::after{content:"";position:absolute;inset:0;border-radius:inherit;background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.55) 48%,transparent 64%);transform:translateX(-120%);animation:cngTickSheen 1.6s ease .5s both;pointer-events:none}
+#cngOrderTick.play .cng-tick-card::after{content:"";position:absolute;inset:0;border-radius:inherit;background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.55) 48%,transparent 64%);transform:translateX(-120%);animation:cngTickSheen .9s ease .25s both;pointer-events:none}
 @keyframes cngTickSheen{to{transform:translateX(120%)}}
 </style>
 <div id="cngOrderTick" class="notranslate" translate="no" role="status" aria-live="polite">
@@ -9624,6 +9623,18 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
      It never disappears by itself and tracking never opens by
      itself — the Tracking button below the popup opens tracking
      only when the customer taps it. OK closes the popup. */
+  /* Pre-render during Processing (22:48): labels/buttons set and
+     layout forced while dots run, so ack -> show is one frame. */
+  window.cngPrepareOrderTick=function(ar){
+    var t=document.getElementById('cngTickTitle'),u=document.getElementById('cngTickSub');
+    if(t)t.textContent=ar?'تم إرسال طلبك!':'Order placed!';
+    if(u)u.textContent=ar?'وصل الطلب إلى المتجر':'Sent to the shop';
+    var trackBtn=document.getElementById('cngTickTrackBtn');
+    var closeBtn=document.getElementById('cngTickCloseBtn');
+    if(trackBtn){trackBtn.textContent=ar?'تتبع الطلب':'Track order';trackBtn.style.display='';}
+    if(closeBtn)closeBtn.textContent=ar?'حسناً':'OK';
+    var el=document.getElementById('cngOrderTick');if(el)void el.offsetWidth;
+  };
   window.cngPlayOrderTick=function(ar,opts){
     var el=document.getElementById('cngOrderTick');
     if(!el)return;
@@ -9656,7 +9667,7 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
     el.classList.remove('play','ready','cng-closing'); el.classList.add('show');
     void el.offsetWidth;
     el.classList.add('play');
-    setTimeout(function(){el.classList.add('ready');},2350);
+    setTimeout(function(){el.classList.add('ready');},850);
     function finish(){
       /* Fade out (was instant display:none = blink). busy clears at
          once so a new order tick can still replay immediately. */
@@ -9999,8 +10010,8 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
 .cng-rej-x{transform-origin:76px 24px;animation:cngAliveShake 1.6s ease-in-out infinite!important}
 .cng-closed-zzz,.cng-deloff-zzz{animation:cngClosedZ 2s ease-in-out infinite!important}
 /* Tick / cross marks: draw first, then keep pulsing/shaking — never frozen */
-#cngOrderTick.play .cng-tick-wrap svg{animation:cngAlivePulse 1.6s ease-in-out 2.2s infinite!important}
-#cngOrderTick.play .cng-tick-ring{animation:cngAliveRing 1.8s ease-out .8s infinite!important}
+#cngOrderTick.play .cng-tick-wrap svg{animation:cngAlivePulse 1.6s ease-in-out 1s infinite!important}
+#cngOrderTick.play .cng-tick-ring{animation:cngAliveRing 1.8s ease-out .35s infinite!important}
 .cng-seq-rec .ready-check{animation:cngSeqMark 1.25s ease forwards!important}
 .cng-blocked-cross svg{animation:cngAliveShake 1.8s ease-in-out 1.3s infinite!important}
 .cng-blocked-in .cng-bc-ring{stroke-dasharray:230;stroke-dashoffset:230;animation:cngBcDraw .6s ease forwards!important}
@@ -10797,9 +10808,9 @@ html[dir="rtl"] #cngBackToCart .cng-back-chev{transform:scaleX(-1)}
 #cngGoCheckout:disabled{opacity:.92;cursor:wait}
 @media(prefers-reduced-motion:reduce){.cng-three-dots i{animation:none;opacity:.8}}
 .cng-cart-with-photo{display:flex;gap:12px;align-items:stretch}
-.cng-cart-photo{width:84px;height:84px;flex:none;object-fit:contain;background:#fff;border-radius:14px;border:1px solid rgba(120,51,68,.18)}
+.cng-cart-photo{width:88px;align-self:stretch;height:auto;min-height:98px;flex:none;object-fit:cover;object-position:center;background:#fff;border-radius:14px;border:1px solid rgba(120,51,68,.18);display:block}
 .cng-cart-main{flex:1;min-width:0}
-@media(max-width:340px){.cng-cart-photo{width:64px;height:64px}}
+@media(max-width:340px){.cng-cart-photo{width:68px;min-height:84px}}
 
 </style>
 <script id="cng-cart-checkout-flow-js">
@@ -10832,7 +10843,7 @@ html[dir="rtl"] #cngBackToCart .cng-back-chev{transform:scaleX(-1)}
   window.cngSetCartStep=function(step){
     tab.setAttribute('data-cng-step',step==='checkout'?'checkout':'cart');
     labels();
-    try{window.scrollTo({top:0,behavior:'smooth'});}catch(e){}
+    try{window.scrollTo({top:0,behavior:'auto'});}catch(e){}
   };
   window.cngCheckoutStepBack=function(){
     if(tab.getAttribute('data-cng-step')!=='checkout')return false;
