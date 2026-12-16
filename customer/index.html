@@ -2806,15 +2806,15 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
            button. Unsaved/WhatsApp path unchanged. */
         window.cngSetOrderButtonSending=function(){
             var b=document.getElementById('btnPlaceOrder');if(!b)return;
-            if(b.classList.contains&&b.classList.contains('cng-order-sending')&&b.querySelector&&b.querySelector('.cng-bean-orbit')){
+            if(b.classList.contains&&b.classList.contains('cng-order-sending')&&b.querySelector&&b.querySelector('.cng-three-dots')){
                 var lbl=b.querySelector('.cng-order-sending-label');
-                if(lbl)lbl.textContent=isArabic?'جاري المعالجة…':'Processing…';
+                if(lbl)lbl.textContent=isArabic?'جاري المعالجة':'Processing';
                 return;
             }
             window.cngOrderAnimStart=Date.now();
             b.classList.add('cng-order-pressed','cng-order-sending');
             b.disabled=true;b.setAttribute('aria-busy','true');b.style.opacity='1';
-            b.innerHTML='<span class="cng-bean-orbit" aria-hidden="true"><span class="cng-bean-ring"><i class="cng-bean b1"></i><i class="cng-bean b2"></i><i class="cng-bean b3"></i></span><svg class="cng-bean-cup" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9h13v5a5 5 0 0 1-5 5h-3a5 5 0 0 1-5-5z"/><path d="M17 10h1.5a2.5 2.5 0 0 1 0 5H17"/><path d="M8 3c0 1.2-1 1.6-1 2.8M12 3c0 1.2-1 1.6-1 2.8"/></svg></span><span class="cng-order-sending-label">'+(isArabic?'جاري المعالجة…':'Processing…')+'</span>';
+            b.innerHTML='<span class="cng-three-dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="cng-order-sending-label">'+(isArabic?'جاري المعالجة':'Processing')+'</span>';
         };
         window.cngWaitOrderAnimation=async function(){
             var start=window.cngOrderAnimStart||0;if(!start)return;
@@ -10751,7 +10751,7 @@ html[dir="rtl"] #cngBackArrow svg{transform:scaleX(-1)}
 <style id="cng-cart-checkout-flow">
 /* Mohammed 2026-12-16 22:02 approved flow: Cart page (items+total)
    -> Checkout page (delivery/pickup, location, payment, note)
-   -> Coffee Bean Orbit Processing -> tick popup same-frame. */
+   -> Three-dot Processing -> tick popup same-frame. */
 #tab-cart[data-cng-step="cart"] #savedProfileView,#tab-cart[data-cng-step="cart"] #manualProfileView,
 #tab-cart[data-cng-step="cart"] #checkoutPrivacyNote,#tab-cart[data-cng-step="cart"] .co-delivery,
 #tab-cart[data-cng-step="cart"] .co-house-photo,#tab-cart[data-cng-step="cart"] #cngPaymentCard,
@@ -10763,31 +10763,16 @@ html[dir="rtl"] #cngBackArrow svg{transform:scaleX(-1)}
 #cngGoCheckout:active{transform:scale(.97)}
 #cngBackToCart{display:inline-flex;align-items:center;gap:6px;margin:2px 0 12px;padding:9px 14px;border:1px solid rgba(120,51,68,.28);border-radius:999px;background:rgba(255,255,255,.75);color:#783344;font-family:inherit;font-size:13px;font-weight:900;cursor:pointer}
 html[dir="rtl"] #cngBackToCart .cng-back-chev{transform:scaleX(-1)}
-#tab-cart .cng-step-fade{animation:cng-step-in .32s ease both}
-@keyframes cng-step-in{from{opacity:.25;transform:translateY(8px)}to{opacity:1;transform:none}}
-/* Coffee Bean Orbit (design 1): maroon glass, gold ring, beans orbit cup */
-#btnPlaceOrder.cng-order-sending{background:linear-gradient(145deg,rgba(94,20,38,.96),rgba(56,10,24,.96))!important;border:1.5px solid rgba(212,175,55,.85)!important;box-shadow:0 14px 34px rgba(70,8,26,.45),inset 0 1px 0 rgba(255,255,255,.35)!important}
-.cng-bean-orbit{position:relative;width:38px;height:38px;flex:none;display:inline-block}
-.cng-bean-ring{position:absolute;inset:0;border:2px solid rgba(212,175,55,.9);border-radius:50%;animation:cng-bean-orbit-spin 1.5s linear infinite}
-.cng-bean{position:absolute;width:9px;height:12px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#a06a3b,#5b3317 70%);box-shadow:inset 0 0 0 1px rgba(0,0,0,.25)}
-.cng-bean::after{content:"";position:absolute;left:50%;top:8%;width:1.6px;height:84%;background:rgba(30,15,5,.75);border-radius:99px;transform:translateX(-50%) rotate(8deg)}
-.cng-bean.b1{left:50%;top:-6px;transform:translateX(-50%)}
-.cng-bean.b2{left:-3px;bottom:1px;transform:rotate(120deg)}
-.cng-bean.b3{right:-3px;bottom:1px;transform:rotate(240deg)}
-.cng-bean-cup{position:absolute;left:50%;top:50%;width:19px;height:19px;transform:translate(-50%,-50%);color:#f3d27a}
-@keyframes cng-bean-orbit-spin{to{transform:rotate(360deg)}}
-#cngPageTransition{position:fixed;inset:0;z-index:1400;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:linear-gradient(160deg,rgba(56,10,24,.72),rgba(94,20,38,.62));-webkit-backdrop-filter:blur(16px) saturate(160%);backdrop-filter:blur(16px) saturate(160%);opacity:0;pointer-events:none;transition:opacity .28s ease}
-#cngPageTransition.show{opacity:1;pointer-events:auto}
-#cngPageTransition .cng-bean-orbit{width:74px;height:74px}
-#cngPageTransition .cng-bean{width:15px;height:20px}
-#cngPageTransition .cng-bean-cup{width:34px;height:34px}
-#cngPageTransition .cng-trans-label{color:#f7e3b0;font-weight:900;font-size:16px;letter-spacing:.4px}
-#cngPageTransition .cng-trans-bar{width:150px;height:5px;border-radius:99px;background:rgba(255,255,255,.25);overflow:hidden}
-#cngPageTransition .cng-trans-bar i{display:block;height:100%;width:100%;border-radius:99px;background:linear-gradient(90deg,#d4af37,#f7e3b0);transform:scaleX(0);transform-origin:left}
-html[dir="rtl"] #cngPageTransition .cng-trans-bar i{transform-origin:right}
-#cngPageTransition.show .cng-trans-bar i{animation:cng-trans-fill .55s cubic-bezier(.3,.7,.3,1) forwards}
-@keyframes cng-trans-fill{to{transform:scaleX(1)}}
-@media(prefers-reduced-motion:reduce){.cng-bean-ring{animation-duration:3s}#tab-cart .cng-step-fade{animation:none}#cngPageTransition{transition:none}}
+/* Three dots (Mohammed 2026-12-16 22:16): no page animation;
+   dots inside the button box only. */
+.cng-three-dots{display:inline-flex;align-items:center;gap:5px;flex:none}
+.cng-three-dots i{width:8px;height:8px;border-radius:50%;background:#fff;animation:cng-dot-bounce .9s ease-in-out infinite}
+.cng-three-dots i:nth-child(2){animation-delay:.15s}
+.cng-three-dots i:nth-child(3){animation-delay:.3s}
+@keyframes cng-dot-bounce{0%,70%,100%{opacity:.35;transform:translateY(0)}35%{opacity:1;transform:translateY(-5px)}}
+#cngGoCheckout{display:flex;align-items:center;justify-content:center;gap:10px}
+#cngGoCheckout:disabled{opacity:.92;cursor:wait}
+@media(prefers-reduced-motion:reduce){.cng-three-dots i{animation:none;opacity:.8}}
 </style>
 <script id="cng-cart-checkout-flow-js">
 (function(){
@@ -10818,8 +10803,6 @@ html[dir="rtl"] #cngPageTransition .cng-trans-bar i{transform-origin:right}
   window.cngSetCartStep=function(step){
     tab.setAttribute('data-cng-step',step==='checkout'?'checkout':'cart');
     labels();
-    var inner=tab.firstElementChild;
-    if(inner){inner.classList.remove('cng-step-fade');void inner.offsetWidth;inner.classList.add('cng-step-fade');}
     try{window.scrollTo({top:0,behavior:'smooth'});}catch(e){}
   };
   window.cngCheckoutStepBack=function(){
@@ -10828,39 +10811,37 @@ html[dir="rtl"] #cngPageTransition .cng-trans-bar i{transform-origin:right}
     window.cngSetCartStep('cart');
     return true;
   };
-  /* Beautiful page-to-page loading (Mohammed 2026-12-16 22:05):
-     Checkout tap -> glass bean-orbit loading ~550ms -> payment page
-     fades in. Same back to cart. No blank frame: the overlay covers
-     the switch, then fades out over the new page. */
-  var trans=null,transBusy=false;
-  function transitionTo(step){
-    if(transBusy||window.cngCheckoutBusy)return;
-    transBusy=true;
-    if(!trans){
-      trans=document.createElement('div');trans.id='cngPageTransition';
-      trans.className='notranslate';trans.setAttribute('translate','no');
-      trans.setAttribute('role','status');trans.setAttribute('aria-busy','true');
-      document.body.appendChild(trans);
-    }
-    trans.innerHTML='<span class="cng-bean-orbit" aria-hidden="true"><span class="cng-bean-ring"><i class="cng-bean b1"></i><i class="cng-bean b2"></i><i class="cng-bean b3"></i></span><svg class="cng-bean-cup" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9h13v5a5 5 0 0 1-5 5h-3a5 5 0 0 1-5-5z"/><path d="M17 10h1.5a2.5 2.5 0 0 1 0 5H17"/><path d="M8 3c0 1.2-1 1.6-1 2.8M12 3c0 1.2-1 1.6-1 2.8"/></svg></span>'
-      +'<span class="cng-trans-label">'+(step==='checkout'?(ar()?'إتمام الطلب…':'Checkout…'):(ar()?'السلة…':'Cart…'))+'</span>'
-      +'<span class="cng-trans-bar" aria-hidden="true"><i></i></span>';
-    requestAnimationFrame(function(){trans.classList.add('show');});
-    setTimeout(function(){
-      window.cngSetCartStep(step);
-      if(step==='checkout'){try{if(typeof window.cngApplyFulfillmentChoice==='function')window.cngApplyFulfillmentChoice();}catch(e){}}
-      requestAnimationFrame(function(){
-        trans.classList.remove('show');
-        setTimeout(function(){transBusy=false;},300);
-      });
-    },560);
-  }
-  window.cngCartTransitionTo=transitionTo;
+  /* Mohammed 2026-12-16 22:16: NO page transition animation.
+     Checkout tap -> three dots inside the checkout button -> checkout
+     page. Back to cart is instant. */
+  var goBusy=false;
   go.onclick=function(){
+    if(goBusy||window.cngCheckoutBusy)return;
     if(typeof cart!=='undefined'&&!cart.length)return;
-    transitionTo('checkout');
+    goBusy=true;go.disabled=true;go.setAttribute('aria-busy','true');
+    go.innerHTML='<span class="cng-three-dots" aria-hidden="true"><i></i><i></i><i></i></span><span>'+(ar()?'إتمام الطلب':'Checkout')+'</span>';
+    setTimeout(function(){
+      window.cngSetCartStep('checkout');
+      try{if(typeof window.cngApplyFulfillmentChoice==='function')window.cngApplyFulfillmentChoice();}catch(e){}
+      go.disabled=false;go.removeAttribute('aria-busy');goBusy=false;labels();
+    },450);
   };
-  back.onclick=function(){transitionTo('cart');};
+  back.onclick=function(){if(!window.cngCheckoutBusy)window.cngSetCartStep('cart');};
+  /* Checkout layout (Mohammed 22:16): name -> location sector below
+     name -> payment/card -> calculation/total below payment -> note
+     -> Order. Cart step still shows total above Checkout button. */
+  (function reorder(){
+    var delivery=form.querySelector('.co-delivery');
+    var house=form.querySelector('.co-house-photo');
+    var payment=document.getElementById('cngPaymentCard');
+    var total=document.getElementById('cartTotalSummary');
+    var offerEl=document.getElementById('cngOfferBreakdown');
+    var note=form.querySelector('.checkout-note-card');
+    var place=document.getElementById('btnPlaceOrder');
+    var privacy=document.getElementById('checkoutPrivacyNote');
+    var seq=[back,document.getElementById('savedProfileView'),document.getElementById('manualProfileView'),privacy,delivery,house,payment,total,offerEl,note,place,go];
+    seq.forEach(function(el){if(el)form.appendChild(el);});
+  })();
   /* Entering Cart from the nav always lands on the Cart page first. */
   var origSwitch=window.switchTab;
   if(typeof origSwitch==='function'){

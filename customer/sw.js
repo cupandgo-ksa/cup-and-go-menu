@@ -45,7 +45,7 @@
    stays until the shop computer acks the order — handledBy/statusAt —
    then tick popup + timing/tracking; ~8s timeout tick fallback,
    cancelled during wait shows no tick). */
-const CNG_SW_CACHE = 'cng-shell-v95-transition';
+const CNG_SW_CACHE = 'cng-shell-v96-threedots';
 const CNG_IMG_CACHE = 'cng-img-v21n';
 const CNG_SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './icon-512-maskable.png', './cag-logo-circle.png', './cag-badge-circle.png', './assistant-character.png'];
 const CNG_STATIC = ['manifest.json', 'icon-192.png', 'icon-512.png', 'icon-512-maskable.png', 'assistant-character.png'];
