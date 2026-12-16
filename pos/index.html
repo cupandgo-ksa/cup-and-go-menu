@@ -668,6 +668,28 @@ function isPairedPhone(){
   return !!(rec&&rec.shopId&&rec.uid);
  }catch(e){return false}
 }
+/* Connection stays saved (Mohammed 2026-12-16, sample approved):
+   ask the browser for persistent storage so a long offline stretch
+   cannot evict the pairing, and re-save the pairing/device records
+   on open to keep them fresh. Guarded: unsupported browsers and the
+   APK WebView simply skip it. No UI, no behaviour change. */
+function keepConnectionSaved(){
+ try{
+  ['cng_mobile_pairing','cng_mobile_device_id'].forEach(function(k){
+   var v=localStorage.getItem(k);
+   if(v)localStorage.setItem(k,v);
+  });
+ }catch(e){}
+ try{
+  if(navigator.storage&&navigator.storage.persist){
+   var ask=function(){try{navigator.storage.persist().catch(function(){});}catch(e){}};
+   if(navigator.storage.persisted){
+    navigator.storage.persisted().then(function(already){if(!already)ask();}).catch(ask);
+   }else ask();
+  }
+ }catch(e){}
+}
+if(isPairedPhone())keepConnectionSaved();
 let pairAttempt=0;
 function pairSetWaiting(on){
  $('pairWait').classList.toggle('on',on);
@@ -691,7 +713,7 @@ $('pairBtn').onclick=()=>{
  $('pairErr').textContent='';pairSetWaiting(true);
  CNG_LIVE.pair(code).then(r=>{
   if(attempt!==pairAttempt)return; /* cancelled: ignore late result */
-  if(r&&r.ok){pairShowLogin(t('pairDone'));return}
+  if(r&&r.ok){keepConnectionSaved();pairShowLogin(t('pairDone'));return}
   pairSetWaiting(false);
   const reason=(r&&r.reason)||'';
   $('pairErr').textContent=reason==='rejected'?t('pairRejected')
