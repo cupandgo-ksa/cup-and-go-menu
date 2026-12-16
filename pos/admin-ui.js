@@ -491,11 +491,24 @@
   var currentSector = null;
   var stack = []; /* [{title, desc, render}] sub-pages */
   function body() { return document.getElementById('sectorBody'); }
+  var pendingMsg = null;
   function msg(text, kind) {
+    /* Keep the message across the re-render that follows most
+       handlers, so success text is actually seen (audit
+       2026-12-16: msg-then-render wiped it in 7 places). */
+    pendingMsg = text ? { text: text, kind: kind || '' } : null;
     var el = document.getElementById('admMsg');
     if (!el) return;
     el.textContent = text || '';
     el.className = 'admMsg' + (text ? ' on ' : '') + (kind || '');
+  }
+  function restoreMsg() {
+    if (!pendingMsg) return;
+    var el = document.getElementById('admMsg');
+    if (el && !el.textContent) {
+      el.textContent = pendingMsg.text;
+      el.className = 'admMsg on ' + pendingMsg.kind;
+    }
   }
   function toast(text) {
     var el = document.getElementById('admMsg');
@@ -506,6 +519,7 @@
   function renderPage(render) {
     body().innerHTML = '<div class="admMsg" id="admMsg"></div>';
     render(body());
+    restoreMsg();
     window.scrollTo(0, 0);
   }
   function openSub(title, desc, render) {
@@ -4881,8 +4895,9 @@
       document.getElementById('admPrinterTest').onclick = function () { send('printer.test', {}); };
       document.getElementById('admDrawerOpen').onclick = function () { send('drawer.open', {}); };
       document.getElementById('admSyncNow').onclick = function () {
-        live.syncCatalog().then(function () { return live.flushAll(); }).then(function () {
-          msg(ooT('Sync done', 'تمت المزامنة'), 'ok');
+        live.syncCatalog().then(function () { return live.flushAll(); }).then(function (r) {
+          if (r && r.ok === false) msg(ooT('Sync did not finish — check internet and try again', 'لم تكتمل المزامنة — تحقق من الإنترنت وحاول مجدداً'), 'err');
+          else msg(ooT('Sync done', 'تمت المزامنة'), 'ok');
           renderPage(RENDER.settings);
         });
       };
