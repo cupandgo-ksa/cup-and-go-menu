@@ -87,6 +87,38 @@
     else if (/^9665\d{8}$/.test(d)) d = '0' + d.slice(3);
     return /^05\d{8}$/.test(d) ? d : '';
   }
+  /* Member badge (Mohammed approved sample 2026-12-17): the
+     customer app snapshots memberLevel + completedOrders onto
+     each order. Only silver/gold/premium show a pill beside the
+     customer name; normal / guest / old orders without the field
+     show NOTHING (never a fake badge). One language only. */
+  var MEMBER_LEVELS = ['silver', 'gold', 'premium', 'normal'];
+  function normMemberLevel(v) {
+    var lv = String(v == null ? '' : v).trim().toLowerCase();
+    return MEMBER_LEVELS.indexOf(lv) > -1 ? lv : '';
+  }
+  function clampCompletedOrders(v) {
+    var n = Math.floor(Number(v) || 0);
+    return Math.max(0, Math.min(100000, n));
+  }
+  function memberBadge(o, ar) {
+    var lv = normMemberLevel(o && typeof o === 'object'
+      ? o.memberLevel : o);
+    var label = {
+      premium: ar ? '👑 عضو مميز' : '👑 Premium Member',
+      gold: ar ? '🥇 عضو ذهبي' : '🥇 Gold Member',
+      silver: ar ? '🥈 عضو فضي' : '🥈 Silver Member'
+    }[lv];
+    if (!label) return '';
+    var tint = lv === 'silver'
+      ? 'background:#eef1f4;color:#52606d;border:1px solid #c3ccd4'
+      : 'background:#fff3d6;color:#8a5a00;border:1px solid #e3b94e';
+    return '<span class="cngMemberBadge" data-member-level="' + lv +
+      '" style="display:inline-flex;align-items:center;gap:4px;flex:none;' +
+      'white-space:nowrap;vertical-align:middle;margin-inline-start:6px;' +
+      'padding:2px 9px;border-radius:999px;font-size:11px;font-weight:900;' +
+      'line-height:1.5;' + tint + '">' + label + '</span>';
+  }
   /* Customer directory for the computer Customers list: name +
      number only (no receipts), one row per number, newest first.
      blocked = {phone05:{name,blocked:true,...}} map or null. */
@@ -97,18 +129,29 @@
       var ph = normPhone(o.customerPhone);
       if (!ph) return;
       var row = by[ph] || (by[ph] =
-        { phone: ph, name: '', orders: 0, lastTs: 0 });
+        { phone: ph, name: '', orders: 0, lastTs: 0,
+          memberLevel: '', completedOrders: 0, memberTs: 0 });
       row.orders++;
       if ((o.ts || 0) >= row.lastTs) {
         row.lastTs = o.ts || 0;
         if (o.customerName) row.name = String(o.customerName).slice(0, 100);
+      }
+      /* Level from the most recent order that CARRIES a level
+         (a newer old/guest order without the field must not wipe
+         it; a newer 'normal' does clear the badge). */
+      var lv = normMemberLevel(o.memberLevel);
+      if (lv && (o.ts || 0) >= row.memberTs) {
+        row.memberTs = o.ts || 0;
+        row.memberLevel = lv;
+        row.completedOrders = clampCompletedOrders(o.completedOrders);
       }
     });
     Object.keys(blocked || {}).forEach(function (k) {
       var ph = normPhone(k); if (!ph) return;
       var b = blocked[k];
       var row = by[ph] || (by[ph] =
-        { phone: ph, name: '', orders: 0, lastTs: 0 });
+        { phone: ph, name: '', orders: 0, lastTs: 0,
+          memberLevel: '', completedOrders: 0, memberTs: 0 });
       if (!row.name && b && b.name) row.name = String(b.name).slice(0, 100);
     });
     return Object.keys(by).map(function (k) {
@@ -301,6 +344,8 @@
       subtotal: subtotal, discount: discount, fulfillment: fulfillment,
       deliveryCharge: deliveryCharge, total: total,
       customerName: str(raw.customerName || raw.cashier, 100),
+      memberLevel: normMemberLevel(raw.memberLevel),
+      completedOrders: clampCompletedOrders(raw.completedOrders),
       customerPhone: str(raw.customerPhone, 24),
       customerNote: str(raw.customerNote, 300),
       paymentMethod: String(raw.paymentMethod || 'Cash').toLowerCase() === 'card'
@@ -809,6 +854,8 @@
     REJECT_REASONS: REJECT_REASONS, BLOCKED_REASON: BLOCKED_REASON,
     TEST_CLEAR_REASON: TEST_CLEAR_REASON, clearOrderPatch: clearOrderPatch,
     normPhone: normPhone, customerDirectory: customerDirectory,
+    normMemberLevel: normMemberLevel, memberBadge: memberBadge,
+    clampCompletedOrders: clampCompletedOrders,
     isBlockedPhone: isBlockedPhone,
     isItemOff: isItemOff, itemOffCount: itemOffCount,
     itemAvailabilityRows: itemAvailabilityRows,

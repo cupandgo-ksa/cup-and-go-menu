@@ -1761,6 +1761,12 @@
   var ooMonth = ooDay.slice(0, 7);
   var ooReportTouched = false, ooReportViewKey = null;
   function ooT(en, arb) { return ui.getLang() === 'ar' ? arb : en; }
+  /* Member pill beside customer name (approved sample): shared
+     helper, current language only, '' for normal/guest/old. */
+  function ooMemberBadge(o) {
+    return (OO && OO.memberBadge)
+      ? OO.memberBadge(o, ui.getLang() === 'ar') : '';
+  }
   function ooUserName() { var u = ui.getUser(); return (u && u.name) || 'Cashier'; }
   function ooRebuild() {
     ooCache = Object.keys(ooRaw).map(function (k) {
@@ -2116,7 +2122,11 @@
         '</span><b style="flex:none;white-space:nowrap">' + (i.price * i.qty).toFixed(2) + '</b></div>';
     }).join('');
     var meta = '<div style="font-size:13px;color:#4a3438;line-height:1.7">' +
-      ooT('Customer', 'العميل') + ': <b>' + esc(o.customerName || '—') + '</b>' +
+      '<span style="display:inline-flex;align-items:center;flex-wrap:wrap;' +
+      'min-width:0;max-width:100%">' + ooT('Customer', 'العميل') +
+      ':&nbsp;<b style="min-width:0;overflow:hidden;text-overflow:ellipsis;' +
+      'white-space:nowrap;max-width:min(240px,58vw)">' +
+      esc(o.customerName || '—') + '</b>' + ooMemberBadge(o) + '</span>' +
       (o.customerPhone ? ' • <a href="tel:' + esc(o.customerPhone) +
         '" style="color:#0a7a55;font-weight:900;text-decoration:none">' +
         esc(o.customerPhone) + '</a>' : '') +
@@ -2481,7 +2491,7 @@
       'style="flex:none;color:#b3261e;border-color:rgba(179,38,30,.5)">' +
       ooT('Block number', 'حظر الرقم') + '</button></div>' +
       (rows.length ? rows.map(function (r) {
-        return '<div style="display:flex;align-items:center;gap:8px;' +
+        return '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;' +
           'padding:7px 10px;margin-bottom:6px;border-radius:12px;' +
           'background:' + (r.blocked ? '#fdf1f1' : 'rgba(255,255,255,.92)') +
           ';border:1px solid rgba(201,162,75,.45);' +
@@ -2491,7 +2501,7 @@
           'text-overflow:ellipsis"><b>' +
           esc(r.name || ooT('Customer', 'عميل')) + '</b> ' +
           '<small style="color:#7a6a6e;font-weight:800" dir="ltr">' +
-          esc(r.phone) + '</small></div>' +
+          esc(r.phone) + '</small></div>' + ooMemberBadge(r) +
           (r.blocked
             ? '<span style="flex:none;background:#b3261e;color:#fff;' +
               'border-radius:999px;padding:4px 11px;font-size:11px;' +
