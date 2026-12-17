@@ -2350,7 +2350,7 @@ const db={ref:cngCustomerRef};
                 /* BATCH 22 — admin-set category pictures: store the map, then renderCategories() below re-renders the arch row with them. */
                 if(s.categoryImages && typeof s.categoryImages === 'object') window.cngCategoryImages = s.categoryImages; else window.cngCategoryImages = window.cngCategoryImages || {};
                 if(s.waitTime) adminWaitTimeMin = parseInt(s.waitTime);
-                window.cngShopHours=window.cngShopHours||{open:'05:30',close:'03:30'};if(s.openTime)window.cngShopHours.open=String(s.openTime);if(s.closeTime)window.cngShopHours.close=String(s.closeTime);if(s.openingHours&&typeof s.openingHours==='object')window.cngOpeningHours=s.openingHours;if(s.fridayPrayerBreak&&s.fridayPrayerBreak.from&&s.fridayPrayerBreak.to)window.cngFridayBreak={from:String(s.fridayPrayerBreak.from),to:String(s.fridayPrayerBreak.to)};try{if(typeof window.cngSyncTodayHours==='function')window.cngSyncTodayHours();}catch(e){}window.cngDeliveryScheduleOn=s.deliveryScheduleOn!==false;if(s.deliveryHours&&s.deliveryHours.from&&s.deliveryHours.to)window.cngDeliveryHours={from:String(s.deliveryHours.from),to:String(s.deliveryHours.to)};else window.cngDeliveryHours={from:'13:00',to:'01:00'};try{if(typeof window.cngApplyDeliveryHours==='function')window.cngApplyDeliveryHours();}catch(e){}try{if(typeof cngRenderShopHours==='function')cngRenderShopHours();}catch(e){}try{var _od={freeOn:true,freeThreshold:50,charge:5,discOn:true,discThreshold:100,discPercent:10};var _oo=window.cngOfferSettings||(window.cngOfferSettings=Object.assign({},_od));if(s.offerFreeDelivery!==undefined)_oo.freeOn=!!s.offerFreeDelivery;if(s.offerFreeThreshold!==undefined&&Number(s.offerFreeThreshold)>=0)_oo.freeThreshold=Number(s.offerFreeThreshold);if(s.offerDeliveryCharge!==undefined&&Number(s.offerDeliveryCharge)>=0)_oo.charge=Number(s.offerDeliveryCharge);if(s.offerDiscount!==undefined)_oo.discOn=!!s.offerDiscount;if(s.offerDiscountThreshold!==undefined&&Number(s.offerDiscountThreshold)>=0)_oo.discThreshold=Number(s.offerDiscountThreshold);if(s.offerDiscountPercent!==undefined&&Number(s.offerDiscountPercent)>=0)_oo.discPercent=Number(s.offerDiscountPercent);if(typeof cngRenderOfferTotals==='function')cngRenderOfferTotals();}catch(e){}try{window.cngHeadlineSettings={on:s.headlineOn!==false,ar:s.headlineAr||'',en:s.headlineEn||''};if(typeof window.cngRenderHeadline==='function')window.cngRenderHeadline();}catch(e){}
+                window.cngShopHours=window.cngShopHours||{open:'05:30',close:'03:30'};if(s.openTime)window.cngShopHours.open=String(s.openTime);if(s.closeTime)window.cngShopHours.close=String(s.closeTime);if(s.openingHours&&typeof s.openingHours==='object')window.cngOpeningHours=s.openingHours;if(s.fridayPrayerBreak&&s.fridayPrayerBreak.from&&s.fridayPrayerBreak.to)window.cngFridayBreak={from:String(s.fridayPrayerBreak.from),to:String(s.fridayPrayerBreak.to)};try{if(typeof window.cngSyncTodayHours==='function')window.cngSyncTodayHours();}catch(e){}window.cngDeliveryScheduleOn=s.deliveryScheduleOn!==false;if(s.deliveryHours&&s.deliveryHours.from&&s.deliveryHours.to)window.cngDeliveryHours={from:String(s.deliveryHours.from),to:String(s.deliveryHours.to)};else window.cngDeliveryHours={from:'13:00',to:'01:00'};try{if(typeof window.cngApplyDeliveryHours==='function')window.cngApplyDeliveryHours();}catch(e){}try{if(typeof cngRenderShopHours==='function')cngRenderShopHours();}catch(e){}try{var _od={freeOn:true,freeThreshold:50,charge:5,discOn:true,discThreshold:100,discPercent:10};var _oo=window.cngOfferSettings||(window.cngOfferSettings=Object.assign({},_od));if(s.offerFreeDelivery!==undefined)_oo.freeOn=!!s.offerFreeDelivery;if(s.offerFreeThreshold!==undefined&&Number(s.offerFreeThreshold)>=0)_oo.freeThreshold=Number(s.offerFreeThreshold);if(s.offerDeliveryCharge!==undefined&&Number(s.offerDeliveryCharge)>=0)_oo.charge=Number(s.offerDeliveryCharge);if(s.offerDiscount!==undefined)_oo.discOn=!!s.offerDiscount;if(s.offerDiscountThreshold!==undefined&&Number(s.offerDiscountThreshold)>=0)_oo.discThreshold=Number(s.offerDiscountThreshold);if(s.offerDiscountPercent!==undefined&&Number(s.offerDiscountPercent)>=0)_oo.discPercent=Number(s.offerDiscountPercent);if(typeof cngRenderOfferTotals==='function')cngRenderOfferTotals();}catch(e){}try{window.cngHeadlineSettings={on:s.headlineOn!==false,ar:s.headlineAr||'',en:s.headlineEn||''};if(typeof window.cngRenderHeadline==='function')window.cngRenderHeadline();}catch(e){}try{if(typeof window.cngRenderMemberOnly==='function')window.cngRenderMemberOnly();}catch(e){}
                 
                 let banners = []; if(s.promoBanners && Array.isArray(s.promoBanners)) banners = s.promoBanners; else if(s.offerPosterImage) banners = [s.offerPosterImage]; 
                 initSlider(banners); 
@@ -11700,8 +11700,15 @@ body.cng-hidden *,body.cng-hidden *::before,body.cng-hidden *::after{animation-p
   }
   var completedCount=null;
   function favCount(){try{return (JSON.parse(localStorage.getItem('cng_favourites')||'[]')||[]).length;}catch(e){return 0;}}
+  function memberOn(){
+    var m=(window.__latestCustomerSettings||{}).memberLevels;
+    if(m&&typeof m==='object'&&m.on!==undefined){try{localStorage.setItem('cng_member_on',m.on?'1':'0');}catch(e){}return m.on!==false;}
+    try{return localStorage.getItem('cng_member_on')!=='0';}catch(e){return true;}
+  }
   function renderMember(){
     if(!member)return;
+    if(!memberOn()){member.style.display='none';if(member.innerHTML)member.innerHTML='';return;}
+    member.style.display='';
     var t=thresholds(),n=completedCount==null?0:completedCount;
     var level,next,range,progress;
     if(n>=t.premium){level='premium';next=null;range=t.premium+'+';progress=100;}
@@ -11764,7 +11771,7 @@ body.cng-hidden *,body.cng-hidden *::before,body.cng-hidden *::after{animation-p
       completedCount=countCompleted(orders);loading=false;renderMember();
     }).catch(function(){loading=false;});
   }
-  window.cngRenderMemberCard=loadMember;
+  window.cngRenderMemberCard=loadMember;window.cngRenderMemberOnly=renderMember;
 
   function giftPhoto(g,giftName){
     if(g&&g.giftImg&&String(g.giftImg).length>15)return String(g.giftImg);
@@ -11778,7 +11785,7 @@ body.cng-hidden *,body.cng-hidden *::before,body.cng-hidden *::after{animation-p
   }
   window.cngShowGiftPopup=function(force){
     try{
-      var g=(window.__latestCustomerSettings||{}).memberGift||{};if(!g.on)return;
+      var g=(window.__latestCustomerSettings||{}).memberGift||{};if(!g.on||!memberOn())return;
       var giftName=String((ar()?g.giftAr:g.giftEn)||g.giftEn||g.giftAr||(ar()?'هدية مجانية':'Free gift'));
       var pop=document.getElementById('cngGiftPop');
       if(!pop){pop=document.createElement('div');pop.id='cngGiftPop';pop.className='cng-gift-pop';document.body.appendChild(pop);
