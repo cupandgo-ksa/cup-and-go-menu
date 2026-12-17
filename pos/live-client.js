@@ -1233,8 +1233,7 @@
       if (!sess) return; /* Admin session relays cashier-saved rows */
       var st = storage.load('cng_mobile_admin_local_v1', null) || {};
       var pend = st.ownerReport || {};
-      var dates = Object.keys(pend.pendingDates || {});
-      if (!dates.length) return;
+      pend.pendingDates = pend.pendingDates || {};
       var cat = client.cachedCatalog();
       var catRows = [];
       try {
@@ -1243,28 +1242,53 @@
               cat.stock.ownerReports) : [];
       } catch (e) {}
       var rows = pend.rows || [];
+      /* EVERY local row the catalog has not caught up with is
+         (re)sent — not only pendingDates. Live 2026-12-17: Dec
+         14-16 showed on mobile, computer empty; a row whose
+         pending flag was cleared/lost, or whose command sat stale
+         in the outbox, never moved again. Owner upsert by date is
+         idempotent, so a resend can never double a report. */
+      var dates = {};
+      Object.keys(pend.pendingDates).forEach(function (d) { dates[d] = 1; });
+      rows.forEach(function (r) {
+        if (!r || !r.date) return;
+        var catRow = catRows.find(function (x) { return x.date === r.date; });
+        if (!catRow || (Number(r.updatedAt) || 0) >
+            (Number(catRow.updatedAt) || 0)) dates[r.date] = 1;
+      });
       var changed = false, queued = false;
-      dates.forEach(function (d) {
+      Object.keys(dates).forEach(function (d) {
         var catRow = catRows.find(function (r) { return r.date === d; });
         var localRow = rows.find(function (r) { return r.date === d; });
         if (catRow && (!localRow || !localRow.updatedAt ||
             !catRow.updatedAt || catRow.updatedAt >= localRow.updatedAt)) {
-          delete pend.pendingDates[d]; changed = true; return;
+          if (pend.pendingDates[d]) { delete pend.pendingDates[d]; changed = true; }
+          return;
         }
         if (!localRow) return;
-        var already = (client.commandOutbox() || []).some(function (c) {
+        if (!pend.pendingDates[d]) { pend.pendingDates[d] = 1; changed = true; }
+        var outbox = client.commandOutbox() || [];
+        var mine = outbox.filter(function (c) {
           return c.type === 'stock.add' && c.payload &&
             c.payload.kind === 'owner-report' && c.payload.date === d;
         });
-        if (!already) {
-          if (!client.session) client.session = {
-            role: sess.role, name: sess.name,
-            sectors: sectorsFor(sess.name, sess.role),
-            pinVerifiedAt: Date.now() };
-          client.queueStockAdd({ kind: 'owner-report', date: d,
-            report: localRow, relay: sess.role === 'admin' });
-          queued = true;
+        var fresh = mine.some(function (c) {
+          return Date.now() - (Number(c.ts) || 0) < 120000; });
+        if (fresh) return;
+        if (mine.length) {
+          /* Stale stuck command(s): drop from outbox, send fresh.
+             The old queued copy may still apply later — same date
+             upsert, never a duplicate report. */
+          storage.save('cng_mobile_command_outbox', outbox.filter(
+            function (c) { return mine.indexOf(c) < 0; }));
         }
+        if (!client.session) client.session = {
+          role: sess.role, name: sess.name,
+          sectors: sectorsFor(sess.name, sess.role),
+          pinVerifiedAt: Date.now() };
+        client.queueStockAdd({ kind: 'owner-report', date: d,
+          report: localRow, relay: sess.role === 'admin' });
+        queued = true;
       });
       if (changed) { st.ownerReport = pend;
         storage.save('cng_mobile_admin_local_v1', st); }
@@ -1848,6 +1872,9 @@
     authRecoveryExtra = function () { sendPresence(); flushAll(); };
     sendPresence();
     setInterval(sendPresence, 5000);
+    /* Owner rows stuck on this phone retry every minute while the
+       app is open, not only on login/online (2026-12-17). */
+    setInterval(function () { resendOwnerPending(); }, 60000);
     document.addEventListener('visibilitychange', function () {
       if (!document.hidden) sendPresence();
     });

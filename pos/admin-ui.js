@@ -4212,21 +4212,41 @@
         }
       }
       function resendOwnerPending() {
-        /* Admin opening this page relays cashier-saved pending rows
-           (entry itself stays cashier-only). */
+        /* Opening this page (cashier or Admin relay) resends EVERY
+           local row the catalog has not caught up with — not only
+           pendingDates — and replaces a stale stuck command with a
+           fresh one (live 2026-12-17: Dec 14-16 on mobile only).
+           Entry itself stays cashier-only; upsert is idempotent. */
         reconcileOwnerPending();
         var pend = local().ownerReport || {};
         var rows = pend.rows || [];
+        var catRows = catalogOwnerRows();
+        var dates = {};
         Object.keys(pend.pendingDates || {}).forEach(function (d) {
+          dates[d] = 1; });
+        rows.forEach(function (r) {
+          if (!r || !r.date) return;
+          var catRow = catRows.find(function (x) {
+            return x.date === r.date; });
+          if (!catRow || (Number(r.updatedAt) || 0) >
+              (Number(catRow.updatedAt) || 0)) dates[r.date] = 1;
+        });
+        Object.keys(dates).forEach(function (d) {
           var row = rows.find(function (r) { return r.date === d; });
           if (!row) return;
           var outbox = (live.client.commandOutbox
             ? live.client.commandOutbox() : []) || [];
-          var already = outbox.some(function (c) {
+          var mine = outbox.filter(function (c) {
             return c.type === 'stock.add' && c.payload &&
               c.payload.kind === 'owner-report' && c.payload.date === d;
           });
-          if (!already) send('stock.add',
+          var fresh = mine.some(function (c) {
+            return Date.now() - (Number(c.ts) || 0) < 120000; });
+          if (fresh) return;
+          if (mine.length && live.storage) live.storage.save(
+            'cng_mobile_command_outbox', outbox.filter(function (c) {
+              return mine.indexOf(c) < 0; }));
+          send('stock.add',
             { kind: 'owner-report', date: d, report: row,
               relay: !!admin });
         });
