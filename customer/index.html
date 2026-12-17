@@ -11805,7 +11805,7 @@ body.cng-hidden *,body.cng-hidden *::before,body.cng-hidden *::after{animation-p
     var giftOn=false;
     try{giftOn=!!(((window.__latestCustomerSettings||{}).memberGift||{}).on);}catch(e){}
     var sub=next==null?(ar()?'أعلى مستوى · شكراً لوجودك معنا':'Highest level · Thank you for being with us')
-      :(giftOn?'':(ar()?('بقي '+(next-n)+' طلب للوصول إلى '+nextNames[nextLevel][1]):((next-n)+' more to '+nextNames[nextLevel][0])));
+      :(ar()?('بقي '+(next-n)+' طلب للوصول إلى '+nextNames[nextLevel][1]):((next-n)+' more to '+nextNames[nextLevel][0]));
     var giftHtml='';
     try{
       var g=(window.__latestCustomerSettings||{}).memberGift||{};
@@ -11832,7 +11832,7 @@ body.cng-hidden *,body.cng-hidden *::before,body.cng-hidden *::after{animation-p
     }catch(e){}
       if(available>0){var seen=0;try{seen=parseInt(localStorage.getItem('cng_gift_popup_seen_cycles')||'0',10)||0;}catch(e){}if(seen<cycles)setTimeout(function(){window.cngShowGiftPopup(false);},700);}
     member.className='cng-member-card cng-member-'+level;
-    member.innerHTML='<div class="cng-member-top"><span class="cng-member-eyebrow">'+(ar()?'عضو كب آند جو':'CUP AND GO MEMBER')+'</span><span class="cng-member-range">'+esc(range)+(ar()?' طلب':' orders')+'</span></div>'
+    member.innerHTML='<div class="cng-member-top"><span class="cng-member-eyebrow">'+(ar()?'عضو كب آند جو':'CUP AND GO MEMBER')+'</span></div>'
       +'<div class="cng-member-name">'+esc(names[level][ar()?1:0])+'</div>'
       +'<div class="cng-member-sub">'+n+(ar()?' طلب مكتمل':' completed orders')+(sub?' · '+esc(sub):'')+'</div>'
       +'<div class="cng-member-bar"><div class="cng-member-fill" style="width:'+Math.max(0,Math.min(100,progress))+'%"></div></div>'
