@@ -452,7 +452,9 @@
          same clean shop-receipt frame. Arabic under English (never
          long mixed lines), boxed item table, Total Amount Due
          English one line smaller + Arabic under + amount big. */
-      const box = 'border:1.5px solid #000;padding:2px 4px;line-height:1.25';
+      /* True boxed grid like shop receipt photo: every header/item
+         cell bordered, border-box sizing so Amount stays inside. */
+      const box = 'border:1.5px solid #000 !important;box-sizing:border-box;padding:2px 4px;line-height:1.25';
       const onlineRows = (s.items || []).map(i => { const p = splitOptionName(i);
         const fs = p.name.length > 30 ? 8.5 : p.name.length > 25 ? 9.5
           : p.name.length > 20 ? 10.5 : 12;
@@ -489,7 +491,7 @@
         + metaRow('Invoice Date', 'تاريخ الفاتورة', timeOnly)
         + (isRejected && s.rejectReasonText ? '<div style="margin:4px 0;padding:4px 6px;border:1.5px solid #000;border-radius:6px;line-height:1.4"><b>Reason</b><div dir="rtl" style="text-align:left">السبب</div><div>' + esc(s.rejectReasonText) + '</div></div>' : '')
         + (s.customerNote ? '<div style="margin:4px 0;line-height:1.4"><b>Order note</b><br>' + esc(s.customerNote) + '</div>' : '')
-        + '<table style="width:100%;border-collapse:collapse;table-layout:fixed;margin-top:5px"><colgroup><col style="width:52%"><col style="width:16%"><col style="width:11%"><col style="width:21%"></colgroup><tr>'
+        + '<table style="width:100%;max-width:100%;box-sizing:border-box;border:1.5px solid #000;border-collapse:collapse;border-spacing:0;table-layout:fixed;margin-top:5px"><colgroup><col style="width:52%"><col style="width:16%"><col style="width:11%"><col style="width:21%"></colgroup><tr>'
         + '<th style="' + box + ';background:#eee;text-align:center;font-size:11px;white-space:nowrap;overflow:hidden;padding:2px 1px">Name<span dir="rtl" style="display:block;font-size:9px;line-height:1.3">اسم</span></th>'
         + '<th style="' + box + ';background:#eee;text-align:center;font-size:11px;white-space:nowrap;overflow:hidden;padding:2px 1px">Price<span dir="rtl" style="display:block;font-size:9px;line-height:1.3">سعر</span></th>'
         + '<th style="' + box + ';background:#eee;text-align:center;font-size:11px;white-space:nowrap;overflow:hidden;padding:2px 1px">Qty<span dir="rtl" style="display:block;font-size:8.5px;line-height:1.3">الكمية</span></th>'
@@ -625,7 +627,7 @@
      employee sector is the DRIVER only: Ready delivery orders with
      On the way, then Delivered. Admin gets 'online-report' only —
      how many orders, how much money, invoices — never controls. */
-  const ADMIN_SECTORS = ['sale','receipts','print-status','hold','today-count','daily-report','monthly-report','yearly-report','online-report','stock-report','owner-report','more-reports','close-day','products','customers','expenses','users','settings','backup-restore','update','language','logout','close'];
+  const ADMIN_SECTORS = ['sale','receipts','print-status','hold','today-count','daily-report','monthly-report','yearly-report','online-report','delivery-control','stock-report','owner-report','more-reports','close-day','products','customers','expenses','users','settings','backup-restore','update','language','logout','close'];
   /* All cashiers get the Stock option to view + ADD stock and the
      separate Owner Report sector to enter/save the daily figures
      (Mohammed 2026-12-14); both sync to the shop computer / Admin.

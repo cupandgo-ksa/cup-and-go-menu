@@ -3872,8 +3872,7 @@
       ['blocked', 'Blocked Customers', 'العملاء المحظورون', dcBlockedPage]
     ];
     el.insertAdjacentHTML('beforeend',
-      '<div data-no-i18n><h2 style="margin-top:22px">' +
-      ooT('Delivery Control', 'التحكم في التوصيل') + '</h2>' +
+      '<div data-no-i18n>' +
       '<p class="muted">' + ooT(
         'Customer app delivery settings — tap a box to open its page.',
         'إعدادات توصيل تطبيق العملاء — اضغط أي مربع لفتح صفحته.') + '</p>' +
@@ -3900,6 +3899,7 @@
   var RENDER = {
     'online-orders': function (el) { ooCashierPage(el); },
     'online-report': function (el) { ooReportPage(el); },
+    'delivery-control': function (el) { dcAppendSettings(el); },
     'print-status': function (el) {
       /* Queued / not-yet-printed orders + Retry (Admin + employee).
          Drawer opens the status page directly; this renderer is the
@@ -5815,7 +5815,6 @@
             (e && e.message ? ' (' + e.message + ')' : ''), 'err');
         });
       };
-      dcAppendSettings(el);
     },
     'backup-restore': function (el) {
       var drv = driveState();
