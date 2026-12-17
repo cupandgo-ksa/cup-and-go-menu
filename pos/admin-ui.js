@@ -2575,25 +2575,16 @@
         return '<tr><td>' + esc(r.name) + '</td><td>' + r.price.toFixed(2) +
           '</td><td>' + r.qty + '</td><td>' + r.amount.toFixed(2) + '</td></tr>';
       }).join('') || '<tr><td colspan="4">' + t('noData') + '</td></tr>';
-      /* Compact phone rows (Mohammed 2026-12-15): the 7-column table
-         pushed View off-screen. Dot + order/customer + SAR + View,
-         everything inside the phone width, nothing squeezed out. */
+      /* Compact phone rows (Mohammed 2026-12-17 23:28): tick/cross
+         dot + number + View only — NO amount (amount inside View),
+         no customer/date/payment clutter, straight aligned columns. */
       var orderRows = list.map(function (o) {
-        return '<div style="display:flex;align-items:center;gap:9px;' +
+        return '<div style="display:flex;align-items:center;gap:10px;' +
           'padding:10px 2px;border-bottom:1px solid #f0dde2">' +
           ooStatusDot(o) +
-          '<div style="flex:1;min-width:0"><b style="display:block;' +
-          'white-space:nowrap;overflow:hidden;text-overflow:ellipsis">#' +
-          OO.shortId(o) + ' \u2022 ' + esc(o.customerName || '—') + '</b>' +
-          '<small style="color:#7a6a6e;font-weight:700">' +
-          (o.invoice ? '#' + o.invoice + ' \u2022 ' : '') +
-          o.paymentMethod + ' \u2022 ' +
-          esc(new Date(o.ts).toLocaleString(
-            ui.getLang() === 'ar' ? 'ar-SA' : 'en-GB',
-            { day: '2-digit', month: 'short', hour: 'numeric',
-              minute: '2-digit', hour12: true })) + '</small></div>' +
-          '<b style="flex:none">' + o.total.toFixed(2) + '</b>' +
-          '<button type="button" class="admBtn small" style="flex:none" ' +
+          '<b style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">#' +
+          (o.invoice || OO.shortId(o)) + '</b>' +
+          '<button type="button" class="admBtn small" style="flex:none;min-width:74px" ' +
           'data-oo-view="' + esc(o.key) + '">' +
           ooT('View', 'عرض') + '</button></div>';
       }).join('') || '<p class="muted">' + t('noData') + '</p>';
@@ -4001,9 +3992,10 @@
       function draw(list) {
         /* Date serial order: newest date first, highest invoice first. */
         list = OO ? OO.sortReceipts(list) : list;
-        /* Clean row (Mohammed 2026-12-15 06:38): order number,
-           bill amount, type badge and View/Save only — no date,
-           cashier, payment or printed-status clutter. Type is
+        /* Clean row (Mohammed 2026-12-17 23:28): order number,
+           type badge and View/Save only — NO amount (amount is
+           inside View), no date/cashier/payment clutter. Number,
+           badge and buttons in straight aligned columns. Type is
            ONLINE / PICKUP / REJECTED / SHOP. */
         document.getElementById('admReceiptList').innerHTML = list.length ? list.map(function (o, i) {
           var ch = OO ? OO.saleChannel(o) : 'shop';
@@ -4013,11 +4005,12 @@
             : (ch === 'delivery' || ch === 'online') ? '#0a7a55' : '#e8dde0';
           var chFg = ch === 'shop' ? '#3a0d15' : '#fff';
           var num = o.invoice || (OO && o.key ? OO.shortId(o) : '—');
-          return '<div class="admRow"><div class="admGrow"><b>#' + esc(num) + ' · ' + money(o.total) +
-            ' <span style="background:' + chBg + ';color:' + chFg + ';border-radius:999px;' +
-            'padding:2px 9px;font-size:11px;font-weight:900">' + chTxt + '</span></b></div>' +
-            '<button class="admBtn small" data-view="' + i + '">' + t('view') + '</button>' +
-            '<button class="admBtn small" data-save="' + i + '">' + t('savePdf') + '</button></div>';
+          return '<div class="admRow"><div class="admGrow"><b style="display:flex;align-items:center;gap:10px">' +
+            '<span style="min-width:86px">#' + esc(num) + '</span>' +
+            '<span style="background:' + chBg + ';color:' + chFg + ';border-radius:999px;' +
+            'padding:2px 9px;font-size:11px;font-weight:900;min-width:76px;text-align:center;box-sizing:border-box">' + chTxt + '</span></b></div>' +
+            '<button class="admBtn small" style="min-width:74px" data-view="' + i + '">' + t('view') + '</button>' +
+            '<button class="admBtn small" style="min-width:74px" data-save="' + i + '">' + t('savePdf') + '</button></div>';
         }).join('') : '<p class="muted">' + t('noData') + '</p>';
         document.getElementById('admReceiptList').onclick = function (e) {
           var sv = e.target.closest('[data-save]');
