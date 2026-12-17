@@ -148,10 +148,33 @@
     var cat = client.cachedCatalog();
     return (cat && cat.pinVerifiers) || [];
   }
+  /* Cloud Driver ON/OFF override (mobile Admin, Mohammed
+     2026-12-17 night): publicSettings/driverControl {flags,
+     updatedAt} is written by mobile Admin (and by the computer
+     toggle), so it works even while the shop computer is offline.
+     It wins over the bundle/catalog copies, which the computer
+     re-syncs from it when it returns. Cached on the phone so a
+     restart keeps the last known state. */
+  var cloudDriverControl = storage.load('cng_driver_control_v1', null);
+  function setCloudDriverControl(v) {
+    if (!v || typeof v !== 'object' || !v.flags ||
+        typeof v.flags !== 'object' || Array.isArray(v.flags))
+      return false;
+    cloudDriverControl = { flags: v.flags,
+      updatedAt: Number(v.updatedAt) || 0 };
+    storage.save('cng_driver_control_v1', cloudDriverControl);
+    return true;
+  }
+  function refreshDriverControl() {
+    if (!transport || !transport._get) return Promise.resolve(false);
+    return transport._get('publicSettings/driverControl')
+      .then(function (v) { return setCloudDriverControl(v); })
+      .catch(function () { return false; });
+  }
   /* Per-cashier Driver ON/OFF (Admin > Users on computer, Mohammed
      2026-12-16): ON = driver popups come to this cashier, OFF = none.
-     Source order: bundle verifier driver flag FIRST, then catalog
-     settings.driverFlags. The bundle is the freshest source — the
+     Source order: cloud driverControl FIRST, then bundle verifier
+     driver flag, then catalog settings.driverFlags. The bundle is the freshest source — the
      computer republishes it the moment the toggle is tapped and the
      phone re-fetches it every minute while a cashier is logged in.
      The catalog used to win, but the cached catalog can be hours old
@@ -164,6 +187,14 @@
   function driverEnabled(name, role) {
     if (role && role !== 'employee') return false;
     var want = String(name == null ? '' : name).trim().toLowerCase();
+    var cloud = cloudDriverControl && cloudDriverControl.flags;
+    if (cloud) {
+      var ck = Object.keys(cloud);
+      for (var ci = 0; ci < ck.length; ci++) {
+        if (ck[ci].trim().toLowerCase() === want)
+          return cloud[ck[ci]] !== false;
+      }
+    }
     var v = verifiers().find(function (x) {
       return x && x.role === 'employee' &&
         String(x.name == null ? '' : x.name).trim().toLowerCase() === want;
@@ -485,6 +516,7 @@
       pinVerifiedAt: user.pinVerifiedAt || Date.now() };
     storage.save('cng_mobile_session', { name: user.name, role: user.role });
     syncCatalog();
+    refreshDriverControl();
     flushAll();
     refreshBundle().then(function () { refreshHeaderStatus(); });
     restoreHistory({ force: true });
@@ -1958,6 +1990,9 @@
     resendStockPending: resendStockPending,
     resendOwnerPending: resendOwnerPending,
     driverEnabled: driverEnabled,
+    refreshDriverControl: refreshDriverControl,
+    setCloudDriverControl: setCloudDriverControl,
+    cloudDriverControl: function () { return cloudDriverControl; },
     get lastLoginError() { return lastLoginError; },
     get lastBundleError() { return lastBundleError; },
     get lastStaffError() { return lastStaffError; }

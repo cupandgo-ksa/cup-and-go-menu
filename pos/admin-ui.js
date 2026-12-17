@@ -3138,6 +3138,9 @@
         Date.now() - ooBundleRefreshAt > 60000) {
       ooBundleRefreshAt = Date.now();
       live.refreshBundle().then(ooAlertRender).catch(function () {});
+      if (live.refreshDriverControl)
+        live.refreshDriverControl().then(ooAlertRender)
+          .catch(function () {});
       if (live.syncCatalog)
         live.syncCatalog().then(ooAlertRender).catch(function () {});
     }
@@ -3216,6 +3219,13 @@
     var ml = ps.memberLevels || {}, mg = ps.memberGift || {};
     return {
       driverName: ps.driverName || '',
+      driverControl: (ps.driverControl &&
+        typeof ps.driverControl === 'object' &&
+        ps.driverControl.flags &&
+        typeof ps.driverControl.flags === 'object')
+        ? { flags: ps.driverControl.flags,
+            updatedAt: Number(ps.driverControl.updatedAt) || 0 }
+        : { flags: {}, updatedAt: 0 },
       driverWhatsApp: ps.driverWhatsApp || '',
       shopWhatsApp: ps.shopWhatsApp || ps.ownerPhone || '',
       openingHours: oh,
@@ -3393,6 +3403,82 @@
           }
         });
       };
+    });
+  }
+
+  /* Driver ON/OFF per cashier in mobile Admin (Mohammed
+     2026-12-17 night): emergency control from the phone even
+     while the shop computer is offline. Writes the cloud
+     driverControl object; driver phones read it every minute
+     (cloud wins over bundle/catalog), and the computer syncs
+     its employee list from it when it returns. */
+  function dcDriverTogglePage() {
+    dcPage('Driver ON / OFF', 'تشغيل / إيقاف السائق',
+      'Driver popups per cashier', 'تنبيهات السائق لكل كاشير',
+      function (el, d) {
+      var names = [];
+      try {
+        (live.verifiers ? live.verifiers() : []).forEach(function (v) {
+          if (v && v.role === 'employee' && v.name &&
+              names.indexOf(v.name) < 0) names.push(v.name);
+        });
+      } catch (e) {}
+      Object.keys(d.driverControl.flags || {}).forEach(function (n) {
+        if (names.indexOf(n) < 0) names.push(n);
+      });
+      if (!names.length) {
+        el.innerHTML = '<p class="muted" data-no-i18n>' + ooT(
+          'No cashiers found yet — open once while the shop computer is online.',
+          'لا يوجد كاشير بعد — افتح مرة واحدة أثناء اتصال كمبيوتر المحل.') +
+          '</p>';
+        return;
+      }
+      function isOn(n) {
+        var f = d.driverControl.flags || {};
+        var keys = Object.keys(f);
+        for (var i = 0; i < keys.length; i++)
+          if (keys[i].trim().toLowerCase() === n.trim().toLowerCase())
+            return f[keys[i]] !== false;
+        return live.driverEnabled ? live.driverEnabled(n, 'employee') : true;
+      }
+      function draw() {
+        el.innerHTML = '<p class="muted" data-no-i18n>' + ooT(
+          'ON = new-order and ready driver popups come to that cashier mobile. OFF = no driver popups for him.',
+          'يعمل = تنبيهات الطلبات الجديدة والجاهزة تصل إلى جوال هذا الكاشير. متوقف = لا تنبيهات سائق له.') +
+          '</p>' + names.map(function (n) {
+          var on = isOn(n);
+          return '<div class="admRow" data-no-i18n>' +
+            '<div class="admGrow"><b>🛵 ' + esc(n) + '</b></div>' +
+            '<button type="button" class="admBtn small" data-dc-driver="' +
+            esc(n) + '" style="' + (on
+              ? 'background:linear-gradient(135deg,#0a7a55,#065f43);color:#fff;border-color:#0a7a55'
+              : 'background:#f3e9ec;color:#8a7a7e') + '">' +
+            (on ? 'ON' : 'OFF') + '</button></div>';
+        }).join('');
+        el.querySelectorAll('[data-dc-driver]').forEach(function (btn) {
+          btn.onclick = function () {
+            var name = btn.dataset.dcDriver;
+            var next = !isOn(name);
+            var flags = Object.assign({}, d.driverControl.flags || {});
+            flags[name] = next;
+            var control = { flags: flags, updatedAt: Date.now() };
+            dcWrite(btn, function () {
+              return dcPatchRoot({ driverControl: control });
+            }, '🛵 ' + name + (next
+              ? ooT(' — Driver ON', ' — السائق يعمل')
+              : ooT(' — Driver OFF', ' — السائق متوقف')))
+            .then(function (r) {
+              if (r && r.ok) {
+                d.driverControl = control;
+                if (live.setCloudDriverControl)
+                  live.setCloudDriverControl(control);
+                draw();
+              }
+            });
+          };
+        });
+      }
+      draw();
     });
   }
   function dcHoursPage() {
@@ -3889,6 +3975,7 @@
     if (!isAdmin()) return;
     var boxes = [
       ['driver', 'Driver & WhatsApp', 'السائق والواتساب', dcDriverPage, '🛵', 'Driver name & numbers', 'اسم السائق والأرقام'],
+      ['drivertoggle', 'Driver ON / OFF', 'تشغيل / إيقاف السائق', dcDriverTogglePage, '🔔', 'Driver popups per cashier', 'تنبيهات السائق لكل كاشير'],
       ['hours', 'Opening Hours', 'ساعات العمل', dcHoursPage, '🕐', 'Hours & Friday break', 'الأوقات واستراحة الجمعة'],
       ['delivery', 'Online Delivery', 'التوصيل الإلكتروني', dcDeliveryPage, '🚚', 'On/off, schedule, radius', 'التشغيل والجدول والنطاق'],
       ['offers', 'Offers', 'العروض', dcOffersPage, '🏷️', 'Free delivery & discount', 'توصيل مجاني وخصم'],
