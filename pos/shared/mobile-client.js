@@ -361,7 +361,13 @@
         payload.report && typeof payload.report === 'object';
       if (!isReceive && !isHeader && !isRaw && !isOwner)
         throw new Error('stock-add-invalid');
-      if ((isOwner || isRaw) && this.session.role === 'admin') /* Stock submit allowed for Admin on mobile/PWA */
+      /* Owner entry stays cashier-only; an Admin session may only
+         RELAY a pending row a cashier already saved (savedBy set,
+         relay flag from the pending resend) so Dec 14-16 style
+         rows never sit stuck on the phone (2026-12-17). */
+      const ownerRelay = isOwner && payload.relay === true &&
+        payload.report && String(payload.report.savedBy || '').trim();
+      if ((isOwner && !ownerRelay || isRaw) && this.session.role === 'admin')
         throw new Error('Cashier entry only — Admin view only');
       if (isHeader && (!this.session || this.session.role !== 'admin'))
         throw new Error('Admin PIN required');

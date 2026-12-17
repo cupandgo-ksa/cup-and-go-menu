@@ -121,19 +121,33 @@
     });
     return Array.from(map.values()).sort((a, b) => a.date.localeCompare(b.date));
   }
-  /* Website import: merge-only. An existing POS date always wins;
-     missing dates are added; nothing is deleted or overwritten. */
+  /* Website import: merge-only, nothing deleted. Missing dates are
+     added; a strictly NEWER remote row (updatedAt) replaces a stale
+     local copy so a correction entered on the website/mobile shows
+     on the computer and vice versa (Mohammed 2026-12-17: Dec 14-16
+     on mobile, missing on computer). Equal/older remote never
+     overwrites. */
   function mergeImport(existing, remote) {
     const rows = rowsOf(existing);
-    const have = new Set(rows.map(r => r.date));
-    let added = 0, skipped = 0;
+    const byDate = new Map(rows.map(r => [r.date, r]));
+    let added = 0, skipped = 0, updated = 0;
     rowsOf(remote).forEach(r => {
-      if (have.has(r.date)) { skipped++; return; }
-      rows.push(Object.assign({}, r, { source: r.source || 'website' }));
-      have.add(r.date); added++;
+      const old = byDate.get(r.date);
+      if (!old) {
+        const row = Object.assign({}, r, { source: r.source || 'website' });
+        rows.push(row); byDate.set(r.date, row); added++; return;
+      }
+      if ((Number(r.updatedAt) || 0) > (Number(old.updatedAt) || 0)) {
+        const row = Object.assign({}, r,
+          { createdAt: old.createdAt || r.createdAt,
+            source: r.source || old.source || 'website' });
+        rows[rows.indexOf(old)] = row; byDate.set(r.date, row);
+        updated++; return;
+      }
+      skipped++;
     });
     rows.sort((a, b) => a.date.localeCompare(b.date));
-    return { rows, added, skipped,
+    return { rows, added, skipped, updated,
       months: Array.from(new Set(rows.map(r => r.date.slice(0, 7)))).sort() };
   }
   function upsert(rows, row) {

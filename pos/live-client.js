@@ -1230,7 +1230,7 @@
   function resendOwnerPending() {
     try {
       var sess = client.session || savedSession();
-      if (!sess || sess.role === 'admin') return;
+      if (!sess) return; /* Admin session relays cashier-saved rows */
       var st = storage.load('cng_mobile_admin_local_v1', null) || {};
       var pend = st.ownerReport || {};
       var dates = Object.keys(pend.pendingDates || {});
@@ -1262,7 +1262,7 @@
             sectors: sectorsFor(sess.name, sess.role),
             pinVerifiedAt: Date.now() };
           client.queueStockAdd({ kind: 'owner-report', date: d,
-            report: localRow });
+            report: localRow, relay: sess.role === 'admin' });
           queued = true;
         }
       });

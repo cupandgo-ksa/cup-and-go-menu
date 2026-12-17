@@ -4212,7 +4212,8 @@
         }
       }
       function resendOwnerPending() {
-        if (admin) return;
+        /* Admin opening this page relays cashier-saved pending rows
+           (entry itself stays cashier-only). */
         reconcileOwnerPending();
         var pend = local().ownerReport || {};
         var rows = pend.rows || [];
@@ -4226,7 +4227,8 @@
               c.payload.kind === 'owner-report' && c.payload.date === d;
           });
           if (!already) send('stock.add',
-            { kind: 'owner-report', date: d, report: row });
+            { kind: 'owner-report', date: d, report: row,
+              relay: !!admin });
         });
       }
       el.insertAdjacentHTML('beforeend', OR.formHTML('admOwner', admin,
