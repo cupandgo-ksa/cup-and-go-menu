@@ -150,19 +150,34 @@
   }
   /* Per-cashier Driver ON/OFF (Admin > Users on computer, Mohammed
      2026-12-16): ON = driver popups come to this cashier, OFF = none.
-     Source order: catalog settings.driverFlags (freshest sync), then
-     bundle verifier driver flag. Default ON — only explicit OFF stops
-     popups, so existing cashiers keep working until Admin turns off. */
+     Source order: bundle verifier driver flag FIRST, then catalog
+     settings.driverFlags. The bundle is the freshest source — the
+     computer republishes it the moment the toggle is tapped and the
+     phone re-fetches it every minute while a cashier is logged in.
+     The catalog used to win, but the cached catalog can be hours old
+     (it only synced at login), so after Mohammed swapped Jewel ON /
+     Ashiq OFF the STALE catalog flags kept answering: Ashiq (OFF)
+     still got the popup and Jewel (ON) got none (live 2026-12-17
+     18:36). Name matching is trim + case-insensitive on both sources
+     so a name typed with different case/spacing still matches.
+     Default ON — only explicit OFF stops popups. */
   function driverEnabled(name, role) {
     if (role && role !== 'employee') return false;
-    var cat = client.cachedCatalog();
-    var flags = cat && cat.settings && cat.settings.driverFlags;
-    if (flags && Object.prototype.hasOwnProperty.call(flags, name))
-      return flags[name] !== false;
+    var want = String(name == null ? '' : name).trim().toLowerCase();
     var v = verifiers().find(function (x) {
-      return x.name === name && x.role === 'employee';
+      return x && x.role === 'employee' &&
+        String(x.name == null ? '' : x.name).trim().toLowerCase() === want;
     });
     if (v && v.driver !== undefined) return v.driver !== false;
+    var cat = client.cachedCatalog();
+    var flags = cat && cat.settings && cat.settings.driverFlags;
+    if (flags) {
+      var keys = Object.keys(flags);
+      for (var i = 0; i < keys.length; i++) {
+        if (keys[i].trim().toLowerCase() === want)
+          return flags[keys[i]] !== false;
+      }
+    }
     return true;
   }
   /* Re-fetch the encrypted bundle (computer republishes it when PINs/
@@ -501,8 +516,21 @@
     ui.refreshSale();
   }
   function syncCatalog() {
+    var prev = client.cachedCatalog();
     return client.syncCatalog().then(function (r) {
-      if (r && r.catalog) applyCatalog(r.catalog);
+      if (r && r.catalog) {
+        /* Settings-only change (driverFlags, autoPrint tick): the
+           cached catalog already carries it for driverEnabled() —
+           do NOT re-render the sale grid for it. The per-minute
+           driver sync would otherwise rebuild products/cart under
+           the cashier's fingers every minute. */
+        var sameGrid = prev &&
+          JSON.stringify(prev.products || []) ===
+            JSON.stringify(r.catalog.products || []) &&
+          JSON.stringify(prev.categories || []) ===
+            JSON.stringify(r.catalog.categories || []);
+        if (!sameGrid) applyCatalog(r.catalog);
+      }
       return r;
     }).catch(function () { return { ok: false, reason: 'transport-error' }; });
   }

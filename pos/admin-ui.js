@@ -3113,12 +3113,16 @@
     /* Driver toggle sync: refresh the small pairing bundle about
        once a minute while a cashier is logged in, then re-render —
        Admin turning Driver OFF/ON reaches this phone without
-       logout. Catalog driverFlags also apply on catalog sync. */
+       logout. Catalog syncs on the same cadence too, so its
+       driverFlags can never sit stale for hours (live 2026-12-17
+       18:36: stale catalog flags inverted Jewel/Ashiq popups). */
     var u = ui.getUser();
     if (u && u.role === 'employee' && live.refreshBundle &&
         Date.now() - ooBundleRefreshAt > 60000) {
       ooBundleRefreshAt = Date.now();
       live.refreshBundle().then(ooAlertRender).catch(function () {});
+      if (live.syncCatalog)
+        live.syncCatalog().then(ooAlertRender).catch(function () {});
     }
   }
   ooEnsureStream();
