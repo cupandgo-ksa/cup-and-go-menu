@@ -467,7 +467,7 @@
       const dateOnly = d.toLocaleDateString('en-GB');
       const timeOnly = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
       const metaRow = (en, ar, val) => '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;padding:1px"><span style="line-height:1.3"><span style="display:block;font-size:12.5px;font-weight:900;white-space:nowrap">' + en + '</span><span dir="rtl" style="display:block;text-align:left;font-size:11.5px">' + ar + '</span></span><span style="font-size:12.5px;white-space:nowrap">' + val + '</span></div>';
-      const totalRow = (en, ar, val) => '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:4px;padding:1px"><span style="line-height:1.3"><span style="display:block;font-size:12.5px;white-space:nowrap">' + en + '</span><span dir="rtl" style="display:block;text-align:left;font-size:11.5px">' + ar + '</span></span><span style="font-size:13px;white-space:nowrap">' + val + '</span></div>';
+      const totalRow = (en, ar, val, bold) => '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:4px;padding:1px"><span style="line-height:1.3"><span style="display:block;font-size:12.5px;white-space:nowrap' + (bold ? ';font-weight:900' : '') + '">' + en + '</span><span dir="rtl" style="display:block;text-align:left;font-size:11.5px' + (bold ? ';font-weight:900' : '') + '">' + ar + '</span></span><span style="font-size:' + (bold ? '14' : '13') + 'px;white-space:nowrap' + (bold ? ';font-weight:900' : '') + '">' + val + '</span></div>';
       const paidLabel = isRejected || !paid ? 'NOT PAID'
         : s.payment === 'Split' ? 'CARD + CASH PAID' : payLabel + ' PAID';
       const paidAr2 = isRejected || !paid ? 'غير مدفوع'
@@ -503,7 +503,7 @@
         + (taxMode ? totalRow('VAT ' + vatRate + '%', 'ضريبة القيمة المضافة', money(dispVat)) : '')
         + '<div style="background:#eee;border:1.5px solid #000;border-radius:6px;padding:5px 9px;margin:5px 0"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-weight:900"><span style="line-height:1.3"><span style="display:block;font-size:12.5px;white-space:nowrap">Total Amount Due</span><span dir="rtl" style="display:block;text-align:left;font-size:11.5px">إجمالي المبلغ المستحق</span></span><span style="font-size:17px;white-space:nowrap">SAR ' + money(dispTotal) + '</span></div></div>'
         + '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;padding:1px"><span style="line-height:1.3"><span style="display:block;font-size:12.5px;font-weight:900;white-space:nowrap">Customer Paid</span><span dir="rtl" style="display:block;text-align:left;font-size:11.5px">' + paidAr2 + '</span></span><span style="font-size:13px;font-weight:900;white-space:nowrap">' + paidLabel + '</span></div>'
-        + (showBal ? totalRow('Received', 'المستلم', money(s.received)) + totalRow('Balance / Change', 'الباقي', 'SAR ' + money(s.change || 0)) : '')
+        + (showBal ? totalRow('Cash received', 'المستلم', 'SAR ' + money(s.received), true) + totalRow('Change to give', 'الباقي', 'SAR ' + money(s.change || 0), true) : '')
         + '<div class="qr">' + (paid && sale && !isRejected ? receiptQR(sale, rs, '22mm') : '') + '</div>'
         + (paid && sale && !isRejected ? '<div class="c" style="line-height:1.5">Scan for receipt information</div><div class="c" dir="rtl" style="line-height:1.7">امسح لعرض معلومات الفاتورة</div>' : '')
         + '<div class="c">Print Date: ' + fmt(new Date()) + '</div>'
@@ -547,7 +547,7 @@
         : '<div class="r"><span>Taxable الخاضع للضريبة ' + money(dispTotal / vatDiv) + '</span><span>VAT ضريبة القيمة المضافة ' + vatRate + '% ' + money(dispVat) + '</span></div>'
           + '<div class="r big"><span>TOTAL DUE الإجمالي المستحق</span><span>SAR ' + money(dispTotal) + '</span></div>')
       + payLine
-      + (showBal ? '<div class="r"><span>Received المستلم</span><span>' + money(s.received) + '</span></div><div class="r bal"><span>Balance / Change الباقي</span><span>SAR ' + money(s.change || 0) + '</span></div>' : '')
+      + (showBal ? '<div class="r"><span><b>Cash received المستلم</b></span><span><b>SAR ' + money(s.received) + '</b></span></div><div class="r bal"><span><b>Change to give الباقي</b></span><span><b>SAR ' + money(s.change || 0) + '</b></span></div>' : '')
       + '<div class="qr">' + (paid && sale && !isRejected ? receiptQR(sale, rs, false) : '') + '</div>'
       + '<div class="c">Print Date/Time تاريخ ووقت الطباعة: ' + fmt(new Date()) + '</div>'
       + '<div class="thanks">Thank You شكراً لكم</div>'

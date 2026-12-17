@@ -1978,6 +1978,32 @@
     return ooT('CASH ', 'نقداً ') + due.received.toFixed(2) + ' • ' +
       ooT('Change ', 'الباقي ') + due.change.toFixed(2);
   }
+  /* Prominent cash-note banner (Mohammed 2026-12-17): total SAR 50,
+     customer note SAR 100 -> driver must SEE he takes SAR 50 change
+     with him and gives it to the customer. Only when the cash note
+     is above the total; exact cash and card show nothing. This card
+     is the driver list card AND the driver Ready popup card. */
+  function ooChangeBanner(o) {
+    if (o.paymentMethod !== 'Cash') return '';
+    var due = OO.cashDue(o);
+    if (due.exact || !(due.change > 0)) return '';
+    var pickup = o.fulfillment === 'pickup';
+    return '<div style="margin-top:10px;background:#e9f7ee;' +
+      'border:2px solid #0a7a55;border-radius:14px;padding:11px 12px;' +
+      'text-align:center;color:#065f43;line-height:1.5">' +
+      '<div style="font-size:16px;font-weight:900">' +
+      ooT('💵 Customer pays SAR ' + due.received.toFixed(2),
+          '💵 العميل يدفع ' + due.received.toFixed(2) + ' ريال') + '</div>' +
+      '<div style="font-size:17px;font-weight:900;color:#7a1226">' +
+      (pickup
+        ? ooT('Give change SAR ' + due.change.toFixed(2) + ' to customer',
+              'أعطِ الباقي ' + due.change.toFixed(2) + ' ريال للعميل')
+        : ooT('Take change SAR ' + due.change.toFixed(2) +
+              ' with you — give to customer',
+              'خذ الباقي ' + due.change.toFixed(2) +
+              ' ريال معك — أعطه للعميل')) +
+      '</div></div>';
+  }
   var ooCardStyle = 'background-color:#fff;background-image:repeating-linear-gradient(90deg,rgba(122,18,38,.045) 0 1px,transparent 1px 26px);' +
     'border:1.5px solid rgba(201,162,75,.75);border-radius:18px;padding:14px;margin:0 0 12px;' +
     'box-shadow:0 10px 26px rgba(58,13,21,.10);color:#3a0d15;text-align:start';
@@ -2143,7 +2169,7 @@
       '<span style="font-weight:900;font-size:13px;background:#f7ecd2;color:#8a6a14;flex:1;min-width:0;' +
       'border-radius:10px;padding:5px 11px">' + ooPay(o) + '</span>' +
       '<b style="font-size:20px;flex:none;white-space:nowrap">SAR ' + o.total.toFixed(2) + '</b></div>' +
-      btns + '</div>';
+      ooChangeBanner(o) + btns + '</div>';
   }
   function ooBind(root, redraw) {
     root.querySelectorAll('[data-oo]').forEach(function (b) {
@@ -2607,8 +2633,8 @@
         stat(ooT('ACCEPTED', 'المقبولة'), agg.accepted) +
         stat(ooT('TOTAL SAR', 'المجموع'), agg.total.toFixed(2)) +
         stat(ooT('ITEMS', 'الأصناف'), agg.itemsQty) +
-        stat(ooT('CASH SAR', 'نقداً'), agg.cash.toFixed(2)) +
-        stat(ooT('CARD SAR', 'بطاقة'), agg.card.toFixed(2)) +
+        stat(ooT('CASH', 'نقداً'), agg.cash.toFixed(2)) +
+        stat(ooT('CARD', 'بطاقة'), agg.card.toFixed(2)) +
         stat(ooT('WAITING', 'بانتظار'), agg.waiting) +
         stat(ooT('ON THE WAY', 'في الطريق'), agg.onTheWay || 0) +
         stat(ooT('DELIVERED', 'تم التوصيل'), agg.delivered || 0) +

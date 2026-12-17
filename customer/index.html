@@ -1517,6 +1517,7 @@ html.lang-ar .bottom-nav .nav-item span:last-child{direction:rtl!important;unico
                             <label><input type="radio" name="coCashNote" value="50"><span>50 ر.س</span></label>
                             <label><input type="radio" name="coCashNote" value="exact"><span id="coCashNoteExact">المبلغ بالضبط</span></label>
                         </div>
+                        <div class="co-cash-change-line" id="coCashChangeLine" aria-live="polite" hidden></div>
                         <small class="co-cash-note-hint" id="coCashNoteHint">So the shop knows what change to bring.</small>
                     </div>
                 </div>
@@ -6112,6 +6113,37 @@ async function cngShortenUrl(u){
     return {subtotal:round2(subtotal),discount:disc,delivery:del,total:round2(subtotal-disc+del)};
   };
   window.cngCurrentFulfillment=function(){return window.cngFulfillmentChoice==='pickup'?'pickup':'delivery';};
+  /* Cash change line (Mohammed 2026-12-17): when a cash note is
+     chosen at checkout, show clearly what the customer pays and
+     the change back, in ONE language. Rendered from
+     cngRenderOfferTotals below, so cart / offer / delivery /
+     language changes all refresh it live; radio changes call
+     cngRenderOfferTotals too. Never negative: a note at or below
+     the total shows change 0.00. */
+  window.cngRenderCashChangeLine=function(off){
+    try{
+      var line=document.getElementById('coCashChangeLine');if(!line)return;
+      var pay=document.querySelector('input[name="checkoutPaymentMethod"]:checked');
+      var sel=document.querySelector('input[name="coCashNote"]:checked');
+      var total=off?Number(off.total):NaN;
+      if(!isFinite(total)){
+        var sub=0;try{sub=cart.reduce(function(s,c){return s+(Number(c.price)||0)*(Number(c.qty)||0);},0);}catch(e){}
+        total=window.cngComputeOffer(sub,window.cngCurrentFulfillment()).total;
+      }
+      if(!pay||pay.value!=='Cash'||!sel||!(total>0)){line.hidden=true;line.textContent='';return;}
+      if(sel.value==='exact'){
+        line.textContent=isArabic?'المبلغ بالضبط • لا يوجد باقي':'Exact amount • No change';
+      }else{
+        var note=Number(sel.value)||0;
+        var change=Math.max(0,Math.round((note-total)*100)/100);
+        var noteTxt=(note%1===0)?String(note):note.toFixed(2);
+        line.textContent=isArabic
+          ?('تدفع '+noteTxt+' ر.س • الباقي لك '+change.toFixed(2)+' ر.س')
+          :('You pay SAR '+noteTxt+' • Change back SAR '+change.toFixed(2));
+      }
+      line.hidden=false;
+    }catch(e){}
+  };
   window.cngRenderOfferTotals=function(off){
     try{
       var sub=0;try{sub=cart.reduce(function(s,c){return s+(Number(c.price)||0)*(Number(c.qty)||0);},0);}catch(e){}
@@ -6129,9 +6161,11 @@ async function cngShortenUrl(u){
       var amt=document.getElementById('cartTotalAmount');if(amt)amt.textContent=off.total.toFixed(2);
       var terms=document.getElementById('coDeliveryTerms');
       if(terms){var o=Object.assign({},DEF,window.cngOfferSettings||{});terms.textContent=isArabic?('التوصيل مجاني للطلبات '+num(o.freeThreshold,50)+' ر.س وأكثر، وإلا '+num(o.charge,5)+' ر.س.'):'Free delivery on orders '+num(o.freeThreshold,50)+' SAR and above, otherwise '+num(o.charge,5)+' SAR.';}
+      try{window.cngRenderCashChangeLine(off);}catch(e){}
     }catch(e){}
   };
   try{var _oat=applyTranslations;applyTranslations=function(){var v=_oat.apply(this,arguments);try{window.cngRenderOfferTotals();}catch(e){}return v;};}catch(e){}
+  try{document.querySelectorAll('input[name="coCashNote"],input[name="checkoutPaymentMethod"]').forEach(function(r){r.addEventListener('change',function(){try{window.cngRenderOfferTotals();}catch(e){}});});}catch(e){}
 })();
 </script>
 <style id="cng-offers-style">
@@ -6761,6 +6795,8 @@ body{
 .co-cash-notes label:has(input:checked){background:#1faa55;border-color:#1faa55;color:#fff}
 .co-cash-notes input{accent-color:#1faa55}
 .co-cash-note-hint{font-size:11px;color:#5b7a66;line-height:1.6;display:block;margin-top:8px}
+.co-cash-change-line{margin-top:10px;padding:10px 12px;border:1px solid #bfe6cf;border-radius:11px;background:linear-gradient(145deg,#e9f9ef,#dcf3e4);color:#0f5c2e;font-size:13px;font-weight:900;line-height:1.5;text-align:center}
+.co-cash-change-line[hidden]{display:none!important}
 #coUseGPS{background:#1faa55!important;color:#fff!important;border-color:#1faa55!important;font-weight:800!important;flex:1 1 100%!important}
 .co-location-actions button{min-height:46px!important}
 </style>
