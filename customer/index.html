@@ -3327,6 +3327,55 @@ var diff = targetTime - Date.now();
         let readyListenerStarted = false;
         let completedListenerStarted = false;
 
+        /* Customer-side 15-minute auto-cancel (Mohammed 2026-12-17):
+           the computer already cancels a still-'new' order after
+           15 minutes, but it cannot run while the shop internet is
+           down, so the customer waited with no answer. The
+           customer's own phone now sends the same shop_busy cancel
+           once its order is 15 minutes old and still 'new'.
+           Race vs Accept: this is ONE atomic multi-field update and
+           Firebase Rules 20 only allow it while the stored order is
+           still 'new', unaccepted and at least 15 minutes old; the
+           staff Accept write likewise only works from 'new', so
+           whichever lands first wins and the other is denied — an
+           Accepted/preparing order can never be cancelled here.
+           The cancelled snapshot then drives the existing sorry/busy
+           popup + notification, and the order stays in history /
+           reports as Cancelled, never in sales. A 30s timer is
+           needed because no snapshot fires while the shop is
+           offline; attempts are paced to once a minute per order. */
+        var cngAutoCancelAttempt = {}, cngOwnLiveOrders = [];
+        function cngCustomerAutoCancelCheck(){
+            try{
+                if(!cngCustomerUid || typeof cngCustomerRawDb==='undefined') return;
+                var now = Date.now();
+                (cngOwnLiveOrders||[]).forEach(function(o){
+                    if(!o || o.id==null) return;
+                    if(String(o.status||'').toLowerCase() !== 'new') return;
+                    if(o.acceptedAt || o.sentToDriver) return;
+                    if(String(o.ownerUid||cngCustomerUid) !== String(cngCustomerUid)) return;
+                    var ts = Number(o.timestamp||o.id||0);
+                    if(!ts || now-ts < 15*60*1000) return;
+                    var key = cngCustomerUid+'_'+String(o.id);
+                    if(cngAutoCancelAttempt[key] && now-cngAutoCancelAttempt[key] < 60000) return;
+                    cngAutoCancelAttempt[key] = now;
+                    cngCustomerRawDb.ref('/customerOrders/'+key).update({
+                        status:'cancelled', cancelledAt:now, statusAt:now,
+                        handledBy:'Auto|reject:shop_busy', sentToDriver:false
+                    }).catch(function(){});
+                });
+            }catch(e){}
+        }
+        window.cngCustomerAutoCancelCheck = cngCustomerAutoCancelCheck;
+        setInterval(cngCustomerAutoCancelCheck, 30000);
+        try{
+            document.addEventListener('visibilitychange', function(){
+                if(!document.hidden) cngCustomerAutoCancelCheck();
+            });
+            window.addEventListener('online', cngCustomerAutoCancelCheck);
+            window.addEventListener('focus', cngCustomerAutoCancelCheck);
+        }catch(e){}
+
         // Ready Notif
         function listenForReadyNotification() {
             let firstPhone = localStorage.getItem('cng_phone'); if(!firstPhone || readyListenerStarted) return;
@@ -3334,6 +3383,8 @@ var diff = targetTime - Date.now();
             db.ref('/customerOrders').on('value', snap => {
                 const myPhone = localStorage.getItem('cng_phone'); if(!myPhone) return;
                 let held = snap.val() || []; if(!Array.isArray(held)) held = Object.values(held);
+                cngOwnLiveOrders = held.filter(o => cngOrderBelongsToThisCustomer(o,myPhone));
+                cngCustomerAutoCancelCheck();
                 if(typeof window.cngAnnounceOrderStatuses==='function')
                   window.cngAnnounceOrderStatuses(held.filter(o => cngOrderBelongsToThisCustomer(o,myPhone)));
                 /* Status popups (2026-12-15): pickup-ready ONLY says collect
