@@ -15,11 +15,28 @@ var _seen=false;try{_seen=!!sessionStorage.getItem('cng_visited');}catch(e){}
    truly fresh launch (no visit in the last 12 hours). */
 var _alive=0;try{_alive=Number(localStorage.getItem('cng_last_alive')||0);}catch(e){}
 var _resume=_alive>0&&(Date.now()-_alive)<12*60*60*1000;
+/* Mohammed 2026-12-17 18:33: closing the app (swiped away) and reopening
+   is a FRESH LAUNCH and must land on Home — never back inside Account
+   just because that was the last tab. A fresh launch is a brand-new
+   navigation with no live session (sessionStorage gone). Resume rules
+   are preserved for everything that is NOT a fresh launch: switching to
+   another app and back keeps the live page exactly where it was (no
+   reload at all), and refresh / back-forward in the same session still
+   restores the exact tab + scroll. The 12h no-intro/no-welcome rule for
+   a recent visit is unchanged; only the restored TAB is dropped on a
+   fresh launch (cart, category, search and filter still carry over). */
+var _freshLaunch=!_seen&&_nav!=='reload'&&_nav!=='back_forward';
+window.__cngFreshLaunch=_freshLaunch;
 if(_seen||_resume||_nav==='reload'||_nav==='back_forward'){
   document.documentElement.classList.add('cng-returning');window.__cngReturning=true;
   try{['cng_last_tab','cng_last_category','cng_last_menu_filter','cng_last_search','cng_scroll_y'].forEach(function(k){
+    if(_freshLaunch&&(k==='cng_last_tab'||k==='cng_scroll_y'))return;
     if(!sessionStorage.getItem(k)){var v=localStorage.getItem('cng_resume_'+k);if(v)sessionStorage.setItem(k,v);}
   });}catch(e){}
+}
+if(_freshLaunch){
+  try{sessionStorage.setItem('cng_last_tab','home');sessionStorage.setItem('cng_scroll_y','0');
+      localStorage.setItem('cng_resume_cng_last_tab','home');localStorage.setItem('cng_resume_cng_scroll_y','0');}catch(e){}
 }
 try{sessionStorage.setItem('cng_visited','1');localStorage.setItem('cng_last_alive',String(Date.now()));}catch(e){}
 try{var _beat=function(){try{localStorage.setItem('cng_last_alive',String(Date.now()));
