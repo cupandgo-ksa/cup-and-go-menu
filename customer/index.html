@@ -11623,6 +11623,9 @@ body.cng-hidden *,body.cng-hidden *::before,body.cng-hidden *::after{animation-p
 .cng-saved-row .tick{width:23px;height:23px;border-radius:50%;background:#1faa55;color:#fff;display:grid;place-items:center;font-weight:950;flex:0 0 auto}
 .cng-change-pill{border:0;border-radius:999px;padding:7px 12px;background:#fdf3e0;color:#a5761a;font-weight:950;font-family:inherit;font-size:12px;cursor:pointer;flex:0 0 auto}
 .co-location-actions{margin-top:9px!important}
+.cng-live-loc-btn{width:100%;min-height:48px;margin-top:9px;border:0;border-radius:14px;background:linear-gradient(145deg,#25d366,#128c4b);color:#fff;font-family:inherit;font-size:14px;font-weight:950;cursor:pointer}
+#cngSavedLocationCard{padding:12px 14px!important}
+#cngSavedLocTitle{display:block;margin-bottom:9px}
 #coUseGPS{min-height:50px!important;border-radius:14px!important}
 #coLocationPreview{display:none!important}
 #coLocationStatus{font-size:11px!important;margin-top:7px!important}
@@ -11698,7 +11701,7 @@ body.cng-hidden *,body.cng-hidden *::before,body.cng-hidden *::after{animation-p
       }
     }catch(e){}
     member.className='cng-member-card cng-member-'+level;
-    member.innerHTML='<div class="cng-member-top"><span class="cng-member-eyebrow">C&amp;G MEMBER</span><span class="cng-member-range">'+esc(range)+(ar()?' طلب':' orders')+'</span></div>'
+    member.innerHTML='<div class="cng-member-top"><span class="cng-member-eyebrow">'+(ar()?'عضو كب آند جو':'CUP AND GO MEMBER')+'</span><span class="cng-member-range">'+esc(range)+(ar()?' طلب':' orders')+'</span></div>'
       +'<div class="cng-member-name">'+esc(names[level][ar()?1:0])+'</div>'
       +'<div class="cng-member-sub">'+n+(ar()?' طلب مكتمل · ':' completed orders · ')+esc(sub)+'</div>'
       +'<div class="cng-member-bar"><div class="cng-member-fill" style="width:'+Math.max(0,Math.min(100,progress))+'%"></div></div>'
@@ -11805,9 +11808,36 @@ body.cng-hidden *,body.cng-hidden *::before,body.cng-hidden *::after{animation-p
     window.__cngPremiumSavedWrap=1;
     window.cngRenderSavedLocation=function(){var r=origRenderSaved.apply(this,arguments);changeOpen=false;renderCheckoutLoc();return r;};
   }
-  renderCheckoutLoc();loadMember();
-  [400,1200,2500,5000].forEach(function(ms){setTimeout(renderCheckoutLoc,ms);});
-  setInterval(renderCheckoutLoc,5000);
+  /* Account delivery location: same compact saved row as Checkout,
+     Change reveals live location only. No Remove, no long text. */
+  var acctChangeOpen=false;
+  function renderAccountLoc(){
+    var card=document.getElementById('cngSavedLocationCard');if(!card)return;
+    var title=document.getElementById('cngSavedLocTitle');
+    if(title)title.textContent=ar()?'موقع التوصيل':'My delivery location';
+    var body=document.getElementById('cngSavedLocBody');if(!body)return;
+    var sv=savedLoc();
+    var sig=(sv?(sv.lat+','+sv.lng+'|'+(sv.address||'')):'none')+'|'+(ar()?'ar':'en')+'|'+(acctChangeOpen?'1':'0');
+    if(body.dataset.cngSig===sig)return;body.dataset.cngSig=sig;
+    if(!sv){
+      body.innerHTML='<button type="button" class="cng-live-loc-btn" id="cngAcctLiveBtn">◎ '+(ar()?'استخدم موقعي الحالي':'Use live location')+'</button>';
+    }else{
+      var sp=shortPlace(sv.address);
+      body.innerHTML='<div class="cng-saved-row"><span class="pin">⌖</span><div class="copy"><div class="place">'+esc(sp.place)+'</div>'
+        +(sp.detail?'<div class="detail">'+esc(sp.detail)+'</div>':'')
+        +'<div class="saved">'+(ar()?'الموقع المحفوظ':'Saved location')+'</div></div>'
+        +'<span class="tick">✓</span><button type="button" class="cng-change-pill" id="cngAcctChangeBtn">'+(ar()?'تغيير':'Change')+'</button></div>'
+        +(acctChangeOpen?'<button type="button" class="cng-live-loc-btn" id="cngAcctLiveBtn">◎ '+(ar()?'استخدم موقعي الحالي':'Use live location')+'</button>':'');
+      var cb=document.getElementById('cngAcctChangeBtn');
+      if(cb)cb.onclick=function(){acctChangeOpen=!acctChangeOpen;body.dataset.cngSig='';renderAccountLoc();};
+    }
+    var lb=document.getElementById('cngAcctLiveBtn');
+    if(lb)lb.onclick=function(){acctChangeOpen=false;if(window.cngSavedLocShare)window.cngSavedLocShare();};
+  }
+  window.cngRenderAccountLocation=renderAccountLoc;
+  renderCheckoutLoc();renderAccountLoc();loadMember();
+  [400,1200,2500,5000].forEach(function(ms){setTimeout(function(){renderCheckoutLoc();renderAccountLoc();},ms);});
+  setInterval(function(){renderCheckoutLoc();renderAccountLoc();},3000);
   try{new MutationObserver(function(){renderMember();renderCheckoutLoc();})
     .observe(document.documentElement,{attributes:true,attributeFilter:['lang','dir']});}catch(e){}
   try{var aboutBtn=document.querySelector('.bottom-nav .nav-item[data-tab="about"]');
