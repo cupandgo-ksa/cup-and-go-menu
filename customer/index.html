@@ -11511,6 +11511,210 @@ body.cng-hidden *,body.cng-hidden *::before,body.cng-hidden *::after{animation-p
   }catch(e){}
 })();
 </script>
+
+<style id="cng-premium-v122">
+/* Mohammed 2026-12-17 approved: premium glass Account + member levels,
+   compact checkout, live location only. Light blur + opaque fallback
+   (iPhone Safari crash guard): one 12px blur, no heavy animation. */
+.profile-page-wrap{max-width:560px}
+.profile-hero-card{display:flex!important;align-items:center!important;gap:11px!important;padding:12px 14px!important;border-radius:18px!important;background:rgba(255,252,248,.92)!important;border:1px solid rgba(201,162,75,.35)!important;box-shadow:0 8px 22px rgba(61,21,32,.07)!important;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+.customer-avatar-picker{width:46px!important;height:46px!important;flex:0 0 auto!important}
+.profile-hero-copy{flex:1;min-width:0}
+#profileEyebrow{display:none!important}
+#profileHeroName{font-size:15.5px!important;margin:0!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#profileHeroPhone{font-size:12px!important;margin:2px 0 0!important;color:#7d8595!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.profile-hero-card .profile-edit-btn{flex:0 0 auto;border:0;border-radius:999px;padding:7px 13px;background:#fdf3e0;color:#a5761a;font-weight:900;font-family:inherit;font-size:12px;cursor:pointer}
+.profile-card-main{padding:0!important;background:none!important;border:0!important;box-shadow:none!important}
+.profile-card-main .profile-section-head,.profile-card-main .profile-saved-state{display:none!important}
+#profileEditState{margin-top:10px;padding:13px;border-radius:16px;background:rgba(255,252,248,.94);border:1px solid rgba(201,162,75,.35)}
+.cng-member-card{position:relative;overflow:hidden;margin:11px 0;border-radius:19px;padding:15px 16px 13px;border:1px solid rgba(201,162,75,.45);box-shadow:0 12px 28px rgba(61,21,32,.14)}
+.cng-member-card:before{content:"";position:absolute;inset-inline-end:-42px;top:-58px;width:150px;height:150px;border-radius:50%;border:1px solid currentColor;opacity:.16;pointer-events:none}
+.cng-member-card:after{content:"";position:absolute;inset-inline-end:-18px;top:-34px;width:104px;height:104px;border-radius:50%;border:1px solid currentColor;opacity:.13;pointer-events:none}
+.cng-member-normal{background:linear-gradient(135deg,rgba(255,250,244,.96),rgba(243,228,216,.92));color:#5e1224}
+.cng-member-silver{background:linear-gradient(135deg,#d7dee7,#93a5ba);color:#1d2b3a}
+.cng-member-gold{background:linear-gradient(135deg,#f6cf72,#d99a25);color:#4a3205}
+.cng-member-premium{background:linear-gradient(135deg,#5e1224,#2c0812);color:#fff}
+.cng-member-top{display:flex;align-items:center;justify-content:space-between;gap:10px;position:relative;z-index:1}
+.cng-member-eyebrow{font-size:10.5px;font-weight:900;letter-spacing:.14em;opacity:.85}
+.cng-member-range{font-size:10.5px;font-weight:900;background:rgba(255,255,255,.28);border-radius:999px;padding:4px 9px;white-space:nowrap}
+.cng-member-name{position:relative;z-index:1;margin:5px 0 2px;font-size:21px;font-weight:950;letter-spacing:.01em;text-transform:uppercase}
+.cng-member-sub{position:relative;z-index:1;font-size:12px;opacity:.86}
+.cng-member-bar{position:relative;z-index:1;height:7px;margin-top:11px;border-radius:999px;background:rgba(255,255,255,.42);overflow:hidden}
+.cng-member-normal .cng-member-bar{background:rgba(120,51,68,.14)}
+.cng-member-fill{height:100%;border-radius:999px;background:currentColor;opacity:.9;transition:width .45s ease}
+.cng-member-premium .cng-member-fill{background:#e9c46a;opacity:1}
+.cng-member-stats{position:relative;z-index:1;display:flex;gap:26px;margin-top:11px}
+.cng-member-stats b{font-size:16px}
+.cng-member-stats span{font-size:11px;opacity:.82;margin-inline-start:5px}
+.cng-install-card,.cng-saved-location-card,.profile-about-mini{padding:12px 14px!important;border-radius:16px!important;background:rgba(255,252,248,.92)!important;border:1px solid rgba(201,162,75,.32)!important;box-shadow:0 7px 20px rgba(61,21,32,.06)!important;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+.cng-saved-location-card b,.profile-about-mini>b{font-size:13.5px!important}
+#cngSavedLocBody>div:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;direction:ltr;text-align:left}
+#cngSavedLocBody a{display:none!important}
+.cng-saved-loc-row button{padding:7px 12px!important;border-radius:999px!important;font-size:12px!important}
+.profile-about-mini .about-desc{font-size:12px!important;line-height:1.55!important;margin:5px 0!important}
+/* Checkout compact premium */
+.cng-step-label{display:flex;align-items:center;gap:8px;margin:15px 0 8px;color:#5e1224;font-weight:950;font-size:14.5px}
+.cng-step-label i{width:21px;height:21px;border-radius:50%;background:#5e1224;color:#fff;display:grid;place-items:center;font-style:normal;font-size:11px;flex:0 0 auto}
+.saved-profile-card{padding:11px 13px!important;border-radius:15px!important;background:rgba(255,252,248,.92)!important;border:1px solid rgba(201,162,75,.35)!important}
+#checkoutPrivacyNote{font-size:9px!important;padding:8px 10px!important}
+.co-delivery{padding:12px!important;border-radius:17px!important;background:rgba(255,252,248,.92)!important;border:1px solid rgba(201,162,75,.35)!important;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+#coFulfillmentTitle{display:none!important}
+#coFulfillmentChoice{margin:0 0 10px!important;gap:0!important;background:#f3e7e2;border-radius:13px;padding:3px}
+#coFulfillmentChoice button{border:0!important;border-radius:10px!important;padding:10px 6px!important;font-size:13px!important}
+#coPickMap,#coClearLocation{display:none!important}
+.cng-saved-row{display:flex;align-items:center;gap:10px;padding:11px 12px;border-radius:15px;background:linear-gradient(135deg,rgba(232,248,238,.96),rgba(255,255,255,.9));border:1px solid rgba(31,170,85,.35)}
+.cng-saved-row .pin{color:#159947;font-size:20px;line-height:1}
+.cng-saved-row .copy{flex:1;min-width:0}
+.cng-saved-row .place{font-weight:950;color:#2b2b2b;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cng-saved-row .detail{font-size:11px;color:#5f6b63;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+.cng-saved-row .saved{font-size:10.5px;color:#159947;font-weight:900;margin-top:2px}
+.cng-saved-row .tick{width:23px;height:23px;border-radius:50%;background:#1faa55;color:#fff;display:grid;place-items:center;font-weight:950;flex:0 0 auto}
+.cng-change-pill{border:0;border-radius:999px;padding:7px 12px;background:#fdf3e0;color:#a5761a;font-weight:950;font-family:inherit;font-size:12px;cursor:pointer;flex:0 0 auto}
+.co-location-actions{margin-top:9px!important}
+#coUseGPS{min-height:50px!important;border-radius:14px!important}
+#coLocationPreview{display:none!important}
+#coLocationStatus{font-size:11px!important;margin-top:7px!important}
+#coAddressLabel{font-size:12px!important;margin-top:11px!important}
+#coDeliveryAddress{min-height:42px!important;height:42px!important;padding:11px 12px!important;border-radius:13px!important;resize:none!important}
+.co-house-photo{border-radius:14px!important;padding:10px 12px!important}
+.cng-payment-card,.checkout-note-card{padding:12px!important;border-radius:17px!important;background:rgba(255,252,248,.92)!important;border:1px solid rgba(201,162,75,.35)!important;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+.checkout-note-input{min-height:42px!important;height:42px!important;resize:none!important}
+@media (prefers-reduced-motion:reduce){.cng-member-fill{transition:none}}
+</style>
+<script id="cng-premium-v122-js">
+(function(){
+  function ar(){try{return !!isArabic;}catch(e){return document.documentElement.lang==='ar';}}
+  function esc(v){return String(v==null?'':v).replace(/[&<>\"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',"'":'&#39;'}[c];});}
+  function thresholds(){
+    var m=(window.__latestCustomerSettings||{}).memberLevels||{};
+    var silver=Math.max(1,parseInt(m.silver,10)||5);
+    var gold=Math.max(silver+1,parseInt(m.gold,10)||15);
+    var premium=Math.max(gold+1,parseInt(m.premium,10)||30);
+    return{silver:silver,gold:gold,premium:premium};
+  }
+  /* ---- Account compact profile + member card ---- */
+  var hero=document.querySelector('.profile-hero-card');
+  var editBtn=document.getElementById('profileEditBtn');
+  if(hero&&editBtn&&editBtn.parentNode!==hero)hero.appendChild(editBtn);
+  var member=document.getElementById('cngMemberCard');
+  if(hero&&!member){
+    member=document.createElement('section');member.id='cngMemberCard';member.className='cng-member-card cng-member-normal';
+    hero.parentNode.insertBefore(member,hero.nextSibling);
+  }
+  var completedCount=null;
+  function favCount(){try{return (JSON.parse(localStorage.getItem('cng_favourites')||'[]')||[]).length;}catch(e){return 0;}}
+  function renderMember(){
+    if(!member)return;
+    var t=thresholds(),n=completedCount==null?0:completedCount;
+    var level,next,range,progress;
+    if(n>=t.premium){level='premium';next=null;range=t.premium+'+';progress=100;}
+    else if(n>=t.gold){level='gold';next=t.premium;range=t.gold+' – '+(t.premium-1);progress=Math.round((n-t.gold)/(t.premium-t.gold)*100);}
+    else if(n>=t.silver){level='silver';next=t.gold;range=t.silver+' – '+(t.gold-1);progress=Math.round((n-t.silver)/(t.gold-t.silver)*100);}
+    else{level='normal';next=t.silver;range='0 – '+(t.silver-1);progress=Math.round(n/t.silver*100);}
+    var names={normal:['Normal Member','عضو عادي'],silver:['Silver Member','عضو فضي'],gold:['Gold Member','عضو ذهبي'],premium:['Premium Member','عضو مميز']};
+    var nextNames={silver:['Silver','الفضي'],gold:['Gold','الذهبي'],premium:['Premium','المميز']};
+    var nextLevel=level==='normal'?'silver':level==='silver'?'gold':'premium';
+    var sub=next==null?(ar()?'أعلى مستوى · شكراً لوجودك معنا':'Highest level · Thank you for being with us')
+      :(ar()?('بقي '+(next-n)+' طلب للوصول إلى '+nextNames[nextLevel][1]):((next-n)+' more to '+nextNames[nextLevel][0]));
+    member.className='cng-member-card cng-member-'+level;
+    member.innerHTML='<div class="cng-member-top"><span class="cng-member-eyebrow">C&amp;G MEMBER</span><span class="cng-member-range">'+esc(range)+(ar()?' طلب':' orders')+'</span></div>'
+      +'<div class="cng-member-name">'+esc(names[level][ar()?1:0])+'</div>'
+      +'<div class="cng-member-sub">'+n+(ar()?' طلب مكتمل · ':' completed orders · ')+esc(sub)+'</div>'
+      +'<div class="cng-member-bar"><div class="cng-member-fill" style="width:'+Math.max(0,Math.min(100,progress))+'%"></div></div>'
+      +'<div class="cng-member-stats"><div><b>'+n+'</b><span>'+(ar()?'الطلبات':'Orders')+'</span></div><div><b>'+favCount()+'</b><span>'+(ar()?'المفضلة':'Favourites')+'</span></div></div>';
+  }
+  function countCompleted(orders){
+    var seen={},count=0;
+    (orders||[]).forEach(function(o){
+      if(!o)return;var k=String(o.id||o.timestamp||'');if(!k||seen[k])return;seen[k]=1;
+      var st=String(o.status||'').toLowerCase();
+      if(st==='completed'||st==='delivered'||st==='collected'||o.receivedByCustomer)count++;
+    });
+    return count;
+  }
+  var loading=false;
+  function loadMember(){
+    renderMember();
+    if(loading)return;loading=true;
+    var byKey={};
+    function addSnap(snap){try{var v=snap&&snap.val?snap.val():null;if(!v)return;(Array.isArray(v)?v:Object.values(v)).forEach(function(o){if(o)byKey[(o.ownerUid||'')+'_'+String(o.id||o.timestamp||'')]=o;});}catch(e){}}
+    var jobs=[];
+    try{if(typeof db!=='undefined'){jobs.push(db.ref('/customerOrders').once('value').then(addSnap).catch(function(){}));jobs.push(db.ref('/customerOrderHistory').once('value').then(addSnap).catch(function(){}));}}catch(e){}
+    Promise.all(jobs).then(function(){
+      var orders=Object.values(byKey).filter(function(o){try{return typeof cngOrderBelongsToThisCustomer==='function'?cngOrderBelongsToThisCustomer(o,''):true;}catch(e){return true;}});
+      try{var local=JSON.parse(localStorage.getItem('cng_my_orders')||'[]');if(Array.isArray(local))orders=orders.concat(local);}catch(e){}
+      try{var last=JSON.parse(localStorage.getItem('cng_last_order')||'null');if(last)orders.push(last);}catch(e){}
+      completedCount=countCompleted(orders);loading=false;renderMember();
+    }).catch(function(){loading=false;});
+  }
+  window.cngRenderMemberCard=loadMember;
+  /* ---- Checkout steps + saved location row, live location only ---- */
+  function stepLabel(id,num,en,arTxt,beforeEl){
+    if(!beforeEl||document.getElementById(id))return;
+    var d=document.createElement('div');d.id=id;d.className='cng-step-label';d.dataset.en=en;d.dataset.ar=arTxt;
+    d.innerHTML='<i>'+num+'</i><span></span>';beforeEl.parentNode.insertBefore(d,beforeEl);
+  }
+  var profileView=document.getElementById('savedProfileView')||document.getElementById('manualProfileView');
+  stepLabel('cngStepDetails',1,'Your details','بياناتك',profileView);
+  stepLabel('cngStepDelivery',2,'Delivery','التوصيل',document.querySelector('.co-delivery'));
+  stepLabel('cngStepPayment',3,'Payment','الدفع',document.getElementById('cngPaymentCard'));
+  function savedLoc(){try{return window.cngReadSavedLocation?window.cngReadSavedLocation():JSON.parse(localStorage.getItem('cng_saved_location')||'null');}catch(e){return null;}}
+  var changeOpen=false;
+  function shortPlace(addr){
+    var parts=String(addr||'').split(',').map(function(x){return x.trim();}).filter(Boolean);
+    return{place:parts[0]||(ar()?'الموقع المحفوظ':'Saved location'),detail:parts.slice(1,3).join(' · ')};
+  }
+  function renderCheckoutLoc(){
+    var fields=document.getElementById('coDeliveryFields');if(!fields)return;
+    var actions=fields.querySelector('.co-location-actions');
+    var gps=document.getElementById('coUseGPS');
+    if(gps)gps.innerHTML='◎ '+(ar()?'استخدم موقعي الحالي':'Use live location');
+    var row=document.getElementById('cngCheckoutSavedRow');
+    if(!row){row=document.createElement('div');row.id='cngCheckoutSavedRow';fields.insertBefore(row,fields.firstChild);}
+    var sv=savedLoc();
+    var sig=sv?(sv.lat+','+sv.lng+'|'+(sv.address||'')+'|'+(ar()?'ar':'en')):'none';
+    if(row.dataset.sig===sig&&sv){if(actions)actions.style.setProperty('display',changeOpen?'':'none','important');}
+    else if(sv){row.dataset.sig=sig;
+      var sp=shortPlace(sv.address);
+      row.className='cng-saved-row';
+      row.innerHTML='<span class="pin">⌖</span><div class="copy"><div class="place">'+esc(sp.place)+'</div>'
+        +(sp.detail?'<div class="detail">'+esc(sp.detail)+'</div>':'')
+        +'<div class="saved">'+(ar()?'الموقع المحفوظ':'Saved location')+'</div></div>'
+        +'<span class="tick">✓</span><button type="button" class="cng-change-pill" id="cngLocChangeBtn">'+(ar()?'تغيير':'Change')+'</button>';
+      var btn=document.getElementById('cngLocChangeBtn');
+      if(btn)btn.onclick=function(){changeOpen=!changeOpen;renderCheckoutLoc();};
+      if(actions)actions.style.setProperty('display',changeOpen?'':'none','important');
+    }else if(row.dataset.sig!=='none'){
+      row.dataset.sig='none';row.className='';row.innerHTML='';
+      if(actions)actions.style.removeProperty('display');
+    }
+    document.querySelectorAll('.cng-step-label').forEach(function(d){
+      var sp=d.querySelector('span');if(sp)sp.textContent=ar()?d.dataset.ar:d.dataset.en;
+    });
+    var addr=document.getElementById('coDeliveryAddress');
+    if(addr){addr.rows=1;addr.placeholder=ar()?'المبنى / الشقة':'Building / apartment';}
+    var lbl=document.getElementById('coAddressLabel');
+    if(lbl)lbl.textContent=ar()?'المبنى / الشقة':'Building / apartment';
+  }
+  window.cngRenderCheckoutLocation=renderCheckoutLoc;
+  /* After GPS saves a new location, close Change and show the row. */
+  var origRenderSaved=window.cngRenderSavedLocation;
+  if(typeof origRenderSaved==='function'&&!window.__cngPremiumSavedWrap){
+    window.__cngPremiumSavedWrap=1;
+    window.cngRenderSavedLocation=function(){var r=origRenderSaved.apply(this,arguments);changeOpen=false;renderCheckoutLoc();return r;};
+  }
+  renderCheckoutLoc();loadMember();
+  [400,1200,2500,5000].forEach(function(ms){setTimeout(renderCheckoutLoc,ms);});
+  setInterval(renderCheckoutLoc,5000);
+  try{new MutationObserver(function(){renderMember();renderCheckoutLoc();})
+    .observe(document.documentElement,{attributes:true,attributeFilter:['lang','dir']});}catch(e){}
+  try{var aboutBtn=document.querySelector('.bottom-nav .nav-item[data-tab="about"]');
+    if(aboutBtn)aboutBtn.addEventListener('click',function(){setTimeout(loadMember,80);});
+    var cartBtn=document.querySelector('.bottom-nav .nav-item[data-tab="cart"]');
+    if(cartBtn)cartBtn.addEventListener('click',function(){setTimeout(renderCheckoutLoc,80);});}catch(e){}
+  setInterval(function(){try{renderMember();}catch(e){}},60000);
+})();
+</script>
 </body>
 </html>
 

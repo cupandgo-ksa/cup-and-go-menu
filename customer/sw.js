@@ -53,7 +53,7 @@
 /* Cache bumped v120-account4 -> v121-carthead (2026-12-17, Cart +
    Checkout header with side back button + items pill, totals in one
    aligned card, round back chevrons centred History/Favourites/Cart). */
-const CNG_SW_CACHE = 'cng-shell-v121-carthead';
+const CNG_SW_CACHE = 'cng-shell-v122-premium-account-checkout';
 const CNG_IMG_CACHE = 'cng-img-v21n';
 const CNG_SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './icon-512-maskable.png', './cag-logo-circle.png', './cag-badge-circle.png', './assistant-character.png'];
 const CNG_STATIC = ['manifest.json', 'icon-192.png', 'icon-512.png', 'icon-512-maskable.png', 'assistant-character.png'];
