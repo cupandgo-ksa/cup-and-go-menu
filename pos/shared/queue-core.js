@@ -485,7 +485,7 @@
         + '<div style="background:#eee;border:1px solid #bbb;border-radius:8px;padding:4px 6px;margin:5px 0;text-align:center;line-height:1.4"><div style="font-size:12px;font-weight:900;white-space:nowrap">Simplified Tax Invoice</div><div dir="rtl" style="font-size:11.5px;font-weight:900">فاتورة ضريبية مبسطة</div></div>'
         + '<div style="text-align:center;margin:4px 0"><span style="display:inline-block;border:1.5px solid #000;border-radius:999px;padding:2px 22px;line-height:1.35"><span style="display:block;font-size:15px;font-weight:900;letter-spacing:2px">' + modeLabel + '</span><span dir="rtl" style="display:block;font-size:11.5px">' + modeAr + '</span></span></div>'
         + (orderNo ? '<div style="text-align:center;line-height:1.3;margin-top:3px"><div style="font-size:12px;font-weight:900">Order No.</div><div dir="rtl" style="font-size:11.5px">رقم الطلب</div><div style="font-size:26px;font-weight:900;line-height:1.15">#' + esc(orderNo) + '</div></div>' : '')
-        + (custName ? '<div style="text-align:center;line-height:1.3"><div style="font-size:' + custFs + 'px;font-weight:900;overflow-wrap:anywhere">' + esc(custName) + '</div><div dir="rtl" style="font-size:11.5px">العميل</div></div>' : '')
+        + (custName ? '<div style="text-align:center;line-height:1.25"><div style="font-size:' + (custName.length > 26 ? 11 : custName.length > 20 ? 12 : 13) + 'px;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(custName) + '</div></div>' : '')
         + '<hr class="dbl">'
         + metaRow('Invoice No: ' + (sale && sale.invoice ? esc(sale.invoice) : '—'), 'رقم الفاتورة', dateOnly)
         + metaRow('Invoice Date', 'تاريخ الفاتورة', timeOnly)
