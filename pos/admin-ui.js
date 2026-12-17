@@ -3130,6 +3130,769 @@
   setInterval(ooAlertPoll, 20000);
   setTimeout(ooAlertPoll, 500);
 
+  /* ---------- Delivery Control (Admin only, 2026-12-17) ----------
+     Same settings the old website admin controls, now in mobile/PWA
+     Admin Settings as small boxes, each opening its own page.
+     Reads /publicSettings; every save writes BOTH /settings/<k> and
+     /publicSettings/<k> in ONE atomic root PATCH (multi-path update),
+     exactly like the old admin, so customer app + website admin +
+     POS never disagree. Online-delivery ON/OFF + closed message and
+     blocked customers keep their existing publicSettings PUT/DELETE
+     paths. Nothing is faked: a failed write says so. */
+  var dcCache = null; /* last fetched /publicSettings object */
+  var dcGiftProducts = null; /* menu list for the gift picker */
+  function dcEnsure() {
+    if (!isAdmin()) return Promise.reject(new Error('admin-only'));
+    if (!live.transport || !live.transport._get || !live.transport._db)
+      return Promise.reject(new Error('no-transport'));
+    var ready = live.ensureStaffSession
+      ? live.ensureStaffSession().catch(function () { return false; })
+      : Promise.resolve(true);
+    return ready;
+  }
+  function dcFetch() {
+    return dcEnsure().then(function () {
+      return live.transport._get('publicSettings');
+    }).then(function (ps) {
+      dcCache = (ps && typeof ps === 'object') ? ps : {};
+      return dcCache;
+    });
+  }
+  function dcNum(v, def) { var n = Number(v); return isFinite(n) ? n : def; }
+  function dcTime(v, def) {
+    var m = String(v || '').match(/^(\d{1,2}):(\d{2})$/);
+    if (!m) return def;
+    var h = parseInt(m[1], 10), mi = parseInt(m[2], 10);
+    if (h > 23 || mi > 59) return def;
+    return (h < 10 ? '0' : '') + h + ':' + m[2];
+  }
+  function dcPhone05(raw) {
+    if (typeof OO !== 'undefined' && OO && OO.normPhone)
+      return OO.normPhone(raw);
+    var d = String(raw || '').replace(/[٠-٩]/g, function (c) {
+      return String('٠١٢٣٤٥٦٧٨٩'.indexOf(c));
+    }).replace(/[^0-9]/g, '');
+    if (/^009665\d{8}$/.test(d)) d = '0' + d.slice(5);
+    else if (/^9665\d{8}$/.test(d)) d = '0' + d.slice(3);
+    return /^05\d{8}$/.test(d) ? d : '';
+  }
+  /* WhatsApp stored like the old admin: 9665xxxxxxxx ('' = not set,
+     null = typed but invalid). */
+  function dcWa(raw) {
+    if (!String(raw || '').trim()) return '';
+    var p = dcPhone05(raw);
+    return p ? '966' + p.slice(1) : null;
+  }
+  function dcDefaults(ps) {
+    ps = ps || {};
+    var days = ['sunday', 'monday', 'tuesday', 'wednesday',
+      'thursday', 'friday', 'saturday'];
+    var oh = {}, src = (ps.openingHours && typeof ps.openingHours === 'object')
+      ? ps.openingHours : {};
+    days.forEach(function (k) {
+      var e = (src[k] && typeof src[k] === 'object') ? src[k] : {};
+      oh[k] = { open: dcTime(e.open, dcTime(ps.openTime, '05:30')),
+        close: dcTime(e.close, dcTime(ps.closeTime, '03:30')),
+        closed: !!e.closed };
+    });
+    var fb = ps.fridayPrayerBreak || {}, dh = ps.deliveryHours || {};
+    var ml = ps.memberLevels || {}, mg = ps.memberGift || {};
+    return {
+      driverName: ps.driverName || '',
+      driverWhatsApp: ps.driverWhatsApp || '',
+      shopWhatsApp: ps.shopWhatsApp || ps.ownerPhone || '',
+      openingHours: oh,
+      fridayPrayerBreak: { from: dcTime(fb.from, '10:00'),
+        to: dcTime(fb.to, '13:00') },
+      onlineOn: ps.onlineDeliveryOn !== false,
+      onlineMsg: typeof ps.onlineDeliveryMessage === 'string'
+        ? ps.onlineDeliveryMessage : '',
+      deliveryScheduleOn: ps.deliveryScheduleOn !== false,
+      deliveryHours: { from: dcTime(dh.from, '13:00'),
+        to: dcTime(dh.to, '01:00') },
+      deliveryRadiusKm: dcNum(ps.deliveryRadiusKm, 3),
+      offerFreeDelivery: ps.offerFreeDelivery !== false,
+      offerFreeThreshold: dcNum(ps.offerFreeThreshold, 50),
+      offerDeliveryCharge: dcNum(ps.offerDeliveryCharge, 5),
+      offerDiscount: ps.offerDiscount !== false,
+      offerDiscountThreshold: dcNum(ps.offerDiscountThreshold, 100),
+      offerDiscountPercent: dcNum(ps.offerDiscountPercent, 10),
+      memberLevels: { on: ml.on !== false,
+        silver: parseInt(ml.silver, 10) || 5,
+        gold: parseInt(ml.gold, 10) || 15,
+        premium: parseInt(ml.premium, 10) || 30 },
+      memberGift: { on: !!mg.on,
+        target: parseInt(mg.target, 10) || 10,
+        giftEn: mg.giftEn || '', giftAr: mg.giftAr || '',
+        giftImg: mg.giftImg || '' },
+      headlineOn: ps.headlineOn !== false,
+      headlineAr: ps.headlineAr || '', headlineEn: ps.headlineEn || '',
+      waitTime: parseInt(ps.waitTime, 10) || 15,
+      location: ps.location || '',
+      blockedCustomers: (ps.blockedCustomers &&
+        typeof ps.blockedCustomers === 'object') ? ps.blockedCustomers : {}
+    };
+  }
+  /* Atomic root PATCH: settings/<k> + publicSettings/<k> together. */
+  function dcPatchRoot(map) {
+    return dcEnsure().then(function () {
+      var patch = {};
+      Object.keys(map).forEach(function (k) {
+        patch['settings/' + k] = map[k];
+        patch['publicSettings/' + k] = map[k];
+      });
+      return live.transport._db('PATCH', '', patch);
+    }).then(function (r) {
+      if (!r || !r.ok) throw new Error('write ' + (r && r.status));
+      if (!dcCache) dcCache = {};
+      Object.keys(map).forEach(function (k) { dcCache[k] = map[k]; });
+      return true;
+    });
+  }
+  function dcPut(path, value) {
+    return dcEnsure().then(function () {
+      return live.transport._db('PUT', path, value);
+    }).then(function (r) {
+      if (!r || !r.ok) throw new Error('write ' + (r && r.status));
+      return true;
+    });
+  }
+  /* Save button feedback + honest message; never claims success
+     unless the cloud write actually returned ok. */
+  function dcWrite(btn, work, okText) {
+    return btnFeedback(btn, function () {
+      return Promise.resolve().then(work).then(function () {
+        msg(okText || ooT('Saved', 'تم الحفظ'), 'ok');
+        return { ok: true };
+      }).catch(function () {
+        msg(ooT('Could not save — check internet and try again',
+          'تعذر الحفظ — تحقق من الإنترنت وحاول مجدداً'), 'err');
+        return { ok: false };
+      });
+    });
+  }
+  function dcCheck(label, id, checked) {
+    return '<div class="admCheck" data-no-i18n><span>' + esc(label) +
+      '</span><input type="checkbox" id="' + id + '"' +
+      (checked ? ' checked' : '') + '></div>';
+  }
+  function dcChecked(id) {
+    var e = document.getElementById(id); return !!(e && e.checked);
+  }
+  function dcSaveBtn() {
+    return '<div class="admBtns one" data-no-i18n>' +
+      '<button type="button" class="admBtn primary" id="dcSave">' +
+      ooT('Save', 'حفظ') + '</button></div>';
+  }
+  function dcErr(text) { msg(text, 'err'); }
+  /* One Delivery Control page: fetch fresh publicSettings, populate
+     with old-admin defaults, render. Cached copy renders instantly;
+     the fresh fetch re-renders only if nothing was typed yet. */
+  function dcPage(titleEn, titleAr, descEn, descAr, renderBody) {
+    openSub(ooT(titleEn, titleAr), ooT(descEn, descAr), function (el) {
+      if (!isAdmin()) {
+        el.insertAdjacentHTML('beforeend', '<p class="muted" data-no-i18n>' +
+          ooT('Admin only.', 'للمدير فقط.') + '</p>');
+        return;
+      }
+      el.insertAdjacentHTML('beforeend',
+        '<div id="dcBody" data-no-i18n></div>');
+      var bodyEl = document.getElementById('dcBody');
+      var dirty = false, rendered = false, snapshot = null;
+      bodyEl.addEventListener('input', function () { dirty = true; });
+      bodyEl.addEventListener('change', function () { dirty = true; });
+      bodyEl.addEventListener('click', function () { dirty = true; });
+      function takeSnapshot() {
+        snapshot = {};
+        bodyEl.querySelectorAll('input,select,textarea').forEach(
+          function (inp) {
+            if (inp.id) snapshot[inp.id] = inp.type === 'checkbox'
+              ? inp.checked : inp.value;
+          });
+      }
+      function changedSinceDraw() {
+        /* Language switch restores typed drafts into the fresh page
+           after render; never let the async refetch wipe them. */
+        if (dirty) return true;
+        if (!snapshot) return false;
+        var changed = false;
+        bodyEl.querySelectorAll('input,select,textarea').forEach(
+          function (inp) {
+            if (inp.id && snapshot[inp.id] !== undefined &&
+                snapshot[inp.id] !== (inp.type === 'checkbox'
+                  ? inp.checked : inp.value)) changed = true;
+          });
+        return changed;
+      }
+      function draw(ps) {
+        rendered = true;
+        renderBody(bodyEl, dcDefaults(ps));
+        takeSnapshot();
+      }
+      if (dcCache) draw(dcCache);
+      else bodyEl.innerHTML = '<p class="muted">' +
+        ooT('Loading…', 'جارٍ التحميل…') + '</p>';
+      dcFetch().then(function (ps) {
+        if (!bodyEl.isConnected) return;
+        if (!rendered || !changedSinceDraw()) draw(ps);
+      }).catch(function () {
+        if (!bodyEl.isConnected || rendered) {
+          if (rendered) msg(ooT(
+            'Could not load the latest settings — showing the last loaded copy. Check internet before saving.',
+            'تعذر تحميل أحدث الإعدادات — تُعرض آخر نسخة محمّلة. تحقق من الإنترنت قبل الحفظ.'), 'err');
+          return;
+        }
+        bodyEl.innerHTML = '<p class="muted">' + ooT(
+          'Could not load settings — check internet, then go back and open this page again.',
+          'تعذر تحميل الإعدادات — تحقق من الإنترنت ثم ارجع وافتح هذه الصفحة مجدداً.') + '</p>';
+      });
+    });
+  }
+  function dcDriverPage() {
+    dcPage('Driver & WhatsApp', 'السائق والواتساب',
+      'Shown to customers in order tracking',
+      'يظهر للعملاء في تتبع الطلب', function (el, d) {
+      el.innerHTML =
+        field(ooT('Driver Name', 'اسم السائق'), 'dcDriverName', d.driverName) +
+        field(ooT('Driver WhatsApp', 'واتساب السائق'), 'dcDriverWa',
+          d.driverWhatsApp, 'tel', 'inputmode="tel" placeholder="9665xxxxxxxx"') +
+        field(ooT('Shop WhatsApp', 'واتساب المتجر'), 'dcShopWa',
+          d.shopWhatsApp, 'tel', 'inputmode="tel" placeholder="9665xxxxxxxx"') +
+        dcSaveBtn();
+      document.getElementById('dcSave').onclick = function () {
+        var driver = dcWa(val('dcDriverWa')), shop = dcWa(val('dcShopWa'));
+        if (driver === null || shop === null) {
+          dcErr(ooT('Enter a valid Saudi WhatsApp number',
+            'أدخل رقم واتساب سعودي صحيح')); return;
+        }
+        var btn = this;
+        dcWrite(btn, function () {
+          return dcPatchRoot({ driverName: val('dcDriverName'),
+            driverWhatsApp: driver, shopWhatsApp: shop });
+        }).then(function (r) {
+          if (r && r.ok) {
+            document.getElementById('dcDriverWa').value = driver;
+            document.getElementById('dcShopWa').value = shop;
+          }
+        });
+      };
+    });
+  }
+  function dcHoursPage() {
+    var days = [['sunday', 'Sunday', 'الأحد'], ['monday', 'Monday', 'الاثنين'],
+      ['tuesday', 'Tuesday', 'الثلاثاء'], ['wednesday', 'Wednesday', 'الأربعاء'],
+      ['thursday', 'Thursday', 'الخميس'], ['friday', 'Friday', 'الجمعة'],
+      ['saturday', 'Saturday', 'السبت']];
+    dcPage('Opening Hours', 'ساعات العمل',
+      'Shop open / close for every day', 'فتح وإغلاق المتجر لكل يوم',
+      function (el, d) {
+      el.innerHTML = days.map(function (day) {
+        var e = d.openingHours[day[0]];
+        return '<div style="padding:10px 0;border-bottom:1px solid #f0dde2">' +
+          '<b style="font-size:14px">' + esc(ooT(day[1], day[2])) + '</b>' +
+          '<div style="display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:end;margin-top:6px">' +
+          '<span><label>' + ooT('Open', 'يفتح') + '</label>' +
+          '<input type="time" id="dcOH_' + day[0] + '_open" value="' +
+          esc(e.open) + '"' + (e.closed ? ' disabled' : '') + '></span>' +
+          '<span><label>' + ooT('Close', 'يغلق') + '</label>' +
+          '<input type="time" id="dcOH_' + day[0] + '_close" value="' +
+          esc(e.close) + '"' + (e.closed ? ' disabled' : '') + '></span>' +
+          '<label style="display:flex;align-items:center;gap:6px;font-weight:800;font-size:13px;padding-bottom:12px">' +
+          '<input type="checkbox" id="dcOH_' + day[0] + '_closed" ' +
+          'style="width:22px;height:22px"' + (e.closed ? ' checked' : '') +
+          '>' + ooT('Closed', 'مغلق') + '</label></div></div>';
+      }).join('') +
+        '<h2 style="margin:16px 0 4px;font-size:16px">' +
+        ooT('Friday Prayer Break', 'استراحة صلاة الجمعة') + '</h2>' +
+        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">' +
+        '<span>' + field(ooT('From', 'من'), 'dcFriFrom',
+          d.fridayPrayerBreak.from, 'time') + '</span>' +
+        '<span>' + field(ooT('To', 'إلى'), 'dcFriTo',
+          d.fridayPrayerBreak.to, 'time') + '</span></div>' +
+        dcSaveBtn();
+      days.forEach(function (day) {
+        var cb = document.getElementById('dcOH_' + day[0] + '_closed');
+        cb.onchange = function () {
+          document.getElementById('dcOH_' + day[0] + '_open').disabled = cb.checked;
+          document.getElementById('dcOH_' + day[0] + '_close').disabled = cb.checked;
+        };
+      });
+      document.getElementById('dcSave').onclick = function () {
+        var oh = {};
+        days.forEach(function (day) {
+          oh[day[0]] = {
+            open: dcTime(val('dcOH_' + day[0] + '_open'), '05:30'),
+            close: dcTime(val('dcOH_' + day[0] + '_close'), '03:30'),
+            closed: dcChecked('dcOH_' + day[0] + '_closed') };
+        });
+        var from = dcTime(val('dcFriFrom'), ''), to = dcTime(val('dcFriTo'), '');
+        if (!from || !to || from >= to) {
+          dcErr(ooT('Friday prayer break: From must be before To',
+            'استراحة صلاة الجمعة: وقت البداية قبل وقت النهاية')); return;
+        }
+        dcWrite(this, function () {
+          return dcPatchRoot({ openingHours: oh,
+            fridayPrayerBreak: { from: from, to: to } });
+        });
+      };
+    });
+  }
+  function dcDeliveryPage() {
+    dcPage('Online Delivery', 'التوصيل الإلكتروني',
+      'Delivery on/off, hours and radius',
+      'تشغيل التوصيل وساعاته ونطاقه', function (el, d) {
+      el.innerHTML =
+        dcCheck(ooT('Online delivery ON', 'التوصيل الإلكتروني مفتوح'),
+          'dcOnlineOn', d.onlineOn) +
+        field(ooT('Message when OFF (customers see this)',
+            'الرسالة عند الإغلاق (يراها العملاء)'),
+          'dcOnlineMsg', d.onlineMsg) +
+        dcCheck(ooT('Use delivery schedule', 'استخدام جدول التوصيل'),
+          'dcSchedOn', d.deliveryScheduleOn) +
+        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">' +
+        '<span>' + field(ooT('Delivery from', 'التوصيل من'), 'dcDelFrom',
+          d.deliveryHours.from, 'time') + '</span>' +
+        '<span>' + field(ooT('Delivery to', 'التوصيل إلى'), 'dcDelTo',
+          d.deliveryHours.to, 'time') + '</span></div>' +
+        field(ooT('Delivery radius (km)', 'نطاق التوصيل (كم)'), 'dcRadius',
+          d.deliveryRadiusKm, 'number',
+          'inputmode="decimal" step="0.1" min="0.5" max="50"') +
+        dcSaveBtn();
+      document.getElementById('dcSave').onclick = function () {
+        var btn = this;
+        var onlineOn = dcChecked('dcOnlineOn');
+        var onlineMsg = val('dcOnlineMsg').slice(0, 300);
+        var radius = Math.min(50, Math.max(0.5, num('dcRadius') || 3));
+        var map = { deliveryScheduleOn: dcChecked('dcSchedOn'),
+          deliveryHours: { from: dcTime(val('dcDelFrom'), '13:00'),
+            to: dcTime(val('dcDelTo'), '01:00') },
+          deliveryRadiusKm: radius };
+        function save() {
+          return dcWrite(btn, function () {
+            return dcPatchRoot(map).then(function () {
+              return Promise.all([
+                dcPut('publicSettings/onlineDeliveryOn', onlineOn),
+                dcPut('publicSettings/onlineDeliveryMessage', onlineMsg),
+                dcPut('publicSettings/onlineDeliveryUpdatedBy', ooUserName()),
+                dcPut('publicSettings/onlineDeliveryUpdatedAt', Date.now())
+              ]);
+            }).then(function () {
+              ooDeliveryOn = onlineOn; ooDeliveryMsg = onlineMsg;
+              if (dcCache) {
+                dcCache.onlineDeliveryOn = onlineOn;
+                dcCache.onlineDeliveryMessage = onlineMsg;
+              }
+              var r = document.getElementById('dcRadius');
+              if (r) r.value = radius;
+            });
+          });
+        }
+        if (!onlineOn && d.onlineOn) {
+          ooConfirm(ooT('Turn OFF online delivery? Customers will see the closed message.',
+            'إيقاف التوصيل الإلكتروني؟ سيرى العملاء رسالة الإغلاق.'),
+            ooT('Turn OFF', 'إيقاف')).then(function (ok) { if (ok) save(); });
+        } else save();
+      };
+    });
+  }
+  function dcOffersPage() {
+    dcPage('Offers', 'العروض', 'Free delivery and discount',
+      'التوصيل المجاني والخصم', function (el, d) {
+      el.innerHTML =
+        dcCheck(ooT('Free delivery ON', 'التوصيل المجاني مفتوح'),
+          'dcFreeOn', d.offerFreeDelivery) +
+        field(ooT('Free delivery from (SAR)', 'توصيل مجاني من (ر.س)'),
+          'dcFreeThreshold', d.offerFreeThreshold, 'number',
+          'inputmode="decimal" min="0"') +
+        field(ooT('Delivery charge (SAR)', 'رسوم التوصيل (ر.س)'),
+          'dcCharge', d.offerDeliveryCharge, 'number',
+          'inputmode="decimal" min="0"') +
+        dcCheck(ooT('Discount ON', 'الخصم مفتوح'),
+          'dcDiscOn', d.offerDiscount) +
+        field(ooT('Discount from (SAR)', 'الخصم من (ر.س)'),
+          'dcDiscThreshold', d.offerDiscountThreshold, 'number',
+          'inputmode="decimal" min="0"') +
+        field(ooT('Discount percent (%)', 'نسبة الخصم (%)'),
+          'dcDiscPercent', d.offerDiscountPercent, 'number',
+          'inputmode="decimal" min="0" max="100"') +
+        dcSaveBtn();
+      document.getElementById('dcSave').onclick = function () {
+        var percent = Math.min(100, Math.max(0, num('dcDiscPercent')));
+        dcWrite(this, function () {
+          return dcPatchRoot({
+            offerFreeDelivery: dcChecked('dcFreeOn'),
+            offerFreeThreshold: Math.max(0, num('dcFreeThreshold')),
+            offerDeliveryCharge: Math.max(0, num('dcCharge')),
+            offerDiscount: dcChecked('dcDiscOn'),
+            offerDiscountThreshold: Math.max(0, num('dcDiscThreshold')),
+            offerDiscountPercent: percent });
+        }).then(function (r) {
+          if (r && r.ok) document.getElementById('dcDiscPercent').value = percent;
+        });
+      };
+    });
+  }
+  function dcGiftImg(p) {
+    var cand = [p && p.imageHD, p && p.imageHd, p && p.hdImage,
+      p && p.icon, p && p.image, p && p.photo, p && p.imageUrl, p && p.img];
+    for (var i = 0; i < cand.length; i++) {
+      var v = String(cand[i] || '').trim();
+      if (/^(https?:\/\/|data:image\/|\/)/i.test(v)) return v;
+    }
+    return '';
+  }
+  function dcGiftName(p) {
+    return String((p && (p.nameEn || p.name)) || '').trim();
+  }
+  function dcMemberPage() {
+    dcPage('Member & Gift', 'العضوية والهدية',
+      'Member levels and free gift', 'مستويات العضوية والهدية المجانية',
+      function (el, d) {
+      var ml = d.memberLevels, mg = d.memberGift;
+      el.innerHTML =
+        dcCheck(ooT('Member badge ON', 'شارة العضوية مفتوحة'),
+          'dcMemberOn', ml.on) +
+        field(ooT('Silver from (orders)', 'الفضي من (طلبات)'),
+          'dcSilver', ml.silver, 'number', 'inputmode="numeric" min="1"') +
+        field(ooT('Gold from (orders)', 'الذهبي من (طلبات)'),
+          'dcGold', ml.gold, 'number', 'inputmode="numeric" min="2"') +
+        field(ooT('Premium from (orders)', 'المميز من (طلبات)'),
+          'dcPremium', ml.premium, 'number', 'inputmode="numeric" min="3"') +
+        '<h2 style="margin:16px 0 4px;font-size:16px">' +
+        ooT('Free Gift', 'الهدية المجانية') + '</h2>' +
+        dcCheck(ooT('Gift ON', 'الهدية مفتوحة'), 'dcGiftOn', mg.on) +
+        field(ooT('Gift target (orders)', 'هدف الهدية (طلبات)'),
+          'dcGiftTarget', mg.target, 'number', 'inputmode="numeric" min="1"') +
+        '<label>' + ooT('Choose the free item from the menu',
+          'اختر الصنف المجاني من القائمة') + '</label>' +
+        '<div id="dcGiftPreview"></div>' +
+        field(ooT('Search menu', 'بحث في القائمة'), 'dcGiftSearch', '',
+          'search') +
+        '<div id="dcGiftList" style="max-height:340px;overflow-y:auto;' +
+        'margin:8px 0"><p class="muted">' +
+        ooT('Loading menu…', 'جارٍ تحميل القائمة…') + '</p></div>' +
+        field(ooT('Gift item (English)', 'صنف الهدية (إنجليزي)'),
+          'dcGiftEn', mg.giftEn) +
+        field(ooT('Gift item (Arabic)', 'صنف الهدية (عربي)'),
+          'dcGiftAr', mg.giftAr) +
+        field(ooT('Gift photo link', 'رابط صورة الهدية'),
+          'dcGiftImg', mg.giftImg, 'url') +
+        dcSaveBtn();
+      var products = dcGiftProducts;
+      function preview() {
+        var box = document.getElementById('dcGiftPreview');
+        if (!box) return;
+        var img = val('dcGiftImg'), en = val('dcGiftEn'), ar = val('dcGiftAr');
+        if (!img && !en && !ar) { box.innerHTML = ''; return; }
+        var name = ui.getLang() === 'ar' ? (ar || en) : (en || ar);
+        box.innerHTML = '<div class="admRow">' +
+          (img ? '<img src="' + esc(img) + '" alt="" ' +
+            'onerror="this.style.display=\'none\'">' : '') +
+          '<div class="admGrow"><small>' +
+          ooT('Selected gift', 'الهدية المختارة') + '</small><b>' +
+          esc(name) + '</b></div></div>';
+      }
+      function selected(p) {
+        var en = val('dcGiftEn'), img = val('dcGiftImg'), pi = dcGiftImg(p);
+        return (!!img && !!pi && img === pi) ||
+          (!!en && dcGiftName(p).toLowerCase() === en.toLowerCase());
+      }
+      function drawList() {
+        var list = document.getElementById('dcGiftList');
+        if (!list) return;
+        if (!products) return;
+        var q = val('dcGiftSearch').toLowerCase();
+        var items = products.filter(function (p) {
+          return !q || (dcGiftName(p) + ' ' + (p.nameAr || ''))
+            .toLowerCase().indexOf(q) > -1;
+        });
+        if (!items.length) {
+          list.innerHTML = '<p class="muted">' +
+            ooT('No menu items found.', 'لا توجد أصناف.') + '</p>';
+          return;
+        }
+        list.innerHTML = items.map(function (p, i) {
+          var img = dcGiftImg(p), sel = selected(p);
+          var name = ui.getLang() === 'ar'
+            ? (String(p.nameAr || '').trim() || dcGiftName(p))
+            : dcGiftName(p);
+          var price = parseFloat(p.price);
+          return '<button type="button" data-dc-gift="' + i + '" ' +
+            'aria-pressed="' + sel + '" style="display:flex;align-items:center;' +
+            'gap:10px;width:100%;text-align:start;padding:7px 10px;' +
+            'margin-bottom:6px;border-radius:12px;cursor:pointer;' +
+            'font-family:inherit;background:' +
+            (sel ? '#f7ecd2' : 'rgba(255,255,255,.92)') +
+            ';border:' + (sel ? '2px solid #c9a24b'
+              : '1px solid rgba(201,162,75,.45)') + '">' +
+            (img ? '<img src="' + esc(img) + '" alt="" loading="lazy" ' +
+              'style="width:52px;height:52px;border-radius:12px;' +
+              'object-fit:cover;flex:none;background:#f6ece7" ' +
+              'onerror="this.style.display=\'none\'">'
+              : '<span style="width:52px;height:52px;border-radius:12px;' +
+                'flex:none;background:#f6ece7"></span>') +
+            '<span style="flex:1;min-width:0"><b style="display:block;' +
+            'font-size:14px;white-space:nowrap;overflow:hidden;' +
+            'text-overflow:ellipsis">' + esc(name) + '</b>' +
+            (isFinite(price) ? '<small style="color:#7a6870;font-weight:800">' +
+              price.toFixed(2) + ooT(' SAR', ' ر.س') + '</small>' : '') +
+            '</span>' +
+            (sel ? '<span style="flex:none;background:#0a7a55;color:#fff;' +
+              'border-radius:999px;width:26px;height:26px;display:flex;' +
+              'align-items:center;justify-content:center;font-weight:900">' +
+              '✓</span>' : '') +
+            '</button>';
+        }).join('');
+        list.querySelectorAll('[data-dc-gift]').forEach(function (row) {
+          row.onclick = function () {
+            var p = items[parseInt(row.dataset.dcGift, 10)];
+            if (!p) return;
+            document.getElementById('dcGiftEn').value = dcGiftName(p);
+            document.getElementById('dcGiftAr').value =
+              String(p.nameAr || '').trim() || dcGiftName(p);
+            document.getElementById('dcGiftImg').value = dcGiftImg(p);
+            preview(); drawList();
+          };
+        });
+      }
+      function loadProducts() {
+        var list = document.getElementById('dcGiftList');
+        if (list) list.innerHTML = '<p class="muted">' +
+          ooT('Loading menu…', 'جارٍ تحميل القائمة…') + '</p>';
+        dcEnsure().then(function () {
+          return live.transport._get('products');
+        }).then(function (raw) {
+          var arr = Array.isArray(raw) ? raw
+            : (raw && typeof raw === 'object'
+              ? Object.keys(raw).map(function (k) { return raw[k]; }) : []);
+          products = arr.filter(function (p) {
+            return p && typeof p === 'object' && dcGiftName(p);
+          }).sort(function (a, b) {
+            return dcGiftName(a).localeCompare(dcGiftName(b));
+          });
+          if (!products.length) throw new Error('empty');
+          dcGiftProducts = products;
+          drawList();
+        }).catch(function () {
+          if (products && products.length) { drawList(); return; }
+          products = null;
+          var l = document.getElementById('dcGiftList');
+          if (!l) return;
+          l.innerHTML = '<p class="muted">' + ooT(
+            'Menu items could not load — check internet, or type the gift below.',
+            'تعذر تحميل أصناف القائمة — تحقق من الإنترنت أو اكتب الهدية بالأسفل.') +
+            '</p><div class="admBtns one"><button type="button" ' +
+            'class="admBtn" id="dcGiftRetry">' +
+            ooT('Retry', 'إعادة المحاولة') + '</button></div>';
+          document.getElementById('dcGiftRetry').onclick = loadProducts;
+        });
+      }
+      preview();
+      if (products) drawList();
+      loadProducts();
+      document.getElementById('dcGiftSearch').oninput = drawList;
+      ['dcGiftEn', 'dcGiftAr', 'dcGiftImg'].forEach(function (id) {
+        document.getElementById(id).addEventListener('input', preview);
+        document.getElementById(id).addEventListener('change', drawList);
+      });
+      document.getElementById('dcSave').onclick = function () {
+        /* Same as old admin: levels always increasing. */
+        var silver = Math.max(1, parseInt(val('dcSilver'), 10) || 5);
+        var gold = Math.max(silver + 1, parseInt(val('dcGold'), 10) || 15);
+        var premium = Math.max(gold + 1, parseInt(val('dcPremium'), 10) || 30);
+        var levels = { on: dcChecked('dcMemberOn'), silver: silver,
+          gold: gold, premium: premium };
+        var gift = { on: dcChecked('dcGiftOn'),
+          target: Math.max(1, parseInt(val('dcGiftTarget'), 10) || 10),
+          giftEn: val('dcGiftEn'), giftAr: val('dcGiftAr'),
+          giftImg: val('dcGiftImg') };
+        dcWrite(this, function () {
+          return dcPatchRoot({ memberLevels: levels, memberGift: gift });
+        }).then(function (r) {
+          if (r && r.ok) {
+            document.getElementById('dcSilver').value = silver;
+            document.getElementById('dcGold').value = gold;
+            document.getElementById('dcPremium').value = premium;
+          }
+        });
+      };
+    });
+  }
+  function dcHeadlinePage() {
+    dcPage('Headline', 'الشريط الإعلاني',
+      'Scrolling headline in the customer app',
+      'الشريط المتحرك في تطبيق العملاء', function (el, d) {
+      el.innerHTML =
+        dcCheck(ooT('Show headline', 'إظهار الشريط'),
+          'dcHeadlineOn', d.headlineOn) +
+        field(ooT('Headline (Arabic)', 'الشريط (عربي)'),
+          'dcHeadlineAr', d.headlineAr) +
+        field(ooT('Headline (English)', 'الشريط (إنجليزي)'),
+          'dcHeadlineEn', d.headlineEn) +
+        dcSaveBtn();
+      document.getElementById('dcSave').onclick = function () {
+        dcWrite(this, function () {
+          return dcPatchRoot({ headlineOn: dcChecked('dcHeadlineOn'),
+            headlineAr: val('dcHeadlineAr'),
+            headlineEn: val('dcHeadlineEn') });
+        });
+      };
+    });
+  }
+  function dcWaitPage() {
+    dcPage('Wait & Location', 'الانتظار والموقع',
+      'Order waiting time and shop location',
+      'وقت انتظار الطلب وموقع المتجر', function (el, d) {
+      el.innerHTML =
+        field(ooT('Wait time (minutes)', 'وقت الانتظار (دقائق)'),
+          'dcWait', d.waitTime, 'number',
+          'inputmode="numeric" min="1" max="180"') +
+        field(ooT('Shop location', 'موقع المتجر'), 'dcLocation', d.location) +
+        dcSaveBtn();
+      document.getElementById('dcSave').onclick = function () {
+        var wait = Math.min(180, Math.max(1,
+          parseInt(val('dcWait'), 10) || 15));
+        dcWrite(this, function () {
+          return dcPatchRoot({ waitTime: wait, location: val('dcLocation') });
+        }).then(function (r) {
+          if (r && r.ok) document.getElementById('dcWait').value = wait;
+        });
+      };
+    });
+  }
+  function dcBlockedPage() {
+    dcPage('Blocked Customers', 'العملاء المحظورون',
+      'Blocked numbers cannot order delivery — pickup still allowed',
+      'الأرقام المحظورة لا تطلب توصيلاً — والاستلام من المتجر متاح',
+      function (el, d) {
+      function draw() {
+        var blocked = d.blockedCustomers || {};
+        var phones = Object.keys(blocked).filter(function (ph) {
+          var e = blocked[ph];
+          return e && (typeof e !== 'object' || e.blocked !== false);
+        }).sort();
+        el.innerHTML =
+          field(ooT('Customer name (optional)', 'اسم العميل (اختياري)'),
+            'dcBlkName', '') +
+          field(ooT('Phone number', 'رقم الجوال'), 'dcBlkPhone', '', 'tel',
+            'inputmode="tel" placeholder="05xxxxxxxx"') +
+          '<div class="admBtns one"><button type="button" ' +
+          'class="admBtn danger" id="dcBlkAdd">' +
+          ooT('Block', 'حظر') + '</button></div>' +
+          '<h2 style="margin:16px 0 4px;font-size:16px">' +
+          ooT('Blocked', 'المحظورون') + ' (' + phones.length + ')</h2>' +
+          (phones.length ? phones.map(function (ph) {
+            var e = blocked[ph];
+            var name = (e && typeof e === 'object' && e.name) || '';
+            return '<div class="admRow"><div class="admGrow"><b>' +
+              esc(name || ooT('Customer', 'عميل')) + '</b><small dir="ltr">' +
+              esc(ph) + '</small></div>' +
+              '<button type="button" class="admBtn small" ' +
+              'data-dc-unblock="' + esc(ph) + '" ' +
+              'data-dc-name="' + esc(name) + '" style="color:#0a7a55">' +
+              ooT('Unblock', 'إلغاء الحظر') + '</button></div>';
+          }).join('')
+          : '<p class="muted">' +
+            ooT('No blocked customers.', 'لا يوجد عملاء محظورون.') + '</p>');
+        document.getElementById('dcBlkAdd').onclick = function () {
+          var btn = this, name = val('dcBlkName');
+          var ph = dcPhone05(val('dcBlkPhone'));
+          if (!ph) {
+            dcErr(ooT('Enter a valid Saudi mobile number',
+              'أدخل رقم جوال سعودي صحيح')); return;
+          }
+          var label = (name || ph) + ' • ' + ph;
+          ooConfirm(ooT('Block ' + label +
+              '? This number will not be able to order delivery.',
+              'حظر ' + label + '؟ لن يتمكن هذا الرقم من طلب التوصيل.'),
+            ooT('Block', 'حظر')).then(function (ok) {
+            if (!ok) return;
+            var entry = { name: name.slice(0, 100), blocked: true,
+              at: Date.now(), by: ooUserName() };
+            dcWrite(btn, function () {
+              return dcPut('publicSettings/blockedCustomers/' + ph, entry)
+                .then(function () {
+                  d.blockedCustomers[ph] = entry;
+                  ooBlocked[ph] = entry;
+                  if (dcCache) {
+                    if (!dcCache.blockedCustomers) dcCache.blockedCustomers = {};
+                    dcCache.blockedCustomers[ph] = entry;
+                  }
+                });
+            }, ooT('Blocked — delivery off for this number, pickup still allowed',
+              'تم الحظر — التوصيل متوقف لهذا الرقم، والاستلام من المتجر متاح'))
+              .then(function (r) { if (r && r.ok) draw(); });
+          });
+        };
+        el.querySelectorAll('[data-dc-unblock]').forEach(function (btn) {
+          btn.onclick = function () {
+            var ph = btn.dataset.dcUnblock, name = btn.dataset.dcName || '';
+            var label = (name || ph) + ' • ' + ph;
+            ooConfirm(ooT('Unblock ' + label +
+                '? This number can order delivery again.',
+                'إلغاء حظر ' + label + '؟ يمكن لهذا الرقم طلب التوصيل مجدداً.'),
+              ooT('Unblock', 'إلغاء الحظر')).then(function (ok) {
+              if (!ok) return;
+              dcWrite(btn, function () {
+                return dcEnsure().then(function () {
+                  return live.transport._db('DELETE',
+                    'publicSettings/blockedCustomers/' + ph);
+                }).then(function (r) {
+                  if (!r || !r.ok) throw new Error('write');
+                  delete d.blockedCustomers[ph];
+                  delete ooBlocked[ph];
+                  if (dcCache && dcCache.blockedCustomers)
+                    delete dcCache.blockedCustomers[ph];
+                });
+              }, ooT('Unblocked — this number can order delivery again',
+                'تم إلغاء الحظر — يمكن لهذا الرقم طلب التوصيل مجدداً'))
+                .then(function (r) { if (r && r.ok) draw(); });
+            });
+          };
+        });
+      }
+      draw();
+    });
+  }
+  /* Delivery Control section appended to Admin Settings: small
+     boxes, each opens its own separate page (back = one page). */
+  function dcAppendSettings(el) {
+    if (!isAdmin()) return;
+    var boxes = [
+      ['driver', 'Driver & WhatsApp', 'السائق والواتساب', dcDriverPage],
+      ['hours', 'Opening Hours', 'ساعات العمل', dcHoursPage],
+      ['delivery', 'Online Delivery', 'التوصيل الإلكتروني', dcDeliveryPage],
+      ['offers', 'Offers', 'العروض', dcOffersPage],
+      ['member', 'Member & Gift', 'العضوية والهدية', dcMemberPage],
+      ['headline', 'Headline', 'الشريط الإعلاني', dcHeadlinePage],
+      ['wait', 'Wait & Location', 'الانتظار والموقع', dcWaitPage],
+      ['blocked', 'Blocked Customers', 'العملاء المحظورون', dcBlockedPage]
+    ];
+    el.insertAdjacentHTML('beforeend',
+      '<div data-no-i18n><h2 style="margin-top:22px">' +
+      ooT('Delivery Control', 'التحكم في التوصيل') + '</h2>' +
+      '<p class="muted">' + ooT(
+        'Customer app delivery settings — tap a box to open its page.',
+        'إعدادات توصيل تطبيق العملاء — اضغط أي مربع لفتح صفحته.') + '</p>' +
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:9px">' +
+      boxes.map(function (b) {
+        return '<button type="button" class="admBtn" data-dc-box="' + b[0] +
+          '" style="min-height:64px;white-space:normal;line-height:1.35">' +
+          esc(ooT(b[1], b[2])) + '</button>';
+      }).join('') + '</div></div>');
+    el.querySelectorAll('[data-dc-box]').forEach(function (btn) {
+      btn.onclick = function () {
+        if (!isAdmin()) {
+          msg(ooT('Admin only.', 'للمدير فقط.'), 'err'); return;
+        }
+        var box = boxes.filter(function (b) {
+          return b[0] === btn.dataset.dcBox;
+        })[0];
+        if (box) box[3]();
+      };
+    });
+  }
+
   /* ---------- sector renderers ---------- */
   var RENDER = {
     'online-orders': function (el) { ooCashierPage(el); },
@@ -5049,6 +5812,7 @@
             (e && e.message ? ' (' + e.message + ')' : ''), 'err');
         });
       };
+      dcAppendSettings(el);
     },
     'backup-restore': function (el) {
       var drv = driveState();
