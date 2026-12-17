@@ -6284,3 +6284,233 @@
     open(sec);
   }
 })();
+
+/* Gift claim redeem + history (2026-12-17): one-time code ledger
+   memberGiftClaims / memberGiftCodes. Rules allow unused->used
+   exactly once, so a second Mark Collected is denied server-side. */
+(function () {
+  'use strict';
+  function ar() { return document.documentElement.lang === 'ar'; }
+  function t(en, a) { return ar() ? a : en; }
+  function esc(x) { return String(x == null ? '' : x).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function transport() {
+    var L = window.CNG_LIVE || window.CNG_MOBILE_LISTENER;
+    return (L && L.transport && L.transport._get && L.transport._db) ? L.transport : null;
+  }
+  function ensure() {
+    var L = window.CNG_LIVE;
+    if (L && L.ensureStaffSession) return L.ensureStaffSession().catch(function () { return false; });
+    return Promise.resolve(true);
+  }
+  function normCode(v) {
+    var s = String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (/^[0-9]{6}$/.test(s)) s = 'CNG' + s;
+    if (/^CNG[0-9]{6}$/.test(s)) return 'CNG-' + s.slice(3);
+    return '';
+  }
+  function fmtDate(ms) {
+    if (!ms) return '';
+    try { return new Date(ms).toLocaleString(ar() ? 'ar-SA' : 'en-GB',
+      { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }); }
+    catch (e) { return ''; }
+  }
+  function statusLabel(st) {
+    if (st === 'unused') return t('Valid gift', 'هدية صالحة');
+    if (st === 'used') return t('Already used', 'تم استخدامها');
+    if (st === 'cancelled') return t('Cancelled', 'ملغاة');
+    return st || '';
+  }
+  function giftName(c) { return ar() ? (c.giftAr || c.giftEn || '') : (c.giftEn || c.giftAr || ''); }
+
+  function inject() {
+    var anchor = document.getElementById('dcGiftOn') || document.getElementById('dc42_giftOn');
+    if (!anchor || document.getElementById('giftRedeemBox')) return;
+    var host = anchor.closest ? (anchor.closest('#dcBody') || anchor.closest('.dc42page') || anchor.parentNode)
+      : anchor.parentNode;
+    if (!host) return;
+    var box = document.createElement('div');
+    box.id = 'giftRedeemBox';
+    box.setAttribute('data-no-i18n', '');
+    box.style.cssText = 'margin-top:22px;padding:16px;border:1.5px solid #ecd9ae;border-radius:16px;background:#fffdf7';
+    box.innerHTML =
+      '<h2 style="margin:0 0 4px;font-size:16px;color:#5d1220">🎁 ' +
+        esc(t('Redeem Gift', 'استبدال الهدية')) + '</h2>' +
+      '<p style="margin:0 0 12px;font-size:12.5px;color:#7a6a6e;font-weight:600">' +
+        esc(t('Customer shows the code from their Account. One code works only once.',
+              'يعرض العميل الرمز من حسابه. الرمز يعمل مرة واحدة فقط.')) + '</p>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+      '<input id="giftCodeInput" type="text" inputmode="text" autocomplete="off" ' +
+        'placeholder="CNG-000000" dir="ltr" style="flex:1;min-width:160px;padding:12px;' +
+        'border:1.5px solid #e7d8dc;border-radius:12px;font-size:16px;font-weight:900;' +
+        'letter-spacing:.08em;text-transform:uppercase;font-family:inherit">' +
+      '<button type="button" id="giftCheckBtn" style="padding:12px 20px;border:0;' +
+        'border-radius:12px;background:linear-gradient(135deg,#8c1730,#5d1220);color:#fff;' +
+        'font-size:14.5px;font-weight:900;font-family:inherit;cursor:pointer">' +
+        esc(t('Check', 'تحقق')) + '</button></div>' +
+      '<div id="giftCheckResult" style="margin-top:12px"></div>' +
+      '<h2 style="margin:20px 0 4px;font-size:16px;color:#5d1220">' +
+        esc(t('Gift History', 'سجل الهدايا')) + '</h2>' +
+      '<div id="giftHistoryCounts" style="font-size:13.5px;font-weight:800;color:#3a1a22"></div>' +
+      '<div id="giftHistoryList" style="margin-top:8px"></div>' +
+      '<button type="button" id="giftHistoryRefresh" style="margin-top:10px;padding:10px 18px;' +
+        'border:1.5px solid #8c1730;border-radius:12px;background:#fff;color:#8c1730;' +
+        'font-size:13.5px;font-weight:900;font-family:inherit;cursor:pointer">' +
+        esc(t('Refresh', 'تحديث')) + '</button>';
+    host.appendChild(box);
+
+    var resultEl = box.querySelector('#giftCheckResult');
+    var currentKey = null, currentClaim = null;
+
+    function showResult(html) { resultEl.innerHTML = html; }
+    function errHtml(m) {
+      return '<div style="padding:12px;border-radius:12px;background:#fdecec;' +
+        'border:1.5px solid #f0b4b4;color:#8c2b2b;font-weight:800;font-size:14px">' +
+        esc(m) + '</div>';
+    }
+    function renderClaim(key, c) {
+      currentKey = key; currentClaim = c;
+      var valid = c.status === 'unused';
+      var html = '<div style="padding:14px;border-radius:14px;border:1.5px solid ' +
+        (valid ? '#9fd8b4;background:#eafaf0' : '#f0b4b4;background:#fdecec') + '">' +
+        '<div style="font-size:17px;font-weight:950;color:' + (valid ? '#0a7a55' : '#8c2b2b') + '">' +
+        (valid ? '✅ ' : '⛔ ') + esc(statusLabel(c.status)) + '</div>' +
+        '<div style="margin-top:6px;font-size:14.5px;font-weight:800;color:#3a1a22">' +
+        esc(c.customerName || t('Customer', 'عميل')) +
+        (c.customerPhone ? ' · <span dir="ltr">' + esc(c.customerPhone) + '</span>' : '') + '</div>' +
+        '<div style="font-size:14px;color:#5f4a50;font-weight:700">🎁 ' + esc(giftName(c)) +
+        ' · <span dir="ltr">' + esc(c.code || '') + '</span></div>' +
+        (c.status === 'used' && c.collectedAt
+          ? '<div style="font-size:12.5px;color:#7a6a6e;font-weight:700">' +
+            esc(t('Collected', 'تم الاستلام')) + ': ' + esc(fmtDate(c.collectedAt)) + '</div>' : '') +
+        (valid
+          ? '<button type="button" id="giftCollectBtn" style="margin-top:12px;width:100%;' +
+            'padding:14px;border:0;border-radius:13px;background:linear-gradient(145deg,#25d366,#128c4b);' +
+            'color:#fff;font-size:15.5px;font-weight:950;font-family:inherit;cursor:pointer">' +
+            esc(t('Mark Collected', 'تأكيد الاستلام')) + '</button>' : '') +
+        '</div>';
+      showResult(html);
+      var btn = box.querySelector('#giftCollectBtn');
+      if (btn) btn.onclick = function () {
+        btn.disabled = true;
+        btn.textContent = t('Saving…', 'جارٍ الحفظ…');
+        ensure().then(function () {
+          var tr = transport(); if (!tr) throw new Error('no-transport');
+          return tr._db('PATCH', 'memberGiftClaims/' + currentKey, {
+            status: 'used', collectedAt: Date.now(), collectedBy: 'POS Admin' });
+        }).then(function (r) {
+          if (!r || !r.ok) throw new Error('denied');
+          currentClaim.status = 'used'; currentClaim.collectedAt = Date.now();
+          renderClaim(currentKey, currentClaim);
+          loadHistory();
+        }).catch(function () {
+          /* Rules deny a second use — re-read and show the truth. */
+          var tr = transport();
+          if (!tr) { showResult(errHtml(t('Could not save — check internet.', 'تعذر الحفظ — تحقق من الإنترنت.'))); return; }
+          tr._get('memberGiftClaims/' + currentKey).then(function (fresh) {
+            if (fresh) renderClaim(currentKey, fresh);
+            else showResult(errHtml(t('Could not save — check internet.', 'تعذر الحفظ — تحقق من الإنترنت.')));
+            loadHistory();
+          }).catch(function () {
+            showResult(errHtml(t('Could not save — check internet.', 'تعذر الحفظ — تحقق من الإنترنت.')));
+          });
+        });
+      };
+    }
+    function check() {
+      var code = normCode(box.querySelector('#giftCodeInput').value);
+      if (!code) {
+        showResult(errHtml(t('Type the full code, like CNG-482913.', 'اكتب الرمز كاملاً مثل CNG-482913.')));
+        return;
+      }
+      showResult('<p style="font-weight:800;color:#7a6a6e">' + esc(t('Checking…', 'جارٍ التحقق…')) + '</p>');
+      ensure().then(function () {
+        var tr = transport(); if (!tr) throw new Error('no-transport');
+        return tr._get('memberGiftCodes/' + code).then(function (key) {
+          if (!key) { showResult(errHtml(t('Code not found.', 'الرمز غير موجود.'))); return null; }
+          return tr._get('memberGiftClaims/' + key).then(function (c) {
+            if (!c) { showResult(errHtml(t('Code not found.', 'الرمز غير موجود.'))); return; }
+            renderClaim(String(key), c);
+          });
+        });
+      }).catch(function () {
+        showResult(errHtml(t('Could not check — check internet and try again.',
+          'تعذر التحقق — تحقق من الإنترنت وحاول مجدداً.')));
+      });
+    }
+    box.querySelector('#giftCheckBtn').onclick = check;
+    box.querySelector('#giftCodeInput').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') check();
+    });
+
+    function loadHistory() {
+      var countsEl = box.querySelector('#giftHistoryCounts');
+      var listEl = box.querySelector('#giftHistoryList');
+      if (!countsEl || !listEl) return;
+      countsEl.textContent = t('Loading…', 'جارٍ التحميل…');
+      ensure().then(function () {
+        var tr = transport(); if (!tr) throw new Error('no-transport');
+        return tr._get('memberGiftClaims');
+      }).then(function (all) {
+        var rows = [];
+        if (all && typeof all === 'object')
+          Object.keys(all).forEach(function (k) {
+            if (all[k] && typeof all[k] === 'object') { all[k]._key = k; rows.push(all[k]); }
+          });
+        rows.sort(function (a, b) { return (b.claimedAt || 0) - (a.claimedAt || 0); });
+        var unused = rows.filter(function (r) { return r.status === 'unused'; }).length;
+        var used = rows.filter(function (r) { return r.status === 'used'; }).length;
+        var cancelled = rows.filter(function (r) { return r.status === 'cancelled'; }).length;
+        countsEl.textContent =
+          t('Total', 'المجموع') + ': ' + rows.length + ' · ' +
+          t('Waiting', 'بانتظار الاستلام') + ': ' + unused + ' · ' +
+          t('Collected', 'تم استلامها') + ': ' + used +
+          (cancelled ? ' · ' + t('Cancelled', 'ملغاة') + ': ' + cancelled : '');
+        if (!rows.length) {
+          listEl.innerHTML = '<p style="color:#7a6a6e;font-weight:700;font-size:13px">' +
+            esc(t('No gifts claimed yet.', 'لا توجد هدايا بعد.')) + '</p>';
+          return;
+        }
+        listEl.innerHTML = rows.slice(0, 20).map(function (r) {
+          var col = r.status === 'unused' ? '#0a7a55' : (r.status === 'used' ? '#8a7378' : '#8c2b2b');
+          return '<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;' +
+            'padding:10px 12px;margin-bottom:7px;border:1.5px solid #e7d8dc;border-radius:12px;background:#fff">' +
+            '<div style="flex:1;min-width:170px"><b style="display:block;font-size:13.5px;color:#3a1a22">' +
+            esc(r.customerName || t('Customer', 'عميل')) + ' · 🎁 ' + esc(giftName(r)) + '</b>' +
+            '<small style="color:#7a6a6e;font-weight:700"><span dir="ltr">' + esc(r.code || '') +
+            '</span> · ' + esc(fmtDate(r.claimedAt)) + '</small></div>' +
+            '<span style="font-weight:950;font-size:12.5px;color:' + col + '">' +
+            esc(statusLabel(r.status)) + '</span>' +
+            (r.status === 'unused'
+              ? '<button type="button" data-gift-cancel="' + esc(r._key) + '" style="padding:8px 14px;' +
+                'border:1.5px solid #8c1730;border-radius:10px;background:#fff;color:#8c1730;' +
+                'font-size:12.5px;font-weight:900;font-family:inherit;cursor:pointer">' +
+                esc(t('Cancel', 'إلغاء')) + '</button>' : '') +
+            '</div>';
+        }).join('');
+        listEl.querySelectorAll('[data-gift-cancel]').forEach(function (b) {
+          b.onclick = function () {
+            if (!window.confirm(t('Cancel this unused gift code?', 'إلغاء رمز الهدية غير المستخدم؟'))) return;
+            b.disabled = true;
+            ensure().then(function () {
+              var tr = transport(); if (!tr) throw new Error('no-transport');
+              return tr._db('PATCH', 'memberGiftClaims/' + b.getAttribute('data-gift-cancel'), {
+                status: 'cancelled', collectedAt: Date.now(), collectedBy: 'POS Admin' });
+            }).then(function (r) {
+              if (!r || !r.ok) throw new Error('denied');
+              loadHistory();
+            }).catch(function () { b.disabled = false; loadHistory(); });
+          };
+        });
+      }).catch(function () {
+        countsEl.textContent = t('History could not load — check internet.',
+          'تعذر تحميل السجل — تحقق من الإنترنت.');
+        listEl.innerHTML = '';
+      });
+    }
+    box.querySelector('#giftHistoryRefresh').onclick = loadHistory;
+    loadHistory();
+  }
+  setInterval(inject, 800);
+  inject();
+})();

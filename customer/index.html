@@ -11658,6 +11658,7 @@ body.cng-hidden *,body.cng-hidden *::before,body.cng-hidden *::after{animation-p
 .cng-gift-bar{height:7px;margin-top:9px;border-radius:999px;background:rgba(255,255,255,.42);overflow:hidden}
 .cng-member-normal .cng-gift-bar{background:rgba(120,51,68,.14)}
 .cng-gift-fill{height:100%;border-radius:999px;background:#1faa55;transition:width .45s ease}
+.cng-gift-code{margin-top:10px;padding:11px;border-radius:12px;background:rgba(255,255,255,.55);border:1.5px dashed rgba(165,118,26,.65);text-align:center;font-size:20px;font-weight:950;letter-spacing:.12em;direction:ltr}
 .cng-gift-btn{margin-top:10px;width:100%;border:0;border-radius:12px;padding:11px;background:linear-gradient(145deg,#25d366,#128c4b);color:#fff;font-family:inherit;font-weight:950;font-size:13px;cursor:pointer}
 @media (prefers-reduced-motion:reduce){.cng-member-fill,.cng-gift-fill{transition:none}}
 .cng-gift-pop{position:fixed;inset:0;z-index:99990;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(35,8,16,.42);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
@@ -11705,6 +11706,68 @@ body.cng-hidden *,body.cng-hidden *::before,body.cng-hidden *::after{animation-p
     if(m&&typeof m==='object'&&m.on!==undefined){try{localStorage.setItem('cng_member_on',m.on?'1':'0');}catch(e){}return m.on!==false;}
     try{return localStorage.getItem('cng_member_on')!=='0';}catch(e){return true;}
   }
+  var giftByCycle=null,giftClaimRows={},giftClaimsLoading=false;
+  function unusedGiftClaim(){
+    var rows=Object.values(giftClaimRows||{});
+    for(var i=0;i<rows.length;i++)if(rows[i]&&rows[i].status==='unused')return rows[i];
+    return null;
+  }
+  function loadGiftClaims(){
+    if(giftClaimsLoading)return Promise.resolve();
+    giftClaimsLoading=true;
+    var ready=(window.cngEnsureGuestReady?window.cngEnsureGuestReady():Promise.resolve(null));
+    return Promise.resolve(ready).then(function(){
+      var uid='';try{uid=String(cngCustomerUid||'');}catch(e){}
+      if(!uid||typeof cngCustomerRawDb==='undefined')throw new Error('no-uid');
+      return cngCustomerRawDb.ref('/memberGiftByCustomer/'+uid).once('value').then(function(snap){
+        giftByCycle=snap.val()||{};
+        var cycles=Object.keys(giftByCycle);
+        return Promise.all(cycles.map(function(cy){
+          return cngCustomerRawDb.ref('/memberGiftClaims/'+uid+'_'+cy).once('value')
+            .then(function(cs){if(cs.val())giftClaimRows[cy]=cs.val();}).catch(function(){});
+        }));
+      });
+    }).then(function(){giftClaimsLoading=false;renderMember();})
+      .catch(function(){giftClaimsLoading=false;});
+  }
+  window.cngClaimGift=function(btn){
+    var g=(window.__latestCustomerSettings||{}).memberGift||{};
+    if(!g.on||!memberOn())return;
+    var target=Math.max(1,parseInt(g.target,10)||10);
+    var cycles=Math.floor((completedCount||0)/target);
+    var claimedServer=giftByCycle?Object.keys(giftByCycle).length:0;
+    if(cycles<=claimedServer){loadGiftClaims();return;}
+    var cycle=claimedServer+1;
+    if(btn){btn.disabled=true;btn.textContent=ar()?'جارٍ إنشاء الرمز…':'Creating your code…';}
+    var ready=(window.cngEnsureGuestReady?window.cngEnsureGuestReady():Promise.resolve(null));
+    Promise.resolve(ready).then(function(){
+      var uid='';try{uid=String(cngCustomerUid||'');}catch(e){}
+      if(!uid)throw new Error('no-uid');
+      var name='';try{name=localStorage.getItem('cng_name')||'';}catch(e){}
+      var phone='';try{phone=localStorage.getItem('cng_phone')||'';}catch(e){}
+      function attempt(left){
+        var code='CNG-'+String(Math.floor(100000+Math.random()*900000));
+        var claim={code:code,ownerUid:uid,customerName:String(name).slice(0,100),
+          customerPhone:String(phone).slice(0,20),cycle:cycle,target:target,
+          giftEn:String(g.giftEn||'').slice(0,100),giftAr:String(g.giftAr||'').slice(0,100),
+          giftImg:String(g.giftImg||'').slice(0,2000),status:'unused',claimedAt:Date.now()};
+        var patch={};
+        patch['memberGiftClaims/'+uid+'_'+cycle]=claim;
+        patch['memberGiftCodes/'+code]=uid+'_'+cycle;
+        patch['memberGiftByCustomer/'+uid+'/'+cycle]=code;
+        return cngCustomerRawDb.ref('/').update(patch).then(function(){return claim;})
+          .catch(function(err){if(left>1)return attempt(left-1);throw err;});
+      }
+      return attempt(5);
+    }).then(function(){
+      return loadGiftClaims();
+    }).then(function(){window.cngShowGiftPopup(true);})
+    .catch(function(){
+      if(btn){btn.disabled=false;}
+      if(typeof showToast==='function')showToast(ar()?'تعذر إنشاء الرمز — تحقق من الإنترنت وحاول مجدداً':'Could not create code — check internet and try again');
+      loadGiftClaims();
+    });
+  };
   function renderMember(){
     if(!member)return;
     if(!memberOn()){member.style.display='none';if(member.innerHTML)member.innerHTML='';return;}
@@ -11727,14 +11790,16 @@ body.cng-hidden *,body.cng-hidden *::before,body.cng-hidden *::after{animation-p
         var target=Math.max(1,parseInt(g.target,10)||10);
         var giftName=String((ar()?g.giftAr:g.giftEn)||g.giftEn||g.giftAr||(ar()?'هدية مجانية':'Free gift'));
         var cycles=Math.floor(n/target);
-        var claimed=0;try{claimed=parseInt(localStorage.getItem('cng_gift_claimed_cycles')||'0',10)||0;}catch(e){}
+        var claimed=giftByCycle?Object.keys(giftByCycle).length:0;
         var available=Math.max(0,cycles-claimed);
+        var unused=unusedGiftClaim();
         var inCycle=available>0?target:(n%target);
         var pct=Math.round(inCycle/target*100);
         giftHtml='<div class="cng-gift"><div class="cng-gift-head"><span>🎁 '+esc(giftName)+'</span><span class="cng-gift-count">'+inCycle+' / '+target+'</span></div>'
-          +'<div class="cng-gift-sub">'+(available>0?(ar()?'مكافأتك جاهزة! استلمها من المتجر.':'Your reward is ready! Collect it from the shop.'):(ar()?('بقي '+(target-inCycle)+' طلب للحصول على الهدية'):((target-inCycle)+' more orders to your gift')))+'</div>'
+          +'<div class="cng-gift-sub">'+(unused?(ar()?'رمزك جاهز — اعرضه في المتجر لاستلام هديتك.':'Your code is ready — show it at the shop to collect your gift.'):(available>0?(ar()?'مكافأتك جاهزة! اضغط للمطالبة برمزك.':'Your reward is ready! Tap to claim your code.'):(ar()?('بقي '+(target-inCycle)+' طلب للحصول على الهدية'):((target-inCycle)+' more orders to your gift'))))+'</div>'
           +'<div class="cng-gift-bar"><div class="cng-gift-fill" style="width:'+pct+'%"></div></div>'
-          +(available>0?'<button type="button" class="cng-gift-btn" onclick="cngShowGiftPopup(true)">'+(ar()?'استلم من المتجر':'Collect from shop')+'</button>':'')
+          +(unused?'<div class="cng-gift-code">'+esc(unused.code)+'</div>'
+            :(available>0?'<button type="button" class="cng-gift-btn" onclick="cngClaimGift(this)">'+(ar()?'🎁 طالب بالهدية':'🎁 Claim Gift')+'</button>':''))
           +'</div>';
       }
     }catch(e){}
@@ -11758,7 +11823,7 @@ body.cng-hidden *,body.cng-hidden *::before,body.cng-hidden *::after{animation-p
   }
   var loading=false;
   function loadMember(){
-    renderMember();
+    renderMember();loadGiftClaims();
     if(loading)return;loading=true;
     var byKey={};
     function addSnap(snap){try{var v=snap&&snap.val?snap.val():null;if(!v)return;(Array.isArray(v)?v:Object.values(v)).forEach(function(o){if(o)byKey[(o.ownerUid||'')+'_'+String(o.id||o.timestamp||'')]=o;});}catch(e){}}
@@ -11797,6 +11862,7 @@ body.cng-hidden *,body.cng-hidden *::before,body.cng-hidden *::after{animation-p
         +'<div class="cng-gift-title">'+(ar()?'🎉 مبروك! حصلت على هدية':'🎉 Congratulations! You got a gift')+'</div>'
         +'<div class="cng-gift-name">'+esc(giftName)+'</div>'
         +'<div class="cng-gift-msg">'+(ar()?'لقد أكملت هدفك. تفضل بزيارة المتجر واستلم هديتك المجانية منا. شكراً لوجودك معنا!':'You completed your target. Please visit the shop and collect your free gift from us. Thank you for being with us!')+'</div>'
+        +(unusedGiftClaim()?'<div class="cng-gift-code">'+esc(unusedGiftClaim().code)+'</div><div class="cng-gift-msg">'+(ar()?'اعرض هذا الرمز في المتجر — يعمل مرة واحدة فقط.':'Show this code at the shop — it works only once.')+'</div>':'')
         +'<button type="button" class="cng-gift-ok" onclick="cngCloseGiftPopup()">'+(ar()?'حسناً، شكراً':'Got it, thank you')+'</button></div>';
       pop.classList.add('show');
     }catch(e){}
@@ -11811,8 +11877,7 @@ body.cng-hidden *,body.cng-hidden *::before,body.cng-hidden *::after{animation-p
     try{
       var g=(window.__latestCustomerSettings||{}).memberGift||{};
       var giftName=String((ar()?g.giftAr:g.giftEn)||g.giftEn||g.giftAr||'Free gift');
-      var claimed=parseInt(localStorage.getItem('cng_gift_claimed_cycles')||'0',10)||0;
-      localStorage.setItem('cng_gift_claimed_cycles',String(claimed+1));
+      window.cngShowGiftPopup(true);return;
       var note='🎁 '+(ar()?'هدية العضو: ':'Member gift: ')+giftName;
       localStorage.setItem('cng_order_note_draft',note);
       var noteEl=document.getElementById('checkoutOrderNote');if(noteEl)noteEl.value=note;
