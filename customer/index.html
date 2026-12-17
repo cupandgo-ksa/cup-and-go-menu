@@ -1298,6 +1298,7 @@ html.lang-ar .bottom-nav .nav-item span:last-child{direction:rtl!important;unico
                 <div id="readyOrderCodeLbl" style="font-size:11px;font-weight:800;color:#68717d;">Show this number at the counter</div>
                 <div id="readyOrderCode" dir="ltr" style="font-size:44px;font-weight:900;letter-spacing:3px;color:#0e7a4a;line-height:1.15;">#------</div>
             </div>
+            <button style="display:none;background:linear-gradient(135deg,#a34a5e,#783344); color:#fff; padding:12px 30px; border:none; border-radius:12px; font-weight:900; font-size:15px; width:100%; cursor:pointer; margin-bottom:10px; box-shadow:0 5px 15px rgba(120,51,68,.35);" id="btnReadyTrack" onclick="cngReadyTrack()">Track order</button>
             <button style="background:#00E676; color:#000; padding:12px 30px; border:none; border-radius:12px; font-weight:900; font-size:15px; width:100%; cursor:pointer; box-shadow: 0 5px 15px rgba(0,230,118,0.4);" id="btnReadyOk" onclick="closeReadyPopup()">Got it!</button>
             <button style="display:none;background:#00E676; color:#000; padding:12px 30px; border:none; border-radius:12px; font-weight:900; font-size:15px; width:100%; cursor:pointer; box-shadow: 0 5px 15px rgba(0,230,118,0.4);" id="btnReadyHistory" onclick="cngReadyViewHistory()">View History</button>
         </div>
@@ -3568,6 +3569,8 @@ var diff = targetTime - Date.now();
             if(ok){_d(ok,terminal?'none':'');_t(ok,isArabic?'حسناً!':'Got it!');}
             var hist=document.getElementById('btnReadyHistory');
             if(hist){_d(hist,terminal?'':'none');_t(hist,isArabic?'سجل الطلبات':'View History');}
+            var trk=document.getElementById('btnReadyTrack');
+            if(trk){_d(trk,kind==='extraTime'?'':'none');_t(trk,isArabic?'تتبع الطلب':'Track order');}
             var codeWrap=document.getElementById('readyOrderCodeWrap');
             if(codeWrap){
                 if(kind==='pickupReady'){
@@ -3680,6 +3683,15 @@ var diff = targetTime - Date.now();
             window.__cngStatusPopup=null;
         }
         window.closeReadyPopup = closeReadyPopup;
+        window.cngReadyTrack=function(){
+            closeReadyPopup();
+            try{if(typeof window.cngTrackRefresh==='function')window.cngTrackRefresh();}catch(e){}
+            var st=null;try{st=window.cngTrackState&&window.cngTrackState();}catch(e){}
+            if(st&&st.state&&st.state!=='none'&&typeof window.cngOpenTrackModal==='function')
+                window.cngOpenTrackModal();
+            else if(typeof window.openOrderHistoryModal==='function')
+                window.openOrderHistoryModal();
+        };
         window.cngReadyViewHistory=function(){
             closeReadyPopup();
             try{if(typeof window.openOrderHistoryModal==='function')window.openOrderHistoryModal();}catch(e){}

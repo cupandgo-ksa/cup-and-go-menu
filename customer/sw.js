@@ -66,9 +66,9 @@
 /* Cache bumped v138-member-range -> v139-badge-count (2026-12-17,
    member badge/gift counts only delivered/collected completed orders;
    cancelled/rejected never count). */
-/* Cache bumped v139-badge-count -> v142-extra-popup (2026-12-17,
+/* Cache bumped v139-badge-count -> v143-extra-track (2026-12-17,
    checkout cash-note change line: you pay / change back). */
-const CNG_SW_CACHE = 'cng-shell-v142-extra-popup';
+const CNG_SW_CACHE = 'cng-shell-v143-extra-track';
 const CNG_IMG_CACHE = 'cng-img-v21n';
 const CNG_SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './icon-512-maskable.png', './cag-logo-circle.png', './cag-badge-circle.png', './assistant-character.png'];
 const CNG_STATIC = ['manifest.json', 'icon-192.png', 'icon-512.png', 'icon-512-maskable.png', 'assistant-character.png'];
