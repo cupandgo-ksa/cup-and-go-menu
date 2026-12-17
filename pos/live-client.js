@@ -1454,7 +1454,12 @@
             });
           }).then(function (req) {
             var requestId = req.id;
-            var deadline = Date.now() + 2 * 60 * 1000;
+            /* Wait for the code's whole life (10 min), not 2 min:
+               live 2026-12-17 the computer was slow to approve and
+               the phone gave up at 2 min showing "(pending)" while
+               the request was still valid. */
+            var deadline = Math.min(expiresAt,
+              Date.now() + 9 * 60 * 1000);
             return new Promise(function (resolve) {
               (function poll() {
                 if (cancelled()) {
@@ -1495,7 +1500,8 @@
                       resolve({ ok: false, reason: String(e.message || e) });
                     });
                   } else if (status === 'rejected' || Date.now() > deadline) {
-                    resolve({ ok: false, reason: status || 'pairing-timeout' });
+                    resolve({ ok: false, reason: status === 'rejected'
+                      ? 'rejected' : 'pairing-timeout' });
                   } else setTimeout(poll, 3000);
                 }).catch(function () {
                   if (Date.now() > deadline) resolve({ ok: false, reason: 'pairing-timeout' });
@@ -1875,7 +1881,12 @@
             return transport.setMobilePresence(client.deviceId, staffId);
           }).catch(function () { return viaDevice(); })
         : viaDevice();
-      work.catch(function () {})
+      /* A hung staff/device sign-in must not wedge presenceBusy:
+         computer pill flickered offline while the phone was online
+         (2026-12-17). 9s cap, next 5s tick retries. */
+      Promise.race([work, new Promise(function (resolve) {
+        setTimeout(resolve, 9000);
+      })]).catch(function () {})
         .then(function () { presenceBusy = false; });
     }
     authRecoveryExtra = function () { sendPresence(); flushAll(); };
