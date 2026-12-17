@@ -11711,6 +11711,14 @@ body.cng-hidden *,body.cng-hidden *::before,body.cng-hidden *::after{animation-p
 .cng-gift-title{font-size:19px;font-weight:950;color:#5e1224}
 .cng-gift-name{font-size:16px;font-weight:950;margin-top:5px;color:#a5761a}
 .cng-gift-msg{font-size:13px;line-height:1.55;margin-top:7px;color:#5f4a50}
+.cng-gift-card{position:relative;overflow:hidden}
+.cng-gift-confetti{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.cng-gift-confetti i{position:absolute;top:-12px;width:8px;height:13px;border-radius:2px;opacity:0;animation:cngGiftConfetti 1.9s ease-in forwards}
+@keyframes cngGiftConfetti{0%{opacity:0;transform:translateY(0) rotate(0)}12%{opacity:1}100%{opacity:0;transform:translateY(430px) rotate(560deg)}}
+.cng-gift-btn{animation:cngGiftPulse 1.6s ease-in-out infinite}
+@keyframes cngGiftPulse{0%,100%{transform:scale(1);box-shadow:0 0 0 0 rgba(37,211,102,.45)}50%{transform:scale(1.025);box-shadow:0 0 0 9px rgba(37,211,102,0)}}
+.cng-gift-code-tap{cursor:pointer}
+@media (prefers-reduced-motion:reduce){.cng-gift-confetti{display:none}.cng-gift-btn{animation:none}}
 .cng-gift-ok{margin-top:14px;width:100%;border:0;border-radius:14px;padding:13px;background:linear-gradient(145deg,#25d366,#128c4b);color:#fff;font-family:inherit;font-weight:950;font-size:14px;cursor:pointer}
 @media (prefers-reduced-motion:reduce){.cng-gift-card{animation:none}}
 
@@ -11861,7 +11869,7 @@ body.cng-hidden *,body.cng-hidden *::before,body.cng-hidden *::after{animation-p
         giftHtml='<div class="cng-gift"><div class="cng-gift-head"><span>🎁 '+esc(giftName)+'</span><span class="cng-gift-count">'+inCycle+' / '+denom+'</span></div>'
           +'<div class="cng-gift-sub">'+(unused?(ar()?'رمزك جاهز — اعرضه في المتجر لاستلام هديتك.':'Your code is ready — show it at the shop to collect your gift.'):(available>0?(ar()?'مكافأتك جاهزة! اضغط للمطالبة برمزك.':'Your reward is ready! Tap to claim your code.'):(ar()?('بقي '+(denom-inCycle)+' طلب للحصول على الهدية'+(gp.nextAr?' ('+gp.nextAr+')':'')):((denom-inCycle)+' more orders to your gift'+(gp.next?' ('+gp.next+')':'')))))+'</div>'
           +'<div class="cng-gift-bar"><div class="cng-gift-fill" style="width:'+pct+'%"></div></div>'
-          +(unused?'<div class="cng-gift-code">'+esc(unused.code)+'</div>'
+          +(unused?'<div class="cng-gift-code cng-gift-code-tap" role="button" tabindex="0" onclick="cngShowGiftPopup(true)">'+esc(unused.code)+'</div>'
             :(available>0?'<button type="button" class="cng-gift-btn" onclick="cngClaimGift(this)">'+(ar()?'🎁 طالب بالهدية':'🎁 Claim Gift')+'</button>':''))
           +'</div>';
       }
@@ -11922,15 +11930,21 @@ body.cng-hidden *,body.cng-hidden *::before,body.cng-hidden *::after{animation-p
       if(!pop){pop=document.createElement('div');pop.id='cngGiftPop';pop.className='cng-gift-pop';document.body.appendChild(pop);
         pop.addEventListener('click',function(e){if(e.target===pop)window.cngCloseGiftPopup();});}
       var img=giftPhoto(g,giftName);
-      pop.innerHTML='<div class="cng-gift-card" role="dialog" aria-modal="true">'
+      var _claimed=giftByCycle?Object.keys(giftByCycle).length:0;
+      var _avail=Math.max(0,giftEarned(completedCount||0,Math.max(1,parseInt(g.target,10)||10))-_claimed);
+      var _conf='';var _cols=['#c9a24b','#783344','#25d366','#ff941f','#e75480','#4a90d9'];
+      for(var _i=0;_i<26;_i++){_conf+='<i style="left:'+((_i*37)%100)+'%;background:'+_cols[_i%6]+';animation-delay:'+((_i%9)*0.09)+'s;transform:rotate('+((_i*53)%180)+'deg)"></i>';}
+      pop.innerHTML='<div class="cng-gift-card" role="dialog" aria-modal="true"><div class="cng-gift-confetti">'+_conf+'</div>'
         +'<div class="cng-gift-spark">✨ ⭐ ✨</div><div class="cng-gift-anim">🎁</div>'
         +(img?'<img class="cng-gift-photo" src="'+esc(img)+'" alt="'+esc(giftName)+'">':'')
         +'<div class="cng-gift-title">'+(ar()?'🎉 مبروك! حصلت على هدية':'🎉 Congratulations! You got a gift')+'</div>'
         +'<div class="cng-gift-name">'+esc(giftName)+'</div>'
         +'<div class="cng-gift-msg">'+(ar()?'لقد أكملت هدفك. تفضل بزيارة المتجر واستلم هديتك المجانية منا. شكراً لوجودك معنا!':'You completed your target. Please visit the shop and collect your free gift from us. Thank you for being with us!')+'</div>'
-        +(unusedGiftClaim()?'<div class="cng-gift-code">'+esc(unusedGiftClaim().code)+'</div><div class="cng-gift-msg">'+(ar()?'اعرض هذا الرمز في المتجر — يعمل مرة واحدة فقط.':'Show this code at the shop — it works only once.')+'</div>':'')
+        +(unusedGiftClaim()?'<div class="cng-gift-code">'+esc(unusedGiftClaim().code)+'</div><div class="cng-gift-msg">'+(ar()?'اعرض هذا الرمز في المتجر — يعمل مرة واحدة فقط.':'Show this code at the shop — it works only once.')+'</div>'
+          :(_avail>0?'<button type="button" class="cng-gift-btn" onclick="cngClaimGift(this)">'+(ar()?'🎁 طالب بالهدية الآن':'🎁 Claim Gift now')+'</button>':''))
         +'<button type="button" class="cng-gift-ok" onclick="cngCloseGiftPopup()">'+(ar()?'حسناً، شكراً':'Got it, thank you')+'</button></div>';
       pop.classList.add('show');
+      try{document.documentElement.style.overflow='hidden';document.body.style.overflow='hidden';}catch(e){}
     }catch(e){}
   };
   window.cngCloseGiftPopup=function(){
@@ -11938,6 +11952,7 @@ body.cng-hidden *,body.cng-hidden *::before,body.cng-hidden *::after{animation-p
       var cycles=giftEarned(completedCount||0,target);
       if(cycles>0)localStorage.setItem('cng_gift_popup_seen_cycles',String(cycles));}catch(e){}
     var pop=document.getElementById('cngGiftPop');if(pop)pop.classList.remove('show');
+    try{document.documentElement.style.overflow='';document.body.style.overflow='';}catch(e){}
   };
   window.cngUseMemberGift=function(){
     try{
