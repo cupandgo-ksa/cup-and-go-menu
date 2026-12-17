@@ -1266,6 +1266,15 @@
           return;
         }
         if (!localRow) return;
+        /* Zero row = no report (2026-12-17 Dec 17): never resend,
+           drop its pending flag so it cannot sync anywhere. */
+        if (window.CNGOwnerReport &&
+            window.CNGOwnerReport.isZeroRow(localRow)) {
+          if (pend.pendingDates[d]) {
+            delete pend.pendingDates[d]; changed = true;
+          }
+          return;
+        }
         if (!pend.pendingDates[d]) { pend.pendingDates[d] = 1; changed = true; }
         var outbox = client.commandOutbox() || [];
         var mine = outbox.filter(function (c) {

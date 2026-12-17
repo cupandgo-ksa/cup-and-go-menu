@@ -4142,7 +4142,7 @@
             live.client.cachedCatalog().stock.ownerReports);
         } catch (e) {}
         pend.rows = (rows || []).filter(function (r) {
-          if (!r || !r.date) return false;
+          if (!r || !r.date || OR.isZeroRow(r)) return false;
           if (pend.pendingDates[r.date]) return true;
           var catRow = catRows.find(function (x) {
             return x.date === r.date;
@@ -4233,7 +4233,7 @@
         });
         Object.keys(dates).forEach(function (d) {
           var row = rows.find(function (r) { return r.date === d; });
-          if (!row) return;
+          if (!row || OR.isZeroRow(row)) return; /* zero never syncs */
           var outbox = (live.client.commandOutbox
             ? live.client.commandOutbox() : []) || [];
           var mine = outbox.filter(function (c) {
@@ -4252,7 +4252,7 @@
         });
       }
       el.insertAdjacentHTML('beforeend', OR.formHTML('admOwner', admin,
-        { adminPdf: true, lang: ui.getLang() }));
+        { adminPdf: true, mobile: true, lang: ui.getLang() }));
       function fieldEl(key) {
         return document.getElementById('admOwner-' + key);
       }
@@ -4331,8 +4331,8 @@
                 (admin
                   ? ooT('. Cashiers enter the daily report.',
                       '. الكاشير يدخل التقرير اليومي.')
-                  : ooT('. Enter figures and tap Save Daily.',
-                      '. أدخل الأرقام واضغط حفظ اليومي.'));
+                  : ooT('. Enter figures and tap Save.',
+                      '. أدخل الأرقام واضغط حفظ.'));
         var listEl = document.getElementById('admOwner-daily-list');
         if (listEl) {
           listEl.innerHTML = OR.dailyListHTML(ownerRows(), date, ui.getLang());
@@ -4418,6 +4418,13 @@
           msg(ooT('Select Date first!', 'اختر التاريخ أولاً!'), 'err');
           return null;
         }
+        /* No money = no report (Mohammed 2026-12-17: Dec 17 saved
+           itself at zero). An all-zero form never saves/syncs. */
+        if (OR.isZeroRow(formValues())) {
+          msg(ooT('Enter the figures first — an empty report is not saved.',
+            'أدخل الأرقام أولاً — التقرير الفارغ لا يُحفظ.'), 'err');
+          return null;
+        }
         var old = ownerRows().find(function (r) { return r.date === date; });
         var now = Date.now();
         var user = ui.getUser() || {};
@@ -4435,6 +4442,7 @@
               'لم يُحفظ على هذا الهاتف — التخزين ممتلئ. جارٍ الإرسال إلى كمبيوتر المحل…')
           : ooT('Saved on this phone — sending to the shop computer…',
               'تم الحفظ على هذا الهاتف — جارٍ الإرسال إلى كمبيوتر المحل…');
+        loadDate(date, true); /* Daily Reports list shows it at once */
         watchOwnerConfirm(date, cmd);
         return row;
       }
@@ -4443,21 +4451,29 @@
       };
       resendOwnerPending();
       function dailyRow() {
-        /* Copy / WhatsApp / PDF save first (cashier, audit bug 18):
-           even all-zero figures save first, and an invalid date
-           aborts instead of copying an unsaved report. Admin stays
-           view-only and copies the saved row; invalid date aborts
-           there too. Returns null = do not proceed. */
+        /* Copy / Download PDF (cashier): typed figures save first
+           so Copy/PDF always match the saved+synced report — but
+           an all-zero form never saves (Mohammed 2026-12-17).
+           Clean form with a saved row copies that row as-is.
+           Admin view-only copies the saved row; no saved row =
+           nothing to copy. Returns null = do not proceed. */
         if (!OR.validDate(dateEl.value)) {
           msg(ooT('Select Date first!', 'اختر التاريخ أولاً!'), 'err');
           return null;
         }
-        if (!admin) return saveDaily();
         var row = ownerRows().find(function (r) {
           return r.date === dateEl.value;
         });
-        return row || OR.normalize(Object.assign({}, formValues(),
-          { date: dateEl.value }));
+        if (!admin) {
+          if (row && !ownerDirty()) return row;
+          return saveDaily();
+        }
+        if (!row) {
+          msg(ooT('No saved report for ', 'لا تقرير محفوظ لـ ') +
+            dateEl.value, 'err');
+          return null;
+        }
+        return row;
       }
       function saveFirstIfDirty() {
         /* Monthly outputs include today's typed figures only after
@@ -4469,13 +4485,6 @@
         var row = dailyRow();
         if (row) copyText(OR.dailyText(row),
           ooT('Report copied!', 'تم نسخ التقرير!'));
-      };
-      if (document.getElementById('admOwnerWhatsApp')) document.getElementById('admOwnerWhatsApp').onclick = function () {
-        var row = dailyRow();
-        if (!row) return;
-        var text = OR.dailyText(row); /* exact screenshot format + emoji */
-        window.open('https://wa.me/?text=' + encodeURIComponent(text),
-          '_blank');
       };
       if (document.getElementById('admOwnerPdf')) document.getElementById('admOwnerPdf').onclick = function () {
         try {
@@ -4489,7 +4498,9 @@
           msg(t('savedPdf') + ': ' + name, 'ok');
         } catch (e) { msg(t('sendFailed'), 'err'); }
       };
-      document.getElementById('admOwnerMonthly').onclick = function () {
+      /* Monthly button removed on mobile (2026-12-17); handler
+         kept guarded so nothing breaks if the button returns. */
+      if (document.getElementById('admOwnerMonthly')) document.getElementById('admOwnerMonthly').onclick = function () {
         openSub(ooT('Monthly Owner Report', 'تقرير المالك الشهري'), '', function (el2) {
           var month = OR.todayRiyadh().slice(0, 7);
           el2.insertAdjacentHTML('beforeend',

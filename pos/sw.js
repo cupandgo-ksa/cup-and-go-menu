@@ -14,7 +14,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'cng-pos-pwa-v1.0.126-ownersync2';
+var CACHE_VERSION = 'cng-pos-pwa-v1.0.127-ownerbuttons';
 
 var APP_SHELL = [
   './',

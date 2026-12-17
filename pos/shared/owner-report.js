@@ -100,8 +100,16 @@
     if (row.source) out.source = String(row.source).slice(0, 30);
     return out;
   }
+  /* All-zero row = no report (Mohammed 2026-12-17: Dec 17 saved
+     itself with no money). Zero rows are never saved, shown,
+     synced or printed — an empty day simply has no report. */
+  function isZeroRow(row) {
+    if (!row || typeof row !== 'object') return true;
+    return FIELDS.every(k => !(Number(row[k]) || 0));
+  }
   /* Accept array (POS storage / legacy /ownerReports) or the
-     /ownerReportsByDate object map. Sorted, one row per date. */
+     /ownerReportsByDate object map. Sorted, one row per date.
+     All-zero rows dropped (see isZeroRow). */
   function rowsOf(input) {
     const map = new Map();
     const list = Array.isArray(input) ? input
@@ -114,7 +122,7 @@
         : []);
     list.forEach(r => {
       const n = normalize(r);
-      if (!n) return;
+      if (!n || isZeroRow(n)) return;
       const old = map.get(n.date);
       if (!old || Number(n.updatedAt || 0) >= Number(old.updatedAt || 0))
         map.set(n.date, n);
@@ -152,7 +160,8 @@
   }
   function upsert(rows, row) {
     const n = normalize(row);
-    if (!n) return rowsOf(rows);
+    /* Zero never saves and never erases a real saved row. */
+    if (!n || isZeroRow(n)) return rowsOf(rows);
     const out = rowsOf(rows).filter(r => r.date !== n.date);
     out.push(n);
     return out.sort((a, b) => a.date.localeCompare(b.date));
@@ -321,6 +330,9 @@
   /* ---- exact website-admin form (modal-owner) ---- */
   function formHTML(prefix, admin, opts) {
     const adminPdf = !!(opts && opts.adminPdf);
+    /* Mobile (Mohammed 2026-12-17): only Save / Copy / Download
+       PDF buttons — no WhatsApp, no Monthly. Computer unchanged. */
+    const mobile = !!(opts && opts.mobile);
     const lang = langOf(opts && opts.lang);
     const labels = lang === 'ar' ? LABELS_AR : LABELS;
     const field = (key, iconName) =>
@@ -386,24 +398,36 @@
       '<h4 style="color:#7a1226;font-size:12px;margin:10px 0 4px;">' +
       lt(lang, 'Daily Reports', 'التقارير اليومية') + '</h4><div id="' + prefix + '-daily-list" ' +
       'style="max-height:220px;overflow:auto;"></div>' +
-      (admin ? '<div style="display:flex;gap:7px;margin-top:9px;">' +
-        (adminPdf ? btn('Pdf', lt(lang, 'Save / Download PDF', 'حفظ / تنزيل PDF'), 'pdf',
-          'background:#7a1226;color:#fff;') : '') +
-        btn('Monthly', lt(lang, 'Monthly', 'الشهري'), 'monthly',
-          'background:rgba(0,132,255,0.2);color:#0A84FF;') + '</div>'
-      : '<div style="display:flex;gap:7px;margin-top:9px;">' +
-        btn('Save', lt(lang, 'Save Daily', 'حفظ اليومي'), 'save',
-          'background:linear-gradient(135deg,#00E676,#00B0FF);color:#000;') +
-        btn('Copy', lt(lang, 'Copy', 'نسخ'), 'copy',
-          'background:#fff;color:#7a1226;border:1px solid #e8d3d8;') +
-        btn('WhatsApp', 'WhatsApp', 'whatsapp',
-          'background:#25D366;color:#062b16;') + '</div>' +
-        '<div style="display:flex;gap:7px;margin-top:7px;">' +
-        btn('Pdf', lt(lang, 'Download PDF', 'تنزيل PDF'), 'pdf',
-          'background:#7a1226;color:#fff;') +
-        btn('Monthly', lt(lang, 'Monthly', 'الشهري'), 'monthly',
-          'background:rgba(0,132,255,0.2);color:#0A84FF;') + '</div>') +
-      (admin ? '<p style="font-size:11px;color:#8a6a72;margin:10px 2px 0;">' +
+      (mobile
+        ? '<div style="display:flex;gap:7px;margin-top:9px;">' +
+          (admin ? '' : btn('Save', lt(lang, 'Save', 'حفظ'), 'save',
+            'background:linear-gradient(135deg,#00E676,#00B0FF);color:#000;')) +
+          btn('Copy', lt(lang, 'Copy', 'نسخ'), 'copy',
+            'background:#fff;color:#7a1226;border:1px solid #e8d3d8;') +
+          btn('Pdf', lt(lang, 'Download PDF', 'تنزيل PDF'), 'pdf',
+            'background:#7a1226;color:#fff;') + '</div>'
+        : admin ? '<div style="display:flex;gap:7px;margin-top:9px;">' +
+          (adminPdf ? btn('Pdf', lt(lang, 'Save / Download PDF', 'حفظ / تنزيل PDF'), 'pdf',
+            'background:#7a1226;color:#fff;') : '') +
+          btn('Monthly', lt(lang, 'Monthly', 'الشهري'), 'monthly',
+            'background:rgba(0,132,255,0.2);color:#0A84FF;') + '</div>'
+        : '<div style="display:flex;gap:7px;margin-top:9px;">' +
+          btn('Save', lt(lang, 'Save Daily', 'حفظ اليومي'), 'save',
+            'background:linear-gradient(135deg,#00E676,#00B0FF);color:#000;') +
+          btn('Copy', lt(lang, 'Copy', 'نسخ'), 'copy',
+            'background:#fff;color:#7a1226;border:1px solid #e8d3d8;') +
+          btn('WhatsApp', 'WhatsApp', 'whatsapp',
+            'background:#25D366;color:#062b16;') + '</div>' +
+          '<div style="display:flex;gap:7px;margin-top:7px;">' +
+          btn('Pdf', lt(lang, 'Download PDF', 'تنزيل PDF'), 'pdf',
+            'background:#7a1226;color:#fff;') +
+          btn('Monthly', lt(lang, 'Monthly', 'الشهري'), 'monthly',
+            'background:rgba(0,132,255,0.2);color:#0A84FF;') + '</div>') +
+      (mobile ? '<p style="font-size:11px;color:#8a6a72;margin:10px 2px 0;">' +
+        (admin
+          ? lt(lang, 'View only — cashiers enter and save the daily report.', 'عرض فقط — الكاشير يدخل ويحفظ التقرير اليومي.')
+          : lt(lang, 'Save syncs everywhere. Copy to send on WhatsApp, or Download PDF.', 'الحفظ يزامن في كل مكان. انسخ للإرسال عبر واتساب، أو نزّل PDF.')) + '</p>'
+      : admin ? '<p style="font-size:11px;color:#8a6a72;margin:10px 2px 0;">' +
         (adminPdf ? lt(lang, 'View + Save / Download PDF — cashiers enter the daily report.', 'عرض + حفظ / تنزيل PDF — الكاشير يدخل التقرير اليومي.') + '</p>' : lt(lang, 'View only — cashiers enter and save the daily report.', 'عرض فقط — الكاشير يدخل ويحفظ التقرير اليومي.') + '</p>') :
         '<p style="font-size:11px;color:#8a6a72;margin:10px 2px 0;">' +
         lt(lang, 'Calculate, Save Daily, view daily / monthly, Copy, WhatsApp or PDF.', 'احسب، احفظ اليومي، اعرض اليومي / الشهري، انسخ، واتساب أو PDF.') + '</p>') +
@@ -684,7 +708,7 @@
     return pdfFromJpegs(images, pageW * S, pageH * S, 595, 842);
   }
 
-  return { FIELDS, LABELS, esc, money, validDate, todayRiyadh, calc,
+  return { FIELDS, LABELS, esc, money, validDate, todayRiyadh, calc, isZeroRow,
     normalize, rowsOf, mergeImport, upsert, pack, unpack, monthRows,
     stepData, dailyLine, monthClosing, reportRange, dailyText, monthlyText, thermalHTML,
     thermalMonthlyHTML, formHTML, dailyListHTML, monthlyHTML, pdfBytes, pdfLabel };
