@@ -5325,14 +5325,14 @@ window.cngRenderSizeBox=function(){
   box.innerHTML='<div class="cng-size-title">'+(ar?'اختر الحجم':'Choose a size')+'</div><div class="cng-size-row">'+pills+'</div>';
   box.hidden=false;
   var add=document.getElementById('cngDetailAdd');
-  if(add){add.textContent=(ar?'أضف · ':'Add · ')+Number(window.cngSizePrice(sel)||p.price||0).toFixed(2)+' ﷼';}
+  if(add){add.textContent=(ar?'أضف إلى السلة':'Add to cart');}
 };
 window.cngPickSize=function(key,btn){
   window.cngDetailSize=key;
   try{document.querySelectorAll('#cngSizeBox .cng-size-pill').forEach(function(b){b.classList.toggle('selected',b.getAttribute('data-size')===key);});}catch(e){}
   try{
     var add=document.getElementById('cngDetailAdd');
-    if(add){var p=null;try{var id=window.detailProductId||'';if(id&&typeof menuProducts!=='undefined'&&menuProducts)p=menuProducts.find(function(x){return String(x.id)===String(id);});}catch(e){}if(p){add.textContent=(document.documentElement.dir==='rtl'?'أضف · ':'Add · ')+Number(window.cngSizePrice(key)||p.price||0).toFixed(2)+' ﷼';}}
+    if(add){var p=null;try{var id=window.detailProductId||'';if(id&&typeof menuProducts!=='undefined'&&menuProducts)p=menuProducts.find(function(x){return String(x.id)===String(id);});}catch(e){}if(p){add.textContent=(document.documentElement.dir==='rtl'?'أضف إلى السلة':'Add to cart');}}
   }catch(e){}
 };
 /* FIX BATCH 17 — "Sweet Mix Box — Pick Any Two": the customer picks any TWO of
@@ -5382,7 +5382,7 @@ window.cngRenderPickTwoBox=function(){
   box.innerHTML='<div class="cng-flavour-title">'+(ar?'اختر أي اثنين':'Choose any two')+'</div><div class="cng-picktwo-row">'+btns+'</div><div class="cng-flavour-chosen">'+hint+'</div>';
   box.hidden=false;
   var add=document.getElementById('cngDetailAdd');
-  if(add){add.disabled=sel.length!==2;add.textContent=(ar?'أضف · ':'Add · ')+Number(p.price||0).toFixed(2)+' ﷼';}
+  if(add){add.disabled=sel.length!==2;add.textContent=(ar?'أضف إلى السلة':'Add to cart');}
 };
 window.cngPickTwoToggle=function(key,btn){
   var sel=window.cngDetailPicks||[];
@@ -5412,7 +5412,7 @@ window.cngRenderFlavourBox=function(){
   box.innerHTML='<div class="cng-flavour-title">'+(ar?'اختر النكهة':'Choose a flavour')+'</div><div class="cng-flavour-row">'+dots+'</div><div class="cng-flavour-chosen">'+chosen+'</div>';
   box.hidden=false;
   var add=document.getElementById('cngDetailAdd');
-  if(add){add.textContent=(ar?'أضف · ':'Add · ')+Number(p.price||0).toFixed(2)+' ﷼';}
+  if(add){add.textContent=(ar?'أضف إلى السلة':'Add to cart');}
 };
 window.cngPickFlavour=function(key,btn){
   window.cngDetailFlavour=key;
@@ -5420,7 +5420,7 @@ window.cngPickFlavour=function(key,btn){
   try{var ar2=document.documentElement.dir==='rtl';var f2=window.cngFlavourByKey(key);var chosenEl=document.querySelector('#cngFlavourBox .cng-flavour-chosen');if(chosenEl&&f2){chosenEl.innerHTML='<span class="cng-flavour-chosen-name">'+(ar2?f2.ar:f2.en)+'</span>';}}catch(e){}
   try{
     var add=document.getElementById('cngDetailAdd');
-    if(add){var p=null;try{var id=window.detailProductId||'';if(id&&typeof menuProducts!=='undefined'&&menuProducts)p=menuProducts.find(function(x){return String(x.id)===String(id);});}catch(e){}if(p){add.disabled=false;add.textContent=(document.documentElement.dir==='rtl'?'أضف · ':'Add · ')+Number(p.price||0).toFixed(2)+' ﷼';}}
+    if(add){var p=null;try{var id=window.detailProductId||'';if(id&&typeof menuProducts!=='undefined'&&menuProducts)p=menuProducts.find(function(x){return String(x.id)===String(id);});}catch(e){}if(p){add.disabled=false;add.textContent=(document.documentElement.dir==='rtl'?'أضف إلى السلة':'Add to cart');}}
   }catch(e){}
 };
 </script>
@@ -5593,7 +5593,7 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
   window.cngOpenProductDetails=function(encodedId){
     let id='';try{id=decodeURIComponent(String(encodedId))}catch(e){id=String(encodedId)}
     const p=menuProducts.find(x=>keyOf(x)===id);if(!p)return;detailProductId=id;window.detailProductId=id;
-    const img=document.getElementById('cngDetailImage');img.innerHTML=(p.icon&&String(p.icon).length>15)?`<img src="${esc(p.icon)}" alt="${esc(displayName(p))}">`:`<span>${cngIcon('coffee')}</span>`;
+    const img=document.getElementById('cngDetailImage');img.innerHTML=(p.icon&&String(p.icon).length>15)?`<img src="${esc(p.icon)}" alt="${esc(displayName(p))}" decoding="async" fetchpriority="high">`:`<span>${cngIcon('coffee')}</span>`;
     document.getElementById('cngDetailName').textContent=displayName(p);document.getElementById('cngDetailDesc').textContent=displayDesc(p)||(isArabic?'تفاصيل الصنف':'Item details');
     try{var _ri=cngRatingInfo(p);var _rl=document.getElementById('cngDetailRatingLine');if(_rl)_rl.innerHTML=_ri.count?('<span class="cng-detail-star">★</span> '+_ri.average.toFixed(1)+' · '+_ri.count+' '+(isArabic?'تقييم':'reviews')+((p.isPopular)?' · <span class="cng-detail-pop">'+(isArabic?'الأكثر طلباً':'Most ordered')+'</span>':'')):'';}catch(e){}
     window.cngDetailQty=1;try{var _qv=document.getElementById('cngDetailQtyVal');if(_qv)_qv.textContent='1';var _ql=document.getElementById('cngDetailQtyLabel');if(_ql)_ql.textContent=isArabic?'الكمية':'Quantity';var _tl=document.getElementById('cngDetailTotalLabel');if(_tl)_tl.textContent=isArabic?'المجموع':'Total';if(window.cngDetailSyncTotal)window.cngDetailSyncTotal();}catch(e){}
@@ -5606,7 +5606,7 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
        no duplicate rating box beside Served (Mohammed 2026-12-17). */
     document.getElementById('cngDetailMeta').innerHTML=meta.map(x=>`<div><b>${esc(x[0])}</b>${esc(x[1])}</div>`).join('');
     cngDetailStars=0;cngRenderDetailReviews(p);
-    const add=document.getElementById('cngDetailAdd');window.cngDetailFlavour=null;if(window.cngRenderFlavourBox)window.cngRenderFlavourBox();window.cngDetailSize='small';if(window.cngRenderSizeBox)window.cngRenderSizeBox();window.cngDetailPicks=[];if(window.cngRenderPickTwoBox)window.cngRenderPickTwoBox();var _isFlav=(typeof window.cngIsFlavourItem==='function'&&window.cngIsFlavourItem(p));var _isPick=(typeof window.cngIsPickTwoItem==='function'&&window.cngIsPickTwoItem(p));add.disabled=unavailable(p)||_isFlav||_isPick;add.textContent=unavailable(p)?(isArabic?'نفد مؤقتاً':'Sold out'):(isArabic?`أضف · ${Number(p.price||0).toFixed(2)} ﷼`:`Add · ${Number(p.price||0).toFixed(2)} ﷼`);updateDetailFavourite();openModal('cngProductDetailsModal');
+    const add=document.getElementById('cngDetailAdd');window.cngDetailFlavour=null;if(window.cngRenderFlavourBox)window.cngRenderFlavourBox();window.cngDetailSize='small';if(window.cngRenderSizeBox)window.cngRenderSizeBox();window.cngDetailPicks=[];if(window.cngRenderPickTwoBox)window.cngRenderPickTwoBox();var _isFlav=(typeof window.cngIsFlavourItem==='function'&&window.cngIsFlavourItem(p));var _isPick=(typeof window.cngIsPickTwoItem==='function'&&window.cngIsPickTwoItem(p));add.disabled=unavailable(p)||_isFlav||_isPick;add.textContent=unavailable(p)?(isArabic?'نفد مؤقتاً':'Sold out'):(isArabic?'أضف إلى السلة':'Add to cart');updateDetailFavourite();openModal('cngProductDetailsModal');
   };
   window.cngAddDetailProduct=function(){const p=menuProducts.find(x=>keyOf(x)===detailProductId);if(!p||unavailable(p))return;var _qty=Math.max(1,Math.min(99,parseInt(window.cngDetailQty,10)||1));var _addN=function(fn){for(var _i=0;_i<_qty;_i++)fn();};if(window.cngIsFlavourItem&&window.cngIsFlavourItem(p)&&!window.cngDetailFlavour)return;if(window.cngIsPickTwoItem&&window.cngIsPickTwoItem(p)){var _pk=window.cngDetailPicks||[];if(_pk.length!==2)return;var _pn=_pk.map(function(k){return window.cngPickTwoEnName?window.cngPickTwoEnName(k):k;}).join(' + ');_addN(function(){quickAddToCart(encodeURIComponent(detailProductId),null,_pn,(window.cngIsSizeItem&&window.cngIsSizeItem(p))?(window.cngDetailSize||'small'):'');});closeModal('cngProductDetailsModal');return;}_addN(function(){quickAddToCart(encodeURIComponent(detailProductId),null,window.cngDetailFlavour||'',(window.cngIsSizeItem&&window.cngIsSizeItem(p))?(window.cngDetailSize||'small'):'');});closeModal('cngProductDetailsModal');};
   const baseQuickAdd=window.quickAddToCart;
@@ -12358,7 +12358,7 @@ div.header,body.cng-scrolling div.header{
     var box=modal()&&modal().querySelector('.cng-product-details-box');
     var w=box?box.getBoundingClientRect().width:Math.min(window.innerWidth,430);
     var x=(window.innerWidth-w)/2;
-    var h=Math.max(270,window.innerHeight*0.44);
+    var h=window.innerHeight<=640?Math.max(260,window.innerHeight*0.46):Math.max(370,window.innerHeight*0.62);
     return{left:x,top:0,width:w,height:h};
   }
   function clone(src,rect,radius){
@@ -12503,6 +12503,57 @@ div.header,body.cng-scrolling div.header{
     touchY=null;
     if(dy>110&&typeof window.closeModal==='function')window.closeModal('cngProductDetailsModal');
   },{passive:true});
+})();
+</script>
+<style id="cng-design-fix-v148">
+/* ===== v148: Mohammed approved design-fix sample 2026-12-18.
+   Condition: item photo correct + animation correct (morph untouched,
+   only target frame taller). Preview bigger photo, compact sheet, no
+   empty white gap, price once (sticky total), smaller header solid
+   maroon always, equal cards, one-colour badge. ===== */
+/* --- Header: smaller, less crowded, solid maroon (v146) kept --- */
+div.header{min-height:0!important;padding:max(10px,env(safe-area-inset-top)) 14px 12px!important;border-radius:0 0 26px 26px!important}
+div.header .shop-logo{width:44px!important;height:44px!important;flex:0 0 44px!important;border-radius:14px!important}
+div.header .shop-title{font-size:clamp(19px,5vw,22px)!important;line-height:1.12!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}
+div.header .brand-copy{display:flex!important;flex-wrap:wrap!important;align-items:center!important;column-gap:8px!important;row-gap:2px!important;min-width:0!important}
+div.header .brand-copy .shop-title{flex:1 1 100%!important}
+div.header .greeting-msg{font-size:10.5px!important;margin-top:0!important;white-space:nowrap!important}
+div.header .cng-open-badge{margin-top:0!important;padding:2px 8px!important;font-size:9.5px!important;background:rgba(255,255,255,.92)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+div.header .nav-icon-btn,div.header .lang-btn{height:38px!important;min-width:40px!important;border-radius:13px!important}
+div.header .lang-btn{min-width:58px!important}
+div.header .live-clock,div.header .lang-container .live-clock{display:none!important;visibility:hidden!important;height:0!important;overflow:hidden!important}
+/* --- Menu badge: one colour (cream/gold), sold-out stays grey --- */
+.cng-product-badge{background:linear-gradient(145deg,#f4dfaa,#e8c574)!important;color:#5a0716!important;border-radius:999px!important;padding:4px 9px!important;font-size:8px!important;letter-spacing:.2px!important}
+.cng-product-badge.soldout{background:#656d79!important;color:#fff!important}
+/* --- Preview: bigger photo, compact sheet, no empty gap --- */
+#cngProductDetailsModal .cng-product-details-image{height:62dvh!important;min-height:370px!important}
+#cngProductDetailsModal .cng-product-details-body{min-height:calc(38dvh + 40px)!important;padding:28px 20px 14px!important}
+#cngProductDetailsModal .cng-detail-meta{margin:8px 0 0!important}
+#cngProductDetailsModal .cng-detail-qtyrow{margin:18px 0 4px!important}
+#cngDetailReviews{margin-top:14px!important;border-top:1px solid #f3e7ea!important;padding-top:4px!important}
+#cngDetailReviews:empty{display:none!important}
+#cngProductDetailsModal .cng-detail-actions{margin-top:auto!important}
+@media (max-height:640px){
+  #cngProductDetailsModal .cng-product-details-image{height:46dvh!important;min-height:260px!important}
+  #cngProductDetailsModal .cng-product-details-body{min-height:calc(54dvh + 40px)!important}
+}
+</style>
+<script id="cng-design-fix-v148-js">
+(function(){
+  /* Reviews after qty (sample order: qty -> divider -> reviews -> bar),
+     so no empty white gap sits between qty and the sticky bar.
+     Node move only; render code fills #cngDetailReviews by id. */
+  function moveReviews(){
+    var rev=document.getElementById('cngDetailReviews');
+    var qty=document.querySelector('#cngProductDetailsModal .cng-detail-qtyrow');
+    if(rev&&qty&&qty.parentNode&&rev.previousElementSibling!==qty){
+      qty.parentNode.insertBefore(rev,qty.nextSibling);
+    }
+  }
+  moveReviews();
+  document.addEventListener('click',function(e){
+    if(e.target.closest&&e.target.closest('.item-img-wrap,.item-icon-fallback,.cng-home-rec'))moveReviews();
+  },true);
 })();
 </script>
 </body>
