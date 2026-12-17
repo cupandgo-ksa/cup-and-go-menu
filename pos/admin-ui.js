@@ -3563,14 +3563,16 @@
         dcCheck(ooT('Gift ON', 'الهدية مفتوحة'), 'dcGiftOn', mg.on) +
         field(ooT('After Premium, gift every (orders)', 'بعد المميز، هدية كل (طلبات)'),
           'dcGiftTarget', mg.target, 'number', 'inputmode="numeric" min="1"') +
-        '<label>' + ooT('Choose the free item from the menu',
-          'اختر الصنف المجاني من القائمة') + '</label>' +
         '<div id="dcGiftPreview"></div>' +
+        '<div class="admBtns one"><button type="button" class="admBtn" ' +
+        'id="dcGiftPickBtn">🎁 ' +
+        ooT('Select free item', 'اختر الهدية المجانية') + ' ›</button></div>' +
+        '<div id="dcGiftPickWrap" hidden>' +
         field(ooT('Search menu', 'بحث في القائمة'), 'dcGiftSearch', '',
           'search') +
-        '<div id="dcGiftList" style="max-height:340px;overflow-y:auto;' +
+        '<div id="dcGiftList" style="max-height:360px;overflow-y:auto;' +
         'margin:8px 0"><p class="muted">' +
-        ooT('Loading menu…', 'جارٍ تحميل القائمة…') + '</p></div>' +
+        ooT('Loading menu…', 'جارٍ تحميل القائمة…') + '</p></div></div>' +
         '<input type="hidden" id="dcGiftEn" value="' + esc(mg.giftEn) + '">' +
         '<input type="hidden" id="dcGiftAr" value="' + esc(mg.giftAr) + '">' +
         '<input type="hidden" id="dcGiftImg" value="' + esc(mg.giftImg) + '">' +
@@ -3584,6 +3586,7 @@
         var name = ui.getLang() === 'ar' ? (ar || en) : (en || ar);
         box.innerHTML = '<div class="admRow">' +
           (img ? '<img src="' + esc(img) + '" alt="" ' +
+            'style="width:46px;height:46px;border-radius:11px;object-fit:cover;flex:none" ' +
             'onerror="this.style.display=\'none\'">' : '') +
           '<div class="admGrow"><small>' +
           ooT('Selected gift', 'الهدية المختارة') + '</small><b>' +
@@ -3623,14 +3626,13 @@
             ';border:' + (sel ? '2px solid #c9a24b'
               : '1px solid rgba(201,162,75,.45)') + '">' +
             (img ? '<img src="' + esc(img) + '" alt="" loading="lazy" ' +
-              'style="width:52px;height:52px;border-radius:12px;' +
+              'style="width:46px;height:46px;border-radius:11px;' +
               'object-fit:cover;flex:none;background:#f6ece7" ' +
               'onerror="this.style.display=\'none\'">'
-              : '<span style="width:52px;height:52px;border-radius:12px;' +
+              : '<span style="width:46px;height:46px;border-radius:11px;' +
                 'flex:none;background:#f6ece7"></span>') +
             '<span style="flex:1;min-width:0"><b style="display:block;' +
-            'font-size:14px;white-space:nowrap;overflow:hidden;' +
-            'text-overflow:ellipsis">' + esc(name) + '</b>' +
+            'font-size:14px;white-space:normal;overflow-wrap:normal;word-break:normal;line-height:1.3">' + esc(name) + '</b>' +
             (isFinite(price) ? '<small style="color:#7a6870;font-weight:800">' +
               price.toFixed(2) + ooT(' SAR', ' ر.س') + '</small>' : '') +
             '</span>' +
@@ -3649,6 +3651,8 @@
               String(p.nameAr || '').trim() || dcGiftName(p);
             document.getElementById('dcGiftImg').value = dcGiftImg(p);
             preview(); drawList();
+            var pw = document.getElementById('dcGiftPickWrap');
+            if (pw) pw.hidden = true;
           };
         });
       }
@@ -3691,6 +3695,11 @@
         });
       }
       preview();
+      var pickBtn = document.getElementById('dcGiftPickBtn');
+      if (pickBtn) pickBtn.onclick = function () {
+        var pw = document.getElementById('dcGiftPickWrap');
+        if (pw) { pw.hidden = !pw.hidden; if (!pw.hidden) loadProducts(); }
+      };
       if (products) drawList();
       loadProducts();
       document.getElementById('dcGiftSearch').oninput = drawList;
@@ -3862,25 +3871,37 @@
   function dcAppendSettings(el) {
     if (!isAdmin()) return;
     var boxes = [
-      ['driver', 'Driver & WhatsApp', 'السائق والواتساب', dcDriverPage],
-      ['hours', 'Opening Hours', 'ساعات العمل', dcHoursPage],
-      ['delivery', 'Online Delivery', 'التوصيل الإلكتروني', dcDeliveryPage],
-      ['offers', 'Offers', 'العروض', dcOffersPage],
-      ['member', 'Member & Gift', 'العضوية والهدية', dcMemberPage],
-      ['headline', 'Headline', 'الشريط الإعلاني', dcHeadlinePage],
-      ['wait', 'Wait & Location', 'الانتظار والموقع', dcWaitPage],
-      ['blocked', 'Blocked Customers', 'العملاء المحظورون', dcBlockedPage]
+      ['driver', 'Driver & WhatsApp', 'السائق والواتساب', dcDriverPage, '🛵', 'Driver name & numbers', 'اسم السائق والأرقام'],
+      ['hours', 'Opening Hours', 'ساعات العمل', dcHoursPage, '🕐', 'Hours & Friday break', 'الأوقات واستراحة الجمعة'],
+      ['delivery', 'Online Delivery', 'التوصيل الإلكتروني', dcDeliveryPage, '🚚', 'On/off, schedule, radius', 'التشغيل والجدول والنطاق'],
+      ['offers', 'Offers', 'العروض', dcOffersPage, '🏷️', 'Free delivery & discount', 'توصيل مجاني وخصم'],
+      ['member', 'Member & Gift', 'العضوية والهدية', dcMemberPage, '🎁', 'Levels & free gift', 'المستويات والهدية'],
+      ['headline', 'Headline', 'الشريط الإعلاني', dcHeadlinePage, '📣', 'Top app message', 'رسالة أعلى التطبيق'],
+      ['wait', 'Wait & Location', 'الانتظار والموقع', dcWaitPage, '⏱️', 'Wait time & location', 'وقت الانتظار والموقع'],
+      ['blocked', 'Blocked Customers', 'العملاء المحظورون', dcBlockedPage, '🚫', 'Blocked numbers', 'الأرقام المحظورة']
     ];
     el.insertAdjacentHTML('beforeend',
       '<div data-no-i18n>' +
       '<p class="muted">' + ooT(
         'Customer app delivery settings — tap a box to open its page.',
         'إعدادات توصيل تطبيق العملاء — اضغط أي مربع لفتح صفحته.') + '</p>' +
-      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:9px">' +
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:9px;width:100%">' +
       boxes.map(function (b) {
-        return '<button type="button" class="admBtn" data-dc-box="' + b[0] +
-          '" style="min-height:64px;white-space:normal;line-height:1.35">' +
-          esc(ooT(b[1], b[2])) + '</button>';
+        return '<button type="button" data-dc-box="' + b[0] +
+          '" style="position:relative;text-align:start;width:100%;min-height:0;' +
+          'padding:12px 13px;border:1.5px solid #ecd9ae;border-radius:15px;cursor:pointer;' +
+          'background:linear-gradient(165deg,#fff,#fdf8f3);font-family:inherit;' +
+          'box-shadow:0 3px 12px rgba(93,18,32,.06)">' +
+          '<span aria-hidden="true" style="display:flex;align-items:center;justify-content:center;' +
+          'width:30px;height:30px;border-radius:9px;margin-bottom:7px;font-size:15px;' +
+          'background:linear-gradient(135deg,#8c1730,#5d1220)">' + b[4] + '</span>' +
+          '<span aria-hidden="true" style="position:absolute;top:13px;inset-inline-end:14px;' +
+          'color:#c9a24b;font-size:19px;font-weight:900">' +
+          (document.documentElement.lang === 'ar' ? '‹' : '›') + '</span>' +
+          '<b style="display:block;font-size:14px;color:#5d1220;line-height:1.3">' +
+          esc(ooT(b[1], b[2])) + '</b>' +
+          '<small style="display:block;margin-top:4px;font-size:11.5px;color:#8a7378;' +
+          'font-weight:600;line-height:1.45">' + esc(ooT(b[5], b[6])) + '</small></button>';
       }).join('') + '</div></div>');
     el.querySelectorAll('[data-dc-box]').forEach(function (btn) {
       btn.onclick = function () {
@@ -3900,6 +3921,10 @@
     'online-orders': function (el) { ooCashierPage(el); },
     'online-report': function (el) { ooReportPage(el); },
     'delivery-control': function (el) { dcAppendSettings(el); },
+    'gift-redeem': function (el) {
+      el.insertAdjacentHTML('beforeend',
+        '<div id="giftRedeemHost" data-no-i18n></div>');
+    },
     'print-status': function (el) {
       /* Queued / not-yet-printed orders + Retry (Admin + employee).
          Drawer opens the status page directly; this renderer is the
@@ -6326,10 +6351,18 @@
   function giftName(c) { return ar() ? (c.giftAr || c.giftEn || '') : (c.giftEn || c.giftAr || ''); }
 
   function inject() {
+    var cashierHost = document.getElementById('giftRedeemHost');
     var anchor = document.getElementById('dcGiftOn') || document.getElementById('dc42_giftOn');
-    if (!anchor || document.getElementById('giftRedeemBox')) return;
-    var host = anchor.closest ? (anchor.closest('#dcBody') || anchor.closest('.dc42page') || anchor.parentNode)
-      : anchor.parentNode;
+    var existingBox = document.getElementById('giftRedeemBox');
+    if (existingBox) {
+      if (cashierHost && existingBox.parentNode !== cashierHost &&
+          !anchor) cashierHost.appendChild(existingBox);
+      return;
+    }
+    if (!anchor && !cashierHost) return;
+    var host = (!anchor && cashierHost) ? cashierHost
+      : (anchor.closest ? (anchor.closest('#dcBody') || anchor.closest('.dc42page') || anchor.parentNode)
+      : anchor.parentNode);
     if (!host) return;
     var box = document.createElement('div');
     box.id = 'giftRedeemBox';
