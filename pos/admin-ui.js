@@ -3561,7 +3561,7 @@
         '<h2 style="margin:16px 0 4px;font-size:16px">' +
         ooT('Free Gift', 'الهدية المجانية') + '</h2>' +
         dcCheck(ooT('Gift ON', 'الهدية مفتوحة'), 'dcGiftOn', mg.on) +
-        field(ooT('Gift target (orders)', 'هدف الهدية (طلبات)'),
+        field(ooT('After Premium, gift every (orders)', 'بعد المميز، هدية كل (طلبات)'),
           'dcGiftTarget', mg.target, 'number', 'inputmode="numeric" min="1"') +
         '<label>' + ooT('Choose the free item from the menu',
           'اختر الصنف المجاني من القائمة') + '</label>' +

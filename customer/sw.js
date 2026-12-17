@@ -56,7 +56,7 @@
 /* Cache bumped v123-member-gift -> v124-customer-autocancel
    (2026-12-17, customer phone cancels its own still-new order at
    15 minutes when the shop is offline; Rules 20 CAS vs Accept). */
-const CNG_SW_CACHE = 'cng-shell-v133-gift-claim';
+const CNG_SW_CACHE = 'cng-shell-v134-badge-gift';
 const CNG_IMG_CACHE = 'cng-img-v21n';
 const CNG_SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './icon-512-maskable.png', './cag-logo-circle.png', './cag-badge-circle.png', './assistant-character.png'];
 const CNG_STATIC = ['manifest.json', 'icon-192.png', 'icon-512.png', 'icon-512-maskable.png', 'assistant-character.png'];

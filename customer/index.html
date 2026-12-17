@@ -11690,6 +11690,20 @@ body.cng-hidden *,body.cng-hidden *::before,body.cng-hidden *::after{animation-p
     var premium=Math.max(gold+1,parseInt(m.premium,10)||30);
     return{silver:silver,gold:gold,premium:premium};
   }
+  function giftEarned(n,target){
+    var t=thresholds();target=Math.max(1,target||10);
+    var e=(n>=t.silver?1:0)+(n>=t.gold?1:0)+(n>=t.premium?1:0);
+    if(n>t.premium)e+=Math.floor((n-t.premium)/target);
+    return e;
+  }
+  function giftProgress(n,target){
+    var t=thresholds();target=Math.max(1,target||10);
+    if(n<t.silver)return{inCycle:n,denom:t.silver,next:'Silver',nextAr:'الفضي'};
+    if(n<t.gold)return{inCycle:n,denom:t.gold,next:'Gold',nextAr:'الذهبي'};
+    if(n<t.premium)return{inCycle:n,denom:t.premium,next:'Premium',nextAr:'المميز'};
+    var r=(n-t.premium)%target;
+    return{inCycle:r,denom:target,next:'',nextAr:''};
+  }
   /* ---- Account compact profile + member card ---- */
   var hero=document.querySelector('.profile-hero-card');
   var editBtn=document.getElementById('profileEditBtn');
@@ -11734,7 +11748,7 @@ body.cng-hidden *,body.cng-hidden *::before,body.cng-hidden *::after{animation-p
     var g=(window.__latestCustomerSettings||{}).memberGift||{};
     if(!g.on||!memberOn())return;
     var target=Math.max(1,parseInt(g.target,10)||10);
-    var cycles=Math.floor((completedCount||0)/target);
+    var cycles=giftEarned(completedCount||0,target);
     var claimedServer=giftByCycle?Object.keys(giftByCycle).length:0;
     if(cycles<=claimedServer){loadGiftClaims();return;}
     var cycle=claimedServer+1;
@@ -11789,14 +11803,16 @@ body.cng-hidden *,body.cng-hidden *::before,body.cng-hidden *::after{animation-p
       if(g.on){
         var target=Math.max(1,parseInt(g.target,10)||10);
         var giftName=String((ar()?g.giftAr:g.giftEn)||g.giftEn||g.giftAr||(ar()?'هدية مجانية':'Free gift'));
-        var cycles=Math.floor(n/target);
+        var cycles=giftEarned(n,target);
         var claimed=giftByCycle?Object.keys(giftByCycle).length:0;
         var available=Math.max(0,cycles-claimed);
         var unused=unusedGiftClaim();
-        var inCycle=available>0?target:(n%target);
-        var pct=Math.round(inCycle/target*100);
+        var gp=giftProgress(n,target);
+        var inCycle=available>0?gp.denom:gp.inCycle;
+        var denom=gp.denom;
+        var pct=Math.round(inCycle/denom*100);
         giftHtml='<div class="cng-gift"><div class="cng-gift-head"><span>🎁 '+esc(giftName)+'</span><span class="cng-gift-count">'+inCycle+' / '+target+'</span></div>'
-          +'<div class="cng-gift-sub">'+(unused?(ar()?'رمزك جاهز — اعرضه في المتجر لاستلام هديتك.':'Your code is ready — show it at the shop to collect your gift.'):(available>0?(ar()?'مكافأتك جاهزة! اضغط للمطالبة برمزك.':'Your reward is ready! Tap to claim your code.'):(ar()?('بقي '+(target-inCycle)+' طلب للحصول على الهدية'):((target-inCycle)+' more orders to your gift'))))+'</div>'
+          +'<div class="cng-gift-sub">'+(unused?(ar()?'رمزك جاهز — اعرضه في المتجر لاستلام هديتك.':'Your code is ready — show it at the shop to collect your gift.'):(available>0?(ar()?'مكافأتك جاهزة! اضغط للمطالبة برمزك.':'Your reward is ready! Tap to claim your code.'):(ar()?('بقي '+(denom-inCycle)+' طلب للحصول على الهدية'+(gp.nextAr?' ('+gp.nextAr+')':'')):((denom-inCycle)+' more orders to your gift'+(gp.next?' ('+gp.next+')':'')))))+'</div>'
           +'<div class="cng-gift-bar"><div class="cng-gift-fill" style="width:'+pct+'%"></div></div>'
           +(unused?'<div class="cng-gift-code">'+esc(unused.code)+'</div>'
             :(available>0?'<button type="button" class="cng-gift-btn" onclick="cngClaimGift(this)">'+(ar()?'🎁 طالب بالهدية':'🎁 Claim Gift')+'</button>':''))
@@ -11869,7 +11885,7 @@ body.cng-hidden *,body.cng-hidden *::before,body.cng-hidden *::after{animation-p
   };
   window.cngCloseGiftPopup=function(){
     try{var g=(window.__latestCustomerSettings||{}).memberGift||{};var target=Math.max(1,parseInt(g.target,10)||10);
-      var cycles=Math.floor((completedCount||0)/target);
+      var cycles=giftEarned(completedCount||0,target);
       if(cycles>0)localStorage.setItem('cng_gift_popup_seen_cycles',String(cycles));}catch(e){}
     var pop=document.getElementById('cngGiftPop');if(pop)pop.classList.remove('show');
   };
