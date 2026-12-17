@@ -11512,7 +11512,7 @@ body.cng-hidden *,body.cng-hidden *::before,body.cng-hidden *::after{animation-p
 })();
 </script>
 
-<style id="cng-premium-v122">
+<style id="cng-premium-v122 cng-gift-v123">
 /* Mohammed 2026-12-17 approved: premium glass Account + member levels,
    compact checkout, live location only. Light blur + opaque fallback
    (iPhone Safari crash guard): one 12px blur, no heavy animation. */
@@ -11579,7 +11579,16 @@ body.cng-hidden *,body.cng-hidden *::before,body.cng-hidden *::after{animation-p
 .co-house-photo{border-radius:14px!important;padding:10px 12px!important}
 .cng-payment-card,.checkout-note-card{padding:12px!important;border-radius:17px!important;background:rgba(255,252,248,.92)!important;border:1px solid rgba(201,162,75,.35)!important;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
 .checkout-note-input{min-height:42px!important;height:42px!important;resize:none!important}
-@media (prefers-reduced-motion:reduce){.cng-member-fill{transition:none}}
+.cng-gift{position:relative;z-index:1;margin-top:12px;padding:11px 12px;border-radius:14px;background:rgba(255,255,255,.24);border:1px solid rgba(255,255,255,.35)}
+.cng-member-normal .cng-gift{background:rgba(120,51,68,.07);border-color:rgba(201,162,75,.4)}
+.cng-gift-head{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12.5px;font-weight:950}
+.cng-gift-count{font-size:11px;font-weight:900;background:rgba(255,255,255,.35);border-radius:999px;padding:3px 8px;white-space:nowrap}
+.cng-gift-sub{font-size:11.5px;opacity:.88;margin-top:3px}
+.cng-gift-bar{height:7px;margin-top:9px;border-radius:999px;background:rgba(255,255,255,.42);overflow:hidden}
+.cng-member-normal .cng-gift-bar{background:rgba(120,51,68,.14)}
+.cng-gift-fill{height:100%;border-radius:999px;background:#1faa55;transition:width .45s ease}
+.cng-gift-btn{margin-top:10px;width:100%;border:0;border-radius:12px;padding:11px;background:linear-gradient(145deg,#25d366,#128c4b);color:#fff;font-family:inherit;font-weight:950;font-size:13px;cursor:pointer}
+@media (prefers-reduced-motion:reduce){.cng-member-fill,.cng-gift-fill{transition:none}}
 </style>
 <script id="cng-premium-v122-js">
 (function(){
@@ -11616,11 +11625,30 @@ body.cng-hidden *,body.cng-hidden *::before,body.cng-hidden *::after{animation-p
     var nextLevel=level==='normal'?'silver':level==='silver'?'gold':'premium';
     var sub=next==null?(ar()?'أعلى مستوى · شكراً لوجودك معنا':'Highest level · Thank you for being with us')
       :(ar()?('بقي '+(next-n)+' طلب للوصول إلى '+nextNames[nextLevel][1]):((next-n)+' more to '+nextNames[nextLevel][0]));
+    var giftHtml='';
+    try{
+      var g=(window.__latestCustomerSettings||{}).memberGift||{};
+      if(g.on){
+        var target=Math.max(1,parseInt(g.target,10)||10);
+        var giftName=String((ar()?g.giftAr:g.giftEn)||g.giftEn||g.giftAr||(ar()?'هدية مجانية':'Free gift'));
+        var cycles=Math.floor(n/target);
+        var claimed=0;try{claimed=parseInt(localStorage.getItem('cng_gift_claimed_cycles')||'0',10)||0;}catch(e){}
+        var available=Math.max(0,cycles-claimed);
+        var inCycle=available>0?target:(n%target);
+        var pct=Math.round(inCycle/target*100);
+        giftHtml='<div class="cng-gift"><div class="cng-gift-head"><span>🎁 '+esc(giftName)+'</span><span class="cng-gift-count">'+inCycle+' / '+target+'</span></div>'
+          +'<div class="cng-gift-sub">'+(available>0?(ar()?'مكافأتك جاهزة! استخدمها في طلبك القادم.':'Your reward is ready! Use it on your next order.'):(ar()?('بقي '+(target-inCycle)+' طلب للحصول على الهدية'):((target-inCycle)+' more orders to your gift')))+'</div>'
+          +'<div class="cng-gift-bar"><div class="cng-gift-fill" style="width:'+pct+'%"></div></div>'
+          +(available>0?'<button type="button" class="cng-gift-btn" onclick="cngUseMemberGift()">'+(ar()?'استخدم المكافأة':'Use reward')+'</button>':'')
+          +'</div>';
+      }
+    }catch(e){}
     member.className='cng-member-card cng-member-'+level;
     member.innerHTML='<div class="cng-member-top"><span class="cng-member-eyebrow">C&amp;G MEMBER</span><span class="cng-member-range">'+esc(range)+(ar()?' طلب':' orders')+'</span></div>'
       +'<div class="cng-member-name">'+esc(names[level][ar()?1:0])+'</div>'
       +'<div class="cng-member-sub">'+n+(ar()?' طلب مكتمل · ':' completed orders · ')+esc(sub)+'</div>'
       +'<div class="cng-member-bar"><div class="cng-member-fill" style="width:'+Math.max(0,Math.min(100,progress))+'%"></div></div>'
+      +giftHtml
       +'<div class="cng-member-stats"><div><b>'+n+'</b><span>'+(ar()?'الطلبات':'Orders')+'</span></div><div><b>'+favCount()+'</b><span>'+(ar()?'المفضلة':'Favourites')+'</span></div></div>';
   }
   function countCompleted(orders){
@@ -11648,6 +11676,19 @@ body.cng-hidden *,body.cng-hidden *::before,body.cng-hidden *::after{animation-p
     }).catch(function(){loading=false;});
   }
   window.cngRenderMemberCard=loadMember;
+  window.cngUseMemberGift=function(){
+    try{
+      var g=(window.__latestCustomerSettings||{}).memberGift||{};
+      var giftName=String((ar()?g.giftAr:g.giftEn)||g.giftEn||g.giftAr||'Free gift');
+      var claimed=parseInt(localStorage.getItem('cng_gift_claimed_cycles')||'0',10)||0;
+      localStorage.setItem('cng_gift_claimed_cycles',String(claimed+1));
+      var note='🎁 '+(ar()?'هدية العضو: ':'Member gift: ')+giftName;
+      localStorage.setItem('cng_order_note_draft',note);
+      var noteEl=document.getElementById('checkoutOrderNote');if(noteEl)noteEl.value=note;
+      if(typeof showToast==='function')showToast(ar()?'تمت إضافة الهدية إلى ملاحظة طلبك القادم':'Gift added to your next order note');
+      renderMember();
+    }catch(e){}
+  };
   /* ---- Checkout steps + saved location row, live location only ---- */
   function stepLabel(id,num,en,arTxt,beforeEl){
     if(!beforeEl||document.getElementById(id))return;
