@@ -25,7 +25,11 @@ var _resume=_alive>0&&(Date.now()-_alive)<12*60*60*1000;
    restores the exact tab + scroll. The 12h no-intro/no-welcome rule for
    a recent visit is unchanged; only the restored TAB is dropped on a
    fresh launch (cart, category, search and filter still carry over). */
-var _freshLaunch=!_seen&&_nav!=='reload'&&_nav!=='back_forward';
+/* v119: installed-PWA close/reopen keeps sessionStorage, so _seen alone
+   wrongly restored Account. Navigation type decides: navigate = fresh
+   launch -> Home; reload/back-forward = refresh -> exact page stays.
+   Live app-switch resume does not reload, so it stays exact too. */
+var _freshLaunch=_nav?(_nav!=='reload'&&_nav!=='back_forward'):!_seen;
 window.__cngFreshLaunch=_freshLaunch;
 if(_seen||_resume||_nav==='reload'||_nav==='back_forward'){
   document.documentElement.classList.add('cng-returning');window.__cngReturning=true;
