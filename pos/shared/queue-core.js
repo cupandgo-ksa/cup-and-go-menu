@@ -633,7 +633,7 @@
      (Mohammed 2026-12-14); both sync to the shop computer / Admin.
      Stock + Owner Report PDF / Monthly stay Admin-only
      (enforced in admin-ui, not by sector alone). */
-  const EMPLOYEE_SECTORS = ['sale','gift-redeem','online-orders','receipts','print-status','hold','today-count','stock-report','owner-report','language','logout','close'];
+  const EMPLOYEE_SECTORS = ['sale','gift-redeem','online-orders','receipts','print-status','hold','today-count','stock-report','owner-report','update','language','logout','close'];
   function isStockCashier(name) { return !!String(name || '').trim(); }
   function sectorsForUser(name, role) {
     return (role === 'admin' ? ADMIN_SECTORS : EMPLOYEE_SECTORS).slice();
