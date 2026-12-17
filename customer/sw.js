@@ -45,10 +45,10 @@
    stays until the shop computer acks the order — handledBy/statusAt —
    then tick popup + timing/tracking; ~8s timeout tick fallback,
    cancelled during wait shows no tick). */
-/* Cache bumped v116-bottomnav-stable -> v117-fresh-home (2026-12-17,
+/* Cache bumped v116-bottomnav-stable -> v118-assistant-glassnav (2026-12-17,
    closing the app and reopening lands on Home, never back in Account;
    in-session refresh/app-switch resume unchanged). */
-const CNG_SW_CACHE = 'cng-shell-v117-fresh-home';
+const CNG_SW_CACHE = 'cng-shell-v118-assistant-glassnav';
 const CNG_IMG_CACHE = 'cng-img-v21n';
 const CNG_SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './icon-512-maskable.png', './cag-logo-circle.png', './cag-badge-circle.png', './assistant-character.png'];
 const CNG_STATIC = ['manifest.json', 'icon-192.png', 'icon-512.png', 'icon-512-maskable.png', 'assistant-character.png'];

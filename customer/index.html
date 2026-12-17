@@ -11173,6 +11173,21 @@ body.cng-hidden *,body.cng-hidden *::before,body.cng-hidden *::after{animation-p
 .bottom-nav .nav-item.active:not(#cngNavHome) i,
 .bottom-nav .nav-item.active:not(#cngNavHome) span:not(.cart-nav-badge){color:#8a1538!important}
 </style>
+<style id="cng-assistant-glassnav-v118">
+/* Assistant raised well clear of bottom bar / cart bar tap area. */
+#cngAssistantLauncher{bottom:calc(302px + env(safe-area-inset-bottom,0px))!important}
+#cngSaudiGreeting{bottom:calc(316px + env(safe-area-inset-bottom,0px))!important}
+/* Premium glass bottom bar restored, SAME at rest and scrolling (no flicker):
+   translucent gradient + constant blur, never dropped mid-scroll. */
+.bottom-nav,body.cng-scrolling .bottom-nav{
+  background:linear-gradient(135deg,rgba(255,255,255,.74),rgba(255,248,242,.58))!important;
+  -webkit-backdrop-filter:blur(22px) saturate(185%)!important;
+  backdrop-filter:blur(22px) saturate(185%)!important;
+  border:1px solid rgba(255,255,255,.72)!important;
+  box-shadow:0 16px 38px rgba(42,15,22,.20),inset 0 1px 0 rgba(255,255,255,.92),inset 0 -1px 0 rgba(201,162,75,.28)!important;
+  transition:none!important;
+}
+</style>
 </body>
 </html>
 
