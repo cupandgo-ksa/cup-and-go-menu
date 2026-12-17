@@ -12218,6 +12218,21 @@ body.cng-hidden *,body.cng-hidden *::before,body.cng-hidden *::after{animation-p
   },600);
 })();
 </script>
+<style id="cng-header-solid-v146">
+/* Header: ONE solid maroon colour at all times (Mohammed 2026-12-18).
+   Was translucent alpha .86 + blur(18px) (batch 19J), and the v110 freeze
+   fix drops backdrop blur while scrolling (body.cng-scrolling) — so mid-scroll
+   the menu showed through the header, then it looked filled again at rest.
+   Same maroon hues, now fully opaque, no backdrop blur scrolling or stopped,
+   no transition. Bottom glass bar / popups untouched. */
+div.header,body.cng-scrolling div.header{
+  background:
+    radial-gradient(circle at 85% 0%,rgba(216,180,106,.14),transparent 38%),
+    linear-gradient(180deg,#7a1025,#5a0716 55%,#2b0209)!important;
+  -webkit-backdrop-filter:none!important;backdrop-filter:none!important;
+  transition:none!important;
+}
+</style>
 </body>
 </html>
 
