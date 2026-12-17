@@ -11704,6 +11704,13 @@ body.cng-hidden *,body.cng-hidden *::before,body.cng-hidden *::after{animation-p
     var r=(n-t.premium)%target;
     return{inCycle:r,denom:target,next:'',nextAr:''};
   }
+  function giftMilestone(cycle,target){
+    var t=thresholds();target=Math.max(1,target||10);
+    if(cycle<=1)return t.silver;
+    if(cycle===2)return t.gold;
+    if(cycle===3)return t.premium;
+    return target;
+  }
   /* ---- Account compact profile + member card ---- */
   var hero=document.querySelector('.profile-hero-card');
   var editBtn=document.getElementById('profileEditBtn');
@@ -11808,10 +11815,12 @@ body.cng-hidden *,body.cng-hidden *::before,body.cng-hidden *::after{animation-p
         var available=Math.max(0,cycles-claimed);
         var unused=unusedGiftClaim();
         var gp=giftProgress(n,target);
-        var inCycle=available>0?gp.denom:gp.inCycle;
+        var inCycle=gp.inCycle;
         var denom=gp.denom;
+        if(unused){denom=giftMilestone(Math.max(1,claimed),target);inCycle=denom;}
+        else if(available>0){denom=giftMilestone(claimed+1,target);inCycle=denom;}
         var pct=Math.round(inCycle/denom*100);
-        giftHtml='<div class="cng-gift"><div class="cng-gift-head"><span>🎁 '+esc(giftName)+'</span><span class="cng-gift-count">'+inCycle+' / '+target+'</span></div>'
+        giftHtml='<div class="cng-gift"><div class="cng-gift-head"><span>🎁 '+esc(giftName)+'</span><span class="cng-gift-count">'+inCycle+' / '+denom+'</span></div>'
           +'<div class="cng-gift-sub">'+(unused?(ar()?'رمزك جاهز — اعرضه في المتجر لاستلام هديتك.':'Your code is ready — show it at the shop to collect your gift.'):(available>0?(ar()?'مكافأتك جاهزة! اضغط للمطالبة برمزك.':'Your reward is ready! Tap to claim your code.'):(ar()?('بقي '+(denom-inCycle)+' طلب للحصول على الهدية'+(gp.nextAr?' ('+gp.nextAr+')':'')):((denom-inCycle)+' more orders to your gift'+(gp.next?' ('+gp.next+')':'')))))+'</div>'
           +'<div class="cng-gift-bar"><div class="cng-gift-fill" style="width:'+pct+'%"></div></div>'
           +(unused?'<div class="cng-gift-code">'+esc(unused.code)+'</div>'

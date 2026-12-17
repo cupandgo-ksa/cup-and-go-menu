@@ -56,7 +56,11 @@
 /* Cache bumped v123-member-gift -> v124-customer-autocancel
    (2026-12-17, customer phone cancels its own still-new order at
    15 minutes when the shop is offline; Rules 20 CAS vs Accept). */
-const CNG_SW_CACHE = 'cng-shell-v134-badge-gift';
+/* Cache bumped v134-badge-gift -> v135-gift-progress (2026-12-17,
+   gift count before Premium shows the next badge target, e.g. 0/5
+   Silver, 10/15 Gold, 20/30 Premium; the after-Premium repeat
+   target, e.g. 5/10, starts only after Premium). */
+const CNG_SW_CACHE = 'cng-shell-v135-gift-progress';
 const CNG_IMG_CACHE = 'cng-img-v21n';
 const CNG_SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './icon-512-maskable.png', './cag-logo-circle.png', './cag-badge-circle.png', './assistant-character.png'];
 const CNG_STATIC = ['manifest.json', 'icon-192.png', 'icon-512.png', 'icon-512-maskable.png', 'assistant-character.png'];
