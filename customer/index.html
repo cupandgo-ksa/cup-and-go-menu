@@ -11966,11 +11966,18 @@ body.cng-hidden *,body.cng-hidden *::before,body.cng-hidden *::after{animation-p
       st.style.setProperty('display',explain||!_t?'none':'','important');}
   }
   window.cngRenderCheckoutLocation=renderCheckoutLoc;
-  /* After GPS saves a new location, close Change and show the row. */
-  var origRenderSaved=window.cngRenderSavedLocation;
-  if(typeof origRenderSaved==='function'&&!window.__cngPremiumSavedWrap){
+  /* v136: compact Account row is AUTHORITATIVE. The legacy renderer
+     (big frame, long address, Change/Remove) must never paint again:
+     applyTranslations/language switch and GPS save all call
+     window.cngRenderSavedLocation, so point it at the compact row
+     only — never call the legacy renderer. */
+  if(!window.__cngPremiumSavedWrap){
     window.__cngPremiumSavedWrap=1;
-    window.cngRenderSavedLocation=function(){var r=origRenderSaved.apply(this,arguments);changeOpen=false;renderCheckoutLoc();return r;};
+    window.cngRenderSavedLocation=function(){
+      changeOpen=false;acctChangeOpen=false;
+      var b=document.getElementById('cngSavedLocBody');if(b)b.dataset.cngSig='';
+      renderAccountLoc();renderCheckoutLoc();
+    };
   }
   /* Account delivery location: same compact saved row as Checkout,
      Change reveals live location only. No Remove, no long text. */
@@ -11982,7 +11989,13 @@ body.cng-hidden *,body.cng-hidden *::before,body.cng-hidden *::after{animation-p
     var body=document.getElementById('cngSavedLocBody');if(!body)return;
     var sv=savedLoc();
     var sig=(sv?(sv.lat+','+sv.lng+'|'+(sv.address||'')):'none')+'|'+(ar()?'ar':'en')+'|'+(acctChangeOpen?'1':'0');
-    if(body.dataset.cngSig===sig)return;body.dataset.cngSig=sig;
+    if(body.dataset.cngSig===sig){
+      /* Self-heal: if anything else painted over the compact row
+         (legacy frame), repaint — unless GPS locating is showing. */
+      if(body.querySelector('.cng-saved-row,.cng-live-loc-btn'))return;
+      if(/Locating|جاري تحديد/.test(body.textContent||''))return;
+    }
+    body.dataset.cngSig=sig;
     if(!sv){
       body.innerHTML='<button type="button" class="cng-live-loc-btn" id="cngAcctLiveBtn">◎ '+(ar()?'استخدم موقعي الحالي':'Use live location')+'</button>';
     }else{
@@ -12002,7 +12015,7 @@ body.cng-hidden *,body.cng-hidden *::before,body.cng-hidden *::after{animation-p
   renderCheckoutLoc();renderAccountLoc();loadMember();
   [400,1200,2500,5000].forEach(function(ms){setTimeout(function(){renderCheckoutLoc();renderAccountLoc();},ms);});
   setInterval(function(){renderCheckoutLoc();renderAccountLoc();},3000);
-  try{new MutationObserver(function(){renderMember();renderCheckoutLoc();})
+  try{new MutationObserver(function(){renderMember();renderCheckoutLoc();var b=document.getElementById('cngSavedLocBody');if(b)b.dataset.cngSig='';renderAccountLoc();})
     .observe(document.documentElement,{attributes:true,attributeFilter:['lang','dir']});}catch(e){}
   try{var aboutBtn=document.querySelector('.bottom-nav .nav-item[data-tab="about"]');
     if(aboutBtn)aboutBtn.addEventListener('click',function(){setTimeout(loadMember,80);});
