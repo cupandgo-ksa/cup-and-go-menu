@@ -11412,6 +11412,105 @@ body.cng-hidden *,body.cng-hidden *::before,body.cng-hidden *::after{animation-p
   }catch(e){}
 })();
 </script>
+
+<style id="cng-carthead-v121">
+/* Mohammed 2026-12-17 approved sample: Cart + Checkout header like the
+   History page (round back button at the side, title + small line,
+   items pill opposite), totals in ONE aligned card (Subtotal /
+   Delivery rows, divider, TOTAL big — amounts in one straight
+   column), and every round back button's chevron truly centred
+   (History / Favourites / Cart). */
+.cng-subpage-head{align-items:center!important}
+.cng-subpage-back{padding:0!important;line-height:1!important;align-self:center!important}
+.cng-subpage-back svg{width:18px;height:18px;display:block}
+#cngBackToCart{display:none!important}
+.cng-cart-head{display:flex;align-items:center;gap:10px;margin:2px 0 12px}
+.cng-cart-head-copy{flex:1;min-width:0}
+#tab-cart .cng-cart-head h3{margin:0!important;padding:0!important;border:0!important;text-align:start!important;font-size:20px!important;line-height:1.15!important;color:#5e1224!important}
+.cng-cart-head-copy small{display:block;color:#7d8595;font-size:11.5px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cng-cart-head-pill{flex:0 0 auto;background:#fdf3e0;border:1px solid rgba(201,162,75,.45);color:#a5761a;font-size:11px;font-weight:900;border-radius:999px;padding:6px 11px;white-space:nowrap}
+.cng-totals-card{margin:10px 0 12px;border:1px solid rgba(232,179,47,.34);border-radius:18px;background:linear-gradient(145deg,rgba(255,255,255,.72),rgba(255,255,255,.55));-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:0 9px 24px rgba(97,65,11,.09);overflow:hidden}
+.cng-totals-card .cng-offer-breakdown{margin:0!important;padding:13px 16px 3px!important;border:0!important;border-radius:0!important;background:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;font-size:13px!important}
+.cng-totals-card .cng-offer-breakdown:empty{display:none!important}
+.cng-totals-card .cng-offer-breakdown div{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:12px!important;padding:3px 0!important}
+.cng-totals-card .cng-offer-breakdown span{color:#6b7280}
+.cng-totals-card .cng-offer-breakdown b{white-space:nowrap!important;color:#3d1520;font-variant-numeric:tabular-nums;text-align:end}
+.cng-totals-card .cng-offer-breakdown div.tot{display:none!important}
+.cng-totals-card .cart-total-summary{margin:6px 0 0!important;padding:12px 16px 14px!important;border:0!important;border-top:1px dashed rgba(120,51,68,.30)!important;border-radius:0!important;background:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;box-shadow:none!important}
+.cng-totals-card .cart-total-summary strong{font-variant-numeric:tabular-nums;text-align:end}
+</style>
+<script id="cng-carthead-v121-js">
+(function(){
+  function ar(){try{return !!isArabic;}catch(e){return document.documentElement.lang==='ar';}}
+  var CHEV='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg>';
+  /* Centre every round back chevron (History / Favourites / Cart):
+     an SVG sits dead-centre where the text glyph never did. */
+  function centreBacks(){
+    document.querySelectorAll('.cng-subpage-back').forEach(function(b){
+      if(!b.querySelector('svg'))b.innerHTML=CHEV;
+    });
+  }
+  centreBacks();
+
+  var tab=document.getElementById('tab-cart');
+  var title=document.getElementById('lblYourOrder');
+  var list=document.getElementById('checkoutList');
+  if(tab&&title&&list&&!document.getElementById('cngCartHead')){
+    var head=document.createElement('div');
+    head.className='cng-cart-head';head.id='cngCartHead';
+    head.innerHTML='<button type="button" class="cng-subpage-back" aria-label="Back" onclick="cngCartHeadBack()">'+CHEV+'</button>'
+      +'<div class="cng-cart-head-copy"></div>'
+      +'<span class="cng-cart-head-pill" id="cngCartHeadPill"></span>';
+    list.parentNode.insertBefore(head,list);
+    var copy=head.querySelector('.cng-cart-head-copy');
+    copy.appendChild(title);
+    var sub=document.createElement('small');sub.id='cngCartHeadSub';
+    copy.appendChild(sub);
+  }
+  window.cngCartHeadBack=function(){
+    if(tab&&tab.getAttribute('data-cng-step')==='checkout'){
+      if(window.cngCheckoutBusy)return;
+      if(typeof window.cngSetCartStep==='function')window.cngSetCartStep('cart');
+      return;
+    }
+    var home=document.querySelector('.bottom-nav .nav-item[data-tab="home"]');
+    try{window.switchTab('home',home);}catch(e){}
+  };
+  function syncHead(){
+    var pill=document.getElementById('cngCartHeadPill');
+    var sub=document.getElementById('cngCartHeadSub');
+    if(!pill||!sub)return;
+    var itemsEl=document.getElementById('cartTotalItems');
+    var items=itemsEl?itemsEl.textContent.trim():'';
+    var qty=parseInt(items,10)||0;
+    var checkout=tab&&tab.getAttribute('data-cng-step')==='checkout';
+    pill.textContent=items;
+    pill.style.display=qty>0?'':'none';
+    if(qty<=0)sub.textContent=ar()?'سلتك فارغة':'Your cart is empty';
+    else if(checkout)sub.textContent=ar()?'أوشكت على الانتهاء':'Almost done';
+    else sub.textContent=items+(ar()?' · جاهز لإتمام الطلب':' · ready to checkout');
+  }
+  /* Totals: breakdown rows + TOTAL in one aligned card, in both the
+     Cart step and the Checkout step (below payment there). */
+  var total=document.getElementById('cartTotalSummary');
+  var breakdown=document.getElementById('cngOfferBreakdown');
+  if(total&&breakdown&&total.parentNode&&!document.getElementById('cngTotalsCard')){
+    var card=document.createElement('div');
+    card.className='cng-totals-card';card.id='cngTotalsCard';
+    total.parentNode.insertBefore(card,total);
+    card.appendChild(breakdown);
+    card.appendChild(total);
+  }
+  syncHead();
+  try{
+    var itemsEl=document.getElementById('cartTotalItems');
+    if(itemsEl)new MutationObserver(syncHead).observe(itemsEl,{childList:true,characterData:true,subtree:true});
+    if(tab)new MutationObserver(syncHead).observe(tab,{attributes:true,attributeFilter:['data-cng-step']});
+    new MutationObserver(function(){centreBacks();syncHead();})
+      .observe(document.documentElement,{attributes:true,attributeFilter:['lang','dir']});
+  }catch(e){}
+})();
+</script>
 </body>
 </html>
 
