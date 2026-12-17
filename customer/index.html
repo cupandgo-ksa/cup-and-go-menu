@@ -33,13 +33,17 @@ var _freshLaunch=_nav?(_nav!=='reload'&&_nav!=='back_forward'):!_seen;
 window.__cngFreshLaunch=_freshLaunch;
 /* Mohammed 2026-12-18: on an actual refresh the intro is the loading cover
    while the same page restores underneath; resume/fresh rules unchanged. */
+/* v145 one-time: a search cleared before this fix could resurrect from
+   the resume copy on every refresh. Drop that stale saved search once;
+   searches typed after this update save and clear normally. */
+try{if(!localStorage.getItem('cng_search_clear_fix_v145')){sessionStorage.setItem('cng_last_search','');localStorage.removeItem('cng_resume_cng_last_search');localStorage.setItem('cng_search_clear_fix_v145','1');}}catch(e){}
 window.__cngRefresh=(_nav==='reload');
 if(window.__cngRefresh)document.documentElement.classList.add('cng-refresh');
 if(_seen||_resume||_nav==='reload'||_nav==='back_forward'){
   document.documentElement.classList.add('cng-returning');window.__cngReturning=true;
   try{['cng_last_tab','cng_last_category','cng_last_menu_filter','cng_last_search','cng_scroll_y'].forEach(function(k){
     if(_freshLaunch&&(k==='cng_last_tab'||k==='cng_scroll_y'))return;
-    if(!sessionStorage.getItem(k)){var v=localStorage.getItem('cng_resume_'+k);if(v)sessionStorage.setItem(k,v);}
+    if(sessionStorage.getItem(k)===null){var v=localStorage.getItem('cng_resume_'+k);if(v)sessionStorage.setItem(k,v);}
   });}catch(e){}
 }
 if(_freshLaunch){
@@ -49,7 +53,7 @@ if(_freshLaunch){
 try{sessionStorage.setItem('cng_visited','1');localStorage.setItem('cng_last_alive',String(Date.now()));}catch(e){}
 try{var _beat=function(){try{localStorage.setItem('cng_last_alive',String(Date.now()));
   ['cng_last_tab','cng_last_category','cng_last_menu_filter','cng_last_search','cng_scroll_y'].forEach(function(k){
-    var v=sessionStorage.getItem(k);if(v)localStorage.setItem('cng_resume_'+k,v);});}catch(e){}};
+    var v=sessionStorage.getItem(k);if(v)localStorage.setItem('cng_resume_'+k,v);else if(v==='')localStorage.removeItem('cng_resume_'+k);});}catch(e){}};
   setInterval(_beat,5000);
   document.addEventListener('visibilitychange',function(){_beat();});
   window.addEventListener('pagehide',_beat);}catch(e){}
@@ -2323,6 +2327,7 @@ const db={ref:cngCustomerRef};
         }
         window.clearCustomerSearch=function(){
             const input=document.getElementById('searchInput'); if(!input) return; input.value='';
+            try{sessionStorage.setItem('cng_last_search','');localStorage.removeItem('cng_resume_cng_last_search');}catch(e){}
             const clearBtn=document.getElementById('searchClearBtn'); if(clearBtn) clearBtn.classList.remove('show');
             const homeBtn=document.querySelector('.bottom-nav .nav-item[data-tab="home"]'); switchTab('home',homeBtn); input.focus();
         }
@@ -5511,7 +5516,7 @@ window.cngPickFlavour=function(key,btn){
 </div>`);
       var _si=document.getElementById('cngMenuSearch');
       try{ if(_si&&document.documentElement.classList.contains('cng-returning')) _si.value=sessionStorage.getItem('cng_last_search')||''; }catch(e){}
-      _si?.addEventListener('input',()=>{try{sessionStorage.setItem('cng_last_search',_si.value||'');}catch(e){}renderMenu();});
+      _si?.addEventListener('input',()=>{try{sessionStorage.setItem('cng_last_search',_si.value||'');if(_si.value)localStorage.setItem('cng_resume_cng_last_search',_si.value);else localStorage.removeItem('cng_resume_cng_last_search');}catch(e){}renderMenu();});
     }
     if(!document.getElementById('cngProductDetailsModal')){
       document.body.insertAdjacentHTML('beforeend',`<div class="modal notranslate" id="cngProductDetailsModal" translate="no" onclick="closeModalOverlay(event,'cngProductDetailsModal')"><div class="modal-box cng-product-details-box" onclick="event.stopPropagation()"><button class="cng-feature-close" onclick="closeModal('cngProductDetailsModal')">✕</button><div class="cng-product-details-image" id="cngDetailImage"></div><div class="cng-product-details-body"><h2 id="cngDetailName"></h2><p id="cngDetailDesc"></p><div class="cng-detail-meta" id="cngDetailMeta"></div><div id="cngDetailReviews"></div><div class="cng-flavour-box" id="cngFlavourBox" hidden></div><div class="cng-size-box" id="cngSizeBox" hidden></div><div class="cng-picktwo-box" id="cngPickTwoBox" hidden></div><div class="cng-detail-actions"><button class="cng-detail-fav" id="cngDetailFav" onclick="cngToggleFavourite(detailProductId)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="cng-ico" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg></button><button class="cng-detail-add" id="cngDetailAdd" onclick="cngAddDetailProduct()"></button></div></div></div></div>`);
@@ -5575,7 +5580,7 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
     try{renderHomeRecs();}catch(e){}
   }
   window.cngSetMenuFilter=function(filter,btn){menuFilter=filter;try{sessionStorage.setItem('cng_last_menu_filter',filter);}catch(e){}document.querySelectorAll('.cng-menu-filter').forEach(b=>b.classList.toggle('active',b===btn));enhancedRenderMenu();};
-  window.cngClearMenuSearch=function(){const i=document.getElementById('cngMenuSearch');if(i)i.value='';try{sessionStorage.setItem('cng_last_search','');}catch(e){}enhancedRenderMenu();};
+  window.cngClearMenuSearch=function(){const i=document.getElementById('cngMenuSearch');if(i)i.value='';try{sessionStorage.setItem('cng_last_search','');localStorage.removeItem('cng_resume_cng_last_search');}catch(e){}enhancedRenderMenu();};
   window.cngToggleFavourite=function(encodedId,event){event?.stopPropagation();let id='';try{id=decodeURIComponent(String(encodedId))}catch(e){id=String(encodedId)}if(favourites.has(id))favourites.delete(id);else favourites.add(id);saveFavourites();enhancedRenderMenu();if(detailProductId===id)updateDetailFavourite();};
   function updateDetailFavourite(){const b=document.getElementById('cngDetailFav');if(b){b.innerHTML=cngIcon('heart');b.classList.toggle('active',favourites.has(detailProductId));}}
   window.cngOpenProductDetails=function(encodedId){
