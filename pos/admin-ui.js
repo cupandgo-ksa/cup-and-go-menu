@@ -4413,7 +4413,8 @@
         })();
       }
       function saveDaily() {
-        var date = dateEl.value || OR.todayRiyadh();
+        var date = ownerRenderedDate || dateEl.value || OR.todayRiyadh();
+        if (OR.validDate(date)) dateEl.value = date;
         if (!OR.validDate(date)) {
           msg(ooT('Select Date first!', 'اختر التاريخ أولاً!'), 'err');
           return null;
@@ -4450,6 +4451,15 @@
         saveDaily();
       };
       resendOwnerPending();
+      function selectedOwnerDate() {
+        /* The rendered/selected day is authoritative (live
+           2026-12-17: Admin had Dec 16 selected but Download
+           complained about empty Dec 17). Never fall back to
+           today when a saved day is selected. */
+        var d = ownerRenderedDate || dateEl.value || OR.todayRiyadh();
+        if (OR.validDate(d)) dateEl.value = d;
+        return d;
+      }
       function dailyRow() {
         /* Copy / Download PDF (cashier): typed figures save first
            so Copy/PDF always match the saved+synced report — but
@@ -4457,12 +4467,13 @@
            Clean form with a saved row copies that row as-is.
            Admin view-only copies the saved row; no saved row =
            nothing to copy. Returns null = do not proceed. */
-        if (!OR.validDate(dateEl.value)) {
+        var selDate = selectedOwnerDate();
+        if (!OR.validDate(selDate)) {
           msg(ooT('Select Date first!', 'اختر التاريخ أولاً!'), 'err');
           return null;
         }
         var row = ownerRows().find(function (r) {
-          return r.date === dateEl.value;
+          return r.date === selDate;
         });
         if (!admin) {
           if (row && !ownerDirty()) return row;
@@ -4470,7 +4481,7 @@
         }
         if (!row) {
           msg(ooT('No saved report for ', 'لا تقرير محفوظ لـ ') +
-            dateEl.value, 'err');
+            selDate, 'err');
           return null;
         }
         return row;
@@ -4486,17 +4497,78 @@
         if (row) copyText(OR.dailyText(row),
           ooT('Report copied!', 'تم نسخ التقرير!'));
       };
+      function downloadOwnerPdf(rows, period, monthly) {
+        var bytes = OR.pdfBytes(rows, period, monthly, shopName());
+        if (!bytes || bytes.length < 1000 ||
+            String.fromCharCode.apply(null, bytes.subarray(0, 5)) !== '%PDF-')
+          throw new Error('empty-pdf');
+        var name = (monthly ? 'Owner-Monthly-' : 'Owner-Daily-') +
+          period + '.pdf';
+        live.savePdfFile(name, bytes, false);
+        addAudit('owner-report.pdf',
+          monthly ? { month: period } : { date: period });
+        msg(t('savedPdf') + ': ' + name, 'ok');
+      }
       if (document.getElementById('admOwnerPdf')) document.getElementById('admOwnerPdf').onclick = function () {
-        try {
-          var date = dateEl.value || OR.todayRiyadh();
-          var row = dailyRow(); /* cashier PDF also saves first */
-          if (!row) return;
-          var bytes = OR.pdfBytes([row], date, false, shopName());
-          var name = 'Owner-Daily-' + date + '.pdf';
-          live.savePdfFile(name, bytes, false);
-          addAudit('owner-report.pdf', { date: date });
-          msg(t('savedPdf') + ': ' + name, 'ok');
-        } catch (e) { msg(t('sendFailed'), 'err'); }
+        /* Download asks Daily or Monthly (Mohammed 2026-12-17).
+           Daily = the selected day (not today); Monthly = the
+           selected day's month unless another month is picked.
+           Works for Admin and cashier; cashier typed figures
+           save first so the PDF matches the synced report. */
+        var selDate = selectedOwnerDate();
+        var selMonth = selDate.slice(0, 7);
+        var oldChoice = document.getElementById('admOwnerPdfChoice');
+        if (oldChoice) { oldChoice.remove(); return; }
+        var pdfBtn = document.getElementById('admOwnerPdf');
+        pdfBtn.parentNode.insertAdjacentHTML('afterend',
+          '<div id="admOwnerPdfChoice" style="margin-top:9px;' +
+          'background:#fff;border:1px solid #e8d3d8;border-radius:12px;' +
+          'padding:10px;">' +
+            '<p class="muted">' + ooT(
+              'Daily downloads the selected day. Monthly downloads the whole month.',
+              'اليومي ينزّل اليوم المحدد. الشهري ينزّل الشهر كاملاً.') + '</p>' +
+            '<label>' + ooT('Month', 'الشهر') + '</label>' +
+            '<input type="month" id="admOwnerPdfMonth" value="' + selMonth +
+            '" style="width:100%;margin-bottom:10px;">' +
+            '<div id="admOwnerPdfStatus" role="status" ' +
+            'style="font-size:12px;margin-bottom:10px;"></div>' +
+            '<div class="admBtns">' +
+            '<button class="admBtn primary" id="admOwnerPdfDaily">' +
+            ooT('Daily', 'يومي') + ' · ' + selDate + '</button>' +
+            '<button class="admBtn" id="admOwnerPdfMonthly">' +
+            ooT('Monthly', 'شهري') + '</button></div></div>');
+          function pdfMonth() {
+            return val('admOwnerPdfMonth') || selMonth;
+          }
+          function drawPdfStatus() {
+            var mVal = pdfMonth();
+            var n = OR.monthRows(ownerRows(), mVal).length;
+            document.getElementById('admOwnerPdfStatus').textContent =
+              ooT('Saved days in ', 'الأيام المحفوظة في ') + mVal +
+              ': ' + n;
+          }
+          drawPdfStatus();
+          document.getElementById('admOwnerPdfMonth').onchange = drawPdfStatus;
+          document.getElementById('admOwnerPdfDaily').onclick = function () {
+            try {
+              var row = dailyRow(); /* selected day; cashier saves first */
+              if (!row) return;
+              downloadOwnerPdf([row], row.date, false);
+            } catch (e) { msg(t('sendFailed'), 'err'); }
+          };
+          document.getElementById('admOwnerPdfMonthly').onclick = function () {
+            try {
+              if (!saveFirstIfDirty()) return;
+              var mVal = pdfMonth();
+              var rows = OR.monthRows(ownerRows(), mVal);
+              if (!rows.length) {
+                msg(ooT('No saved reports for ', 'لا تقارير محفوظة لـ ') +
+                  mVal, 'err');
+                return;
+              }
+              downloadOwnerPdf(rows, mVal, true);
+            } catch (e) { msg(t('sendFailed'), 'err'); }
+          };
       };
       /* Monthly button removed on mobile (2026-12-17); handler
          kept guarded so nothing breaks if the button returns. */
