@@ -31,6 +31,10 @@ var _resume=_alive>0&&(Date.now()-_alive)<12*60*60*1000;
    Live app-switch resume does not reload, so it stays exact too. */
 var _freshLaunch=_nav?(_nav!=='reload'&&_nav!=='back_forward'):!_seen;
 window.__cngFreshLaunch=_freshLaunch;
+/* Mohammed 2026-12-18: on an actual refresh the intro is the loading cover
+   while the same page restores underneath; resume/fresh rules unchanged. */
+window.__cngRefresh=(_nav==='reload');
+if(window.__cngRefresh)document.documentElement.classList.add('cng-refresh');
 if(_seen||_resume||_nav==='reload'||_nav==='back_forward'){
   document.documentElement.classList.add('cng-returning');window.__cngReturning=true;
   try{['cng_last_tab','cng_last_category','cng_last_menu_filter','cng_last_search','cng_scroll_y'].forEach(function(k){
@@ -50,7 +54,7 @@ try{var _beat=function(){try{localStorage.setItem('cng_last_alive',String(Date.n
   document.addEventListener('visibilitychange',function(){_beat();});
   window.addEventListener('pagehide',_beat);}catch(e){}
 }catch(e){}</script>
-<style>html.cng-returning #splash-screen{display:none!important}</style>
+<style>html.cng-returning:not(.cng-refresh) #splash-screen{display:none!important}</style>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <!-- Cup And Go SEO START -->
@@ -1027,7 +1031,7 @@ html.lang-ar .bottom-nav .nav-item span:last-child{direction:rtl!important;unico
          wait) so the customer never sees the half-loaded page. Fresh visits keep
          the 3.2s minimum. No welcome promo / customer popup on refresh. */
       var returning=document.documentElement.classList.contains('cng-returning');
-      var wait=returning?0:Math.max(0,3200-elapsed); /* resume/returning: no intro replay */
+      var wait=window.__cngRefresh?Math.max(0,900-elapsed):(returning?0:Math.max(0,3200-elapsed)); /* refresh: intro cover min 900ms until ready; resume: no replay */
       setTimeout(function(){
         if(window.__cngIntroHidden) return;
         window.__cngIntroHidden=true;
@@ -11248,7 +11252,7 @@ body.cng-hidden *,body.cng-hidden *::before,body.cng-hidden *::after{animation-p
     document.body.classList.remove('cng-modal-open');
     document.documentElement.classList.remove('cng-modal-open');
    }
-   if(window.__cngReturning){
+   if(window.__cngReturning&&!window.__cngRefresh){
     var s=document.getElementById('splash-screen');
     if(s&&s.style.display!=='none'&&!s.classList.contains('hide')){s.classList.add('hide');s.style.display='none';}
    }
