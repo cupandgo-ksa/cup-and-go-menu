@@ -11844,6 +11844,9 @@ body.cng-hidden *,body.cng-hidden *::before,body.cng-hidden *::after{animation-p
     (orders||[]).forEach(function(o){
       if(!o)return;var k=String(o.id||o.timestamp||'');if(!k||seen[k])return;seen[k]=1;
       var st=String(o.status||'').toLowerCase();
+      /* Badge/gift count: ONLY delivered/collected (completed) orders.
+         Cancelled/rejected never count, even if an old received flag remains. */
+      if(st==='cancelled'||st==='canceled'||st==='rejected')return;
       if(st==='completed'||st==='delivered'||st==='collected'||o.receivedByCustomer)count++;
     });
     return count;

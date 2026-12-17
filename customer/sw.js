@@ -63,7 +63,10 @@
    gift count before Premium shows the next badge target, e.g. 0/5
    Silver, 10/15 Gold, 20/30 Premium; the after-Premium repeat
    target, e.g. 5/10, starts only after Premium). */
-const CNG_SW_CACHE = 'cng-shell-v138-member-range';
+/* Cache bumped v138-member-range -> v139-badge-count (2026-12-17,
+   member badge/gift counts only delivered/collected completed orders;
+   cancelled/rejected never count). */
+const CNG_SW_CACHE = 'cng-shell-v139-badge-count';
 const CNG_IMG_CACHE = 'cng-img-v21n';
 const CNG_SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './icon-512-maskable.png', './cag-logo-circle.png', './cag-badge-circle.png', './assistant-character.png'];
 const CNG_STATIC = ['manifest.json', 'icon-192.png', 'icon-512.png', 'icon-512-maskable.png', 'assistant-character.png'];
