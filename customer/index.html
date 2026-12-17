@@ -3395,11 +3395,14 @@ var diff = targetTime - Date.now();
                    already open in the popup always updates in place, so a
                    delivery finishing while the on-the-way popup is open can
                    never keep showing the old text. */
-                /* Mohammed 2026-12-16: extra-time is NOT a popup any
-                   more — it shows as text inside the tracking box. */
-                held.filter(o => cngOrderBelongsToThisCustomer(o,myPhone))
-                    .sort((a,b)=>Number(b.timestamp||b.id||0)-Number(a.timestamp||a.id||0))
-                    .some(o => triggerStatusPopup(o));
+                /* Mohammed 2026-12-18: extra time DOES pop up (pickup
+                   and delivery) so the customer notices the new time;
+                   it also stays as text inside the tracking box. A
+                   ready/received popup outranks it in the same snapshot. */
+                var _mine=held.filter(o => cngOrderBelongsToThisCustomer(o,myPhone))
+                    .sort((a,b)=>Number(b.timestamp||b.id||0)-Number(a.timestamp||a.id||0));
+                if(!_mine.some(o => triggerStatusPopup(o)))
+                    _mine.some(o => triggerExtraTimePopup(o));
                 held.filter(o => cngOrderBelongsToThisCustomer(o,myPhone) && String(o.status||'').toLowerCase() === 'cancelled').forEach(o => triggerRejectNotification(o));
             });
         }
@@ -3538,6 +3541,14 @@ var diff = targetTime - Date.now();
               collected:{en:['Order Received','You collected your order. Thank you!','Order #'+id+' was collected. Thank you!'],
                          ar:['تم الاستلام','استلمت طلبك. شكراً لك!','تم استلام طلبك #'+id+'. شكراً لك!']}
             };
+            if(kind==='extraTime'){
+              var _x=Math.max(0,Math.min(60,Math.floor(Number(o.extraMinutes)||0)));
+              var _base=15;try{_base=Math.max(1,parseInt(adminWaitTimeMin)||15);}catch(e){}
+              var _tot=_base+_x, _pick=String(o.fulfillment||'').toLowerCase()==='pickup';
+              return isArabic
+                ?['نحتاج وقتاً إضافياً قليلاً ⏰','عذراً، لدينا طلبات كثيرة الآن. أضفنا '+_x+' دقيقة — '+(_pick?('سيكون طلبك جاهزاً للاستلام خلال حوالي '+_tot+' دقيقة.'):('سيصل طلبك خلال حوالي '+_tot+' دقيقة.'))+' شكراً لصبرك ❤️','تم تحديث وقت طلبك #'+id+' — حوالي '+_tot+' دقيقة.']
+                :['A little more time ⏰','Sorry, we have many orders now. We added '+_x+' minutes — '+(_pick?('your order will be ready to collect in about '+_tot+' minutes.'):('your order will arrive in about '+_tot+' minutes.'))+' Thank you for your patience ❤️','Your order #'+id+' time was updated — about '+_tot+' minutes.'];
+            }
             return (T[kind]||T.deliveryReady)[isArabic?'ar':'en'];
         }
         function cngRenderStatusPopup(o,kind){
@@ -3634,6 +3645,35 @@ var diff = targetTime - Date.now();
             return true;
         }
         window.cngTriggerStatusPopup=triggerStatusPopup;
+        /* Extra-time popup (Mohammed 2026-12-18): shop adds minutes ->
+           customer popup + bell notification, pickup AND delivery.
+           Once per order per extra value; adding more minutes again
+           pops again with the new total. */
+        function triggerExtraTimePopup(o){
+            if(!o||o.id==null)return false;
+            var extra=Math.max(0,Math.min(60,Math.floor(Number(o.extraMinutes)||0)));
+            if(extra<=0)return false;
+            var st=String(o.status||'new').toLowerCase();
+            if(['completed','cancelled','canceled','rejected','ready'].indexOf(st)!==-1)return false;
+            if(o.receivedByCustomer||o.sentToDriver)return false;
+            var ts=Number(o.timestamp||o.id||0);
+            if(!ts||Date.now()-ts>2*3600*1000)return false;
+            var key=String(o.id)+':'+extra, list=[];
+            try{list=JSON.parse(localStorage.getItem('cng_extra_notified')||'[]');if(!Array.isArray(list))list=[];}catch(e){list=[];}
+            var open=window.__cngStatusPopup, pop=document.getElementById('readyPopup');
+            var openSame=!!(open&&pop&&pop.classList.contains('show')&&String(open.orderId)===String(o.id)&&open.kind==='extraTime');
+            if(openSame){open.order=o;return true;}
+            if(list.includes(key))return false;
+            list.push(key);
+            try{localStorage.setItem('cng_extra_notified',JSON.stringify(list.slice(-60)));}catch(e){}
+            window.__cngStatusPopup={orderId:o.id,kind:'extraTime',order:o};
+            var txt=cngRenderStatusPopup(o,'extraTime');
+            if(pop)pop.classList.add('show');
+            playBeep();addNotification(txt[2]);
+            try{fetchOrderHistory();}catch(e){}
+            return true;
+        }
+        window.cngTriggerExtraTimePopup=triggerExtraTimePopup;
         function closeReadyPopup(){
             var pop=document.getElementById('readyPopup');
             if(pop)pop.classList.remove('show');
