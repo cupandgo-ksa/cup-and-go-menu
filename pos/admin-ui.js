@@ -3571,12 +3571,9 @@
         '<div id="dcGiftList" style="max-height:340px;overflow-y:auto;' +
         'margin:8px 0"><p class="muted">' +
         ooT('Loading menu…', 'جارٍ تحميل القائمة…') + '</p></div>' +
-        field(ooT('Gift item (English)', 'صنف الهدية (إنجليزي)'),
-          'dcGiftEn', mg.giftEn) +
-        field(ooT('Gift item (Arabic)', 'صنف الهدية (عربي)'),
-          'dcGiftAr', mg.giftAr) +
-        field(ooT('Gift photo link', 'رابط صورة الهدية'),
-          'dcGiftImg', mg.giftImg, 'url') +
+        '<input type="hidden" id="dcGiftEn" value="' + esc(mg.giftEn) + '">' +
+        '<input type="hidden" id="dcGiftAr" value="' + esc(mg.giftAr) + '">' +
+        '<input type="hidden" id="dcGiftImg" value="' + esc(mg.giftImg) + '">' +
         dcSaveBtn();
       var products = dcGiftProducts;
       function preview() {
@@ -3661,6 +3658,12 @@
           ooT('Loading menu…', 'جارٍ تحميل القائمة…') + '</p>';
         dcEnsure().then(function () {
           return live.transport._get('products');
+        }).catch(function () {
+          return fetch('https://cup-and-go-pos-e0ad1-default-rtdb.firebaseio.com/products.json',
+            { cache: 'no-store' }).then(function (r) {
+              if (!r.ok) throw new Error('http ' + r.status);
+              return r.json();
+            });
         }).then(function (raw) {
           var arr = Array.isArray(raw) ? raw
             : (raw && typeof raw === 'object'
@@ -3679,8 +3682,8 @@
           var l = document.getElementById('dcGiftList');
           if (!l) return;
           l.innerHTML = '<p class="muted">' + ooT(
-            'Menu items could not load — check internet, or type the gift below.',
-            'تعذر تحميل أصناف القائمة — تحقق من الإنترنت أو اكتب الهدية بالأسفل.') +
+            'Menu items could not load — check internet and retry.',
+            'تعذر تحميل أصناف القائمة — تحقق من الإنترنت وحاول مجدداً.') +
             '</p><div class="admBtns one"><button type="button" ' +
             'class="admBtn" id="dcGiftRetry">' +
             ooT('Retry', 'إعادة المحاولة') + '</button></div>';
