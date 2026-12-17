@@ -11861,6 +11861,83 @@ body.cng-hidden *,body.cng-hidden *::before,body.cng-hidden *::after{animation-p
   setInterval(function(){try{renderMember();}catch(e){}},60000);
 })();
 </script>
+
+<style id="cng-seg-slide-v130">
+/* v130: smooth sliding selection (Cash/Card + Home/Pickup), same spring
+   as the bottom-nav indicator. Transform/opacity only — no blur, no
+   layout animation — so iPhone Safari stays light. */
+.cng-payment-options{position:relative!important}
+#coFulfillmentChoice{position:relative!important}
+.cng-seg-thumb{position:absolute;top:0;left:0;height:100%;border-radius:15px;pointer-events:none;z-index:0;opacity:0;
+  transition:transform .38s cubic-bezier(.34,1.4,.64,1),opacity .25s ease}
+.cng-seg-thumb.cng-seg-on{opacity:1}
+.cng-seg-thumb.cng-seg-noanim{transition:none!important}
+.cng-seg-thumb-pay{background:#fff4e8;border:1.5px solid #ff941f;box-shadow:0 0 0 3px rgba(255,148,31,.10);box-sizing:border-box}
+.cng-seg-thumb-ful{background:#783344;border-radius:12px}
+.cng-payment-options .cng-pay-option{position:relative;z-index:1}
+.cng-payment-options .cng-pay-box{transition:color .25s ease,border-color .25s ease!important}
+.cng-payment-options input:checked + .cng-pay-box{background:transparent!important;border-color:transparent!important;box-shadow:none!important}
+#coFulfillmentChoice button{position:relative;z-index:1;background:transparent!important;transition:color .25s ease!important}
+@media (prefers-reduced-motion: reduce){.cng-seg-thumb{transition:none!important}}
+</style>
+<script id="cng-seg-slide-v130-js">
+(function(){
+  function makeThumb(container,cls){
+    if(!container)return null;
+    var t=document.createElement('span');
+    t.className='cng-seg-thumb '+cls;t.setAttribute('aria-hidden','true');
+    container.insertBefore(t,container.firstChild);
+    return t;
+  }
+  function place(thumb,container,target,animate){
+    if(!thumb||!container)return;
+    if(!target||!target.offsetWidth){thumb.classList.remove('cng-seg-on');return;}
+    if(!animate)thumb.classList.add('cng-seg-noanim');
+    thumb.style.width=target.offsetWidth+'px';
+    thumb.style.transform='translateX('+target.offsetLeft+'px)';
+    thumb.classList.add('cng-seg-on');
+    if(!animate){void thumb.offsetWidth;thumb.classList.remove('cng-seg-noanim');}
+  }
+  /* Cash / Card */
+  var payBox=document.querySelector('.cng-payment-options');
+  var payThumb=makeThumb(payBox,'cng-seg-thumb-pay');
+  function syncPay(animate){
+    var checked=payBox?payBox.querySelector('input[name="checkoutPaymentMethod"]:checked'):null;
+    place(payThumb,payBox,checked?checked.closest('.cng-pay-option'):null,animate);
+  }
+  if(payBox){
+    payBox.querySelectorAll('input[name="checkoutPaymentMethod"]').forEach(function(r){
+      r.addEventListener('change',function(){syncPay(true);});
+    });
+  }
+  /* Home delivery / Pickup */
+  var fulBox=document.getElementById('coFulfillmentChoice');
+  var fulThumb=makeThumb(fulBox,'cng-seg-thumb-ful');
+  function syncFul(animate){
+    var pick=window.cngFulfillmentChoice==='pickup';
+    place(fulThumb,fulBox,document.getElementById(pick?'coChoosePickup':'coChooseDelivery'),animate);
+  }
+  if(fulBox){
+    fulBox.querySelectorAll('button').forEach(function(b){
+      b.addEventListener('click',function(){syncFul(true);});
+    });
+    try{new MutationObserver(function(){syncFul(true);}).observe(fulBox,{attributes:true,subtree:true,attributeFilter:['aria-checked']});}catch(e){}
+  }
+  function syncAll(animate){syncPay(animate);syncFul(animate);}
+  syncAll(false);
+  [300,900,2000].forEach(function(ms){setTimeout(function(){syncAll(false);},ms);});
+  window.addEventListener('resize',function(){syncAll(false);});
+  /* Checkout opens hidden first; re-place (no slide) once it is visible. */
+  var lastPay='',lastFul='';
+  setInterval(function(){
+    var c=payBox?payBox.querySelector('input[name="checkoutPaymentMethod"]:checked'):null;
+    var pk=c?c.value+':'+(c.closest('.cng-pay-option')||{}).offsetWidth:'';
+    if(pk!==lastPay){lastPay=pk;syncPay(false);}
+    var fk=String(window.cngFulfillmentChoice||'')+':'+((document.getElementById('coChooseDelivery')||{}).offsetWidth||0);
+    if(fk!==lastFul){lastFul=fk;syncFul(false);}
+  },600);
+})();
+</script>
 </body>
 </html>
 
