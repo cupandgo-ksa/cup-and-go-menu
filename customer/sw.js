@@ -48,7 +48,9 @@
 /* Cache bumped v118-assistant-glassnav -> v119-fresh-home-force (2026-12-17,
    closing the app and reopening lands on Home, never back in Account;
    in-session refresh/app-switch resume unchanged). */
-const CNG_SW_CACHE = 'cng-shell-v119-fresh-home-force';
+/* Cache bumped v119-fresh-home-force -> v120-account4 (2026-12-17,
+   Account 4 boxes one row, WhatsApp Help popup, History + Favourites pages). */
+const CNG_SW_CACHE = 'cng-shell-v120-account4';
 const CNG_IMG_CACHE = 'cng-img-v21n';
 const CNG_SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './icon-512-maskable.png', './cag-logo-circle.png', './cag-badge-circle.png', './assistant-character.png'];
 const CNG_STATIC = ['manifest.json', 'icon-192.png', 'icon-512.png', 'icon-512-maskable.png', 'assistant-character.png'];
