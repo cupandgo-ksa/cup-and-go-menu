@@ -8057,7 +8057,7 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
     c.style.left=rect.left+'px';c.style.top=rect.top+'px';
     c.style.width=rect.width+'px';c.style.height=rect.height+'px';
     c.style.borderRadius=(Array.isArray(radius)?radius.map(function(v){return v+'px';}).join(' '):radius+'px');
-    document.body.appendChild(c);
+    var host=modal();(host||document.body).appendChild(c); /* v183: clone inside modal, behind sheet */
     return c;
   }
   function morphTo(c,from,to,r0,r1,dur,done,melt,syncStart){
@@ -8493,6 +8493,15 @@ try{var tick=document.querySelector('.ticker-track,.announce-track,.marquee-trac
    and photo morph starts 240ms after sheet, so sheet rises up before
    photo settles (680 vs 240+520=760). Nothing else changed. */
 #cngProductDetailsModal.cng-preview-in .cng-product-details-body{animation-duration:.68s!important}
+</style>
+<style id="cng-photo-behind-sheet-v183">
+/* Mohammed 2026-12-18: photo rises BEHIND the white frame, not over
+   it — sheet z above photo lower overlap. Clone lives inside the
+   modal at z1, sheet body z2, image area transparent so the rising
+   photo shows through the top and tucks under the sheet. */
+.cng-morph-clone{z-index:1!important}
+#cngProductDetailsModal .cng-product-details-body{position:relative!important;z-index:2!important}
+#cngProductDetailsModal .cng-product-details-image{position:relative!important;z-index:0!important;background:transparent!important}
 </style>
 </body>
 </html>
