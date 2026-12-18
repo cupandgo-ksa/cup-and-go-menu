@@ -68,10 +68,14 @@
    cancelled/rejected never count). */
 /* Cache bumped v139-badge-count -> v143-extra-track (2026-12-17,
    checkout cash-note change line: you pay / change back). */
-/* Cache bumped v144-refresh-intro -> v145-search-clear (2026-12-18,
+/* Cache bumped v155-premium-batch -> v156-speed (2026-12-18,
+   Cloudinary product images cache-first in SW like ImgBB: resized
+   w560/w900 URLs are new cache keys, without this every load/tap
+   re-downloaded them; transform-only preview morph in page).
+   Cache bumped v144-refresh-intro -> v145-search-clear (2026-12-18,
    clearing the menu search now stays cleared across refresh; the old
    resume copy no longer resurrects the cleared word). */
-const CNG_SW_CACHE = 'cng-shell-v155-premium-batch';
+const CNG_SW_CACHE = 'cng-shell-v156-speed';
 const CNG_IMG_CACHE = 'cng-img-v21n';
 const CNG_SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './icon-512-maskable.png', './cag-logo-circle.png', './cag-badge-circle.png', './assistant-character.png'];
 const CNG_STATIC = ['manifest.json', 'icon-192.png', 'icon-512.png', 'icon-512-maskable.png', 'assistant-character.png'];
@@ -86,7 +90,7 @@ const CNG_STATIC = ['manifest.json', 'icon-192.png', 'icon-512.png', 'icon-512-m
    URL; freshness checks the stamp header first, then the sidecar, and
    the same 30-day expiry is enforced either way. */
 const CNG_IMG_META_CACHE = 'cng-img-meta-v1';
-const CNG_IMG_MAX_ENTRIES = 120;
+const CNG_IMG_MAX_ENTRIES = 220;
 const CNG_IMG_MAX_AGE_MS = 30 * 24 * 3600 * 1000;
 function cngStamped(res) {
   try {
@@ -189,7 +193,7 @@ self.addEventListener('fetch', function (e) {
   // server for every picture on every load. First load downloads + stores,
   // later loads serve from this cache with NO network request. Only i.ibb.co
   // is touched here — Firebase / wa.me / Cloudinary go through untouched.
-  if (url.hostname === 'i.ibb.co' && req.destination === 'image') {
+  if ((url.hostname === 'i.ibb.co' || url.hostname === 'res.cloudinary.com') && req.destination === 'image') {
     e.respondWith(
       caches.open(CNG_IMG_CACHE).then(function (c) {
         return c.match(req, { ignoreVary: true }).then(function (hit) {

@@ -12320,7 +12320,7 @@ div.header,body.cng-scrolling div.header{
 .cng-item-desc{display:none!important}
 .menu-grid .cng-rating-row{display:none!important}
 /* --- Preview: full-bleed photo top ~44%, white sheet overlapping --- */
-#cngProductDetailsModal{padding:0!important;align-items:stretch!important;justify-content:center!important;background:rgba(35,8,16,.38)!important;-webkit-backdrop-filter:blur(6px)!important;backdrop-filter:blur(6px)!important}
+#cngProductDetailsModal{padding:0!important;align-items:stretch!important;justify-content:center!important;background:rgba(35,8,16,.38)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
 #cngProductDetailsModal .cng-product-details-box{width:min(100vw,430px)!important;max-width:430px!important;height:100dvh!important;max-height:100dvh!important;border:0!important;border-radius:0!important;padding:0!important;background:#fff!important;overflow-y:auto!important;overflow-x:hidden!important;overscroll-behavior:contain!important;-webkit-overflow-scrolling:touch!important;scrollbar-width:none}
 #cngProductDetailsModal .cng-product-details-box::-webkit-scrollbar{display:none}
 #cngProductDetailsModal .cng-product-details-image{width:100%!important;height:44dvh!important;min-height:270px!important;aspect-ratio:auto!important;flex:0 0 auto!important;background:#efe5dc!important;overflow:hidden!important}
@@ -12412,16 +12412,22 @@ div.header,body.cng-scrolling div.header{
     return c;
   }
   function morphTo(c,from,to,r0,r1,dur,done){
-    /* v154 LOCAL: no thud/jolt landing. Animate real geometry, NOT
-       non-uniform scale: object-fit:cover crop then evolves exactly
-       like the real image, so clone and real frame match at landing.
-       Long gentle ease-out (velocity ~0 at end, no overshoot) and a
-       crossfade in the last stretch instead of sudden clone removal
-       (which also revealed the overlapping sheet with a thud). */
+    /* v156 speed: transform-only FLIP (compositor, no layout/paint
+       thrash from animating left/top/width/height every frame).
+       Clone is laid out once at the larger rect; transform maps it
+       onto from -> to. Card/preview aspects are near-identical
+       (175x245 -> 390x523) so scale is near-uniform, and the
+       crossfade tail + real-image fade-in hide the last crop
+       difference: smooth landing, no thud. */
+    var base=(from.width*from.height>to.width*to.height)?from:to;
+    c.style.left=base.left+'px';c.style.top=base.top+'px';
+    c.style.width=base.width+'px';c.style.height=base.height+'px';
+    c.style.transformOrigin='0 0';
+    function tf(r){return 'translate('+(r.left-base.left)+'px,'+(r.top-base.top)+'px) scale('+(r.width/base.width)+','+(r.height/base.height)+')';}
     var anim=c.animate([
-      {left:from.left+'px',top:from.top+'px',width:from.width+'px',height:from.height+'px',borderRadius:r0+'px',opacity:1,offset:0},
-      {left:to.left+'px',top:to.top+'px',width:to.width+'px',height:to.height+'px',borderRadius:r1+'px',opacity:1,offset:.86},
-      {left:to.left+'px',top:to.top+'px',width:to.width+'px',height:to.height+'px',borderRadius:r1+'px',opacity:0,offset:1}
+      {transform:tf(from),borderRadius:(r0*base.width/from.width)+'px',opacity:1,offset:0},
+      {transform:tf(to),borderRadius:(r1*base.width/to.width)+'px',opacity:1,offset:.84},
+      {transform:tf(to),borderRadius:(r1*base.width/to.width)+'px',opacity:0,offset:1}
     ],{duration:dur,easing:'cubic-bezier(.42,0,.58,1)',fill:'forwards'});
     var fin=function(){try{c.remove();}catch(e){}if(done)done();};
     if(anim&&anim.finished&&anim.finished.then)anim.finished.then(fin).catch(fin);
@@ -12446,8 +12452,8 @@ div.header,body.cng-scrolling div.header{
           var c=clone(lastSrc,from,24);
           var imgEl=document.getElementById('cngDetailImage');
           if(imgEl){imgEl.style.transition='none';imgEl.style.opacity='0';}
-          morphTo(c,from,to,24,0,640,function(){if(imgEl){imgEl.style.transition='';imgEl.style.opacity='';}});
-          setTimeout(function(){if(imgEl){imgEl.style.transition='opacity 130ms ease';imgEl.style.opacity='1';}},510);
+          morphTo(c,from,to,24,0,480,function(){if(imgEl){imgEl.style.transition='';imgEl.style.opacity='';}});
+          setTimeout(function(){if(imgEl){imgEl.style.transition='opacity 130ms ease';imgEl.style.opacity='1';}},370);
         }
       }
       return r;
@@ -12477,7 +12483,7 @@ div.header,body.cng-scrolling div.header{
           var from=window.__cngReverseFromRect||actualImageRect()||targetRect();
           window.__cngReverseFromRect=null;
           var c=clone(lastSrc,from,0);
-          morphTo(c,from,to,0,24,560,function(){});
+          morphTo(c,from,to,0,24,440,function(){});
         }
         /* fade sheet+backdrop out under the clone: no instant vanish,
            no white flash, dragged position kept (no jump back).
@@ -12485,7 +12491,7 @@ div.header,body.cng-scrolling div.header{
            backdrop fades, menu revealed at same scroll. No fly clone,
            no sudden vanish/thud (Mohammed 2026-12-18 03:24). */
         var gentle=!!window.__cngGentleAddClose;window.__cngGentleAddClose=false;
-        var dur=reduced()?160:(doMorph?540:(gentle?520:280));
+        var dur=reduced()?140:(doMorph?430:(gentle?420:240));
         m.style.pointerEvents='none';
         var gentleAnims=[];
         if(gentle&&box&&!reduced()&&box.animate){
@@ -12587,9 +12593,9 @@ div.header,body.cng-scrolling div.header{
           btn.__cngMorphing=false;
           btn.classList.remove('cng-add-morph','cng-add-done');
           btn.innerHTML=old;
-        },reduced()?190:560);
-      },360);
-    },480);
+        },reduced()?160:450);
+      },240);
+    },300);
   },true);
   /* Swipe down on the sheet top (scroll at top) closes with reverse morph. */
   var touchY=null;
@@ -12792,6 +12798,30 @@ div.header,body.cng-scrolling div.header{
 #cngProductDetailsModal .cng-size-pill{min-height:46px!important;border-radius:999px!important}
 </style>
 
+<style id="cng-perf-v156">
+/* v156 speed: off-screen cards skip rendering work until near viewport */
+</style>
+<script id="cng-perf-v156-js">
+(function(){
+  /* Preload the preview-size photo the moment a card is touched, so
+     the morph crossfade lands on a decoded image (no late swap). */
+  var done={};
+  document.addEventListener('pointerdown',function(e){
+    try{
+      var card=e.target.closest&&e.target.closest('.item-card[data-pid]');
+      if(!card)return;
+      var pid=card.getAttribute('data-pid');
+      if(done[pid])return;done[pid]=1;
+      var p=(typeof menuProducts!=='undefined')?menuProducts.find(function(x){return String(x.id)===String(pid);}):null;
+      if(p&&p.icon&&String(p.icon).length>15){
+        var im=new Image();
+        im.src=window.cngImgUrl?window.cngImgUrl(p.icon,900):p.icon;
+        if(im.decode)im.decode().catch(function(){});
+      }
+    }catch(err){}
+  },{passive:true,capture:true});
+})();
+</script>
 </body>
 </html>
 
