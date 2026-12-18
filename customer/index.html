@@ -137,10 +137,7 @@ try{var _beat=function(){try{localStorage.setItem('cng_last_alive',String(Date.n
     </script>
     <!-- Cup And Go SEO END -->
 
-<!-- Firebase SDKs -->
-    <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-database-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-auth-compat.js"></script>
+<!-- Firebase SDKs moved below (v157 blank-fix): head scripts blocked first paint -> white page on slow/Brave -->
     
     <!-- QR Code Generator -->
     
@@ -150,7 +147,7 @@ try{var _beat=function(){try{localStorage.setItem('cng_last_alive',String(Date.n
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
     <link rel="dns-prefetch" href="https://cup-and-go-pos-e0ad1-default-rtdb.firebaseio.com">
-    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&family=Cormorant+Garamond:wght@600&family=Great+Vibes&family=Inter:wght@400;600;700;900&family=VT323&display=swap" rel="stylesheet">
+    <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&family=Cormorant+Garamond:wght@600&family=Great+Vibes&family=Inter:wght@400;600;700;900&family=VT323&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&family=Cormorant+Garamond:wght@600&family=Great+Vibes&family=Inter:wght@400;600;700;900&family=VT323&display=swap" rel="stylesheet"></noscript>
     
     <style>
         :root {
@@ -1058,6 +1055,9 @@ window.cngImgUrl=function(u,w){try{u=String(u||'');if(u.indexOf('res.cloudinary.
     };
     window.cngIntroContentReady=function(){window.__cngMenuDataReady=true;window.cngHideIntro();};
     setTimeout(function(){window.cngHideIntro();},6000);
+    /* v157 watchdog: intro can NEVER stay as a white cover — force-lift at 8s
+       whatever happened to menu-data readiness. */
+    setTimeout(function(){try{var s=document.getElementById('splash-screen');if(s&&s.style.display!=='none'){window.__cngIntroHidden=true;s.classList.add('hide');s.style.opacity='0';setTimeout(function(){s.style.display='none';},400);}}catch(e){}},8000);
     </script>
 
     
@@ -1713,6 +1713,11 @@ window.cngImgUrl=function(u,w){try{u=String(u||'');if(u.indexOf('res.cloudinary.
         </div>
     </div>
 
+    <!-- Firebase SDKs (v157): loaded AFTER the intro/body paint, before main logic,
+         so a slow/blocked gstatic can never leave a white blank page. -->
+    <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-database-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-auth-compat.js"></script>
     <!-- JS LOGIC -->
     <script>
         // GLOBAL FUNCTIONS

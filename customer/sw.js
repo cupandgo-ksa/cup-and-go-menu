@@ -68,14 +68,15 @@
    cancelled/rejected never count). */
 /* Cache bumped v139-badge-count -> v143-extra-track (2026-12-17,
    checkout cash-note change line: you pay / change back). */
-/* Cache bumped v155-premium-batch -> v156-speed (2026-12-18,
+/* Cache bumped v156-speed -> v157-blankfix (2026-12-18, white blank page on slow/Brave: navigate 3s timeout to cached shell; page moved Firebase scripts after intro paint + fonts non-blocking + intro 8s watchdog).
+   Cache bumped v155-premium-batch -> v156-speed (2026-12-18,
    Cloudinary product images cache-first in SW like ImgBB: resized
    w560/w900 URLs are new cache keys, without this every load/tap
    re-downloaded them; transform-only preview morph in page).
    Cache bumped v144-refresh-intro -> v145-search-clear (2026-12-18,
    clearing the menu search now stays cleared across refresh; the old
    resume copy no longer resurrects the cleared word). */
-const CNG_SW_CACHE = 'cng-shell-v156-speed';
+const CNG_SW_CACHE = 'cng-shell-v157-blankfix';
 const CNG_IMG_CACHE = 'cng-img-v21n';
 const CNG_SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './icon-512-maskable.png', './cag-logo-circle.png', './cag-badge-circle.png', './assistant-character.png'];
 const CNG_STATIC = ['manifest.json', 'icon-192.png', 'icon-512.png', 'icon-512-maskable.png', 'assistant-character.png'];
@@ -239,17 +240,28 @@ self.addEventListener('fetch', function (e) {
   }
   if (url.origin !== self.location.origin) return; // Firebase data / wa.me / Cloudinary: never touch
   if (req.mode === 'navigate') {
-    // App page: fresh from the network when possible (so updates show), cached shell offline.
+    // App page: fresh from network when possible (updates show), but NEVER
+    // sit on a white blank page waiting for a slow network (v157: Mohammed
+    // Brave 2026-12-18 white page, progress bar crawling). If the network
+    // page has not answered in 3s and a cached shell exists, open the cached
+    // shell at once and refresh the cache in the background.
+    var netFetch = fetch(req).then(function (res) {
+      if (res && res.ok) {
+        var copy = res.clone();
+        caches.open(CNG_SW_CACHE).then(function (c) { c.put('./index.html', copy); }).catch(function () {});
+        return res;
+      }
+      return caches.match('./index.html').then(function (hit) { return hit || res; });
+    }).catch(function () { return caches.match('./index.html'); });
     e.respondWith(
-      fetch(req).then(function (res) {
-        if (res && res.ok) {
-          var copy = res.clone();
-          caches.open(CNG_SW_CACHE).then(function (c) { c.put('./index.html', copy); }).catch(function () {});
-          return res;
-        }
-        /* Error page: serve the cached shell instead of caching the error. */
-        return caches.match('./index.html').then(function (hit) { return hit || res; });
-      }).catch(function () { return caches.match('./index.html'); })
+      Promise.race([
+        netFetch,
+        new Promise(function (resolve) {
+          setTimeout(function () {
+            caches.match('./index.html').then(function (hit) { if (hit) resolve(hit); });
+          }, 3000);
+        })
+      ])
     );
     return;
   }
