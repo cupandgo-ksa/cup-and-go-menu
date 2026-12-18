@@ -76,9 +76,10 @@
    Cache bumped v144-refresh-intro -> v145-search-clear (2026-12-18,
    clearing the menu search now stays cleared across refresh; the old
    resume copy no longer resurrects the cleared word). */
-const CNG_SW_CACHE = 'cng-shell-v159-intro-rating-assistant';
+/* v158-slim (2026-12-18): page 1.47MB->0.99MB, gzip 602KB->257KB. Three inline base64 images (421KB) moved to cached webp files; CSS minified. Slow-net first paint. */
+const CNG_SW_CACHE = 'cng-shell-v160-slim';
 const CNG_IMG_CACHE = 'cng-img-v21n';
-const CNG_SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './icon-512-maskable.png', './cag-logo-circle.png', './cag-badge-circle.png', './assistant-character.png'];
+const CNG_SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './icon-512-maskable.png', './cag-logo-circle.png', './cag-badge-circle.png', './assistant-character.png', './intro-name.svg', './track-logo.svg', './track-scooter.svg'];
 const CNG_STATIC = ['manifest.json', 'icon-192.png', 'icon-512.png', 'icon-512-maskable.png', 'assistant-character.png'];
 /* Audit fix 2026-12-16 (bug 24): cache ONLY ok responses (an error page must
    never become the offline shell), image cache expires (30 days) and is
