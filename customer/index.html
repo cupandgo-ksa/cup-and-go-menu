@@ -1026,7 +1026,7 @@ async function cngFlushOrderOutbox(){
     if(!_pickup&&((typeof window.cngIsDeliveryOn==='function'&&!window.cngIsDeliveryOn(new Date()))||(typeof window.cngOnlineDeliveryOn==='function'&&!window.cngOnlineDeliveryOn()))){remaining.push(o);waitingClosed=true;continue;}
     try{
       o.ownerUid=cngCustomerUid;
-      const _ref=cngCustomerRawDb.ref('/customerOrders/'+cngCustomerOrderKey(o));
+      const _ref=cngCustomerRawDb.ref(cngOrderCollectionPath(o)+'/'+cngCustomerOrderKey(o));
       /* If the first save actually reached the shop, never overwrite the
          live record (it may already be preparing/ready) with 'new'. */
       let _exists=false;try{const _snap=await _ref.once('value');_exists=!!(_snap&&_snap.val&&_snap.val());}catch(e){}
@@ -1046,9 +1046,274 @@ cngCustomerReady.then(()=>{try{cngFlushOrderOutbox();}catch(e){}}).catch(()=>{})
 // silent guest identity above (used by the in-app chat).
 window.cngRequireCustomer=async function(){await cngCustomerReady;return firebase.auth().currentUser;};
 function cngCustomerOrderKey(order){return (order.ownerUid||cngCustomerUid)+'_'+String(order.id);}
+
+/* ===== MULTI-SHOP ROUTING (v205, staging) =====
+   Shop1 stays EXACTLY as before: legacy /customerOrders, no shopId
+   field added. Only when a shops directory exists with >1 OPEN shop
+   with valid pins AND the customer location is known does an order
+   go to the nearest open shop; a non-shop1 winner writes the same
+   payload + shopId/shopName to /shops/{id}/customerOrders and every
+   later status/tracking/cancel/received/house-photo read or write
+   for that order follows it there (merged listeners below + key
+   rerouting in cngCustomerRef). No directory / no location / any
+   error -> legacy path unchanged. Items/menu stay shared. */
+const CNG_SHOP1_FALLBACK_PIN={lat:28.3872335,lng:45.9717103}; /* same pin as window.CNG_SHOP_LOCATION (delivery radius centre) */
+function cngValidPin(p){return !!p&&typeof p.lat==='number'&&isFinite(p.lat)&&Math.abs(p.lat)<=90&&typeof p.lng==='number'&&isFinite(p.lng)&&Math.abs(p.lng)<=180&&!(p.lat===0&&p.lng===0);}
+function cngValidShopId(id){return typeof id==='string'&&/^[A-Za-z0-9_-]{1,64}$/.test(id);}
+function cngOrderShopId(o){var id=o&&o.shopId;return (cngValidShopId(id)&&id!=='shop1')?id:'';}
+function cngOrderCollectionPath(o){var id=cngOrderShopId(o);return id?'/shops/'+id+'/customerOrders':'/customerOrders';}
+function cngShopCollectionPath(shopId,collection){return (cngValidShopId(shopId)&&shopId!=='shop1')?'/shops/'+shopId+'/'+collection:'/'+collection;}
+function cngDistKm(a,b){var R=6371,rad=Math.PI/180,dLat=(b.lat-a.lat)*rad,dLng=(b.lng-a.lng)*rad,x=Math.sin(dLat/2)*Math.sin(dLat/2)+Math.cos(a.lat*rad)*Math.cos(b.lat*rad)*Math.sin(dLng/2)*Math.sin(dLng/2);return 2*R*Math.asin(Math.min(1,Math.sqrt(x)));}
+var cngShopIdByOrderKey={},cngKnownShopIdSet={},cngMergedListeners=[];
+function cngLocalOrdersScan(){
+  var out=[];
+  try{var a=JSON.parse(localStorage.getItem('cng_my_orders')||'[]');if(Array.isArray(a))out=out.concat(a);}catch(e){}
+  try{var l=JSON.parse(localStorage.getItem('cng_last_order')||'null');if(l)out.push(l);}catch(e){}
+  try{var q=JSON.parse(localStorage.getItem(cngOrderOutboxKey)||'[]');if(Array.isArray(q))out=out.concat(q);}catch(e){}
+  try{if(window.cngLastPlacedOrder)out.push(window.cngLastPlacedOrder);}catch(e){}
+  return out;
+}
+function cngShopIdForOrderKey(key){
+  if(key&&cngShopIdByOrderKey[key])return cngShopIdByOrderKey[key];
+  var idPart=key?String(key).slice(String(key).lastIndexOf('_')+1):'';
+  var list=cngLocalOrdersScan();
+  for(var i=0;i<list.length;i++){var o=list[i];if(!o)continue;
+    var sid=cngOrderShopId(o);if(!sid)continue;
+    if(key&&(String(o.ownerUid||'')+'_'+String(o.id))===String(key))return sid;
+    if(idPart&&String(o.id)===idPart)return sid;}
+  return '';
+}
+function cngRegisterShopId(id){
+  if(!cngValidShopId(id)||id==='shop1'||cngKnownShopIdSet[id])return;
+  cngKnownShopIdSet[id]=1;
+  cngMergedListeners.slice().forEach(function(entry){if(entry.active)cngMergedAttachShop(entry,id);});
+}
+function cngKnownShopIds(){
+  cngLocalOrdersScan().forEach(function(o){var id=cngOrderShopId(o);if(id)cngKnownShopIdSet[id]=1;});
+  Object.keys(cngShopIdByOrderKey).forEach(function(k){cngKnownShopIdSet[cngShopIdByOrderKey[k]]=1;});
+  return Object.keys(cngKnownShopIdSet);
+}
+window.cngKnownShopIds=cngKnownShopIds;
+window.cngOrderCollectionPath=cngOrderCollectionPath;
+/* Shops directory: public listable /shopDirectory/{id}
+   {id,name,lat,lng,open} (shop1 included there when created).
+   Fetched ONCE and cached for the session (no auto-refresh).
+   Missing/empty directory -> legacy exactly. A failed fetch is
+   not cached, so a later order submit may retry once; it never
+   blocks or reroutes an order by itself. */
+var cngShopsDirectoryCache=null,cngShopsDirectoryPromise=null;
+function cngParseShopsDirectory(val){
+  if(!val||typeof val!=='object')return null;
+  var out={},found=false;
+  Object.keys(val).forEach(function(id){
+    if(!cngValidShopId(id))return;
+    var node=val[id];if(!node||typeof node!=='object')return;
+    var info=(node.info&&typeof node.info==='object')?node.info:node;
+    out[id]={id:id,name:String(info.name||''),lat:Number(info.lat),lng:Number(info.lng),
+      open:(info.open===true||info.open==='true'||info.open===1)};
+    found=true;
+  });
+  return found?out:null;
+}
+function cngFetchShopsDirectory(){
+  if(cngShopsDirectoryCache)return Promise.resolve(cngShopsDirectoryCache);
+  if(cngShopsDirectoryPromise)return cngShopsDirectoryPromise;
+  function tryPath(path){
+    return cngCustomerRawDb.ref(path).once('value')
+      .then(function(snap){return cngParseShopsDirectory(snap&&snap.val?snap.val():null);})
+      .catch(function(){return null;});
+  }
+  cngShopsDirectoryPromise=tryPath('/shopDirectory').then(function(dir){
+    cngShopsDirectoryPromise=null;
+    if(dir){cngShopsDirectoryCache=dir;
+      Object.keys(dir).forEach(function(id){cngRegisterShopId(id);});}
+    return dir;
+  }).catch(function(){cngShopsDirectoryPromise=null;return null;});
+  return cngShopsDirectoryPromise;
+}
+window.cngFetchShopsDirectory=cngFetchShopsDirectory;
+function cngShopCandidates(directory){
+  if(!directory||typeof directory!=='object')return [];
+  var out=[];
+  Object.keys(directory).forEach(function(id){
+    var sh=directory[id];
+    if(sh&&sh.open&&cngValidPin(sh))out.push({id:id,name:String(sh.name||''),lat:sh.lat,lng:sh.lng,open:true});
+  });
+  if(!directory.shop1){
+    var pin=(typeof window!=='undefined'&&cngValidPin(window.CNG_SHOP_LOCATION))?window.CNG_SHOP_LOCATION:CNG_SHOP1_FALLBACK_PIN;
+    out.push({id:'shop1',name:'',lat:pin.lat,lng:pin.lng,open:true});
+  }
+  return out;
+}
+/* Nearest OPEN shop, or null (= legacy). Needs >1 open valid shop
+   so a single-shop world can never change behaviour. Ties go to
+   shop1. If the directory lists shop1 as closed/invalid it is not
+   a candidate; with only one other open shop the >1 rule still
+   falls back to legacy (flagged for the shop-open logic owner). */
+function cngPickNearestShop(loc,directory){
+  if(!cngValidPin(loc))return null;
+  var cand=cngShopCandidates(directory);
+  if(cand.length<2)return null;
+  if(!cand.some(function(sh){return sh.id!=='shop1';}))return null;
+  cand.forEach(function(sh){sh.distanceKm=cngDistKm(loc,sh);});
+  cand.sort(function(a,b){return (a.distanceKm-b.distanceKm)||(a.id==='shop1'?-1:(b.id==='shop1'?1:0));});
+  return cand[0];
+}
+window.cngPickNearestShop=cngPickNearestShop;
+/* Sync, cached-directory only: distance to nearest open shop, for
+   the delivery-radius check. NaN when no multi-shop directory is
+   cached, so the legacy radius rule is untouched. */
+window.cngNearestOpenShopKm=function(p){
+  try{
+    if(!cngValidPin(p)||!cngShopsDirectoryCache)return NaN;
+    var cand=cngShopCandidates(cngShopsDirectoryCache);
+    if(cand.length<2||!cand.some(function(sh){return sh.id!=='shop1';}))return NaN;
+    return Math.min.apply(null,cand.map(function(sh){return cngDistKm(p,sh);}));
+  }catch(e){return NaN;}
+};
+function cngCustomerKnownLocation(orderData){
+  if(orderData&&cngValidPin(orderData.deliveryLocation))
+    return {lat:orderData.deliveryLocation.lat,lng:orderData.deliveryLocation.lng};
+  try{
+    var sv=(typeof window.cngReadSavedLocation==='function')?window.cngReadSavedLocation():null;
+    if(!sv){try{sv=JSON.parse(localStorage.getItem('cng_saved_location')||'null');}catch(e){}}
+    if(cngValidPin(sv))return {lat:sv.lat,lng:sv.lng};
+  }catch(e){}
+  return null;
+}
+/* Decide the collection for a new order. Mutates orderData only
+   when a non-shop1 shop wins (adds shopId/shopName, which the
+   caller then stores with the local order copies). Every other
+   outcome strips those fields and returns the legacy collection. */
+async function cngRouteOrderToShop(orderData){
+  try{
+    var loc=cngCustomerKnownLocation(orderData);
+    if(loc){
+      var dir=await Promise.race([cngFetchShopsDirectory(),
+        new Promise(function(r){setTimeout(function(){r(null);},2500);})]);
+      var pick=cngPickNearestShop(loc,dir);
+      if(pick&&pick.id!=='shop1'){
+        orderData.shopId=pick.id;
+        if(pick.name)orderData.shopName=pick.name;else delete orderData.shopName;
+        cngRegisterShopId(pick.id);
+        try{cngShopIdByOrderKey[cngCustomerOrderKey(orderData)]=pick.id;}catch(e){}
+        return '/shops/'+pick.id+'/customerOrders';
+      }
+    }
+  }catch(e){}
+  delete orderData.shopId;delete orderData.shopName;
+  return '/customerOrders';
+}
+window.cngRouteOrderToShop=cngRouteOrderToShop;
+/* Merged order reads: legacy collection + every known shop's same
+   collection, presented as one snapshot, so ALL existing listeners
+   (ready/reject popups, tracking, history, member count, house
+   photo) see shop orders with no design or handler changes. With
+   no known shops this is the legacy query alone. */
+function cngMergedSnapshot(parts){
+  var merged=null;
+  Object.keys(parts).forEach(function(src){
+    var val=parts[src];if(!val||typeof val!=='object')return;
+    Object.keys(val).forEach(function(key){
+      var o=val[key];if(!o||typeof o!=='object')return;
+      if(!merged)merged={};
+      var prev=merged[key];
+      if(!prev||Number(o.statusAt||o.timestamp||0)>=Number(prev.statusAt||prev.timestamp||0))merged[key]=o;
+      var sid=cngOrderShopId(o);if(sid)cngShopIdByOrderKey[key]=sid;
+    });
+  });
+  return {val:function(){return merged;},
+    exists:function(){return !!merged;},
+    forEach:function(cb){if(merged)Object.keys(merged).forEach(function(k){cb({key:k,val:function(){return merged[k];}});});},
+    key:null};
+}
+function cngMergedEmit(entry){
+  if(!entry.active||!entry.legacyReady)return;
+  try{entry.callback(cngMergedSnapshot(entry.parts));}catch(e){}
+}
+function cngMergedAttachShop(entry,shopId){
+  if(entry.attached[shopId]||!cngCustomerUid)return;
+  try{
+    var query=cngCustomerRawDb.ref('/shops/'+shopId+'/'+entry.collection)
+      .orderByChild('ownerUid').equalTo(cngCustomerUid);
+    var handler=function(snap){
+      entry.parts[shopId]=(snap&&snap.val)?snap.val():null;
+      cngMergedEmit(entry);
+    };
+    entry.attached[shopId]={query:query,handler:handler};
+    query.on('value',handler,function(){/* shop read denied/absent: legacy stream continues */});
+  }catch(e){}
+}
+function cngMergedOn(collection,callback,error){
+  var entry={collection:collection,callback:callback,error:error,active:true,
+    parts:{},attached:{},legacyReady:false,legacyQuery:null,legacyHandler:null};
+  cngMergedListeners.push(entry);
+  cngCustomerReady.then(function(){
+    if(!entry.active)return;
+    try{
+      entry.legacyQuery=cngCustomerRawDb.ref('/'+collection)
+        .orderByChild('ownerUid').equalTo(cngCustomerUid);
+      entry.legacyHandler=function(snap){
+        entry.parts.legacy=(snap&&snap.val)?snap.val():null;
+        entry.legacyReady=true;cngMergedEmit(entry);
+      };
+      entry.legacyQuery.on('value',entry.legacyHandler,function(err){
+        entry.legacyReady=true;
+        var hasShop=Object.keys(entry.parts).some(function(k){return k!=='legacy'&&entry.parts[k];});
+        if(hasShop)cngMergedEmit(entry);
+        else if(typeof error==='function')error(err);
+      });
+    }catch(e){if(typeof error==='function')error(e);}
+    cngKnownShopIds().forEach(function(id){cngMergedAttachShop(entry,id);});
+    try{cngFetchShopsDirectory().then(function(){
+      if(entry.active)cngKnownShopIds().forEach(function(id){cngMergedAttachShop(entry,id);});
+    });}catch(e){}
+  },function(err){if(typeof error==='function')error(err);});
+  return callback;
+}
+function cngMergedOff(collection,callback){
+  cngMergedListeners=cngMergedListeners.filter(function(entry){
+    if(entry.collection!==collection||(callback&&entry.callback!==callback))return true;
+    entry.active=false;
+    try{if(entry.legacyQuery&&entry.legacyHandler)entry.legacyQuery.off('value',entry.legacyHandler);}catch(e){}
+    Object.keys(entry.attached).forEach(function(id){
+      try{entry.attached[id].query.off('value',entry.attached[id].handler);}catch(e){}
+    });
+    return false;
+  });
+}
+function cngMergedOnce(collection){
+  return cngCustomerReady.then(function(){
+    return Promise.race([cngFetchShopsDirectory(),
+      new Promise(function(r){setTimeout(function(){r(null);},1200);})])
+    .catch(function(){return null;})
+    .then(function(){
+      var parts={},legacyError=null;
+      var jobs=[cngCustomerRawDb.ref('/'+collection).orderByChild('ownerUid').equalTo(cngCustomerUid)
+        .once('value').then(function(snap){parts.legacy=(snap&&snap.val)?snap.val():null;})
+        .catch(function(e){legacyError=e;})];
+      cngKnownShopIds().forEach(function(id){
+        jobs.push(cngCustomerRawDb.ref('/shops/'+id+'/'+collection)
+          .orderByChild('ownerUid').equalTo(cngCustomerUid).once('value')
+          .then(function(snap){parts[id]=(snap&&snap.val)?snap.val():null;})
+          .catch(function(){}));
+      });
+      return Promise.all(jobs).then(function(){
+        var snap=cngMergedSnapshot(parts);
+        if(legacyError&&!snap.val())throw legacyError;
+        return snap;
+      });
+    });
+  });
+}
+/* Prefetch the directory once (cached) so routing + the delivery
+   radius check are instant at order time. Failure = legacy. */
+try{cngCustomerReady.then(function(){try{cngFetchShopsDirectory();}catch(e){}}).catch(function(){});}catch(e){}
 function cngCustomerRef(path){
   let source=path||'/';
   const privateOrder=['/customerOrders','/customerOrderHistory','/orders','/history'].includes(source);
+  const mergedCollection=privateOrder?(source==='/customerOrders'?'customerOrders':'customerOrderHistory'):null;
+  const orderKeyMatch=source.match(/^\/(customerOrders|customerOrderHistory)\/([^/]+)$/);
   const privateChat=source.startsWith('/customerChats/');
   const privateNotification=source==='/myNotifications';
   const needsAuth=privateOrder||privateChat||privateNotification;
@@ -1057,12 +1322,18 @@ function cngCustomerRef(path){
     if(privateOrder)return cngCustomerRawDb.ref(source==='/customerOrders'?source:'/customerOrderHistory').orderByChild('ownerUid').equalTo(cngCustomerUid);
     if(privateChat)return cngCustomerRawDb.ref('/customerChats/'+cngCustomerUid);
     if(privateNotification)return cngCustomerRawDb.ref('/customerPrivateNotifications/'+cngCustomerUid);
+    if(orderKeyMatch){
+      /* Received / house-photo writes for a shop order follow it to
+         that shop's node; legacy orders keep the exact old path. */
+      var _sid=cngShopIdForOrderKey(orderKeyMatch[2]);
+      if(_sid)return cngCustomerRawDb.ref('/shops/'+_sid+'/'+orderKeyMatch[1]+'/'+orderKeyMatch[2]);
+    }
     return cngCustomerRawDb.ref(source);
   }
   function ready(){return needsAuth?cngCustomerReady:Promise.resolve();}
-  return {on(event,callback,error){const item={event,callback,active:true};pending.push(item);ready().then(()=>{if(item.active)actual().on(event,callback,error);},error);return callback;},
-    off(event,callback){pending.forEach(item=>{if((!event||item.event===event)&&(!callback||item.callback===callback))item.active=false;});if(!needsAuth||cngCustomerUid)actual().off(event,callback);},
-    once(...args){return ready().then(()=>actual().once(...args));},
+  return {on(event,callback,error){if(mergedCollection)return cngMergedOn(mergedCollection,callback,error);const item={event,callback,active:true};pending.push(item);ready().then(()=>{if(item.active)actual().on(event,callback,error);},error);return callback;},
+    off(event,callback){if(mergedCollection){cngMergedOff(mergedCollection,callback);return;}pending.forEach(item=>{if((!event||item.event===event)&&(!callback||item.callback===callback))item.active=false;});if(!needsAuth||cngCustomerUid)actual().off(event,callback);},
+    once(...args){if(mergedCollection)return cngMergedOnce(mergedCollection);return ready().then(()=>actual().once(...args));},
     child(name){return {push(value){return cngCustomerReady.then(()=>actual().child(name).push(value));}};},
     update(value){return cngCustomerReady.then(()=>actual().update(value));},
     /* Rating save uses .set() — wrapper had no set, so every rating
@@ -2020,7 +2291,7 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
            Polling stops on every outcome; a hung read is raced against
            the deadline so Processing can never stick. opts exists only
            so tests can shrink the timings — production uses 8000/650. */
-        window.cngWaitOrderAck=async function(key,savedAt,opts){
+        window.cngWaitOrderAck=async function(key,savedAt,opts,shopId){
             var timeoutMs=(opts&&Number(opts.timeoutMs)>0)?Number(opts.timeoutMs):8000;
             var pollMs=(opts&&Number(opts.pollMs)>0)?Number(opts.pollMs):250;
             if(!key||typeof cngCustomerRawDb==='undefined'||!cngCustomerRawDb)return 'error';
@@ -2030,7 +2301,7 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
                 var snap;
                 try{
                     snap=await Promise.race([
-                        cngCustomerRawDb.ref('/customerOrders/'+key).once('value'),
+                        cngCustomerRawDb.ref(cngShopCollectionPath((cngValidShopId(shopId)&&shopId!=='shop1')?shopId:cngShopIdForOrderKey(key),'customerOrders')+'/'+key).once('value'),
                         new Promise(function(r){setTimeout(function(){r('__cngAckTimeout');},remain>0?remain:pollMs);})
                     ]);
                 }catch(e){return 'error';}
@@ -2189,17 +2460,18 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
             // still fails the order waits in the local outbox and is retried
             // later — it is never silently lost.
             let saved=false;
-            try{await cngCustomerRawDb.ref('/customerOrders/'+cngCustomerOrderKey(orderData)).set(orderData);saved=true;}catch(e){saved=false;}
+            const _cngOrderCollection=await window.cngRouteOrderToShop(orderData);
+            try{await cngCustomerRawDb.ref(_cngOrderCollection+'/'+cngCustomerOrderKey(orderData)).set(orderData);saved=true;}catch(e){saved=false;}
             if(!saved){
               try{await window.cngEnsureGuestReady();}catch(_){}
               orderData.ownerUid=cngCustomerUid||cngGetCustomerDeviceId();
-              try{await cngCustomerRawDb.ref('/customerOrders/'+cngCustomerOrderKey(orderData)).set(orderData);saved=true;}catch(e2){saved=false;}
+              try{await cngCustomerRawDb.ref(_cngOrderCollection+'/'+cngCustomerOrderKey(orderData)).set(orderData);saved=true;}catch(e2){saved=false;}
             }
             if(!saved&&(orderData.memberLevel!==undefined||orderData.completedOrders!==undefined)){
               /* Rules may not allow the member fields yet — the order itself
                  must never fail for a badge. Retry once without them. */
               delete orderData.memberLevel;delete orderData.completedOrders;
-              try{await cngCustomerRawDb.ref('/customerOrders/'+cngCustomerOrderKey(orderData)).set(orderData);saved=true;}catch(e3){saved=false;}
+              try{await cngCustomerRawDb.ref(_cngOrderCollection+'/'+cngCustomerOrderKey(orderData)).set(orderData);saved=true;}catch(e3){saved=false;}
             }
             if(!saved){try{cngQueueOrderOutbox(orderData);}catch(_){}}
             window.cngLastOrderSaved=saved;
@@ -2209,7 +2481,7 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
                queued) here — every bookkeeping step is guarded on its own so
                a storage quota error can never hide the success tick, leave
                the cart full, or invite a duplicate order. */
-            try{window.cngNotifyOrderPush?.(cngCustomerOrderKey(orderData));}catch(e){}
+            try{window.cngNotifyOrderPush?.(cngCustomerOrderKey(orderData),orderData.shopId);}catch(e){}
             try{window.cngLastPlacedOrder=orderData;}catch(e){}
             try{localStorage.setItem('cng_last_order',JSON.stringify(orderData));}catch(e){}
             try{var __myOrders=JSON.parse(localStorage.getItem('cng_my_orders')||'[]');if(!Array.isArray(__myOrders))__myOrders=[];__myOrders=__myOrders.filter(function(x){return x&&String(x.id)!==String(orderData.id);});__myOrders.unshift(orderData);if(__myOrders.length>20)__myOrders=__myOrders.slice(0,20);localStorage.setItem('cng_my_orders',JSON.stringify(__myOrders));}catch(e){}
@@ -2227,7 +2499,7 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
                finally below restores the button and clears busy, and
                the rejected-popup listener shows the rejection. */
             if(saved){
-              const _cngAckResult=await window.cngWaitOrderAck(cngCustomerOrderKey(orderData),_cngSavedAt);
+              const _cngAckResult=await window.cngWaitOrderAck(cngCustomerOrderKey(orderData),_cngSavedAt,null,orderData.shopId);
               if(_cngAckResult==='cancelled')return;
             }
             /* Mohammed 2026-12-16 22:48: Processing ends -> popup
@@ -2386,11 +2658,12 @@ var diff = targetTime - Date.now();
             try {
                 await cngCustomerReady;
                 const key=cngCustomerUid+'_'+String(orderId);
-                const cancelled=(await cngCustomerRawDb.ref('/customerOrders/'+key).once('value')).val();
+                const _cancelShopId=cngShopIdForOrderKey(key);
+                const cancelled=(await cngCustomerRawDb.ref(cngShopCollectionPath(_cancelShopId,'customerOrders')+'/'+key).once('value')).val();
                 if(!cancelled||cancelled.ownerUid!==cngCustomerUid||cancelled.status!=='new')throw new Error('Not allowed');
                 const masked={...cancelled,status:'cancelled',cancelledAt:Date.now(),cancelReason:'Cancelled by customer',customerPhoneMasked:cngMaskPhone(cancelled.customerPhone),privacyStatus:'contact_removed'};
                 delete masked.customerPhone;delete masked.carNumber;delete masked.cashier;delete masked.deliveryLocation;delete masked.deliveryAddress;
-                await cngCustomerRawDb.ref('/').update({['customerOrders/'+key]:null,['customerOrderHistory/'+key]:masked});
+                await cngCustomerRawDb.ref('/').update({[cngShopCollectionPath(_cancelShopId,'customerOrders').slice(1)+'/'+key]:null,[cngShopCollectionPath(_cancelShopId,'customerOrderHistory').slice(1)+'/'+key]:masked});
                 showToast(isArabic?'تم الإلغاء':'Cancelled!');fetchOrderHistory();
             } catch(error){showToast(isArabic?'تعذر إلغاء الطلب':'Could not cancel this order');}
         }
@@ -2512,7 +2785,7 @@ var diff = targetTime - Date.now();
                     var key = cngCustomerUid+'_'+String(o.id);
                     if(cngAutoCancelAttempt[key] && now-cngAutoCancelAttempt[key] < 60000) return;
                     cngAutoCancelAttempt[key] = now;
-                    cngCustomerRawDb.ref('/customerOrders/'+key).update({
+                    cngCustomerRawDb.ref(cngOrderCollectionPath(o)+'/'+key).update({
                         status:'cancelled', cancelledAt:now, statusAt:now,
                         handledBy:'Auto|reject:shop_busy', sentToDriver:false
                     }).catch(function(){});
@@ -3691,7 +3964,7 @@ if('serviceWorker' in navigator && location.protocol==='https:'){
  const note=document.createElement('div');note.className='co-payment-note';document.getElementById('cngPaymentCard').appendChild(note);
  function refresh(){note.textContent=tr('Pay at the shop when collecting your order. Choosing Card does not make an online payment.','الدفع في المتجر عند استلام طلبك. اختيار البطاقة لا يعني الدفع الإلكتروني.');}
  const oldBadge=updateCartBadge;updateCartBadge=function(){oldBadge();refresh();};const oldSwitch=window.switchTab;window.switchTab=function(...args){const r=oldSwitch.apply(this,args);refresh();return r;};const oldLang=window.toggleLanguage;if(oldLang)window.toggleLanguage=function(...args){const r=oldLang.apply(this,args);refresh();try{if(typeof language==='function')language();}catch(e){}try{if(document.getElementById('tab-cart').classList.contains('active')&&typeof window.renderCartTab==='function')window.renderCartTab();}catch(e){}return r;};
- window.cngNotifyOrderPush=async key=>{let endpoint='';try{endpoint=(await cngCustomerRawDb.ref('/publicSettings/pushEndpoint').once('value')).val()||'';if(!endpoint)return;const u=new URL(endpoint);if(u.protocol!=='https:')return;const user=firebase.auth().currentUser;if(!user)return;const token=await user.getIdToken();const response=await fetch(endpoint.replace(/\/$/,'')+'/notify',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},body:JSON.stringify({orderKey:key})});if(!response.ok)console.warn('Order saved; optional push delivery failed.');}catch(e){console.warn('Order saved; optional push delivery unavailable.');}};
+ window.cngNotifyOrderPush=async (key,shopId)=>{let endpoint='';try{endpoint=(await cngCustomerRawDb.ref('/publicSettings/pushEndpoint').once('value')).val()||'';if(!endpoint)return;const u=new URL(endpoint);if(u.protocol!=='https:')return;const user=firebase.auth().currentUser;if(!user)return;const token=await user.getIdToken();const response=await fetch(endpoint.replace(/\/$/,'')+'/notify',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},body:JSON.stringify(shopId?{orderKey:key,shopId:shopId}:{orderKey:key})});if(!response.ok)console.warn('Order saved; optional push delivery failed.');}catch(e){console.warn('Order saved; optional push delivery unavailable.');}};
  const saved=localStorage.getItem('cng_pending_cart_v1');if(saved){try{const data=JSON.parse(saved);if(Array.isArray(data)&&data.length<=100&&!cart.length){cart=data.filter(i=>i&&Number(i.qty)>0&&Number(i.qty)<=99&&Number(i.price)>=0);updateCartBadge();}}catch(e){}}
  const persistBadge=updateCartBadge;updateCartBadge=function(){persistBadge();try{localStorage.setItem('cng_pending_cart_v1',JSON.stringify(cart));}catch(e){}};
  refresh();
@@ -3804,7 +4077,7 @@ document.getElementById('coChoosePickup').onclick=function(){window.cngFulfillme
   window.cngDeliveryRadiusKm=function(){var n=NaN;try{n=Number((window.__latestCustomerSettings||{}).deliveryRadiusKm);}catch(e){}return (isFinite(n)&&n>0)?n:3;};
   window.cngDistanceToShopKm=function(p){if(!valid(p))return NaN;var R=6371,rad=Math.PI/180,dLat=(p.lat-window.CNG_SHOP_LOCATION.lat)*rad,dLng=(p.lng-window.CNG_SHOP_LOCATION.lng)*rad,a=Math.sin(dLat/2)*Math.sin(dLat/2)+Math.cos(window.CNG_SHOP_LOCATION.lat*rad)*Math.cos(p.lat*rad)*Math.sin(dLng/2)*Math.sin(dLng/2);return 2*R*Math.asin(Math.min(1,Math.sqrt(a)));};
   function cngFmtKm(n){return String(Math.round(n*100)/100);}
-  window.cngDeliveryRadiusCheck=function(p){var r=window.cngDeliveryRadiusKm();var d=window.cngDistanceToShopKm(p);if(!isFinite(d))return{ok:true,km:NaN,radius:r};if(d<=r)return{ok:true,km:d,radius:r};return{ok:false,km:d,radius:r,message:tr('Sorry, delivery only inside Al-Muhammadiyah (within '+cngFmtKm(r)+' km of the shop).','عذراً، التوصيل داخل حي المحمدية فقط (ضمن '+cngFmtKm(r)+' كم من المتجر).')};};
+  window.cngDeliveryRadiusCheck=function(p){var r=window.cngDeliveryRadiusKm();var d=window.cngDistanceToShopKm(p);if(!isFinite(d))return{ok:true,km:NaN,radius:r};if(d<=r)return{ok:true,km:d,radius:r};var _nd=(typeof window.cngNearestOpenShopKm==='function')?window.cngNearestOpenShopKm(p):NaN;if(isFinite(_nd)&&_nd<=r)return{ok:true,km:_nd,radius:r};return{ok:false,km:d,radius:r,message:tr('Sorry, delivery only inside Al-Muhammadiyah (within '+cngFmtKm(r)+' km of the shop).','عذراً، التوصيل داخل حي المحمدية فقط (ضمن '+cngFmtKm(r)+' كم من المتجر).')};};
   function cngNoteRadius(){if(!valid(selected))return true;var rc=null;try{rc=window.cngDeliveryRadiusCheck(selected);}catch(e){}if(rc&&!rc.ok){status.textContent=rc.message;return false;}return true;}
  window.cngDeliveryDetails=function(){if(window.cngFulfillmentChoice==='pickup')return{fulfillment:'pickup',deliveryAddress:''};if(typeof window.cngIsDeliveryOn==='function'&&!window.cngIsDeliveryOn())throw Error(tr('Delivery is not available right now.','التوصيل غير متاح الآن.'));const text=address.value.trim();if(!valid(selected)&&!text)throw Error(tr('Choose a delivery location or enter your address.','اختر موقع التوصيل أو أدخل عنوانك.'));var _loc=valid(selected)?{lat:selected.lat,lng:selected.lng}:null;if(!_loc){try{var _sv=cngReadSavedLocation();if(_sv&&valid(_sv))_loc={lat:_sv.lat,lng:_sv.lng};}catch(e){}}if(_loc){var _rc=null;try{_rc=window.cngDeliveryRadiusCheck?window.cngDeliveryRadiusCheck(_loc):null;}catch(e){}if(_rc&&!_rc.ok)throw Error(_rc.message);}const result={fulfillment:'delivery',deliveryAddress:text};if(_loc)result.deliveryLocation={lat:_loc.lat,lng:_loc.lng};return result;};
  function locationView(){const preview=document.getElementById('coLocationPreview');preview.hidden=!valid(selected);if(valid(selected)){preview.href=mapURL(selected);var _a=address.value.trim();var _t=_a||tr('View selected location','عرض الموقع المحدد');preview.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="cng-ico" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg><span style="flex:1;min-width:0"><b style="display:block;font-size:12px;color:#342c30;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+String(_t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;')+'</b><small style="display:block;font-size:11px;color:#783344;font-weight:700;margin-top:2px">'+tr('View on map','عرض على الخريطة')+'</small></span><span aria-hidden="true" style="font-size:16px;color:#783344;flex:0 0 auto">\u2197</span>';status.textContent=tr('Location selected. Check the pin before confirming.','تم تحديد الموقع. تأكد من النقطة قبل تأكيد الطلب.');}else status.textContent=tr('Choose a pin, use your current location, or type your address.','حدد نقطة على الخريطة أو استخدم موقعك الحالي أو اكتب عنوانك.');try{cngNoteRadius();}catch(e){}}
@@ -4934,6 +5207,11 @@ if(cngReceivedAsked(o))return;
             ['/customerOrders','/customerOrderHistory'].forEach(function(path){
               try{
                 jobs.push(cngCustomerRawDb.ref(path).orderByChild('ownerUid').equalTo(dev).once('value').then(addSnap).catch(function(){}));
+              }catch(e){}
+              try{
+                (window.cngKnownShopIds?window.cngKnownShopIds():[]).forEach(function(sid){
+                  jobs.push(cngCustomerRawDb.ref('/shops/'+sid+path).orderByChild('ownerUid').equalTo(dev).once('value').then(addSnap).catch(function(){}));
+                });
               }catch(e){}
             });
           }

@@ -25,7 +25,50 @@
      posDeviceBundles/{deviceId} encrypted PIN-verifier/credential bundle
      posSecurity/staff|computers|devices  registry (rules-enforced)
      posSecurityEvents/{id}     create-only audit events */
-  const PATHS = {
+  /* ---- Multi-shop namespace (staging v1.4.158 / v1.0.145) ----
+     Shop 1 (no cng_shop_id, 'shop1', or the legacy pairing id
+     'cup-and-go') keeps EVERY legacy root path byte-identical: no
+     migration, current shop untouched. Any other shop lives under
+     shops/{shopId}/... so orders, reports, pairing, cashiers and
+     numbering never mix. Items stay shared: products and
+     publicSettings/itemOff (item OFF applies to all shops) are
+     never prefixed. shops/{id}/info and shopCodes/{hash} are
+     explicit global paths, never rewritten. */
+  const MAIN_SHOP_ID = 'shop1';
+  function normalizeShopId(id) {
+    if (!id || id === MAIN_SHOP_ID || id === 'cup-and-go') return MAIN_SHOP_ID;
+    return /^[A-Za-z0-9_-]{1,64}$/.test(String(id)) ? String(id) : MAIN_SHOP_ID;
+  }
+  function currentShopId() {
+    try {
+      if (typeof localStorage !== 'undefined')
+        return normalizeShopId(localStorage.getItem('cng_shop_id'));
+    } catch (e) {}
+    return MAIN_SHOP_ID;
+  }
+  /* Per-shop root nodes: everything the POS reads/writes except the
+     shared item nodes above. Used to re-home a path that was built
+     for a different shop (phone re-pairing without a reload). */
+  const PER_SHOP_ROOT = /^(pos[A-Z]|customerOrders($|\/)|customerOrderHistory($|\/)|ownerReportsByDate($|\/)|driverControl($|\/)|stockRecords($|\/)|stockItemHeaders($|\/)|memberGift(Claims|Codes)($|\/)|settings($|\/)|publicSettings($|\/(?!itemOff($|\/))))/;
+  function nsPath(path, shopId) {
+    const id = normalizeShopId(shopId);
+    let p = String(path == null ? '' : path).replace(/^\/+/, '');
+    if (!p) return p;                       // root multi-path PATCH
+    if (p === 'shopCodes' || p.indexOf('shopCodes/') === 0 ||
+        p === 'shopDirectory' || p.indexOf('shopDirectory/') === 0) return p;
+    const m = p.match(/^shops\/[^/]+\/(.*)$/);
+    if (m) {
+      /* Explicit global shop record (shops/{id}/info) stays put;
+         a per-shop node built for another shop is re-homed. */
+      if (!PER_SHOP_ROOT.test(m[1])) return p;
+      p = m[1];
+    }
+    if (p === 'products' || p.indexOf('products/') === 0 ||
+        p === 'publicSettings/itemOff' ||
+        p.indexOf('publicSettings/itemOff/') === 0) return p;
+    return id === MAIN_SHOP_ID ? p : 'shops/' + id + '/' + p;
+  }
+  const LEGACY_PATHS = {
     orders: 'posOrders',
     adminCommands: 'posAdminQueue',
     hardwareCommands: 'posCommands',
@@ -40,6 +83,16 @@
     security: 'posSecurity',
     securityEvents: 'posSecurityEvents'
   };
+  function pathsFor(shopId) {
+    const out = {};
+    Object.keys(LEGACY_PATHS).forEach(k => {
+      out[k] = nsPath(LEGACY_PATHS[k], shopId);
+    });
+    return out;
+  }
+  /* Shop 1: exactly the legacy literals above. Other shop: every
+     pos* node under shops/{shopId}/. */
+  const PATHS = pathsFor(currentShopId());
   /* Internal command type (app/master) <-> wire type (RTDB rules enum). */
   const WIRE_COMMAND_TYPE = {
     'product.upsert': 'product_upsert', 'product.delete': 'product_delete',
@@ -218,7 +271,8 @@
     return { ok: e.length === 0, errors: e };
   }
 
-  return { SCHEMA, PATHS, WIRE_COMMAND_TYPE, INTERNAL_COMMAND_TYPE, ORDER_STATUS, COMMAND_STATUS, PAYMENTS, SOURCES,
+  return { SCHEMA, PATHS, LEGACY_PATHS, pathsFor, MAIN_SHOP_ID,
+    normalizeShopId, currentShopId, nsPath, WIRE_COMMAND_TYPE, INTERNAL_COMMAND_TYPE, ORDER_STATUS, COMMAND_STATUS, PAYMENTS, SOURCES,
     COMMAND_TYPES, DESTRUCTIVE, HARDWARE, STAFF_COMMANDS, staffCommandAllowed, round2, validateOrder,
     makeCommand, validateCommand, validateCatalog };
 });

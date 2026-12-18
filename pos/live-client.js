@@ -101,7 +101,13 @@
     var nativeFetch = (window.CNGNativeHttp && CNGNativeHttp.isAvailable())
       ? CNGNativeHttp.createFetch(window.CupGoApp) : null;
     transport = new window.CNGPosTransport.FirebaseTransport(Object.assign(
-      { shopId: cfg.shopId || 'cup-and-go', side: 'phone', secureStore: secureStore },
+      { shopId: cfg.shopId || 'cup-and-go', side: 'phone', secureStore: secureStore,
+        /* Paired to a new shop? cng_shop_id (written at pairing)
+           namespaces every path; old pairing = Shop 1 legacy. */
+        namespaceShopId: (function () {
+          try { return localStorage.getItem('cng_shop_id') || undefined; }
+          catch (e) { return undefined; }
+        })() },
       cfg.firebase || {},
       nativeFetch ? { fetchFn: nativeFetch } : {}));
   } else transport = new window.CNGPosTransport.MockTransport();
@@ -1443,6 +1449,16 @@
      verifiers + staff credentials) -> secure store. Daily login is PIN
      only. Runs only with transport='firebase' + config; in mock builds
      it reports honestly that pairing opens at deployment. */
+  /* Pairing payload / bundle shopId -> namespace. Legacy
+     'cup-and-go' (old pairing, no shopId) = Shop 1, paths exactly
+     as before; shop_* = shops/{id}/... for every path. */
+  function applyShopNamespace(shopId) {
+    var id = (!shopId || shopId === 'cup-and-go') ? 'shop1' : String(shopId);
+    try { localStorage.setItem('cng_shop_id', id); } catch (e) {}
+    if (transport && transport.setNamespaceShopId)
+      transport.setNamespaceShopId(id);
+    return id;
+  }
   function pair(codeText, opts) {
     /* Cancel really cancels (audit bug 29): opts.isCancelled() is
        checked before anything is saved, so a cancelled attempt can
@@ -1454,6 +1470,7 @@
       return adapter.pair(codeText, client.deviceId).then(function (r) {
         if (cancelled()) return { ok: false, reason: 'cancelled' };
         if (r && r.shopId && r.uid) {
+          applyShopNamespace(r.shopId);
           try { client.savePairing(r); }
           catch (e) { return { ok: false, reason: 'storage-full' }; }
           return syncCatalog().then(function () {
@@ -1471,6 +1488,10 @@
     }
     var Auth = window.CNGPosAuth;
     var parsed = Auth.parsePairingQr ? Auth.parsePairingQr(codeText) : null;
+    /* QR carries the shop: namespace BEFORE the pairing request so
+       it lands under that shop's posPairingRequests only. A typed
+       8-digit code carries no shop = Shop 1 (legacy). */
+    applyShopNamespace(parsed && parsed.shopId);
     var code = parsed && parsed.code ? parsed.code : String(codeText || '').trim();
     var expiresAt = parsed && parsed.expiresAt ? parsed.expiresAt : Date.now() + 10 * 60 * 1000;
     if (!code) return Promise.resolve({ ok: false, reason: 'code-required' });
@@ -1541,6 +1562,7 @@
                         return null;
                       }
                       applyComputerUid();
+                      applyShopNamespace(bundleData.shopId || cfg.shopId);
                       try {
                         client.savePairing({
                           shopId: bundleData.shopId || cfg.shopId,

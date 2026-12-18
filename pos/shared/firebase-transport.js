@@ -64,6 +64,13 @@
       this.apiKey = config.apiKey;
       this.databaseURL = String(config.databaseURL).replace(/\/$/, '');
       this.shopId = config.shopId || 'cup-and-go';
+      /* Multi-shop namespace: explicit config wins, then a shop_*
+         pairing/bundle id, then localStorage cng_shop_id. Shop 1
+         ('cup-and-go' legacy / absent) = every path unchanged. */
+      this.namespaceShopId = Schema.normalizeShopId(
+        config.namespaceShopId ||
+        (config.shopId && config.shopId !== 'cup-and-go'
+          ? config.shopId : Schema.currentShopId()));
       this.computerUid = config.computerUid || null;
       this.fetchFn = config.fetchFn || ((...a) => fetch(...a));
       this.secureStore = config.secureStore || null;
@@ -111,6 +118,19 @@
       try { return JSON.parse(code); } catch (e) { return code; }
     }
     setIdentity(identity) { this.identity = identity; return this; }
+    /* Single choke point for namespacing: _db + stream route every
+       RTDB path (Schema.PATHS and every hardcoded pos-nodes/customerOrders/
+       ownerReportsByDate/publicSettings/... literal in app, listener
+       and mobile) through _ns. Shop 1 returns the path untouched. */
+    _ns(path) { return Schema.nsPath(path, this.namespaceShopId); }
+    setNamespaceShopId(id) {
+      this.namespaceShopId = Schema.normalizeShopId(id);
+      try {
+        if (typeof localStorage !== 'undefined')
+          localStorage.setItem('cng_shop_id', this.namespaceShopId);
+      } catch (e) {}
+      return this.namespaceShopId;
+    }
     /* Live RTDB rules validate verifierVersion <= 100000, but computer
        verifiers historically carried Date.now() as version — every
        order/command write was permission-denied and stuck queued.
@@ -458,6 +478,16 @@
     /* ---------- RTDB REST ---------- */
     async _db(method, path, body, opts) {
       opts = opts || {};
+      path = this._ns(path);
+      /* Root multi-path PATCH (settings/<k> + publicSettings/<k>,
+         shops/{id}/info + shopCodes/{hash}): rewrite each key the
+         same way; shared/global keys stay exactly as written. */
+      if (method === 'PATCH' && path === '' && body &&
+          typeof body === 'object' && !Array.isArray(body)) {
+        const rewritten = {};
+        Object.keys(body).forEach(k => { rewritten[this._ns(k)] = body[k]; });
+        body = rewritten;
+      }
       const token = await this._token();
       let url = this.databaseURL + '/' + path + '.json?auth=' + encodeURIComponent(token);
       if (opts.query) Object.keys(opts.query).forEach(k => {
@@ -497,6 +527,7 @@
        returns a close() function. Callers keep a slow poll as the
        safety net if streaming is unavailable. */
     stream(path, query, onEvent) {
+      path = this._ns(path);
       let closed = false, es = null, retry = 0, timer = null;
       const schedule = ms => {
         if (closed) return;
