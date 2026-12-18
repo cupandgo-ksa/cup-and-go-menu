@@ -8378,6 +8378,33 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
   window.closeModal=wrapped;
 })();
 </script>
+<style id="cng-preview-fill-v163">
+/* Mohammed 2026-12-18: no white gap — photo fills the whole top
+   frame, sheet overlaps its bottom by 40px, any phone height. */
+#cngProductDetailsModal .cng-product-details-box{display:block!important;height:100dvh!important;max-height:100dvh!important;background:#fff!important}
+#cngProductDetailsModal .cng-product-details-image{position:relative!important;width:100%!important;height:58dvh!important;min-height:340px!important;max-height:none!important;aspect-ratio:auto!important;overflow:hidden!important;background:#efe5dc!important;flex:none!important}
+#cngProductDetailsModal .cng-product-details-image img{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;object-fit:cover!important;object-position:center!important;display:block!important}
+#cngProductDetailsModal .cng-product-details-body{position:relative!important;z-index:2!important;margin-top:-40px!important;min-height:calc(42dvh + 40px)!important;border-radius:44px 44px 0 0!important;background:#fff!important}
+#cngProductDetailsModal.cng-preview-in .cng-product-details-body{animation:cngSheetRiseTogether .52s cubic-bezier(.32,.72,0,1) both!important}
+#cngProductDetailsModal.cng-preview-settled .cng-product-details-body{animation:none!important;transform:none!important}
+</style>
+<script id="cng-preview-fill-v163-js">
+(function(){
+  /* Never let the sheet-rise animation stick part-way (white gap):
+     settle to transform:none right after it should finish. */
+  var m=document.getElementById('cngProductDetailsModal');
+  if(!m||m.__cngFill163)return; m.__cngFill163=true;
+  new MutationObserver(function(){
+    if(m.classList.contains('cng-preview-in')&&!m.classList.contains('cng-preview-settled')){
+      clearTimeout(m.__cngSettleT);
+      m.__cngSettleT=setTimeout(function(){
+        if(m.style.display==='flex')m.classList.add('cng-preview-settled');
+      },580);
+    }
+    if(m.style.display!=='flex')m.classList.remove('cng-preview-settled');
+  }).observe(m,{attributes:true,attributeFilter:['class','style']});
+})();
+</script>
 </body>
 </html>
 
