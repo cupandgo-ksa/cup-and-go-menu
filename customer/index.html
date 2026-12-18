@@ -8037,24 +8037,20 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
     document.body.appendChild(c);
     return c;
   }
-  function morphTo(c,from,to,r0,r1,dur,done,delay){
-    /* v156 speed: transform-only FLIP (compositor, no layout/paint
-       thrash from animating left/top/width/height every frame).
-       Clone is laid out once at the larger rect; transform maps it
-       onto from -> to. Card/preview aspects are near-identical
-       (175x245 -> 390x523) so scale is near-uniform, and the
-       crossfade tail + real-image fade-in hide the last crop
-       difference: smooth landing, no thud. */
-    var base=(from.width*from.height>to.width*to.height)?from:to;
-    c.style.left=base.left+'px';c.style.top=base.top+'px';
-    c.style.width=base.width+'px';c.style.height=base.height+'px';
+  function morphTo(c,from,to,r0,r1,dur,done){
+    /* v170: original seamless morph restored exactly (v152):
+       clone laid out at from-rect, translate+scale to target,
+       opacity 1 whole way, no delay, no icon flash. */
+    var dx=to.left-from.left,dy=to.top-from.top;
+    var sx=to.width/Math.max(1,from.width),sy=to.height/Math.max(1,from.height);
+    c.style.left=from.left+'px';c.style.top=from.top+'px';
+    c.style.width=from.width+'px';c.style.height=from.height+'px';
+    c.style.opacity='1';
     c.style.transformOrigin='0 0';
-    function tf(r){return 'translate('+(r.left-base.left)+'px,'+(r.top-base.top)+'px) scale('+(r.width/base.width)+','+(r.height/base.height)+')';}
     var anim=c.animate([
-      {transform:tf(from),borderRadius:(r0*base.width/from.width)+'px',opacity:(delay?0:1),offset:0},
-      {transform:tf(from),borderRadius:(r0*base.width/from.width)+'px',opacity:1,offset:delay?0.12:0},
-      {transform:tf(to),borderRadius:(r1*base.width/to.width)+'px',opacity:1,offset:1}
-    ],{duration:dur,delay:delay||0,easing:'cubic-bezier(.32,.72,0,1)',fill:'both'});
+      {transform:'translate(0,0) scale(1,1)',borderRadius:r0+'px',opacity:1},
+      {transform:'translate('+dx+'px,'+dy+'px) scale('+sx+','+sy+')',borderRadius:r1+'px',opacity:1}
+    ],{duration:dur,easing:'cubic-bezier(.4,.05,.2,1)',fill:'forwards'});
     var fin=function(){try{c.remove();}catch(e){}if(done)done();};
     if(anim&&anim.finished&&anim.finished.then)anim.finished.then(fin).catch(fin);
     else setTimeout(fin,dur+30);
@@ -8076,10 +8072,9 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
         if(lastRect&&lastSrc&&!reduced()){
           var from=lastRect,to=actualImageRect()||targetRect();
           var c=clone(lastSrc,from,24);
-          c.style.opacity='0';
           var imgEl=document.getElementById('cngDetailImage');
-          if(imgEl){imgEl.style.transition='none';imgEl.style.opacity='0';}
-          morphTo(c,from,to,24,0,520,function(){if(imgEl){imgEl.style.transition='';imgEl.style.opacity='';}},200);
+          if(imgEl)imgEl.style.opacity='0';
+          morphTo(c,from,to,24,0,600,function(){if(imgEl)imgEl.style.opacity='';});
         }
       }
       return r;
@@ -8109,7 +8104,7 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
           var from=window.__cngReverseFromRect||actualImageRect()||targetRect();
           window.__cngReverseFromRect=null;
           var c=clone(lastSrc,from,0);
-          morphTo(c,from,to,0,24,460,function(){});
+          morphTo(c,from,to,0,24,520,function(){});
         }
         /* fade sheet+backdrop out under the clone: no instant vanish,
            no white flash, dragged position kept (no jump back).
@@ -8117,7 +8112,7 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
            backdrop fades, menu revealed at same scroll. No fly clone,
            no sudden vanish/thud (Mohammed 2026-12-18 03:24). */
         var gentle=!!window.__cngGentleAddClose;window.__cngGentleAddClose=false;
-        var dur=reduced()?140:(doMorph?430:(gentle?420:240));
+        var dur=reduced()?140:(doMorph?460:(gentle?420:280));
         m.style.pointerEvents='none';
         var gentleAnims=[];
         if(gentle&&box&&!reduced()&&box.animate){
@@ -8429,6 +8424,20 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
 #cngProductDetailsModal.cng-preview-in .cng-product-details-body{animation:cngSheetRiseV169 .42s cubic-bezier(.32,.72,0,1) both!important;opacity:1!important}
 @keyframes cngSheetRiseV169{from{transform:translateY(220px)}to{transform:translateY(0)}}
 @media (prefers-reduced-motion:reduce){#cngProductDetailsModal.cng-preview-in .cng-product-details-body{animation:none!important}}
+</style>
+<style id="cng-morph-original-v170">
+/* v170: original seamless morph — no sheet-first, no sheet rise.
+   Sheet content stagger as original v147/v152. */
+#cngProductDetailsModal.cng-preview-in .cng-product-details-body{animation:none!important;transform:none!important;opacity:1!important}
+#cngProductDetailsModal.cng-preview-in .cng-product-details-body>*{animation:cngSheetIn .5s cubic-bezier(.22,.9,.3,1) both!important}
+#cngProductDetailsModal.cng-preview-in .cng-product-details-body>*:nth-child(2){animation-delay:.05s!important}
+#cngProductDetailsModal.cng-preview-in .cng-product-details-body>*:nth-child(3){animation-delay:.1s!important}
+#cngProductDetailsModal.cng-preview-in .cng-product-details-body>*:nth-child(4){animation-delay:.15s!important}
+#cngProductDetailsModal.cng-product-details-body>*:nth-child(5){animation-delay:.2s}
+#cngProductDetailsModal.cng-preview-in .cng-product-details-body>*:nth-child(5){animation-delay:.2s!important}
+#cngProductDetailsModal.cng-preview-in .cng-product-details-body>*:nth-child(6){animation-delay:.25s!important}
+.cng-morph-clone{object-fit:contain!important;background:#fff!important;opacity:1!important}
+@media (prefers-reduced-motion:reduce){#cngProductDetailsModal.cng-preview-in .cng-product-details-body>*{animation:none!important}}
 </style>
 </body>
 </html>
