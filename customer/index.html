@@ -8099,11 +8099,11 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
       {transform:tf(lerpRect(0.5)),borderRadius:radAt(0.5,lerpRect(0.5)),opacity:1,offset:0.5},
       {transform:tf(to),borderRadius:radAt(1,to),opacity:1,offset:1}
     ];
-    var anim=c.animate(frames,{duration:dur,easing:melt?'cubic-bezier(.45,0,.25,1)':'cubic-bezier(.32,.72,0,1)',fill:'forwards'});
+    var anim=c.animate(frames,{duration:dur,delay:(syncStart||0),easing:melt?'cubic-bezier(.45,0,.25,1)':'cubic-bezier(.32,.72,0,1)',fill:'both'});
     /* v179 exact sync: photo morph shares the white sheet rise
        animation's startTime — same frame, same 520ms, same ease,
        neither arrives separately. */
-    if(syncStart!=null&&anim){try{anim.startTime=syncStart;}catch(e){}}
+    /* v182: syncStart is now a start delay (ms) — sheet rises first */
     var fin=function(){try{c.remove();}catch(e){}if(done)done();};
     if(anim&&anim.finished&&anim.finished.then)anim.finished.then(fin).catch(fin);
     else setTimeout(fin,dur+30);
@@ -8126,11 +8126,8 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
           var from=lastRect,to=actualImageRect()||targetRect();
           var imgEl=document.getElementById('cngDetailImage');
           var c=clone(lastSrc,from,lastRadius);
-          if(imgEl){imgEl.style.transition='none';imgEl.style.opacity='1';}
-          var syncStart=null;
-          try{var bd=m&&m.querySelector('.cng-product-details-body');
-            var sa=bd&&bd.getAnimations?bd.getAnimations().filter(function(a){return a.animationName==='cngSheetRiseV165';})[0]:null;
-            if(sa&&sa.startTime!=null)syncStart=sa.startTime;}catch(e){}
+          if(imgEl){imgEl.style.transition='none';imgEl.style.opacity='0';}
+          var syncStart=240; /* v182: sheet (680ms) rises before photo settles (240+520) */
           morphTo(c,from,to,lastRadius,[0,0,0,0],520,function(){if(imgEl){imgEl.style.transition='';imgEl.style.opacity='';}},false,syncStart);
         }
       }
@@ -8491,6 +8488,12 @@ try{var tick=document.querySelector('.ticker-track,.announce-track,.marquee-trac
 #cngDetailReviews:empty{display:none!important;margin:0!important;padding:0!important;border:0!important}
 </style>
 <style id="cng-shrink-melt-v180">.cng-morph-clone{filter:none;will-change:transform,opacity,filter!important}</style>
+<style id="cng-sheet-first-v182">
+/* Mohammed 2026-12-18: white sheet rise timing increased (520->680ms)
+   and photo morph starts 240ms after sheet, so sheet rises up before
+   photo settles (680 vs 240+520=760). Nothing else changed. */
+#cngProductDetailsModal.cng-preview-in .cng-product-details-body{animation-duration:.68s!important}
+</style>
 </body>
 </html>
 
