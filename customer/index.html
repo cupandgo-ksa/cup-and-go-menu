@@ -8025,7 +8025,7 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
     var box=modal()&&modal().querySelector('.cng-product-details-box');
     var w=box?box.getBoundingClientRect().width:Math.min(window.innerWidth,430);
     var x=(window.innerWidth-w)/2;
-    var h=window.innerHeight<=640?Math.max(260,window.innerHeight*0.46):Math.max(370,window.innerHeight*0.62);
+    var h=window.innerHeight<=640?Math.max(260,window.innerHeight*0.46):Math.max(270,window.innerHeight*0.44);
     return{left:x,top:0,width:w,height:h};
   }
   function clone(src,rect,radius){
@@ -8359,6 +8359,28 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
 #cngProductDetailsModal .cng-product-details-body{position:relative!important;z-index:2!important;margin-top:-40px!important;border-radius:44px 44px 0 0!important;background:#fff!important}
 #cngProductDetailsModal .cng-product-details-box{touch-action:pan-y!important;overflow-y:auto!important}
 </style>
+<style id="cng-preview-together-v165">
+/* Mohammed 2026-12-18: photo back to previous size (44dvh, v147);
+   white sheet design kept. Photo + sheet rise TOGETHER: same start,
+   same 520ms, same ease as the morph. Transform only. */
+#cngProductDetailsModal .cng-product-details-image{height:44dvh!important;min-height:270px!important}
+#cngProductDetailsModal .cng-product-details-body{min-height:calc(56dvh + 40px)!important;will-change:transform}
+#cngProductDetailsModal.cng-preview-in .cng-product-details-body>*{animation:none!important}
+#cngProductDetailsModal.cng-preview-in .cng-product-details-body{animation:cngSheetRiseV165 .52s cubic-bezier(.32,.72,0,1) both}
+@keyframes cngSheetRiseV165{from{transform:translateY(40dvh)}to{transform:translateY(0)}}
+@media (prefers-reduced-motion:reduce){#cngProductDetailsModal.cng-preview-in .cng-product-details-body{animation:none!important}}
+</style>
+<script id="cng-preview-together-v165-js">
+(function(){
+  /* Cleanup only: when sheet rise ends, drop the class so no
+     transform/animation state lingers (no observer, no freeze). */
+  document.addEventListener('animationend',function(e){
+    if(e.animationName!=='cngSheetRiseV165')return;
+    var m=document.getElementById('cngProductDetailsModal');
+    if(m)m.classList.remove('cng-preview-in');
+  },true);
+})();
+</script>
 </body>
 </html>
 
