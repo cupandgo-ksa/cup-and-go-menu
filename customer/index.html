@@ -3411,9 +3411,11 @@ window.cngPickFlavour=function(key,btn){
        other apps). Below: plain reviews header + list, no duplicate. */
     /* No heading section: rating summary already at top under title.
        Plain list: name FIRST, stars on same line, comment under name. */
+    /* v179: no written comments = no review section at all (no
+       divider lines, no empty gap). Rating summary stays at top. */
+    if(!reviews.length){box.innerHTML='';return;}
     box.innerHTML='<div style="border-top:1px solid #f0e6e9;margin-top:14px;padding-top:2px">'
-      +(reviews.length?'<div class="cng-reviews-plain">'+reviews.map(r=>'<div class="cng-review-plain"><div class="cng-review-head"><b>'+esc(String(r.name||(isArabic?'عميل':'Customer')).slice(0,40))+'</b><span class="cng-review-stars">'+cngRatingStars(r.stars)+'</span></div><div class="cng-review-text">'+esc(String(r.text).slice(0,300))+'</div></div>').join('')+'</div>'
-        :(info.count?'':'<div style="padding:12px 0 4px;font-size:12.5px;color:#9a7f88">'+(isArabic?'لا توجد تقييمات بعد':'No ratings yet')+'</div>'))
+      +'<div class="cng-reviews-plain">'+reviews.map(r=>'<div class="cng-review-plain"><div class="cng-review-head"><b>'+esc(String(r.name||(isArabic?'عميل':'Customer')).slice(0,40))+'</b><span class="cng-review-stars">'+cngRatingStars(r.stars)+'</span></div><div class="cng-review-text">'+esc(String(r.text).slice(0,300))+'</div></div>').join('')+'</div>'
       +'</div>';
   }
   window.cngRatingKeyOf=function(p){return cngRatingKey(p);};
@@ -8047,7 +8049,7 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
     document.body.appendChild(c);
     return c;
   }
-  function morphTo(c,from,to,r0,r1,dur,done){
+  function morphTo(c,from,to,r0,r1,dur,done,melt,syncStart){
     /* v156 speed: transform-only FLIP (compositor, no layout/paint
        thrash from animating left/top/width/height every frame).
        Clone is laid out once at the larger rect; transform maps it
@@ -8060,10 +8062,22 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
     c.style.width=base.width+'px';c.style.height=base.height+'px';
     c.style.transformOrigin='0 0';
     function tf(r){return 'translate('+(r.left-base.left)+'px,'+(r.top-base.top)+'px) scale('+(r.width/base.width)+','+(r.height/base.height)+')';}
-    var anim=c.animate([
+    /* v179 back melt: clone drifts toward the card and melts away
+       (fade + soft blur) before it becomes a small visible icon —
+       it disappears INTO the card, Mohammed 2026-12-18. */
+    var frames=melt?[
+      {transform:tf(from),borderRadius:(r0*base.width/from.width)+'px',opacity:1,filter:'blur(0px)',offset:0},
+      {transform:tf({left:from.left+(to.left-from.left)*0.45,top:from.top+(to.top-from.top)*0.45,width:from.width+(to.width-from.width)*0.45,height:from.height+(to.height-from.height)*0.45}),borderRadius:'24px',opacity:0.55,filter:'blur(3px)',offset:0.55},
+      {transform:tf(to),borderRadius:(r1*base.width/to.width)+'px',opacity:0,filter:'blur(8px)',offset:1}
+    ]:[
       {transform:tf(from),borderRadius:(r0*base.width/from.width)+'px',opacity:1,offset:0},
       {transform:tf(to),borderRadius:(r1*base.width/to.width)+'px',opacity:1,offset:1}
-    ],{duration:dur,easing:'cubic-bezier(.32,.72,0,1)',fill:'forwards'});
+    ];
+    var anim=c.animate(frames,{duration:dur,easing:'cubic-bezier(.32,.72,0,1)',fill:'forwards'});
+    /* v179 exact sync: photo morph shares the white sheet rise
+       animation's startTime — same frame, same 520ms, same ease,
+       neither arrives separately. */
+    if(syncStart!=null&&anim){try{anim.startTime=syncStart;}catch(e){}}
     var fin=function(){try{c.remove();}catch(e){}if(done)done();};
     if(anim&&anim.finished&&anim.finished.then)anim.finished.then(fin).catch(fin);
     else setTimeout(fin,dur+30);
@@ -8087,7 +8101,11 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
           var imgEl=document.getElementById('cngDetailImage');
           var c=clone(lastSrc,from,24);
           if(imgEl){imgEl.style.transition='none';imgEl.style.opacity='1';}
-          morphTo(c,from,to,24,0,520,function(){if(imgEl){imgEl.style.transition='';imgEl.style.opacity='';}});
+          var syncStart=null;
+          try{var bd=m&&m.querySelector('.cng-product-details-body');
+            var sa=bd&&bd.getAnimations?bd.getAnimations().filter(function(a){return a.animationName==='cngSheetRiseV165';})[0]:null;
+            if(sa&&sa.startTime!=null)syncStart=sa.startTime;}catch(e){}
+          morphTo(c,from,to,24,0,520,function(){if(imgEl){imgEl.style.transition='';imgEl.style.opacity='';}},false,syncStart);
         }
       }
       return r;
@@ -8117,7 +8135,7 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
           var from=window.__cngReverseFromRect||actualImageRect()||targetRect();
           window.__cngReverseFromRect=null;
           var c=clone(lastSrc,from,0);
-          morphTo(c,from,to,0,24,460,function(){});
+          morphTo(c,from,to,0,24,460,function(){},true);
         }
         /* fade sheet+backdrop out under the clone: no instant vanish,
            no white flash, dragged position kept (no jump back).
@@ -8217,10 +8235,9 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
         window.__cngHoldPreviewClose=true;
         try{if(typeof window.cngAddDetailProduct==='function')window.cngAddDetailProduct();}catch(e){}
         window.__cngHoldPreviewClose=false;
-        window.__cngSuppressReverse=true;
-        window.__cngGentleAddClose=true;
+        /* v179: Add melts photo into its item card, same beautiful
+           melt as back/swipe-down (Mohammed 2026-12-18). */
         if(typeof window.closeModal==='function')window.closeModal('cngProductDetailsModal');
-        window.__cngSuppressReverse=false;
         setTimeout(function(){
           var bd=document.getElementById('cartNavBadge');
           if(bd&&bd.style.display!=='none'){bd.classList.remove('cng-badge-pop');void bd.offsetWidth;bd.classList.add('cng-badge-pop');setTimeout(function(){bd.classList.remove('cng-badge-pop');},550);}
@@ -8437,6 +8454,16 @@ tune();[800,2000,4500].forEach(function(ms){setTimeout(tune,ms);});document.addE
 try{var tick=document.querySelector('.ticker-track,.announce-track,.marquee-track');if(tick&&'IntersectionObserver' in window){new IntersectionObserver(function(es){es.forEach(function(e){tick.style.animationPlayState=e.isIntersecting?'':'paused';});}).observe(tick);}}catch(e){}
 })();
 </script>
+<style id="cng-fullphoto-nogap-v179">
+/* Mohammed 2026-12-18: preview photo FULL visible (contain, whole
+   photo, not cropped) in a 4/5 frame; sheet overlaps 40px; no
+   empty comment gap. v165 open animation unchanged. */
+#cngProductDetailsModal .cng-product-details-image{height:auto!important;min-height:0!important;aspect-ratio:4/5!important;background:#efe5dc!important}
+#cngProductDetailsModal .cng-product-details-image img{object-fit:contain!important;object-position:center!important;background:#efe5dc!important}
+.cng-morph-clone{object-fit:contain!important;background:#efe5dc!important}
+#cngProductDetailsModal .cng-product-details-body{min-height:calc(100dvh - min(125vw,537px) + 40px)!important}
+#cngDetailReviews:empty{display:none!important;margin:0!important;padding:0!important;border:0!important}
+</style>
 </body>
 </html>
 
