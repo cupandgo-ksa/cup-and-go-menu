@@ -5175,6 +5175,8 @@
         OR.FIELDS.forEach(function (k) {
           v[k] = parseFloat(fieldEl(k).value) || 0;
         });
+        var nameEl = fieldEl('othersName');
+        v.othersName = nameEl ? nameEl.value : '';
         return v;
       }
       function recalc() {
@@ -5184,6 +5186,15 @@
           document.getElementById('admOwner-sum-atm').textContent = OR.money(c.atm);
           document.getElementById('admOwner-sum-extra').textContent =
             OR.money(c.more + c.plastic + c.cupSmall + c.cupBig);
+          var othersRow = document.getElementById('admOwner-sum-others-row');
+          if (othersRow) {
+            othersRow.style.display = c.others ? 'flex' : 'none';
+            document.getElementById('admOwner-sum-others-label').textContent =
+              ooT('Others', 'أخرى') +
+              (c.othersName ? ' (' + c.othersName + ')' : '');
+            document.getElementById('admOwner-sum-others').textContent =
+              OR.money(c.others);
+          }
         }
         document.getElementById('admOwner-exp-total').textContent =
           OR.money(c.totalExp);
@@ -5202,6 +5213,8 @@
           var f = fieldEl(k);
           if (f) draft[k] = f.value;
         });
+        var nameEl = fieldEl('othersName');
+        if (nameEl) draft.othersName = nameEl.value;
         ownerDrafts[ownerRenderedDate] = draft;
       }
       function ownerDirty() {
@@ -5209,12 +5222,15 @@
         var row = ownerRows().find(function (r) {
           return r.date === ownerRenderedDate;
         });
-        return OR.FIELDS.some(function (k) {
+        if (OR.FIELDS.some(function (k) {
           var f = fieldEl(k);
           var typed = f ? (parseFloat(f.value) || 0) : 0;
           var saved = row ? (Number(row[k]) || 0) : 0;
           return typed !== saved;
-        });
+        })) return true;
+        var nameEl = fieldEl('othersName');
+        return ((nameEl && nameEl.value.trim()) || '') !==
+          ((row && row.othersName) || '');
       }
       function loadDate(date, preserveTyped) {
         if (!preserveTyped) captureOwnerDraft();
@@ -5230,6 +5246,9 @@
               ? draft[k]
               : (row && row[k] != null ? row[k] : '');
           });
+          var nameEl = fieldEl('othersName');
+          if (nameEl) nameEl.value = draft && draft.othersName !== undefined
+            ? draft.othersName : ((row && row.othersName) || '');
         }
         reconcileOwnerPending();
         document.getElementById('admOwner-note').textContent =
@@ -5268,11 +5287,17 @@
         if (redrawMonth && document.getElementById('admOwnerMonthBody')) redrawMonth();
       });
       dateEl.onchange = function () { loadDate(dateEl.value); };
-      if (!admin) OR.FIELDS.forEach(function (k) {
-        fieldEl(k).oninput = function () {
+      if (!admin) {
+        OR.FIELDS.forEach(function (k) {
+          fieldEl(k).oninput = function () {
+            captureOwnerDraft(); recalc();
+          };
+        });
+        var othersNameEl = fieldEl('othersName');
+        if (othersNameEl) othersNameEl.oninput = function () {
           captureOwnerDraft(); recalc();
         };
-      });
+      }
       function watchOwnerConfirm(date, cmd) {
         var tries = 0;
         (function check() {
@@ -5328,6 +5353,16 @@
         if (OR.validDate(date)) dateEl.value = date;
         if (!OR.validDate(date)) {
           msg(ooT('Select Date first!', 'اختر التاريخ أولاً!'), 'err');
+          return null;
+        }
+        /* Others money must carry its item name (Mohammed
+           2026-12-19) so the owner report says what was bought. */
+        var fv = formValues();
+        if (!admin && fv.others && !String(fv.othersName || '').trim()) {
+          msg(ooT('Write the Others item name first.',
+            'اكتب اسم بند أخرى أولاً.'), 'err');
+          var nameEl2 = fieldEl('othersName');
+          if (nameEl2) nameEl2.focus();
           return null;
         }
         /* No money = no report (Mohammed 2026-12-17: Dec 17 saved

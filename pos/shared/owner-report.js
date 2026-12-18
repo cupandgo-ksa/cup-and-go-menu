@@ -1,14 +1,16 @@
 /* Cup and Go Owner Report — exact copy of the website-admin design
  * (cup-and-go-menu-clone/admin modal-owner + modal-owner-monthly,
  * screenshot 2026-12-14): white/pinstripe premium (maroon frame removed 2026-12-14),
- * Sale Today / ATM, Expenses Water/Lemon/Nana, Extra & Cup Sales
+ * Sale Today / ATM, Expenses Water/Lemon/Nana/Others (cashier
+ * writes the Others item name, Mohammed 2026-12-19), Extra & Cup Sales
  * More Today/Cup Plastic/Cup Small/Cup Big, Total Expenses (red),
  * Total Cash (gold), Save Daily (green->blue) / PDF (gold) /
  * Monthly (navy). Math is the admin calcOwnerReport exactly:
- *   totalExp = water+lemon+nana
+ *   totalExp = water+lemon+nana+others
  *   intermediateCash = sale-atm-totalExp
  *   totalCash = intermediateCash+more+plastic+cupBig+cupSmall
- * Rows keep the website shape {date,sale,atm,water,lemon,nana,more,
+ * Rows keep the website shape {date,sale,atm,water,lemon,nana,
+ * others,othersName,more,
  * plastic,cupBig,cupSmall,totalExp,intermediateCash,totalCash,
  * createdAt,updatedAt,timestamp} stored per date, never deleted.
  * ALL cashiers enter/save daily; PDF + Monthly are Admin-only.
@@ -19,16 +21,16 @@
   root.CNGOwnerReport = api;
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
-  const FIELDS = ['sale', 'atm', 'water', 'lemon', 'nana', 'more',
+  const FIELDS = ['sale', 'atm', 'water', 'lemon', 'nana', 'others', 'more',
     'plastic', 'cupSmall', 'cupBig'];
   const LABELS = { sale: 'Sale Today', atm: 'ATM', water: 'Water',
-    lemon: 'Lemon', nana: 'Nana', more: 'More Today',
+    lemon: 'Lemon', nana: 'Nana', others: 'Others', more: 'More Today',
     plastic: 'Cup Plastic', cupSmall: 'Cup Small', cupBig: 'Cup Big' };
   /* One language at a time (audit bug 35): mobile passes its lang;
      default English keeps computer/website output unchanged. The
      Copy/WhatsApp text format itself is never translated. */
   const LABELS_AR = { sale: 'مبيعات اليوم', atm: 'الصراف', water: 'الماء',
-    lemon: 'الليمون', nana: 'النعناع', more: 'إضافي اليوم',
+    lemon: 'الليمون', nana: 'النعناع', others: 'أخرى', more: 'إضافي اليوم',
     plastic: 'أكواب بلاستيك', cupSmall: 'كوب صغير', cupBig: 'كوب كبير' };
   function langOf(v) { return v === 'ar' ? 'ar' : 'en'; }
   function lt(lang, en, ar) { return lang === 'ar' ? ar : en; }
@@ -36,6 +38,7 @@
     water: '<path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/>',
     lemon: '<circle cx="11" cy="13" r="8"/><path d="M11 5c0-2.5 1.5-4 4-4 0 2.5-1.5 4-4 4z"/>',
     nana: '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>',
+    others: '<path d="M20.59 13.41 11 3H4v7l9.59 9.59a2 2 0 0 0 2.82 0l4.18-4.18a2 2 0 0 0 0-2.83z"/><line x1="7" y1="7" x2="7.01" y2="7"/>',
     more: '<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>',
     plastic: '<path d="M17 8h1a4 4 0 1 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V8z"/><line x1="12" y1="2" x2="14" y2="8"/>',
     cup: '<path d="M17 8h1a4 4 0 1 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V8z"/><line x1="6" y1="2" x2="6" y2="4"/><line x1="10" y1="2" x2="10" y2="4"/><line x1="14" y1="2" x2="14" y2="4"/>',
@@ -74,13 +77,17 @@
     v = v || {};
     const n = k => Number(v[k]) || 0;
     const sale = n('sale'), atm = n('atm'), water = n('water'),
-      lemon = n('lemon'), nana = n('nana'), more = n('more'),
-      plastic = n('plastic'), cupBig = n('cupBig'), cupSmall = n('cupSmall');
-    const totalExp = round2(water + lemon + nana);
+      lemon = n('lemon'), nana = n('nana'), others = n('others'),
+      more = n('more'), plastic = n('plastic'), cupBig = n('cupBig'),
+      cupSmall = n('cupSmall');
+    const othersName = String(v.othersName == null ? '' : v.othersName)
+      .replace(/\s+/g, ' ').trim().slice(0, 40);
+    const totalExp = round2(water + lemon + nana + others);
     const intermediateCash = round2(sale - atm - totalExp);
     const totalCash = round2(intermediateCash + more + plastic + cupBig + cupSmall);
     return { sale: round2(sale), atm: round2(atm), water: round2(water),
-      lemon: round2(lemon), nana: round2(nana), more: round2(more),
+      lemon: round2(lemon), nana: round2(nana), others: round2(others),
+      othersName, more: round2(more),
       plastic: round2(plastic), cupBig: round2(cupBig),
       cupSmall: round2(cupSmall), totalExp, intermediateCash, totalCash };
   }
@@ -180,7 +187,7 @@
   /* Exact admin ownerStepData / ownerMonthClosing. */
   function stepData(r) {
     const n = k => Number(r[k] || 0);
-    const expenses = r.totalExp == null ? n('water') + n('lemon') + n('nana')
+    const expenses = r.totalExp == null ? n('water') + n('lemon') + n('nana') + n('others')
       : n('totalExp');
     const cash = r.intermediateCash == null ? n('sale') - n('atm') - expenses
       : n('intermediateCash');
@@ -209,9 +216,18 @@
     const cashAfterExpenses = cashSales - expenses;
     const item = (name, key) => ({ name, total: sum(key),
       days: rows.filter(r => Number(r[key] || 0) !== 0).length });
+    const othersByName = new Map();
+    rows.forEach(r => {
+      const amt = Number(r.others || 0);
+      if (!amt) return;
+      const name = String(r.othersName || '').trim() || 'Others';
+      const cur = othersByName.get(name) || { name, total: 0, days: 0 };
+      cur.total = round2(cur.total + amt); cur.days++;
+      othersByName.set(name, cur);
+    });
     return {
       expenseItems: [item('Water', 'water'), item('Lemon', 'lemon'),
-        item('Nana', 'nana')],
+        item('Nana', 'nana')].concat(Array.from(othersByName.values())),
       additionItems: [item('More Today', 'more'), item('Cup Small', 'cupSmall'),
         item('Cup Big', 'cupBig'), item('Cup Plastic', 'plastic')],
       totals: [['Total expenses', expenses],
@@ -237,8 +253,10 @@
       ' SAR\nATM 🏧 =     ' + fmt(d.atm) +
       ' SAR\n----------------------\nWater 💧 =       ' + fmt(d.water) +
       ' SAR\nLemon 🍋 =       ' + fmt(d.lemon) +
-      ' SAR\nNana   =       ' + fmt(d.nana) +
-      ' SAR\n----------------------\nCash 💵 =       ' +
+      ' SAR\nNana   =       ' + fmt(d.nana) + ' SAR\n' +
+      (d.others ? 'Others' + (d.othersName ? ' (' + d.othersName + ')' : '') +
+        ' =       ' + fmt(d.others) + ' SAR\n' : '') +
+      '----------------------\nCash 💵 =       ' +
       fmt(d.intermediateCash) + ' SAR\n-----------------------\n' +
       'More Today ⭐ =       ' + fmt(d.more) +
       ' SAR\nCup Small ☕ =       ' + fmt(d.cupSmall) +
@@ -265,6 +283,7 @@
       line('Sale Today', d.sale) + line('ATM', d.atm) +
       '<hr style="border:0;border-top:1px dashed #000;margin:4px 0;">' +
       line('Water', d.water) + line('Lemon', d.lemon) + line('Nana', d.nana) +
+      (d.others ? line('Others' + (d.othersName ? ' (' + d.othersName + ')' : ''), d.others) : '') +
       line('Total Expenses', d.totalExp, true) +
       line('Cash', d.intermediateCash, true) +
       '<hr style="border:0;border-top:1px dashed #000;margin:4px 0;">' +
@@ -378,11 +397,26 @@
               'font-size:13px;padding:7px 0;border-bottom:1px dashed #e8ccd3;">' +
               '<span>' + r[0] + '</span><b id="' + prefix + '-' + r[1] +
               '">0.00</b></div>';
-          }).join('') + '</div>'
+          }).join('') +
+          '<div id="' + prefix + '-sum-others-row" style="display:none;' +
+          'justify-content:space-between;font-size:13px;padding:7px 0;' +
+          'border-bottom:1px dashed #e8ccd3;"><span id="' + prefix +
+          '-sum-others-label">' + labels.others + '</span><b id="' + prefix +
+          '-sum-others">0.00</b></div></div>'
         : row(field('sale'), field('atm')) +
           head(lt(lang, 'Expenses', 'المصروفات')) +
           row(field('water', 'water'), field('lemon', 'lemon')) +
-          row(field('nana', 'nana'), '<div style="flex:1;"></div>') +
+          row(field('nana', 'nana'), field('others', 'others')) +
+          '<div style="margin-bottom:7px;"><label style="font-size:12px;' +
+          'font-weight:800;color:#7a1226;margin-bottom:3px;display:block;' +
+          'text-transform:none;letter-spacing:normal;">' +
+          lt(lang, 'Others item name', 'اسم بند أخرى') + '</label>' +
+          '<input type="text" maxlength="40" id="' + prefix +
+          '-othersName" data-owner-others-name="1" placeholder="' +
+          lt(lang, 'Write what you bought', 'اكتب ما اشتريته') +
+          '" style="width:100%;box-sizing:border-box;border:1px solid #e8d3d8;' +
+          'background:#fff;color:#2b1218;border-radius:11px;' +
+          'padding:8px 10px;font-weight:600;font-size:14px;color-scheme:light;"></div>' +
           head(lt(lang, 'Extra &amp; Cup Sales', 'الإضافي ومبيعات الأكواب')) +
           row(field('more', 'more'), field('plastic', 'plastic')) +
           row(field('cupSmall', 'cup'), field('cupBig', 'cup'))) +
