@@ -3405,7 +3405,10 @@ window.cngPickFlavour=function(key,btn){
     const mine=cngMyRatings()[key]||null;
     cngDetailStars=mine?Number(mine.stars)||0:cngDetailStars;
     const node=(cngMenuRatings[key]||{}),votes=node.votes||node;
-    const reviews=Object.values(votes||{}).filter(v=>v&&typeof v==='object'&&String(v.text||'').trim())
+    /* v189: show every rating row (avatar+name+stars, text when written).
+       Filtering to written text only hid the whole section for items
+       like Coffee V60 Cold (5 ratings, no written text). */
+    const reviews=Object.values(votes||{}).filter(v=>v&&typeof v==='object'&&Number(v.stars)>=1&&Number(v.stars)<=5)
       .sort((a,b)=>Number(b.updatedAt||0)-Number(a.updatedAt||0)).slice(0,5);
     /* v154 LOCAL: ONE rating summary only (top ★ average · count, like
        other apps). Below: plain reviews header + list, no duplicate. */
@@ -3413,9 +3416,11 @@ window.cngPickFlavour=function(key,btn){
        Plain list: name FIRST, stars on same line, comment under name. */
     /* v179: no written comments = no review section at all (no
        divider lines, no empty gap). Rating summary stays at top. */
+    var _modal=document.getElementById('cngProductDetailsModal');
+    if(_modal){_modal.classList.toggle('cng-has-reviews',!!reviews.length);_modal.classList.toggle('cng-no-reviews',!reviews.length);}
     if(!reviews.length){box.innerHTML='';return;}
     box.innerHTML='<div style="border-top:1px solid #f0e6e9;margin-top:14px;padding-top:2px">'
-      +'<div class="cng-reviews-plain">'+reviews.map(r=>{const nm=String(r.name||(isArabic?'عميل':'Customer')).trim().slice(0,40)||(isArabic?'عميل':'Customer');const ini=(Array.from(nm)[0]||'C').toUpperCase();const cols=['#7a1f2b','#14705f','#b7791f','#5b4a8a','#2563eb','#a33d63'];let h=0;for(const ch of nm)h=(h*31+ch.codePointAt(0))>>>0;const ts=Number(r.updatedAt||0);let dt='';if(ts){const d=Math.floor((Date.now()-ts)/86400000);dt=d<1?(isArabic?'اليوم':'Today'):d===1?(isArabic?'قبل يوم':'1 day ago'):d<7?(isArabic?('قبل '+d+' أيام'):(d+' days ago')):d<14?(isArabic?'قبل أسبوع':'1 week ago'):new Date(ts).toLocaleDateString(isArabic?'ar-SA':'en-GB',{day:'numeric',month:'short',year:'numeric'});}return '<div class="cng-review-plain"><div class="cng-review-head"><span class="cng-review-avatar" style="background:'+cols[h%cols.length]+'" aria-hidden="true">'+esc(ini)+'</span><div class="cng-review-who"><b>'+esc(nm)+'</b><span class="cng-review-stars">'+cngRatingStars(r.stars)+'</span></div>'+(dt?'<span class="cng-review-date">'+esc(dt)+'</span>':'')+'</div><div class="cng-review-text">'+esc(String(r.text).slice(0,300))+'</div></div>';}).join('')+'</div>'
+      +'<div class="cng-reviews-plain">'+reviews.map(r=>{const nm=String(r.name||(isArabic?'عميل':'Customer')).trim().slice(0,40)||(isArabic?'عميل':'Customer');const ini=(Array.from(nm)[0]||'C').toUpperCase();const cols=['#7a1f2b','#14705f','#b7791f','#5b4a8a','#2563eb','#a33d63'];let h=0;for(const ch of nm)h=(h*31+ch.codePointAt(0))>>>0;const ts=Number(r.updatedAt||0);let dt='';if(ts){const d=Math.floor((Date.now()-ts)/86400000);dt=d<1?(isArabic?'اليوم':'Today'):d===1?(isArabic?'قبل يوم':'1 day ago'):d<7?(isArabic?('قبل '+d+' أيام'):(d+' days ago')):d<14?(isArabic?'قبل أسبوع':'1 week ago'):new Date(ts).toLocaleDateString(isArabic?'ar-SA':'en-GB',{day:'numeric',month:'short',year:'numeric'});}return '<div class="cng-review-plain"><div class="cng-review-head"><span class="cng-review-avatar" style="background:'+cols[h%cols.length]+'" aria-hidden="true">'+esc(ini)+'</span><div class="cng-review-who"><b>'+esc(nm)+'</b><span class="cng-review-stars">'+cngRatingStars(r.stars)+'</span></div>'+(dt?'<span class="cng-review-date">'+esc(dt)+'</span>':'')+'</div>'+(String(r.text||'').trim()?'<div class="cng-review-text">'+esc(String(r.text).slice(0,300))+'</div>':'')+'</div>';}).join('')+'</div>'
       +'</div>';
   }
   window.cngRatingKeyOf=function(p){return cngRatingKey(p);};
@@ -3637,11 +3642,9 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
 <script id="cng-customer-image-cache-sw">
 if('serviceWorker' in navigator && location.protocol==='https:'){
   window.addEventListener('load',()=>{
-    var _hadCtrl=!!navigator.serviceWorker.controller;
-    navigator.serviceWorker.addEventListener('controllerchange',function(){
-      /* v177: old cached shell hid intro; when new SW takes over, reload ONCE so fresh intro+animation actually show. */
-      try{if(_hadCtrl&&!sessionStorage.getItem('cng_sw_reloaded_v177')){sessionStorage.setItem('cng_sw_reloaded_v177','1');location.reload();}}catch(e){}
-    });
+    /* v189 Mohammed: NEVER auto-refresh/intro while he is on the page
+       scrolling. A new SW installs quietly and applies on his next
+       natural open/refresh only. No controllerchange reload. */
     navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(function(reg){
       try{reg.update();}catch(e){}
     }).catch(()=>{});
@@ -8504,6 +8507,14 @@ try{var tick=document.querySelector('.ticker-track,.announce-track,.marquee-trac
 #cngProductDetailsModal .cng-review-stars{color:#e79a12!important;font-size:13px!important;line-height:1!important;letter-spacing:1.5px!important}
 #cngProductDetailsModal .cng-review-date{margin-inline-start:auto!important;flex:0 0 auto!important;font-size:11.5px!important;color:#9a858c!important;white-space:nowrap!important}
 #cngProductDetailsModal .cng-review-text{margin-top:9px!important;font-size:13.5px!important;line-height:1.65!important;color:#5f4a50!important}
+</style>
+<style id="cng-reviews-scroll-v189">
+/* Preview scrolls ONLY when reviews exist; no reviews = fixed sheet,
+   qty + Add visible, no empty gap. Avatar/animation untouched. */
+#cngProductDetailsModal.cng-no-reviews .cng-product-details-box{overflow-y:hidden!important}
+#cngProductDetailsModal.cng-has-reviews .cng-product-details-box{overflow-y:auto!important}
+#cngProductDetailsModal.cng-no-reviews .cng-product-details-body{padding-top:24px!important}
+#cngProductDetailsModal.cng-no-reviews .cng-detail-qtyrow{margin-top:12px!important}
 </style>
 </body>
 </html>
