@@ -3387,7 +3387,9 @@ window.cngPickFlavour=function(key,btn){
   const displayDesc=p=>(typeof descOf==='function'?descOf(p):(isArabic?(p?.descriptionAr||p?.descriptionEn||p?.description||''):(p?.descriptionEn||p?.description||p?.descriptionAr||'')));
   let menuFilter='all';
   try{ if(document.documentElement.classList.contains('cng-returning')){ var _rf=sessionStorage.getItem('cng_last_menu_filter'); if(_rf) menuFilter=_rf; } }catch(e){}
-  let cngMenuRatings={};
+  /* v191: seed reviews from local cache so preview comments show
+     instantly on open (even slow net); live listener refreshes. */
+  let cngMenuRatings={};try{cngMenuRatings=JSON.parse(localStorage.getItem('cng_cached_menu_ratings')||'{}')||{};}catch(e){cngMenuRatings={};}
   function cngRatingKey(p){try{var raw=String(p?.id??p?.name??'item');return'p_'+Array.from(new TextEncoder().encode(raw)).map(function(v){return v.toString(16).padStart(2,'0');}).join('');}catch(e){return'';}}
   function cngRatingInfo(p){try{var node=cngMenuRatings[cngRatingKey(p)]||{},votes=node.votes||node,vals=Object.values(votes||{}).map(function(v){return Number(v&&typeof v==='object'?v.stars:v);}).filter(function(v){return v>=1&&v<=5;});var total=vals.reduce(function(a,b){return a+b;},0);return{count:vals.length,average:vals.length?total/vals.length:0};}catch(e){return{count:0,average:0};}}
   function cngRatingStars(avg){var r=Math.round(Number(avg)||0);return'★'.repeat(r)+'☆'.repeat(5-r);}
@@ -3475,7 +3477,7 @@ window.cngPickFlavour=function(key,btn){
     }catch(e){}
     return {starsSaved:true,textSaved:textSaved,textRequested:!!text};
   };
-  try{if(typeof db!=='undefined'&&db&&db.ref)db.ref('/menuRatings').on('value',function(snap){try{cngMenuRatings=(snap&&snap.val)?(snap.val()||{}):{};}catch(e){cngMenuRatings={};}try{if(document.getElementById('menuGrid'))enhancedRenderMenu();}catch(e){}try{var _dp=menuProducts.find(x=>keyOf(x)===detailProductId);var _dm=document.getElementById('cngProductDetailsModal');if(_dp&&_dm&&_dm.style.display&&_dm.style.display!=='none')cngRenderDetailReviews(_dp);}catch(e){}},function(){});}catch(e){}
+  try{if(typeof db!=='undefined'&&db&&db.ref)db.ref('/menuRatings').on('value',function(snap){var _changed=false;try{var _nv=(snap&&snap.val)?(snap.val()||{}):{};_changed=JSON.stringify(_nv)!==JSON.stringify(cngMenuRatings);cngMenuRatings=_nv;try{localStorage.setItem('cng_cached_menu_ratings',JSON.stringify(_nv));}catch(e){}}catch(e){cngMenuRatings={};_changed=true;}try{if(_changed&&document.getElementById('menuGrid'))enhancedRenderMenu();}catch(e){}try{var _dp=menuProducts.find(x=>keyOf(x)===detailProductId);var _dm=document.getElementById('cngProductDetailsModal');if(_dp&&_dm&&_dm.style.display&&_dm.style.display!=='none')cngRenderDetailReviews(_dp);}catch(e){}},function(){});}catch(e){}
   let detailProductId='';
   let repeatOrders=[];
   let favourites=new Set();
