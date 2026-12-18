@@ -8126,7 +8126,7 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
           var from=lastRect,to=actualImageRect()||targetRect();
           var imgEl=document.getElementById('cngDetailImage');
           var c=clone(lastSrc,from,lastRadius);
-          if(imgEl){imgEl.style.transition='none';imgEl.style.opacity='1';}
+          if(imgEl){imgEl.style.transition='none';imgEl.style.opacity='0';} /* v186: only clone photo visible during morph, real swaps in on landing */
           var syncStart=null;
           try{var bd=m&&m.querySelector('.cng-product-details-body');
             var sa=bd&&bd.getAnimations?bd.getAnimations().filter(function(a){return a.animationName==='cngSheetRiseV165';})[0]:null;
