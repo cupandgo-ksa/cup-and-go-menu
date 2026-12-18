@@ -77,7 +77,7 @@
    clearing the menu search now stays cleared across refresh; the old
    resume copy no longer resurrects the cleared word). */
 /* v158-slim (2026-12-18): page 1.47MB->0.99MB, gzip 602KB->257KB. Three inline base64 images (421KB) moved to cached webp files; CSS minified. Slow-net first paint. */
-const CNG_SW_CACHE = 'cng-shell-v176-intro-fresh';
+const CNG_SW_CACHE = 'cng-shell-v177-intro-anim';
 const CNG_IMG_CACHE = 'cng-img-v21n';
 const CNG_SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './icon-512-maskable.png', './cag-logo-circle.png', './cag-badge-circle.png', './assistant-character.png', './intro-name.svg', './track-logo.svg', './track-scooter.svg'];
 const CNG_STATIC = ['manifest.json', 'icon-192.png', 'icon-512.png', 'icon-512-maskable.png', 'assistant-character.png'];
@@ -158,7 +158,7 @@ self.addEventListener('install', function (e) {
          keep the previous worker/cache instead of activating an empty or
          error-page shell. */
       return Promise.all(CNG_SHELL.map(function (url) {
-        return fetch(url).then(function (res) {
+        return fetch(url,{cache:'reload'}).then(function (res) {
           if (!res || !res.ok) {
             if (url === './index.html' || url === './') throw new Error('shell fetch not ok: ' + url);
             return;
@@ -168,7 +168,7 @@ self.addEventListener('install', function (e) {
           if (url === './index.html' || url === './') throw err;
         });
       }));
-    }).then(function () { return Promise.resolve(); /* wait for next open, no auto refresh */ })
+    }).then(function () { return self.skipWaiting(); })
   );
 });
 
@@ -246,7 +246,7 @@ self.addEventListener('fetch', function (e) {
     // Brave 2026-12-18 white page, progress bar crawling). If the network
     // page has not answered in 3s and a cached shell exists, open the cached
     // shell at once and refresh the cache in the background.
-    var netFetch = fetch(req).then(function (res) {
+    var netFetch = fetch(req,{cache:'reload'}).then(function (res) {
       if (res && res.ok) {
         var copy = res.clone();
         caches.open(CNG_SW_CACHE).then(function (c) { c.put('./index.html', copy); }).catch(function () {});

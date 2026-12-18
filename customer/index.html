@@ -3635,10 +3635,13 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
 <script id="cng-customer-image-cache-sw">
 if('serviceWorker' in navigator && location.protocol==='https:'){
   window.addEventListener('load',()=>{
-    navigator.serviceWorker.register('./sw.js').then(function(reg){
-      /* Mohammed 2026-12-16 22:26: NO auto refresh/intro while using.
-         No update check on tab return, no reload on controllerchange.
-         A new shell waits and applies on next open; cart/page preserved. */
+    var _hadCtrl=!!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange',function(){
+      /* v177: old cached shell hid intro; when new SW takes over, reload ONCE so fresh intro+animation actually show. */
+      try{if(_hadCtrl&&!sessionStorage.getItem('cng_sw_reloaded_v177')){sessionStorage.setItem('cng_sw_reloaded_v177','1');location.reload();}}catch(e){}
+    });
+    navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(function(reg){
+      try{reg.update();}catch(e){}
     }).catch(()=>{});
   },{once:true});
 }
@@ -8092,7 +8095,7 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
             var c=clone(lastSrc,from,24);
             morphTo(c,from,to,24,0,480,function(){if(imgEl){imgEl.style.transition='';imgEl.style.opacity='';}});
             /* v175: no opacity crossfade/flash — real image swaps in at landing, same brightness */
-          },0); /* v176 photo attached, no separate delay */
+          },300); /* v177 approved: sheet rises first, photo morphs after */
         }
       }
       return r;
@@ -8485,8 +8488,20 @@ try{var tick=document.querySelector('.ticker-track,.announce-track,.marquee-trac
 #cngProductDetailsModal.cng-preview-in .cng-product-details-image{background:#fff!important}
 #cngProductDetailsModal .cng-product-details-image img{background:#fff!important;margin:0!important;padding:0!important;display:block!important}
 #cngProductDetailsModal .cng-product-details-body{background:#fff!important;opacity:1!important;margin-top:-40px!important;position:relative!important;z-index:2!important;border-radius:44px 44px 0 0!important}
-#cngProductDetailsModal.cng-preview-in .cng-product-details-body{animation:none!important;transform:none!important}
+/* v177 sheet rise restored */
 .cng-morph-clone{background:#fff!important;opacity:1!important}
+</style>
+<style id="cng-anim-intro-v177">
+/* v177 restore approved animation: opaque white sheet rises from below,
+   photo morphs in after (300ms), no flash; Add/back reverse morph kept.
+   Box transparent during rise so only dim + opaque sheet show; menu
+   never shows through the sheet itself. */
+#cngProductDetailsModal{background:rgba(20,5,10,.72)!important;opacity:1!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+#cngProductDetailsModal.cng-preview-in .cng-product-details-box{background:transparent!important}
+#cngProductDetailsModal.cng-preview-in .cng-product-details-image{background:transparent!important;opacity:1!important}
+#cngProductDetailsModal .cng-product-details-body{background:#fff!important;opacity:1!important}
+#cngProductDetailsModal.cng-preview-in .cng-product-details-body{background:#fff!important;opacity:1!important;animation:cngSheetRiseV174 .46s cubic-bezier(.32,.72,0,1) both!important;will-change:transform}
+.cng-morph-clone{background:transparent!important;opacity:1!important;filter:none!important}
 </style>
 </body>
 </html>
