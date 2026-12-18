@@ -8944,10 +8944,13 @@ html[dir=rtl] .v206-back svg{transform:scaleX(-1)}
 .v206-head #cngDetailFav.active svg path{fill:#c22447;stroke:#c22447}
 .v206-head #cngDetailDesc{text-align:center!important;margin:7px 0 0!important;font-size:13.5px!important;font-weight:700!important;color:#8a6f76!important;line-height:1.45!important}
 .v206-head .cng-detail-ratingline{text-align:center!important;margin-top:7px!important;font-size:13px!important;font-weight:800!important;color:#4c343d!important;min-height:0!important}
-#cngProductDetailsModal .cng-product-details-image{height:28dvh!important;min-height:190px!important;background:transparent!important;display:grid!important;place-items:center!important;overflow:visible!important;position:relative!important;z-index:5!important;margin-bottom:-18px!important;pointer-events:none!important}
-#cngProductDetailsModal .cng-product-details-image img{height:100%!important;width:auto!important;max-width:72%!important;object-fit:contain!important;border-radius:30px!important;filter:drop-shadow(0 22px 22px rgba(90,45,20,.28))!important}
+#cngProductDetailsModal .cng-product-details-image{height:34dvh!important;min-height:230px!important;background:transparent!important;display:grid!important;place-items:center!important;overflow:visible!important;position:relative!important;z-index:5!important;margin-bottom:-18px!important;pointer-events:none!important}
+#cngProductDetailsModal .cng-product-details-image img{height:100%!important;width:auto!important;max-width:88%!important;object-fit:contain!important;border-radius:34px!important;filter:drop-shadow(0 22px 22px rgba(90,45,20,.28))!important}
 #cngProductDetailsModal .cng-product-details-body{background:linear-gradient(180deg,#33141f,#241019)!important;border-radius:14px 84px 0 0!important;padding:80px 18px 18px!important;position:relative!important;min-height:46dvh!important;color:#f7f0e7!important}
 html[dir=rtl] #cngProductDetailsModal .cng-product-details-body{border-radius:84px 14px 0 0!important}
+#cngProductDetailsModal .cng-product-details-body #cngDetailName{color:#fff!important}
+#cngProductDetailsModal .cng-product-details-body #cngDetailDesc{color:rgba(247,240,231,.78)!important}
+#cngProductDetailsModal .cng-product-details-body .cng-detail-ratingline{color:rgba(247,240,231,.88)!important}
 #cngProductDetailsModal #cngDetailMeta{display:none!important}
 .v206-tabs{display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid rgba(247,240,231,.16);padding-bottom:0}
 .v206-tabs button{background:none;border:0;color:rgba(247,240,231,.55);font-family:inherit;font-weight:800;font-size:14.5px;padding:8px 2px 12px;cursor:pointer;position:relative;white-space:nowrap}
@@ -9065,6 +9068,17 @@ html[dir=rtl] .v206-checkout.go .v206-arrow svg{transform:scaleX(-1) translateX(
 .v206-dprice{font-weight:800;color:#24151b;font-size:14px;flex:none}
 .v206-dtotal{display:flex;justify-content:space-between;padding:13px 0 2px;font-weight:800;color:#24151b;font-size:15px}
 .v206-dtotal b{color:#783344}
+
+/* v208 exact-sample buttons/cart/photo + old tracking popup removed */
+#cngProductDetailsModal .v206-back{width:42px!important;height:42px!important;border-radius:50%!important}
+#cngProductDetailsModal .v206-price{border-radius:999px!important}
+#cngProductDetailsModal .v206-round{border-radius:50%!important}
+#cngProductDetailsModal .v206-plus{width:46px!important;height:46px!important;min-width:46px!important;border-radius:50%!important;padding:0!important}
+#cngProductDetailsModal .v206-row img{object-fit:cover!important;border-radius:18px!important}
+#cngProductDetailsModal .v206-checkout{border-radius:999px!important}
+#cngProductDetailsModal .v206-arrow{border-radius:50%!important}
+#cngTrackModal.v206-on .modal-box>*:not(.v206-track){display:none!important}
+#cngTrackModal.v206-on #cngTrackSection{display:none!important}
 </style>
 <script id="cng-preview-tracking-v206-js">
 (function(){
@@ -9163,7 +9177,9 @@ function renderSerial(){
 function enhancePreview(){
  var modal=document.getElementById('cngProductDetailsModal');if(!modal)return;
  var box=modal.querySelector('.cng-product-details-box');if(!box)return;
- if(!box.querySelector('.v206-head')){
+ var _nm=document.getElementById('cngDetailName');
+ if(!box.querySelector('.v206-head')||!(_nm&&_nm.closest&&_nm.closest('.v206-head'))){
+  box.querySelectorAll('.v206-head,.v206-tabs,#v206Serial,.v206-checkout').forEach(function(e){e.remove();});
   var head=document.createElement('div');head.className='v206-head';
   head.innerHTML='<div class="v206-top"><button type="button" class="v206-back" id="v206Back" aria-label="Back">'+ICON.back+'</button>'
    +'<button type="button" class="v206-price" id="v206Price"></button></div>';
@@ -9459,12 +9475,17 @@ wrap();
 var tries=0,iv=setInterval(function(){wrap();if(++tries>40)clearInterval(iv);},250);
 setInterval(function(){
  try{
+  wrap();
   var modal=document.getElementById('cngTrackModal');
   if(modal&&(modal.classList.contains('open')||modal.style.display==='flex'))renderTrack();
   var pv=document.getElementById('cngProductDetailsModal');
-  if(pv&&(pv.classList.contains('open')||pv.style.display==='flex'))syncCheckoutBar();
+  if(pv&&(pv.classList.contains('open')||pv.style.display==='flex'||getComputedStyle(pv).display==='flex')){
+   var nm=document.getElementById('cngDetailName');
+   if(!(nm&&nm.closest&&nm.closest('.v206-head')))enhancePreview();
+   else syncCheckoutBar();
+  }
  }catch(e){}
-},1000);
+},700);
 window.__cngV206={renderTrack:renderTrack,enhancePreview:enhancePreview};
 })();
 </script>
