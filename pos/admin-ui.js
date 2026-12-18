@@ -1717,6 +1717,54 @@
      Design matches the file background: white pinstripe glass,
      dark text, gold border — no maroon popup. */
   var OO = window.CNGOnlineOrders;
+  /* Privacy move (2026-12-19): blockedCustomers + driverControl are
+     moving out of world-readable /publicSettings into staff-only
+     /privateSettings. Every write below still writes the legacy
+     public path (so un-updated phones/computer keep working) and
+     ALSO mirrors to the private path as a separate best-effort call
+     — never in the same atomic PATCH, so before the new Firebase
+     rules are published the mirror simply fails quietly and the
+     real save is unaffected. An unblock mirrors a blocked:false
+     tombstone (newest 'at' wins on every reader) so a stale private
+     copy can never resurrect a block. Reads merge both copies.
+     Once every device is updated and the rules are live, the
+     public copies can be removed and nothing here changes. */
+  function privMirror(method, path, value) {
+    try {
+      if (!live.transport || !live.transport._db)
+        return Promise.resolve(false);
+      return live.transport._db(method, path, value)
+        .then(function () { return true; })
+        .catch(function () { return false; });
+    } catch (e) { return Promise.resolve(false); }
+  }
+  function mergeBlockedMaps(a, b) {
+    var out = {}, at = {};
+    [a, b].forEach(function (m) {
+      if (m && typeof m === 'object')
+        Object.keys(m).forEach(function (k) {
+          var v = m[k], t = (v && typeof v === 'object')
+            ? (Number(v.at) || 0) : 0;
+          if (at[k] === undefined || t >= at[k]) {
+            at[k] = t;
+            if (v && typeof v === 'object' && v.blocked === false)
+              delete out[k];
+            else out[k] = v;
+          }
+        });
+    });
+    return out;
+  }
+  function newestDriverControl(a, b) {
+    var best = null;
+    [a, b].forEach(function (v) {
+      if (v && typeof v === 'object' && v.flags &&
+          typeof v.flags === 'object' &&
+          (!best || (Number(v.updatedAt) || 0) >=
+            (Number(best.updatedAt) || 0))) best = v;
+    });
+    return best;
+  }
   var ooCache = [], ooRaw = {}, ooBusy = {}, ooFilter = 'on_the_way';
   /* Ready seen/Later survive reopen (audit bug 15): reopening the
      app must not re-speak / re-pop a Ready order already seen or
@@ -1855,13 +1903,16 @@
         live.transport._get('publicSettings/onlineDeliveryOn').catch(function () { return null; }),
         live.transport._get('publicSettings/onlineDeliveryMessage').catch(function () { return null; }),
         live.transport._get('publicSettings/blockedCustomers').catch(function () { return null; }),
-        live.transport._get('publicSettings/itemOff').catch(function () { return null; })
+        live.transport._get('publicSettings/itemOff').catch(function () { return null; }),
+        live.transport._get('privateSettings/blockedCustomers').catch(function () { return null; })
       ]);
     }).then(function (r) {
       if (token && token.cancelled) return ooCache;
       if (r[2] !== null && r[2] !== undefined) ooDeliveryOn = r[2] !== false;
       if (typeof r[3] === 'string') ooDeliveryMsg = r[3];
-      if (r[4] && typeof r[4] === 'object') ooBlocked = r[4];
+      if ((r[4] && typeof r[4] === 'object') ||
+          (r[6] && typeof r[6] === 'object'))
+        ooBlocked = mergeBlockedMaps(r[4], r[6]);
       if (r[5] && typeof r[5] === 'object') ooItemOff = r[5];
       ooMergeRaw(r[0]); ooMergeRaw(r[1]);
       return ooCache;
@@ -2455,6 +2506,11 @@
       req.then(function (r) {
         if (!r.ok) throw new Error('write');
         if (block) ooBlocked[ph] = entry; else delete ooBlocked[ph];
+        return privMirror('PUT',
+          'privateSettings/blockedCustomers/' + ph,
+          block ? entry
+            : { blocked: false, at: Date.now(), by: ooUserName() });
+      }).then(function () {
         msg(block
           ? ooT('Blocked — delivery off for this number, pickup still allowed',
               'تم الحظر — التوصيل متوقف لهذا الرقم، والاستلام من المتجر متاح')
@@ -3182,9 +3238,21 @@
   }
   function dcFetch() {
     return dcEnsure().then(function () {
-      return live.transport._get('publicSettings');
-    }).then(function (ps) {
+      return Promise.all([
+        live.transport._get('publicSettings'),
+        live.transport._get('privateSettings')
+          .catch(function () { return null; })
+      ]);
+    }).then(function (r) {
+      var ps = r[0], priv = r[1];
       dcCache = (ps && typeof ps === 'object') ? ps : {};
+      if (priv && typeof priv === 'object') {
+        dcCache.blockedCustomers = mergeBlockedMaps(
+          dcCache.blockedCustomers, priv.blockedCustomers);
+        var dc = newestDriverControl(dcCache.driverControl,
+          priv.driverControl);
+        if (dc) dcCache.driverControl = dc;
+      }
       return dcCache;
     });
   }
@@ -3283,6 +3351,9 @@
       if (!r || !r.ok) throw new Error('write ' + (r && r.status));
       if (!dcCache) dcCache = {};
       Object.keys(map).forEach(function (k) { dcCache[k] = map[k]; });
+      if (map.driverControl)
+        return privMirror('PUT', 'privateSettings/driverControl',
+          map.driverControl).then(function () { return true; });
       return true;
     });
   }
@@ -3943,6 +4014,8 @@
                     if (!dcCache.blockedCustomers) dcCache.blockedCustomers = {};
                     dcCache.blockedCustomers[ph] = entry;
                   }
+                  return privMirror('PUT',
+                    'privateSettings/blockedCustomers/' + ph, entry);
                 });
             }, ooT('Blocked — delivery off for this number, pickup still allowed',
               'تم الحظر — التوصيل متوقف لهذا الرقم، والاستلام من المتجر متاح'))
@@ -3968,6 +4041,10 @@
                   delete ooBlocked[ph];
                   if (dcCache && dcCache.blockedCustomers)
                     delete dcCache.blockedCustomers[ph];
+                  return privMirror('PUT',
+                    'privateSettings/blockedCustomers/' + ph,
+                    { blocked: false, at: Date.now(),
+                      by: ooUserName() });
                 });
               }, ooT('Unblocked — this number can order delivery again',
                 'تم إلغاء الحظر — يمكن لهذا الرقم طلب التوصيل مجدداً'))

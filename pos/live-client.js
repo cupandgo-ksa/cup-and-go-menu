@@ -173,9 +173,25 @@
   }
   function refreshDriverControl() {
     if (!transport || !transport._get) return Promise.resolve(false);
-    return transport._get('publicSettings/driverControl')
-      .then(function (v) { return setCloudDriverControl(v); })
-      .catch(function () { return false; });
+    /* Privacy move (2026-12-19): driverControl is moving from the
+       world-readable /publicSettings to staff-only /privateSettings.
+       Read both and keep the newest by updatedAt, so routing works
+       before, during and after the move. */
+    return Promise.all([
+      transport._get('privateSettings/driverControl')
+        .catch(function () { return null; }),
+      transport._get('publicSettings/driverControl')
+        .catch(function () { return null; })
+    ]).then(function (r) {
+      var best = null;
+      r.forEach(function (v) {
+        if (v && typeof v === 'object' && v.flags &&
+            typeof v.flags === 'object' &&
+            (!best || (Number(v.updatedAt) || 0) >=
+              (Number(best.updatedAt) || 0))) best = v;
+      });
+      return best ? setCloudDriverControl(best) : false;
+    }).catch(function () { return false; });
   }
   /* Per-cashier Driver ON/OFF (Admin > Users on computer, Mohammed
      2026-12-16): ON = driver popups come to this cashier, OFF = none.

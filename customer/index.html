@@ -976,11 +976,31 @@ function cngNormPhone05(v){
 window.cngNormPhone05=cngNormPhone05;
 async function cngIsBlockedPhone(phone){
   const ph=cngNormPhone05(phone); if(!ph)return false;
-  try{
-    const snap=await cngCustomerRawDb.ref('/publicSettings/blockedCustomers/'+ph).once('value');
-    const v=snap&&snap.val?snap.val():null;
-    return !!(v&&(v===true||v.blocked===true));
-  }catch(e){return false;}
+  /* Privacy move (2026-12-19): blocked numbers are moving out of the
+     world-readable /publicSettings into /privateSettings, where rules
+     let a signed-in customer read ONLY the one number asked about and
+     never list the whole blocked list. Read both copies and trust the
+     newest by its 'at' stamp (an unblock writes a blocked:false
+     tombstone to the private copy), so blocking works before, during
+     and after the move. Pickup stays allowed either way; fail-open
+     on network error as before. */
+  const vals=await Promise.all(
+    ['/privateSettings/blockedCustomers/','/publicSettings/blockedCustomers/']
+    .map(async base=>{
+      try{
+        const snap=await cngCustomerRawDb.ref(base+ph).once('value');
+        return snap&&snap.val?snap.val():null;
+      }catch(e){return null;}
+    }));
+  let best=null,bestAt=-1;
+  vals.forEach(v=>{
+    if(v===true){if(bestAt<0){best=true;bestAt=0;}}
+    else if(v&&typeof v==='object'){
+      const at=Number(v.at)||0;
+      if(at>=bestAt){best=v;bestAt=at;}
+    }
+  });
+  return !!(best&&(best===true||best.blocked===true));
 }
 window.cngIsBlockedPhone=cngIsBlockedPhone;
 window.cngShowBlockedPopup=function(){

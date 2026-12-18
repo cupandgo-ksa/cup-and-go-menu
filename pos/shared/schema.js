@@ -49,7 +49,7 @@
   /* Per-shop root nodes: everything the POS reads/writes except the
      shared item nodes above. Used to re-home a path that was built
      for a different shop (phone re-pairing without a reload). */
-  const PER_SHOP_ROOT = /^(pos[A-Z]|customerOrders($|\/)|customerOrderHistory($|\/)|ownerReportsByDate($|\/)|driverControl($|\/)|stockRecords($|\/)|stockItemHeaders($|\/)|memberGift(Claims|Codes)($|\/)|settings($|\/)|publicSettings($|\/(?!itemOff($|\/))))/;
+  const PER_SHOP_ROOT = /^(pos[A-Z]|customerOrders($|\/)|customerOrderHistory($|\/)|ownerReportsByDate($|\/)|driverControl($|\/)|stockRecords($|\/)|stockItemHeaders($|\/)|memberGift(Claims|Codes)($|\/)|settings($|\/)|privateSettings($|\/)|publicSettings($|\/(?!itemOff($|\/))))/;
   function nsPath(path, shopId) {
     const id = normalizeShopId(shopId);
     let p = String(path == null ? '' : path).replace(/^\/+/, '');
