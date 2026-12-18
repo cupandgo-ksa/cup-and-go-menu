@@ -8491,6 +8491,18 @@ try{var tick=document.querySelector('.ticker-track,.announce-track,.marquee-trac
 #cngDetailReviews:empty{display:none!important;margin:0!important;padding:0!important;border:0!important}
 </style>
 <style id="cng-shrink-melt-v180">.cng-morph-clone{filter:none;will-change:transform,opacity,filter!important}</style>
+<style id="cng-one-unit-v185">
+/* Mohammed 2026-12-18: preview open = photo + white frame ONE unit.
+   No separate sheet animation: the whole box (photo attached to sheet)
+   rises together from frame 0, same 520ms/ease as the photo morph, so
+   photo-first/box-later can never happen. Back/Add shrink-round-blur
+   into the item unchanged (v180/v181). */
+#cngProductDetailsModal.cng-preview-in .cng-product-details-body{animation:none!important}
+#cngProductDetailsModal.cng-preview-in .cng-product-details-box{animation:cngOneUnitV185 .52s cubic-bezier(.32,.72,0,1) both!important;will-change:transform}
+@keyframes cngOneUnitV185{from{transform:translateY(40dvh)}to{transform:translateY(0)}}
+@media (prefers-reduced-motion:reduce){#cngProductDetailsModal.cng-preview-in .cng-product-details-box{animation:none!important}}
+</style>
+<script id="cng-one-unit-v185-js">(function(){document.addEventListener('animationend',function(e){if(e.animationName!=='cngOneUnitV185')return;var m=document.getElementById('cngProductDetailsModal');if(m)m.classList.remove('cng-preview-in');},true);})();</script>
 </body>
 </html>
 
