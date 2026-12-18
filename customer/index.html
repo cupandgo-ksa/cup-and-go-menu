@@ -8627,6 +8627,14 @@ div.header .nav-icon-btn,div.header .lang-btn,div.header .header-icon-btn{-webki
 #cngProductDetailsModal .cng-product-details-image{box-shadow:none!important}
 .cng-morph-clone.cng-morph-close{object-fit:cover!important;background:transparent!important;filter:none!important}
 </style>
+<style id="cng-glass-light-v204">
+/* v204: heavy glass reduced everywhere except bottom bar + order-placed
+   popup (kept glass per Mohammed). Design/shape/colours untouched —
+   only backdrop blur paint removed for smooth scroll. */
+*:not(.bottom-nav):not(.bottom-nav *):not(#cngOrderTick):not(#cngOrderTick *),
+*:not(.bottom-nav):not(.bottom-nav *):not(#cngOrderTick):not(#cngOrderTick *)::before,
+*:not(.bottom-nav):not(.bottom-nav *):not(#cngOrderTick):not(#cngOrderTick *)::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+</style>
 </body>
 </html>
 
