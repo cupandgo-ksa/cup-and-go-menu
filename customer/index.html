@@ -147,6 +147,7 @@ try{var _beat=function(){try{localStorage.setItem('cng_last_alive',String(Date.n
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+    <link rel="preconnect" href="https://res.cloudinary.com" crossorigin>
     <link rel="dns-prefetch" href="https://cup-and-go-pos-e0ad1-default-rtdb.firebaseio.com">
     <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&family=Cormorant+Garamond:wght@600&family=Great+Vibes&family=Inter:wght@400;600;700;900&family=VT323&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&family=Cormorant+Garamond:wght@600&family=Great+Vibes&family=Inter:wght@400;600;700;900&family=VT323&display=swap" rel="stylesheet"></noscript>
     
@@ -3509,7 +3510,7 @@ window.cngPickFlavour=function(key,btn){
       const id=encodeURIComponent(keyOf(p));
       const name=displayName(p),desc=displayDesc(p),sold=unavailable(p);
       const image=(p.icon&&String(p.icon).length>15)
-        ? `<button type="button" class="item-img-wrap" onclick="cngOpenProductDetails('${id}')"><img src="${esc(window.cngImgUrl?window.cngImgUrl(p.icon,560):p.icon)}" alt="${esc(name)}" class="item-img" loading="lazy" decoding="async"></button>`
+        ? `<button type="button" class="item-img-wrap" onclick="cngOpenProductDetails('${id}')"><img src="${esc(window.cngImgUrl?window.cngImgUrl(p.icon,420):p.icon)}" alt="${esc(name)}" class="item-img" loading="lazy" decoding="async"></button>`
         : `<button type="button" class="item-icon-fallback" onclick="cngOpenProductDetails('${id}')">${cngIcon('coffee')}</button>`;
       grid.insertAdjacentHTML('beforeend',`<div class="item-card" data-pid="${id}" style="position:relative;">${badgeHtml(p)}<button class="cng-favourite-btn ${favourites.has(keyOf(p))?'active':''}" onclick="cngToggleFavourite('${id}',event)">${cngIcon('heart')}</button>${image}<div class="item-info"><div class="item-name">${esc(name)}</div><div class="cng-card-rating">${cngRatingRowHtml(p)}</div><div class="item-bottom"><div class="item-price">${Number(p.price||0).toFixed(2)} ﷼</div><button class="btn-add" ${sold?'disabled':''} onclick="${window.cngAddClick(p)}">${sold?(isArabic?'نفد':'Sold out'):(isArabic?'+ إضافة':'+ Add')}</button></div></div></div>`);
     });
@@ -7401,7 +7402,7 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
       var name='';try{name=(typeof displayName==='function')?displayName(p):(ar()?(p.nameAr||p.name):p.name);}catch(e){name=p.name||'';}
       var sold=false;try{sold=(typeof unavailable==='function')?unavailable(p):false;}catch(e){}
       var add='';try{add=(typeof window.cngAddClick==='function')?window.cngAddClick(p):("quickAddToCart('"+encodeURIComponent(String(p.id))+"',this)");}catch(e){}
-      var img=(p.icon&&String(p.icon).length>15)?'<img src="'+esc2(window.cngImgUrl?window.cngImgUrl(p.icon,560):p.icon)+'" alt="'+esc2(name)+'" loading="lazy" decoding="async">':'<img alt="">';
+      var img=(p.icon&&String(p.icon).length>15)?'<img src="'+esc2(window.cngImgUrl?window.cngImgUrl(p.icon,420):p.icon)+'" alt="'+esc2(name)+'" loading="lazy" decoding="async">':'<img alt="">';
       return '<div class="cng-fav-card">'+img
         +'<div class="cng-fav-info"><div class="cng-fav-name">'+esc2(name)+'</div>'
         +'<div class="cng-fav-price">'+Number(p.price||0).toFixed(2)+' ﷼</div></div>'
@@ -8075,11 +8076,18 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
         if(m){m.classList.remove('cng-preview-in');void m.offsetWidth;m.classList.add('cng-preview-in');}
         if(lastRect&&lastSrc&&!reduced()){
           var from=lastRect,to=actualImageRect()||targetRect();
-          var c=clone(lastSrc,from,24);
           var imgEl=document.getElementById('cngDetailImage');
           if(imgEl){imgEl.style.transition='none';imgEl.style.opacity='0';}
-          morphTo(c,from,to,24,0,480,function(){if(imgEl){imgEl.style.transition='';imgEl.style.opacity='';}});
-          setTimeout(function(){if(imgEl){imgEl.style.transition='opacity 130ms ease';imgEl.style.opacity='1';}},370);
+          /* v173 (Mohammed): white sheet/box appears FIRST, then the
+             photo morphs in over it — avoids the cut look where the
+             photo arrived before the frame. Sheet is already opaque
+             from frame 0; clone starts after a short beat. */
+          setTimeout(function(){
+            if(!m||m.style.display!=='flex'){if(imgEl){imgEl.style.transition='';imgEl.style.opacity='';}return;}
+            var c=clone(lastSrc,from,24);
+            morphTo(c,from,to,24,0,480,function(){if(imgEl){imgEl.style.transition='';imgEl.style.opacity='';}});
+            setTimeout(function(){if(imgEl){imgEl.style.transition='opacity 130ms ease';imgEl.style.opacity='1';}},370);
+          },180);
         }
       }
       return r;
@@ -8100,12 +8108,13 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
         var self=this,args=arguments;
         var card=lastPid?document.querySelector('.item-card[data-pid="'+CSS.escape(lastPid)+'"]'):null;
         var wrap=card?card.querySelector('.item-img-wrap,.item-icon-fallback'):null;
-        var doMorph=!reduced()&&!window.__cngSuppressReverse&&lastSrc&&wrap;
+        var wrapRect=wrap?wrap.getBoundingClientRect():null;
+        var doMorph=!reduced()&&!window.__cngSuppressReverse&&lastSrc&&wrap&&wrapRect&&wrapRect.width>10&&wrapRect.height>10;
         window.__cngPreviewClosing=true;
         reversing=true;
         var box=m.querySelector('.cng-product-details-box');
         if(doMorph){
-          var to=wrap.getBoundingClientRect();
+          var to=wrapRect;
           var from=window.__cngReverseFromRect||actualImageRect()||targetRect();
           window.__cngReverseFromRect=null;
           var c=clone(lastSrc,from,0);
@@ -8201,25 +8210,22 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
       btn.classList.add('cng-add-done');
       btn.innerHTML='✓';
       setTimeout(function(){
-        /* v154 LOCAL (Mohammed 2026-12-18 03:24): NO fly-to-cart
-           clone (it landed with a thud and preview vanished suddenly).
-           Small side animation only: add once, preview sheet slides
-           gently down + fades, backdrop fades, menu same scroll,
-           then cart badge pops where customer can see it. */
+        /* v173 (Mohammed 2026-12-18 06:16): Add from preview uses
+           the SAME transition as back — photo reverse-morphs into
+           its menu card item, no direct vanish. Spinner/tick above
+           already shown; add once, then normal closeModal reverse
+           morph (440ms), badge pops after. */
         window.__cngHoldPreviewClose=true;
         try{if(typeof window.cngAddDetailProduct==='function')window.cngAddDetailProduct();}catch(e){}
         window.__cngHoldPreviewClose=false;
-        window.__cngSuppressReverse=true;
-        window.__cngGentleAddClose=true;
         if(typeof window.closeModal==='function')window.closeModal('cngProductDetailsModal');
-        window.__cngSuppressReverse=false;
         setTimeout(function(){
           var bd=document.getElementById('cartNavBadge');
           if(bd&&bd.style.display!=='none'){bd.classList.remove('cng-badge-pop');void bd.offsetWidth;bd.classList.add('cng-badge-pop');setTimeout(function(){bd.classList.remove('cng-badge-pop');},550);}
           btn.__cngMorphing=false;
           btn.classList.remove('cng-add-morph','cng-add-done');
           btn.innerHTML=old;
-        },reduced()?160:450);
+        },reduced()?160:820);
       },240);
     },300);
   },true);
@@ -8427,6 +8433,18 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
 .cng-morph-clone{object-fit:contain!important;background:#fff!important}
 @media (prefers-reduced-motion:reduce){#cngProductDetailsModal.cng-preview-in .cng-product-details-body>*{animation:none!important}}
 </style>
+<style id="cng-speed-v173">
+/* v173 speed: same design, cheaper paint. Sticky Add bar blur capped,
+   morph clone on its own compositor layer, animations pause when the
+   app is in the background (no wasted paint/battery). */
+#cngProductDetailsModal .cng-detail-actions{-webkit-backdrop-filter:blur(8px) saturate(140%)!important;backdrop-filter:blur(8px) saturate(140%)!important}
+.cng-morph-clone{transform:translateZ(0);backface-visibility:hidden}
+body.cng-hidden *,body.cng-hidden *::before,body.cng-hidden *::after{animation-play-state:paused!important}
+</style>
+<script id="cng-speed-v173-js">
+(function(){function sync(){document.body.classList.toggle('cng-hidden',document.hidden);}
+document.addEventListener('visibilitychange',sync);sync();})();
+</script>
 </body>
 </html>
 
