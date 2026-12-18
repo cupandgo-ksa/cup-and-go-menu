@@ -8375,7 +8375,7 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
   /* Cleanup only: when sheet rise ends, drop the class so no
      transform/animation state lingers (no observer, no freeze). */
   document.addEventListener('animationend',function(e){
-    if(e.animationName!=='cngSheetRiseV165')return;
+    if(e.animationName!=='cngSheetRiseV165'&&e.animationName!=='cngSheetRiseV168')return;
     var m=document.getElementById('cngProductDetailsModal');
     if(m)m.classList.remove('cng-preview-in');
   },true);
@@ -8391,6 +8391,25 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
 #cngProductDetailsModal .cng-detail-total{min-width:84px!important}
 #cngProductDetailsModal .cng-detail-total span{font-size:11px!important}
 #cngProductDetailsModal .cng-detail-total b{font-size:23px!important;line-height:1.15!important;font-weight:950!important;color:#5e1224!important;white-space:nowrap!important}
+</style>
+<style id="cng-card-photo-tall-v167">
+/* Mohammed 2026-12-18: menu card photo back to previous tall 5/7
+   size exactly; below part current (name/star close/price big/Add). */
+.menu-grid .item-img-wrap{width:100%!important;height:auto!important;aspect-ratio:5/7!important;overflow:hidden!important;flex:0 0 auto!important;padding:0!important;margin:0!important}
+.menu-grid .item-img{width:100%!important;height:100%!important;max-width:none!important;object-fit:cover!important;object-position:center!important;display:block!important}
+</style>
+<style id="cng-preview-together-v168">
+/* Mohammed 2026-12-18 ROOT FIX photo-first/frame-later: modal base
+   opacity:0 + .3s transition + double-rAF 'open' class faded the
+   sheet in late while the photo clone (outside modal) was instant.
+   Preview modal now opaque from frame 0, no fade/scale. Sheet
+   starts only 150px down — visible overlapping the photo from the
+   first frame, rising same 520ms/ease as the morph. */
+#cngProductDetailsModal{opacity:1!important;transition:none!important}
+#cngProductDetailsModal .cng-product-details-box{opacity:1!important;transform:none!important;transition:none!important}
+#cngProductDetailsModal.cng-preview-in .cng-product-details-body{animation:cngSheetRiseV168 .52s cubic-bezier(.32,.72,0,1) both!important;opacity:1!important}
+@keyframes cngSheetRiseV168{from{transform:translateY(150px)}to{transform:translateY(0)}}
+@media (prefers-reduced-motion:reduce){#cngProductDetailsModal.cng-preview-in .cng-product-details-body{animation:none!important}}
 </style>
 </body>
 </html>
