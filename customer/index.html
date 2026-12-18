@@ -39,13 +39,19 @@ window.__cngFreshLaunch=_freshLaunch;
 try{if(!localStorage.getItem('cng_search_clear_fix_v145')){sessionStorage.setItem('cng_last_search','');localStorage.removeItem('cng_resume_cng_last_search');localStorage.setItem('cng_search_clear_fix_v145','1');}}catch(e){}
 window.__cngRefresh=(_nav==='reload');
 if(window.__cngRefresh)document.documentElement.classList.add('cng-refresh');
-if(_seen||_resume||_nav==='reload'||_nav==='back_forward'){
-  document.documentElement.classList.add('cng-returning');window.__cngReturning=true;
-  try{['cng_last_tab','cng_last_category','cng_last_menu_filter','cng_last_search','cng_scroll_y'].forEach(function(k){
-    if(_freshLaunch&&(k==='cng_last_tab'||k==='cng_scroll_y'))return;
-    if(sessionStorage.getItem(k)===null){var v=localStorage.getItem('cng_resume_'+k);if(v)sessionStorage.setItem(k,v);}
-  });}catch(e){}
-}
+/* v176 intro fix (Mohammed 2026-12-18): a fresh entry (navigate) ALWAYS
+   gets intro + welcome, even if the last visit was minutes ago — the old
+   12h _resume flag marked every reopen "returning" and hid the splash.
+   Only reload (intro as loading cover, no welcome, exact page) and
+   back-forward (resume, no intro) are returning. App-switch resume does
+   not reload the page at all, so it never replays the intro either. */
+var _returning=_nav?(_nav==='reload'||_nav==='back_forward'):_seen;
+window.__cngReturning=_returning;
+if(_returning)document.documentElement.classList.add('cng-returning');
+try{['cng_last_tab','cng_last_category','cng_last_menu_filter','cng_last_search','cng_scroll_y'].forEach(function(k){
+  if(_freshLaunch&&(k==='cng_last_tab'||k==='cng_scroll_y'))return;
+  if(sessionStorage.getItem(k)===null){var v=localStorage.getItem('cng_resume_'+k);if(v)sessionStorage.setItem(k,v);}
+});}catch(e){}
 if(_freshLaunch){
   try{sessionStorage.setItem('cng_last_tab','home');sessionStorage.setItem('cng_scroll_y','0');
       localStorage.setItem('cng_resume_cng_last_tab','home');localStorage.setItem('cng_resume_cng_scroll_y','0');}catch(e){}
@@ -216,7 +222,7 @@ html body #cngAssistantLauncher{bottom:calc(104px + env(safe-area-inset-bottom,0
 #cngAssistantLauncher .cng-saudi-character img{opacity:1!important;visibility:visible!important}
 </style>
 <script>
-(function(){try{document.documentElement.classList.add('cng-intro-lock');}catch(e){}
+(function(){try{if(!window.__cngReturning||window.__cngRefresh)document.documentElement.classList.add('cng-intro-lock');}catch(e){}
 window.cngReleaseIntroLock=function(){try{document.documentElement.classList.remove('cng-intro-lock');}catch(e){}};
 document.addEventListener('touchmove',function(e){if(document.documentElement.classList.contains('cng-intro-lock'))e.preventDefault();},{passive:false});
 document.addEventListener('wheel',function(e){if(document.documentElement.classList.contains('cng-intro-lock'))e.preventDefault();},{passive:false});
@@ -273,7 +279,7 @@ document.addEventListener('wheel',function(e){if(document.documentElement.classL
     setTimeout(function(){window.cngHideIntro();},6000);
     /* v157 watchdog: intro can NEVER stay as a white cover — force-lift at 8s
        whatever happened to menu-data readiness. */
-    (function __wd(){try{var s=document.getElementById('splash-screen');if(!s||s.style.display==='none')return;var cards=document.querySelectorAll('.item-card').length;var el=Date.now()-window.__cngIntroStartedAt;if(!cards&&el<25000){setTimeout(__wd,1500);return;}if(!window.__cngIntroHidden){window.__cngIntroHidden=true;try{if(window.cngReleaseIntroLock)window.cngReleaseIntroLock();}catch(e){}s.classList.add('hide');s.style.opacity='0';setTimeout(function(){s.style.display='none';},400);}}catch(e){}})();
+    (function __wd(){try{var s=document.getElementById('splash-screen');if(!s||s.style.display==='none')return;var cards=document.querySelectorAll('.item-card').length;var el=Date.now()-window.__cngIntroStartedAt;/* v176: watchdog must not cut the fresh intro at 1.5s or skip welcome */if(el<8000){setTimeout(__wd,1500);return;}if(!cards&&el<25000){setTimeout(__wd,1500);return;}if(!window.__cngIntroHidden){window.__cngIntroHidden=true;try{if(window.cngReleaseIntroLock)window.cngReleaseIntroLock();}catch(e){}s.classList.add('hide');s.style.opacity='0';setTimeout(function(){s.style.display='none';},400);if(!document.documentElement.classList.contains('cng-returning')){try{if(typeof maybeShowCustomerPopup==='function')maybeShowCustomerPopup();}catch(e){}try{if(typeof checkWelcomePromo==='function')checkWelcomePromo();}catch(e){}}}}catch(e){}})();
     </script>
 
     
@@ -8086,7 +8092,7 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
             var c=clone(lastSrc,from,24);
             morphTo(c,from,to,24,0,480,function(){if(imgEl){imgEl.style.transition='';imgEl.style.opacity='';}});
             /* v175: no opacity crossfade/flash — real image swaps in at landing, same brightness */
-          },300);
+          },0); /* v176 photo attached, no separate delay */
         }
       }
       return r;
@@ -8468,6 +8474,20 @@ tune();[800,2000,4500].forEach(function(ms){setTimeout(tune,ms);});document.addE
 try{var tick=document.querySelector('.ticker-track,.announce-track,.marquee-track');if(tick&&'IntersectionObserver' in window){new IntersectionObserver(function(es){es.forEach(function(e){tick.style.animationPlayState=e.isIntersecting?'':'paused';});}).observe(tick);}}catch(e){}
 })();
 </script>
+<style id="cng-preview-opaque-v176">
+/* v176 Mohammed screenshot: sheet transparent, menu showed through, photo
+   separate at top. Sheet opaque white, backdrop dim solid, photo attached
+   to sheet (overlap, no gap), no separate sheet rise. */
+#cngProductDetailsModal{background:rgba(20,5,10,.72)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;opacity:1!important}
+#cngProductDetailsModal .cng-product-details-box{background:#fff!important;opacity:1!important}
+#cngProductDetailsModal.cng-preview-in .cng-product-details-box{background:#fff!important}
+#cngProductDetailsModal .cng-product-details-image{background:#fff!important;margin:0!important;padding:0!important;opacity:1!important}
+#cngProductDetailsModal.cng-preview-in .cng-product-details-image{background:#fff!important}
+#cngProductDetailsModal .cng-product-details-image img{background:#fff!important;margin:0!important;padding:0!important;display:block!important}
+#cngProductDetailsModal .cng-product-details-body{background:#fff!important;opacity:1!important;margin-top:-40px!important;position:relative!important;z-index:2!important;border-radius:44px 44px 0 0!important}
+#cngProductDetailsModal.cng-preview-in .cng-product-details-body{animation:none!important;transform:none!important}
+.cng-morph-clone{background:#fff!important;opacity:1!important}
+</style>
 </body>
 </html>
 
