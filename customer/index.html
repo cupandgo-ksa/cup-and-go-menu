@@ -8120,12 +8120,14 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
       var a=Array.isArray(r0)?r0:[r0,r0,r0,r0],b=Array.isArray(r1)?r1:[r1,r1,r1,r1];
       return a.map(function(v,i){return ((v+(b[i]-v)*t)*base.width/rect.width)+'px';}).join(' ');
     }
+    /* v203 no-flash melt: constant brightness/opacity, NO blur tail
+       (blur+fade flashed below, Mohammed 2026-12-18 19:53). Photo
+       shrinks to exact card size/shape and swaps invisibly at land. */
     var frames=melt?[
-      {transform:tf(from),borderRadius:radAt(0,from),opacity:1,filter:'blur(0px)',offset:0},
-      {transform:tf(lerpRect(0.55)),borderRadius:radAt(0.55,lerpRect(0.55)),opacity:1,filter:'blur(0px)',offset:0.55},
-      {transform:tf(lerpRect(0.82)),borderRadius:radAt(0.82,lerpRect(0.82)),opacity:0.95,filter:'blur(0.8px)',offset:0.82},
-      {transform:tf(lerpRect(0.94)),borderRadius:radAt(0.94,lerpRect(0.94)),opacity:0.6,filter:'blur(2px)',offset:0.94},
-      {transform:tf(to),borderRadius:radAt(1,to),opacity:0,filter:'blur(3px)',offset:1}
+      {transform:tf(from),borderRadius:radAt(0,from),opacity:1,offset:0},
+      {transform:tf(lerpRect(0.55)),borderRadius:radAt(0.55,lerpRect(0.55)),opacity:1,offset:0.55},
+      {transform:tf(lerpRect(0.97)),borderRadius:radAt(0.97,lerpRect(0.97)),opacity:1,offset:0.97},
+      {transform:tf(to),borderRadius:radAt(1,to),opacity:0,offset:1}
     ]:[
       {transform:tf(from),borderRadius:radAt(0,from),opacity:1,offset:0},
       {transform:tf(lerpRect(0.5)),borderRadius:radAt(0.5,lerpRect(0.5)),opacity:1,offset:0.5},
@@ -8192,8 +8194,8 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
           var to=wrap.getBoundingClientRect();
           var from=window.__cngReverseFromRect||actualImageRect()||targetRect();
           window.__cngReverseFromRect=null;
-          var c=clone(lastSrc,from,[0,0,0,0]);
-          morphTo(c,from,to,[0,0,0,0],cardRadius(card),540,function(){},true);
+          var c=clone(lastSrc,from,[0,0,0,0]);c.classList.add('cng-morph-close');
+          morphTo(c,from,to,[0,0,0,0],cardRadius(card),460,function(){},true);
         }
         /* fade sheet+backdrop out under the clone: no instant vanish,
            no white flash, dragged position kept (no jump back).
@@ -8201,9 +8203,19 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
            backdrop fades, menu revealed at same scroll. No fly clone,
            no sudden vanish/thud (Mohammed 2026-12-18 03:24). */
         var gentle=!!window.__cngGentleAddClose;window.__cngGentleAddClose=false;
-        var dur=reduced()?140:(doMorph?510:(gentle?420:240));
+        var dur=reduced()?140:(doMorph?460:(gentle?420:240));
         m.style.pointerEvents='none';
         var gentleAnims=[];
+        /* v203: white sheet slides DOWN away from photo on back/Add,
+           solid (no glass), while photo melts into its item. */
+        if(doMorph&&!gentle&&!reduced()){
+          var bd=m.querySelector('.cng-product-details-body');
+          if(bd&&bd.animate)gentleAnims.push(bd.animate([
+            {transform:'translateY(0)',opacity:1},
+            {transform:'translateY(62dvh)',opacity:1,offset:0.85},
+            {transform:'translateY(72dvh)',opacity:0}
+          ],{duration:dur,easing:'cubic-bezier(.32,.72,0,1)',fill:'forwards'}));
+        }
         if(gentle&&box&&!reduced()&&box.animate){
           /* WAAPI, starts immediately, monotonic slide+fade, no
              transition reversal/jump (frame-checked local v154). */
@@ -8549,17 +8561,17 @@ try{var tick=document.querySelector('.ticker-track,.announce-track,.marquee-trac
 <style id="cng-text-rise-v196">
 /* Preview only (approved sample): sheet text rises from below, staggered.
    Photo morph / sheet rise / back / Add untouched; sticky Add bar fixed. */
-#cngProductDetailsModal.cng-preview-in .cng-product-details-body>*:not(.cng-detail-actions){animation:cngTextRiseV196 .55s cubic-bezier(.22,.9,.3,1) both!important;will-change:transform,opacity}
-#cngProductDetailsModal.cng-preview-in .cng-product-details-body>*:nth-child(1){animation-delay:.18s!important}
-#cngProductDetailsModal.cng-preview-in .cng-product-details-body>*:nth-child(2){animation-delay:.30s!important}
-#cngProductDetailsModal.cng-preview-in .cng-product-details-body>*:nth-child(3){animation-delay:.42s!important}
-#cngProductDetailsModal.cng-preview-in .cng-product-details-body>*:nth-child(4){animation-delay:.54s!important}
-#cngProductDetailsModal.cng-preview-in .cng-product-details-body>*:nth-child(5){animation-delay:.60s!important}
-#cngProductDetailsModal.cng-preview-in .cng-product-details-body>*:nth-child(6){animation-delay:.66s!important}
-#cngProductDetailsModal.cng-preview-in .cng-product-details-body>*:nth-child(7){animation-delay:.72s!important}
-#cngProductDetailsModal.cng-preview-in .cng-product-details-body>*:nth-child(8){animation-delay:.84s!important}
-#cngProductDetailsModal.cng-preview-in .cng-product-details-body>*:nth-child(9){animation-delay:.96s!important}
-@keyframes cngTextRiseV196{from{opacity:0;transform:translateY(34px)}to{opacity:1;transform:none}}
+#cngProductDetailsModal.cng-preview-in .cng-product-details-body>*:not(.cng-detail-actions){animation:cngTextRiseV196 .38s cubic-bezier(.22,.9,.3,1) both!important;will-change:transform,opacity}
+#cngProductDetailsModal.cng-preview-in .cng-product-details-body>*:nth-child(1){animation-delay:.04s!important}
+#cngProductDetailsModal.cng-preview-in .cng-product-details-body>*:nth-child(2){animation-delay:.09s!important}
+#cngProductDetailsModal.cng-preview-in .cng-product-details-body>*:nth-child(3){animation-delay:.14s!important}
+#cngProductDetailsModal.cng-preview-in .cng-product-details-body>*:nth-child(4){animation-delay:.19s!important}
+#cngProductDetailsModal.cng-preview-in .cng-product-details-body>*:nth-child(5){animation-delay:.23s!important}
+#cngProductDetailsModal.cng-preview-in .cng-product-details-body>*:nth-child(6){animation-delay:.27s!important}
+#cngProductDetailsModal.cng-preview-in .cng-product-details-body>*:nth-child(7){animation-delay:.31s!important}
+#cngProductDetailsModal.cng-preview-in .cng-product-details-body>*:nth-child(8){animation-delay:.35s!important}
+#cngProductDetailsModal.cng-preview-in .cng-product-details-body>*:nth-child(9){animation-delay:.39s!important}
+@keyframes cngTextRiseV196{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){#cngProductDetailsModal.cng-preview-in .cng-product-details-body>*{animation:none!important}}
 </style>
 <style id="cng-review-comment-align-v197">
@@ -8606,6 +8618,14 @@ div.header .nav-icon-btn,div.header .lang-btn,div.header .header-icon-btn{-webki
 .profile-hero-card,.cng-member-card,.member-card{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
 .note-input,.checkout-note-input,.input-field{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
 #tab-account .account-box,#tab-account .cng-account-box,#tab-cart .cart-item,#tab-checkout .co-card{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+</style>
+<style id="cng-preview-melt-v203">
+/* v203 preview only: glass reduced, no flash. Sheet solid, light shadow;
+   close clone cover+transparent bg so it matches card photo exactly
+   (contain cream bands flashed below). Neighbours untouched. */
+#cngProductDetailsModal .cng-product-details-body{-webkit-backdrop-filter:none!important;backdrop-filter:none!important;background:#ffffff!important;box-shadow:0 -8px 24px rgba(43,20,27,.10)!important}
+#cngProductDetailsModal .cng-product-details-image{box-shadow:none!important}
+.cng-morph-clone.cng-morph-close{object-fit:cover!important;background:transparent!important;filter:none!important}
 </style>
 </body>
 </html>
