@@ -8052,8 +8052,9 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
     function tf(r){return 'translate('+(r.left-base.left)+'px,'+(r.top-base.top)+'px) scale('+(r.width/base.width)+','+(r.height/base.height)+')';}
     var anim=c.animate([
       {transform:tf(from),borderRadius:(r0*base.width/from.width)+'px',opacity:1,offset:0},
-      {transform:tf(to),borderRadius:(r1*base.width/to.width)+'px',opacity:1,offset:1}
-    ],{duration:dur,easing:'cubic-bezier(.32,.72,0,1)',fill:'forwards'});
+      {transform:tf(to),borderRadius:(r1*base.width/to.width)+'px',opacity:1,offset:.84},
+      {transform:tf(to),borderRadius:(r1*base.width/to.width)+'px',opacity:0,offset:1}
+    ],{duration:dur,easing:'cubic-bezier(.42,0,.58,1)',fill:'forwards'});
     var fin=function(){try{c.remove();}catch(e){}if(done)done();};
     if(anim&&anim.finished&&anim.finished.then)anim.finished.then(fin).catch(fin);
     else setTimeout(fin,dur+30);
@@ -8076,8 +8077,9 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
           var from=lastRect,to=actualImageRect()||targetRect();
           var c=clone(lastSrc,from,24);
           var imgEl=document.getElementById('cngDetailImage');
-          if(imgEl){imgEl.style.transition='none';imgEl.style.opacity='1';}
-          morphTo(c,from,to,24,0,520,function(){if(imgEl){imgEl.style.transition='';imgEl.style.opacity='';}});
+          if(imgEl){imgEl.style.transition='none';imgEl.style.opacity='0';}
+          morphTo(c,from,to,24,0,480,function(){if(imgEl){imgEl.style.transition='';imgEl.style.opacity='';}});
+          setTimeout(function(){if(imgEl){imgEl.style.transition='opacity 130ms ease';imgEl.style.opacity='1';}},370);
         }
       }
       return r;
@@ -8107,7 +8109,7 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
           var from=window.__cngReverseFromRect||actualImageRect()||targetRect();
           window.__cngReverseFromRect=null;
           var c=clone(lastSrc,from,0);
-          morphTo(c,from,to,0,24,460,function(){});
+          morphTo(c,from,to,0,24,440,function(){});
         }
         /* fade sheet+backdrop out under the clone: no instant vanish,
            no white flash, dragged position kept (no jump back).
@@ -8410,14 +8412,20 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
 #cngProductDetailsModal .cng-product-details-image img{object-fit:contain!important;background:#fff!important}
 #cngProductDetailsModal .cng-product-details-body{min-height:max(340px,calc(100dvh - 125vw + 40px))!important}
 </style>
-<style id="cng-anim-v165-restore-v171">
-/* v171: Mohammed — v165 animation was correct. Sheet rise exactly
-   as v165 (40dvh, .52s, cubic-bezier(.32,.72,0,1), together with
-   520ms morph); back reverse 460ms. Current design kept. */
-#cngProductDetailsModal.cng-preview-in .cng-product-details-body>*{animation:none!important}
-#cngProductDetailsModal.cng-preview-in .cng-product-details-body{animation:cngSheetRiseV165 .52s cubic-bezier(.32,.72,0,1) both!important}
-.cng-morph-clone{object-fit:contain!important;background:#fff!important;opacity:1!important}
-@media (prefers-reduced-motion:reduce){#cngProductDetailsModal.cng-preview-in .cng-product-details-body{animation:none!important}}
+<style id="cng-anim-v157-restore-v172">
+/* v172: Mohammed — transition before 04:47 (v157) was correct.
+   No sheet rise; sheet content stagger exactly as v157, morph
+   480ms open / 440ms back, ease-in-out, crossfade tail.
+   Add animation already identical to v157. Current design kept. */
+#cngProductDetailsModal.cng-preview-in .cng-product-details-body{animation:none!important;transform:none!important}
+#cngProductDetailsModal.cng-preview-in .cng-product-details-body>*{animation:cngSheetIn .5s cubic-bezier(.22,.9,.3,1) both!important}
+#cngProductDetailsModal.cng-preview-in .cng-product-details-body>*:nth-child(2){animation-delay:.05s!important}
+#cngProductDetailsModal.cng-preview-in .cng-product-details-body>*:nth-child(3){animation-delay:.1s!important}
+#cngProductDetailsModal.cng-preview-in .cng-product-details-body>*:nth-child(4){animation-delay:.15s!important}
+#cngProductDetailsModal.cng-preview-in .cng-product-details-body>*:nth-child(5){animation-delay:.2s!important}
+#cngProductDetailsModal.cng-preview-in .cng-product-details-body>*:nth-child(6){animation-delay:.25s!important}
+.cng-morph-clone{object-fit:contain!important;background:#fff!important}
+@media (prefers-reduced-motion:reduce){#cngProductDetailsModal.cng-preview-in .cng-product-details-body>*{animation:none!important}}
 </style>
 </body>
 </html>
