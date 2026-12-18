@@ -1004,6 +1004,14 @@ html.lang-ar .bottom-nav .nav-item span:last-child{direction:rtl!important;unico
 @keyframes cngHlPulse{0%,100%{transform:scale(1) rotate(-6deg)}50%{transform:scale(1.18) rotate(6deg)}}
 @media (prefers-reduced-motion:reduce){.cng-headline-track,.cng-headline-badge{animation:none}}
 </style></head>
+<script id="cng-img-resize-v154">
+/* v154 LOCAL iPhone safety: Cloudinary card w560 / preview w900,
+   f_auto q_auto c_limit (aspect preserved, no distortion, original
+   look). Live audit 2026-12-18: 37 items 11.21MB total, worst PNG
+   2.16MB; resized card total ~2.0MB max 77KB, preview max 171KB.
+   Data-URI / non-Cloudinary URLs pass through unchanged. */
+window.cngImgUrl=function(u,w){try{u=String(u||'');if(u.indexOf('res.cloudinary.com/')===-1||u.indexOf('/image/upload/')===-1)return u;if(/\/image\/upload\/[^/]*[wfq]_/.test(u))return u;return u.replace('/image/upload/','/image/upload/f_auto,q_auto,w_'+(w||560)+',c_limit/');}catch(e){return u;}};
+</script>
 <body>
 <!-- Session boot screen removed: no sign-in any more (guest WhatsApp ordering). -->
 
@@ -1309,6 +1317,7 @@ html.lang-ar .bottom-nav .nav-item span:last-child{direction:rtl!important;unico
             <button style="display:none;background:linear-gradient(135deg,#a34a5e,#783344); color:#fff; padding:12px 30px; border:none; border-radius:12px; font-weight:900; font-size:15px; width:100%; cursor:pointer; margin-bottom:10px; box-shadow:0 5px 15px rgba(120,51,68,.35);" id="btnReadyTrack" onclick="cngReadyTrack()">Track order</button>
             <button style="background:#00E676; color:#000; padding:12px 30px; border:none; border-radius:12px; font-weight:900; font-size:15px; width:100%; cursor:pointer; box-shadow: 0 5px 15px rgba(0,230,118,0.4);" id="btnReadyOk" onclick="closeReadyPopup()">Got it!</button>
             <button style="display:none;background:#00E676; color:#000; padding:12px 30px; border:none; border-radius:12px; font-weight:900; font-size:15px; width:100%; cursor:pointer; box-shadow: 0 5px 15px rgba(0,230,118,0.4);" id="btnReadyHistory" onclick="cngReadyViewHistory()">View History</button>
+            <button style="display:none;background:rgba(255,255,255,.72); color:#783344; padding:9px 18px; border:1.5px solid rgba(201,162,75,.75); border-radius:999px; font-weight:900; font-size:13px; cursor:pointer; margin-top:10px;" id="btnReadyRate" onclick="cngReadyRate()">★ Rate</button>
         </div>
     </div>
 
@@ -3585,6 +3594,8 @@ var diff = targetTime - Date.now();
             if(ok){_d(ok,terminal?'none':'');_t(ok,isArabic?'حسناً!':'Got it!');}
             var hist=document.getElementById('btnReadyHistory');
             if(hist){_d(hist,terminal?'':'none');_t(hist,isArabic?'سجل الطلبات':'View History');}
+            var rate=document.getElementById('btnReadyRate');
+            if(rate){_d(rate,terminal?'':'none');_t(rate,isArabic?'★ قيّم':'★ Rate');}
             var trk=document.getElementById('btnReadyTrack');
             if(trk){_d(trk,kind==='extraTime'?'':'none');_t(trk,isArabic?'تتبع الطلب':'Track order');}
             var codeWrap=document.getElementById('readyOrderCodeWrap');
@@ -3711,6 +3722,26 @@ var diff = targetTime - Date.now();
         window.cngReadyViewHistory=function(){
             closeReadyPopup();
             try{if(typeof window.openOrderHistoryModal==='function')window.openOrderHistoryModal();}catch(e){}
+        };
+        /* Mohammed 2026-12-18: small Rate button on delivered/collected
+           popup -> History rating place for THIS order (rating-once
+           flow unchanged; already-rated shows History only). */
+        window.cngReadyRate=function(){
+            var cur=window.__cngStatusPopup, oid=cur?String(cur.orderId||''):'';
+            closeReadyPopup();
+            try{if(typeof window.openOrderHistoryModal==='function')window.openOrderHistoryModal();}catch(e){}
+            if(!oid)return;
+            var prefix='cngHistRev_'+oid.replace(/[^A-Za-z0-9]/g,'')+'_',tries=0;
+            var iv=setInterval(function(){
+                tries++;
+                var el=document.querySelector('[id^="'+prefix+'"]');
+                if(el){
+                    clearInterval(iv);
+                    try{el.scrollIntoView({behavior:'smooth',block:'center'});}catch(e){el.scrollIntoView();}
+                    el.style.transition='box-shadow .4s ease';el.style.boxShadow='0 0 0 2px rgba(201,162,75,.85)';el.style.borderRadius='14px';
+                    setTimeout(function(){el.style.boxShadow='';},2200);
+                }else if(tries>24)clearInterval(iv);
+            },250);
         };
 
         // Completed Order Notification (NEW)
@@ -5293,7 +5324,7 @@ window.cngIsFlavourItem=function(p){if(!p)return false;var n=window.cngNormProdu
 window.cngFlavourByKey=function(k){var f=null;try{f=(window.CNG_FLAVOURS||[]).find(function(x){return x.key===String(k);})||null;}catch(e){}return f;};
 window.cngFlavourName=function(k){var f=window.cngFlavourByKey(k);if(!f)return String(k||'');return document.documentElement.dir==='rtl'?f.ar:f.en;};
 window.cngFlavourNameEn=function(k){var f=window.cngFlavourByKey(k);return f?f.en:String(k||'');};
-window.cngFlavourDotHtml=function(k){var f=window.cngFlavourByKey(k);return '<span class="cng-flavour-dot" style="background:'+(f?f.color:'#cccccc')+'"></span>';};
+window.cngFlavourDotHtml=function(k){var f=window.cngFlavourByKey(k);var c=f?f.color:'#cccccc';return '<span class="cng-flavour-dot" style="background:radial-gradient(circle at 32% 28%,rgba(255,255,255,.95) 0 12%,rgba(255,255,255,.35) 26%,transparent 46%),linear-gradient(145deg,'+c+','+c+')"></span>';};
 window.cngFlavourChipHtml=function(k){var f=window.cngFlavourByKey(k);if(!f){var _t=String(k||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');if(!_t)return '';return '<div class="cng-cart-flavour"><span>'+_t+'</span></div>';}var ar=document.documentElement.dir==='rtl';return '<div class="cng-cart-flavour">'+window.cngFlavourDotHtml(k)+'<span>'+(ar?f.ar:f.en)+'</span></div>';};
 /* FIX BATCH 11 — size choice for Hot Chocolate ONLY (Small 10.00 SAR / Large 13.75 SAR,
    his numbers). Small is the current single price, so it is the default and existing
@@ -5405,7 +5436,7 @@ window.cngRenderFlavourBox=function(){
   var sel=window.cngDetailFlavour||'';
   var dots=window.CNG_FLAVOURS.map(function(f){
     var name=ar?f.ar:f.en;
-    return '<button type="button" class="cng-flavour-dot-btn'+(sel===f.key?' selected':'')+'" data-flavour="'+f.key+'" aria-label="'+name+'" onclick="cngPickFlavour(\''+f.key+'\',this)"><span class="cng-flavour-dot" style="background:'+f.color+'"></span><span class="cng-flavour-check">✓</span></button>';
+    return '<button type="button" class="cng-flavour-dot-btn'+(sel===f.key?' selected':'')+'" data-flavour="'+f.key+'" aria-label="'+name+'" onclick="cngPickFlavour(\''+f.key+'\',this)"><span class="cng-flavour-dot" style="background:radial-gradient(circle at 32% 28%,rgba(255,255,255,.95) 0 12%,rgba(255,255,255,.35) 26%,transparent 46%),linear-gradient(145deg,'+f.color+','+f.color+')"></span><span class="cng-flavour-check">✓</span></button>';
   }).join('');
   var selF=sel?window.cngFlavourByKey(sel):null;
   var chosen=selF?'<span class="cng-flavour-chosen-name">'+(ar?selF.ar:selF.en)+'</span>':'<span class="cng-flavour-hint">'+(ar?'اختر النكهة أولاً لإضافة الصنف':'Choose a flavour to add this item')+'</span>';
@@ -5458,11 +5489,13 @@ window.cngPickFlavour=function(key,btn){
     const node=(cngMenuRatings[key]||{}),votes=node.votes||node;
     const reviews=Object.values(votes||{}).filter(v=>v&&typeof v==='object'&&String(v.text||'').trim())
       .sort((a,b)=>Number(b.updatedAt||0)-Number(a.updatedAt||0)).slice(0,5);
-    box.innerHTML='<div style="border-top:1px solid #f0e6e9;margin-top:12px;padding-top:12px">'
-      +'<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b style="font-size:14px">'+(isArabic?'تقييم العملاء':'Customer rating')+'</b>'
-      +(info.count?'<span style="font-size:12px;font-weight:800;color:#7d8595"><span style="color:#f5a623">'+cngRatingStars(info.average)+'</span> '+info.average.toFixed(1)+' · '+info.count+' '+(isArabic?'تقييم':'ratings')+'</span>'
-                  :'<span style="font-size:12px;color:#7d8595">'+(isArabic?'لا توجد تقييمات بعد':'No ratings yet')+'</span>')+'</div>'
-      +(reviews.length?'<div class="cng-reviews-plain">'+reviews.map(r=>'<div class="cng-review-plain"><div class="cng-review-head"><span class="cng-review-stars">'+cngRatingStars(r.stars)+'</span><b>'+esc(String(r.name||(isArabic?'عميل':'Customer')).slice(0,40))+'</b></div><div class="cng-review-text">'+esc(String(r.text).slice(0,300))+'</div></div>').join('')+'</div>':'')
+    /* v154 LOCAL: ONE rating summary only (top ★ average · count, like
+       other apps). Below: plain reviews header + list, no duplicate. */
+    /* No heading section: rating summary already at top under title.
+       Plain list: name FIRST, stars on same line, comment under name. */
+    box.innerHTML='<div style="border-top:1px solid #f0e6e9;margin-top:14px;padding-top:2px">'
+      +(reviews.length?'<div class="cng-reviews-plain">'+reviews.map(r=>'<div class="cng-review-plain"><div class="cng-review-head"><b>'+esc(String(r.name||(isArabic?'عميل':'Customer')).slice(0,40))+'</b><span class="cng-review-stars">'+cngRatingStars(r.stars)+'</span></div><div class="cng-review-text">'+esc(String(r.text).slice(0,300))+'</div></div>').join('')+'</div>'
+        :(info.count?'':'<div style="padding:12px 0 4px;font-size:12.5px;color:#9a7f88">'+(isArabic?'لا توجد تقييمات بعد':'No ratings yet')+'</div>'))
       +'</div>';
   }
   window.cngRatingKeyOf=function(p){return cngRatingKey(p);};
@@ -5565,7 +5598,7 @@ window.cngPickFlavour=function(key,btn){
       const id=encodeURIComponent(keyOf(p));
       const name=displayName(p),desc=displayDesc(p),sold=unavailable(p);
       const image=(p.icon&&String(p.icon).length>15)
-        ? `<button type="button" class="item-img-wrap" onclick="cngOpenProductDetails('${id}')"><img src="${esc(p.icon)}" alt="${esc(name)}" class="item-img" loading="lazy" decoding="async"></button>`
+        ? `<button type="button" class="item-img-wrap" onclick="cngOpenProductDetails('${id}')"><img src="${esc(window.cngImgUrl?window.cngImgUrl(p.icon,560):p.icon)}" alt="${esc(name)}" class="item-img" loading="lazy" decoding="async"></button>`
         : `<button type="button" class="item-icon-fallback" onclick="cngOpenProductDetails('${id}')">${cngIcon('coffee')}</button>`;
       grid.insertAdjacentHTML('beforeend',`<div class="item-card" data-pid="${id}" style="position:relative;">${badgeHtml(p)}<button class="cng-favourite-btn ${favourites.has(keyOf(p))?'active':''}" onclick="cngToggleFavourite('${id}',event)">${cngIcon('heart')}</button>${image}<div class="item-info"><div class="item-name">${esc(name)}</div><div class="item-bottom"><div class="item-price">${Number(p.price||0).toFixed(2)} ﷼</div><button class="btn-add" ${sold?'disabled':''} onclick="${window.cngAddClick(p)}">${sold?(isArabic?'نفد':'Sold out'):(isArabic?'+ إضافة':'+ Add')}</button></div></div></div>`);
     });
@@ -5593,9 +5626,9 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
   window.cngOpenProductDetails=function(encodedId){
     let id='';try{id=decodeURIComponent(String(encodedId))}catch(e){id=String(encodedId)}
     const p=menuProducts.find(x=>keyOf(x)===id);if(!p)return;detailProductId=id;window.detailProductId=id;
-    const img=document.getElementById('cngDetailImage');img.innerHTML=(p.icon&&String(p.icon).length>15)?`<img src="${esc(p.icon)}" alt="${esc(displayName(p))}" decoding="async" fetchpriority="high">`:`<span>${cngIcon('coffee')}</span>`;
+    const img=document.getElementById('cngDetailImage');img.innerHTML=(p.icon&&String(p.icon).length>15)?`<img src="${esc(window.cngImgUrl?window.cngImgUrl(p.icon,900):p.icon)}" alt="${esc(displayName(p))}" decoding="async" fetchpriority="high">`:`<span>${cngIcon('coffee')}</span>`;
     document.getElementById('cngDetailName').textContent=displayName(p);document.getElementById('cngDetailDesc').textContent=displayDesc(p)||(isArabic?'تفاصيل الصنف':'Item details');
-    try{var _ri=cngRatingInfo(p);var _rl=document.getElementById('cngDetailRatingLine');if(_rl)_rl.innerHTML=_ri.count?('<span class="cng-detail-star">★</span> '+_ri.average.toFixed(1)+' · '+_ri.count+' '+(isArabic?'تقييم':'reviews')+((p.isPopular)?' · <span class="cng-detail-pop">'+(isArabic?'الأكثر طلباً':'Most ordered')+'</span>':'')):'';}catch(e){}
+    try{var _ri=cngRatingInfo(p);var _rl=document.getElementById('cngDetailRatingLine');if(_rl)_rl.innerHTML=(_ri.count?('<span class="cng-detail-star">★</span> '+_ri.average.toFixed(1)+' · '+_ri.count+' '+(isArabic?'تقييم':'reviews')):'')+((p.isPopular)?((_ri.count?' · ':'')+'<span class="cng-detail-pop">'+(isArabic?'الأكثر طلباً':'Most ordered')+'</span>'):'');}catch(e){}
     window.cngDetailQty=1;try{var _qv=document.getElementById('cngDetailQtyVal');if(_qv)_qv.textContent='1';var _ql=document.getElementById('cngDetailQtyLabel');if(_ql)_ql.textContent=isArabic?'الكمية':'Quantity';var _tl=document.getElementById('cngDetailTotalLabel');if(_tl)_tl.textContent=isArabic?'المجموع':'Total';if(window.cngDetailSyncTotal)window.cngDetailSyncTotal();}catch(e){}
     const meta=[];
     if(p.size)meta.push([isArabic?'الحجم':'Size',p.size]);if(p.calories)meta.push([isArabic?'السعرات':'Calories',`${p.calories} ${isArabic?'سعرة':'kcal'}`]);
@@ -11502,7 +11535,7 @@ body.cng-hidden *,body.cng-hidden *::before,body.cng-hidden *::after{animation-p
       var name='';try{name=(typeof displayName==='function')?displayName(p):(ar()?(p.nameAr||p.name):p.name);}catch(e){name=p.name||'';}
       var sold=false;try{sold=(typeof unavailable==='function')?unavailable(p):false;}catch(e){}
       var add='';try{add=(typeof window.cngAddClick==='function')?window.cngAddClick(p):("quickAddToCart('"+encodeURIComponent(String(p.id))+"',this)");}catch(e){}
-      var img=(p.icon&&String(p.icon).length>15)?'<img src="'+esc2(p.icon)+'" alt="'+esc2(name)+'" loading="lazy" decoding="async">':'<img alt="">';
+      var img=(p.icon&&String(p.icon).length>15)?'<img src="'+esc2(window.cngImgUrl?window.cngImgUrl(p.icon,560):p.icon)+'" alt="'+esc2(name)+'" loading="lazy" decoding="async">':'<img alt="">';
       return '<div class="cng-fav-card">'+img
         +'<div class="cng-fav-info"><div class="cng-fav-name">'+esc2(name)+'</div>'
         +'<div class="cng-fav-price">'+Number(p.price||0).toFixed(2)+' ﷼</div></div>'
@@ -12379,16 +12412,26 @@ div.header,body.cng-scrolling div.header{
     return c;
   }
   function morphTo(c,from,to,r0,r1,dur,done){
-    var dx=to.left-from.left,dy=to.top-from.top;
-    var sx=to.width/Math.max(1,from.width),sy=to.height/Math.max(1,from.height);
-    c.style.transformOrigin='0 0';
+    /* v154 LOCAL: no thud/jolt landing. Animate real geometry, NOT
+       non-uniform scale: object-fit:cover crop then evolves exactly
+       like the real image, so clone and real frame match at landing.
+       Long gentle ease-out (velocity ~0 at end, no overshoot) and a
+       crossfade in the last stretch instead of sudden clone removal
+       (which also revealed the overlapping sheet with a thud). */
     var anim=c.animate([
-      {transform:'translate(0,0) scale(1,1)',borderRadius:r0+'px',opacity:1},
-      {transform:'translate('+dx+'px,'+dy+'px) scale('+sx+','+sy+')',borderRadius:r1+'px',opacity:1}
-    ],{duration:dur,easing:'cubic-bezier(.4,.05,.2,1)',fill:'forwards'});
+      {left:from.left+'px',top:from.top+'px',width:from.width+'px',height:from.height+'px',borderRadius:r0+'px',opacity:1,offset:0},
+      {left:to.left+'px',top:to.top+'px',width:to.width+'px',height:to.height+'px',borderRadius:r1+'px',opacity:1,offset:.86},
+      {left:to.left+'px',top:to.top+'px',width:to.width+'px',height:to.height+'px',borderRadius:r1+'px',opacity:0,offset:1}
+    ],{duration:dur,easing:'cubic-bezier(.42,0,.58,1)',fill:'forwards'});
     var fin=function(){try{c.remove();}catch(e){}if(done)done();};
     if(anim&&anim.finished&&anim.finished.then)anim.finished.then(fin).catch(fin);
     else setTimeout(fin,dur+30);
+  }
+  function actualImageRect(){
+    var im=document.getElementById('cngDetailImage');
+    if(!im)return null;
+    var r=im.getBoundingClientRect();
+    return (r.width>10&&r.height>10)?{left:r.left,top:r.top,width:r.width,height:r.height}:null;
   }
   /* Wrap open: morph card photo up into the full-bleed frame. */
   var origOpen=window.openModal;
@@ -12399,11 +12442,12 @@ div.header,body.cng-scrolling div.header{
         var m=modal();
         if(m){m.classList.remove('cng-preview-in');void m.offsetWidth;m.classList.add('cng-preview-in');}
         if(lastRect&&lastSrc&&!reduced()){
-          var from=lastRect,to=targetRect();
+          var from=lastRect,to=actualImageRect()||targetRect();
           var c=clone(lastSrc,from,24);
           var imgEl=document.getElementById('cngDetailImage');
-          if(imgEl)imgEl.style.opacity='0';
-          morphTo(c,from,to,24,0,600,function(){if(imgEl)imgEl.style.opacity='';});
+          if(imgEl){imgEl.style.transition='none';imgEl.style.opacity='0';}
+          morphTo(c,from,to,24,0,640,function(){if(imgEl){imgEl.style.transition='';imgEl.style.opacity='';}});
+          setTimeout(function(){if(imgEl){imgEl.style.transition='opacity 130ms ease';imgEl.style.opacity='1';}},510);
         }
       }
       return r;
@@ -12416,34 +12460,54 @@ div.header,body.cng-scrolling div.header{
   if(typeof origClose==='function'&&!origClose.__cngV147){
     var wrappedClose=function(id){
       var m=modal();
-      if(id==='cngProductDetailsModal'&&m&&m.style.display==='flex'&&!reduced()){
+      /* v154 LOCAL add-close: hold the instant close inside
+         cngAddDetailProduct so preview can slide/fade gently. */
+      if(id==='cngProductDetailsModal'&&window.__cngHoldPreviewClose)return;
+      if(id==='cngProductDetailsModal'&&m&&m.style.display==='flex'){
         if(window.__cngPreviewClosing)return;
         var self=this,args=arguments;
         var card=lastPid?document.querySelector('.item-card[data-pid="'+CSS.escape(lastPid)+'"]'):null;
         var wrap=card?card.querySelector('.item-img-wrap,.item-icon-fallback'):null;
-        var doMorph=!window.__cngSuppressReverse&&lastSrc&&wrap;
+        var doMorph=!reduced()&&!window.__cngSuppressReverse&&lastSrc&&wrap;
         window.__cngPreviewClosing=true;
         reversing=true;
         var box=m.querySelector('.cng-product-details-box');
         if(doMorph){
           var to=wrap.getBoundingClientRect();
-          var from=window.__cngReverseFromRect||targetRect();
+          var from=window.__cngReverseFromRect||actualImageRect()||targetRect();
           window.__cngReverseFromRect=null;
           var c=clone(lastSrc,from,0);
-          morphTo(c,from,to,0,24,520,function(){});
+          morphTo(c,from,to,0,24,560,function(){});
         }
         /* fade sheet+backdrop out under the clone: no instant vanish,
-           no white flash, dragged position kept (no jump back) */
+           no white flash, dragged position kept (no jump back).
+           v154 LOCAL add-close: sheet slides gently down + fades,
+           backdrop fades, menu revealed at same scroll. No fly clone,
+           no sudden vanish/thud (Mohammed 2026-12-18 03:24). */
+        var gentle=!!window.__cngGentleAddClose;window.__cngGentleAddClose=false;
+        var dur=reduced()?160:(doMorph?540:(gentle?520:280));
         m.style.pointerEvents='none';
-        m.style.transition='opacity '+(doMorph?460:280)+'ms ease';
-        requestAnimationFrame(function(){m.style.opacity='0';});
+        var gentleAnims=[];
+        if(gentle&&box&&!reduced()&&box.animate){
+          /* WAAPI, starts immediately, monotonic slide+fade, no
+             transition reversal/jump (frame-checked local v154). */
+          gentleAnims.push(box.animate([
+            {transform:'translateY(0) scale(1)',opacity:1},
+            {transform:'translateY(56px) scale(.985)',opacity:0}
+          ],{duration:dur,easing:'cubic-bezier(.42,0,.58,1)',fill:'forwards'}));
+          gentleAnims.push(m.animate([{opacity:1},{opacity:0}],{duration:dur,easing:'cubic-bezier(.42,0,.58,1)',fill:'forwards'}));
+        }else{
+          m.style.transition='opacity '+dur+'ms cubic-bezier(.42,0,.58,1)';
+          requestAnimationFrame(function(){m.style.opacity='0';});
+        }
         setTimeout(function(){
           var r=origClose.apply(self,args);
           m.style.transition='';m.style.opacity='';m.style.pointerEvents='';
-          if(box){box.style.transition='';box.style.transform='';}
+          gentleAnims.forEach(function(a){try{a.cancel();}catch(e){}});
+          if(box){box.style.transition='';box.style.transform='';box.style.opacity='';}
           window.__cngPreviewClosing=false;reversing=false;
           return r;
-        },doMorph?470:290);
+        },dur+30);
         return;
       }
       return origClose.apply(this,arguments);
@@ -12505,36 +12569,25 @@ div.header,body.cng-scrolling div.header{
       btn.classList.add('cng-add-done');
       btn.innerHTML='✓';
       setTimeout(function(){
-        /* v150 fly-to-cart: small round photo clone arcs to Cart icon,
-           transform/opacity only; item added once on landing, badge pops */
-        var finish=function(){
-          window.__cngSuppressReverse=true;
-          try{if(typeof window.cngAddDetailProduct==='function')window.cngAddDetailProduct();}catch(e){}
-          window.__cngSuppressReverse=false;
+        /* v154 LOCAL (Mohammed 2026-12-18 03:24): NO fly-to-cart
+           clone (it landed with a thud and preview vanished suddenly).
+           Small side animation only: add once, preview sheet slides
+           gently down + fades, backdrop fades, menu same scroll,
+           then cart badge pops where customer can see it. */
+        window.__cngHoldPreviewClose=true;
+        try{if(typeof window.cngAddDetailProduct==='function')window.cngAddDetailProduct();}catch(e){}
+        window.__cngHoldPreviewClose=false;
+        window.__cngSuppressReverse=true;
+        window.__cngGentleAddClose=true;
+        if(typeof window.closeModal==='function')window.closeModal('cngProductDetailsModal');
+        window.__cngSuppressReverse=false;
+        setTimeout(function(){
+          var bd=document.getElementById('cartNavBadge');
+          if(bd&&bd.style.display!=='none'){bd.classList.remove('cng-badge-pop');void bd.offsetWidth;bd.classList.add('cng-badge-pop');setTimeout(function(){bd.classList.remove('cng-badge-pop');},550);}
           btn.__cngMorphing=false;
           btn.classList.remove('cng-add-morph','cng-add-done');
           btn.innerHTML=old;
-        };
-        var img=document.querySelector('#cngProductDetailsModal .cng-product-details-image img');
-        var cartBtn=document.querySelector('.bottom-nav .nav-item[data-tab="cart"]');
-        if(!img||!cartBtn||reduced()){finish();return;}
-        var ir=img.getBoundingClientRect(),cr=cartBtn.getBoundingClientRect();
-        var size=64,sx=ir.left+ir.width/2-size/2,sy=Math.min(ir.top+ir.height/2-size/2,window.innerHeight*0.45);
-        var tx=cr.left+cr.width/2-size/2,ty=cr.top+cr.height/2-size/2;
-        var fly=document.createElement('img');
-        fly.src=img.currentSrc||img.src;fly.alt='';fly.className='cng-fly-clone';
-        fly.style.left=sx+'px';fly.style.top=sy+'px';
-        document.body.appendChild(fly);
-        var dx=tx-sx,dy=ty-sy;
-        var anim=fly.animate([
-          {transform:'translate(0,0) scale(1)',opacity:1,borderRadius:'50%'},
-          {transform:'translate('+(dx*0.55)+'px,'+(dy*0.55-70)+'px) scale(.55)',opacity:1,borderRadius:'50%',offset:.55},
-          {transform:'translate('+dx+'px,'+dy+'px) scale(.18)',opacity:.9,borderRadius:'50%'}
-        ],{duration:680,easing:'cubic-bezier(.3,.7,.3,1)',fill:'forwards'});
-        var landed=false;
-        var land=function(){if(landed)return;landed=true;try{fly.remove();}catch(e){}finish();};
-        if(anim&&anim.finished&&anim.finished.then)anim.finished.then(land).catch(land);
-        else setTimeout(land,710);
+        },reduced()?190:560);
       },360);
     },480);
   },true);
@@ -12560,19 +12613,12 @@ div.header,body.cng-scrolling div.header{
 /* ===== v148: Mohammed approved design-fix sample 2026-12-18.
    Condition: item photo correct + animation correct (morph untouched,
    only target frame taller). Preview bigger photo, compact sheet, no
-   empty white gap, price once (sticky total), smaller header solid
-   maroon always, equal cards, one-colour badge. ===== */
-/* --- Header: smaller, less crowded, solid maroon (v146) kept --- */
-div.header{min-height:0!important;padding:max(10px,env(safe-area-inset-top)) 14px 12px!important;border-radius:0 0 26px 26px!important}
-div.header .shop-logo{width:44px!important;height:44px!important;flex:0 0 44px!important;border-radius:14px!important}
-div.header .shop-title{font-size:clamp(19px,5vw,22px)!important;line-height:1.12!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}
-div.header .brand-copy{display:flex!important;flex-wrap:wrap!important;align-items:center!important;column-gap:8px!important;row-gap:2px!important;min-width:0!important}
-div.header .brand-copy .shop-title{flex:1 1 100%!important}
-div.header .greeting-msg{font-size:10.5px!important;margin-top:0!important;white-space:nowrap!important}
-div.header .cng-open-badge{margin-top:0!important;padding:2px 8px!important;font-size:9.5px!important;background:rgba(255,255,255,.92)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
-div.header .nav-icon-btn,div.header .lang-btn{height:38px!important;min-width:40px!important;border-radius:13px!important}
-div.header .lang-btn{min-width:58px!important}
-div.header .live-clock,div.header .lang-container .live-clock{display:none!important;visibility:hidden!important;height:0!important;overflow:hidden!important}
+   empty white gap, price once (sticky total), header restored v153, equal cards, one-colour badge. ===== */
+/* --- Header: v153 RESTORED to original pre-v148 design exactly
+   (Mohammed 2026-12-18 03:18: header was not like this before).
+   v148 smaller-header rules removed; original size/layout/logo/
+   greeting/open badge/clock/bell/language from earlier blocks apply
+   again. Solid maroon always (v146) kept. --- */
 /* --- Menu badge: one colour (cream/gold), sold-out stays grey --- */
 .cng-product-badge{background:linear-gradient(145deg,#f4dfaa,#e8c574)!important;color:#5a0716!important;border-radius:999px!important;padding:4px 9px!important;font-size:8px!important;letter-spacing:.2px!important}
 .cng-product-badge.soldout{background:#656d79!important;color:#fff!important}
@@ -12620,7 +12666,6 @@ div.header .live-clock,div.header .lang-container .live-clock{display:none!impor
 #cngProductDetailsModal .cng-detail-qty button{width:36px!important;height:36px!important;flex:0 0 36px!important;border-radius:50%!important}
 #cngProductDetailsModal .cng-detail-qty b{min-width:30px!important;flex:1 1 auto!important;text-align:center!important}
 
-.cng-fly-clone{position:fixed!important;z-index:100003!important;width:64px!important;height:64px!important;object-fit:cover!important;border-radius:50%!important;pointer-events:none!important;box-shadow:0 14px 34px rgba(61,21,32,.35)!important;will-change:transform,opacity!important;margin:0!important;padding:0!important}
 </style>
 <style id="cng-preview-top-flush-v151">
 /* v151 Mohammed 2026-12-18 03:04: thin white strip at very top of
@@ -12694,6 +12739,59 @@ div.header .live-clock,div.header .lang-container .live-clock{display:none!impor
 #cngProductDetailsModal .cng-product-details-box{animation:none!important;will-change:transform,opacity}
 #cngProductDetailsModal{will-change:opacity}
 </style>
+<style id="cng-qty-compact-v154">
+/* v154 LOCAL ONLY (Mohammed 2026-12-18 03:19): quantity stepper
+   beautiful premium pill matching Add button (maroon/gold), plus and
+   minus exactly same size/shape, number perfectly centred, EN+AR.
+   Previous 122px/36px plain circles looked wide/heavy on his phone. */
+#cngProductDetailsModal .cng-detail-qtyrow{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:12px!important}
+#cngProductDetailsModal .cng-detail-qty{display:inline-flex!important;align-items:center!important;justify-content:center!important;width:118px!important;min-width:118px!important;max-width:118px!important;height:44px!important;flex:0 0 118px!important;gap:3px!important;padding:4px!important;box-sizing:border-box!important;border-radius:999px!important;background:linear-gradient(145deg,#fff8f3,#f7e8ec)!important;border:1px solid #e7c9a8!important;box-shadow:0 6px 16px rgba(90,7,22,.10),inset 0 1px 0 #fff!important}
+#cngProductDetailsModal .cng-detail-qty button{width:34px!important;height:34px!important;min-width:34px!important;max-width:34px!important;flex:0 0 34px!important;padding:0!important;margin:0!important;border-radius:50%!important;font-size:18px!important;line-height:1!important;box-sizing:border-box!important;max-height:34px!important;min-height:34px!important;font-weight:900!important;text-align:center!important;cursor:pointer!important;transition:transform .15s ease,box-shadow .15s ease!important}
+#cngProductDetailsModal .cng-detail-qty button:active{transform:scale(.92)!important}
+#cngProductDetailsModal #cngDetailQtyMinus{background:#fff!important;color:#6d1028!important;border:1px solid #ecd3da!important;box-shadow:0 2px 7px rgba(61,21,32,.10)!important}
+#cngProductDetailsModal #cngDetailQtyPlus{background:linear-gradient(145deg,#8a1530,#5a0716)!important;color:#fff!important;border:1px solid #5a0716!important;box-shadow:0 4px 10px rgba(90,7,22,.28)!important}
+#cngProductDetailsModal .cng-reviews-plain{margin-top:2px!important}#cngProductDetailsModal .cng-review-plain{padding:13px 0!important;border-bottom:1px solid #f3e7ea!important}#cngProductDetailsModal .cng-review-plain:last-child{border-bottom:0!important;padding-bottom:4px!important}#cngProductDetailsModal .cng-review-head{gap:9px!important}#cngProductDetailsModal .cng-review-text{margin-top:4px!important;line-height:1.65!important}
+/* Heart balanced in frame (Mohammed): preview 46px circle, heart 28px;
+   menu card 34px frame, heart 21px. Same shape, premium fill active. */
+#cngProductDetailsModal .cng-detail-fav{width:46px!important;height:46px!important;min-height:46px!important;border-radius:50%!important;display:grid!important;place-items:center!important;padding:0!important}
+#cngProductDetailsModal .cng-detail-fav svg{width:28px!important;height:28px!important}
+#cngProductDetailsModal .cng-detail-fav.active svg{fill:currentColor!important}
+.menu-grid .cng-favourite-btn{width:34px!important;height:34px!important;border-radius:12px!important;display:grid!important;place-items:center!important;padding:0!important}
+.menu-grid .cng-favourite-btn svg{width:21px!important;height:21px!important}
+#cngProductDetailsModal .cng-detail-qty b{width:32px!important;min-width:32px!important;flex:0 0 32px!important;text-align:center!important;font-size:16px!important;line-height:1!important;font-weight:900!important;color:#2b141b!important}
+</style>
+<style id="cng-options-nobox-v154">
+/* v154 LOCAL (Mohammed 2026-12-18): NO square box/frame around preview
+   options. Flavour dots one row serial, glossy premium; pick-two and
+   size outer frames removed, pills clean equal grid, selected clear. */
+#cngProductDetailsModal .cng-flavour-box,#cngProductDetailsModal .cng-picktwo-box,#cngProductDetailsModal .cng-size-box{
+  background:none!important;border:0!important;outline:0!important;box-shadow:none!important;
+  -webkit-backdrop-filter:none!important;backdrop-filter:none!important;padding:0!important;border-radius:0!important;margin:16px 0 4px!important}
+#cngProductDetailsModal .cng-flavour-title,#cngProductDetailsModal .cng-size-title{
+  font-size:13px!important;font-weight:900!important;color:#3a2229!important;margin:0 0 10px!important;text-align:start!important}
+#cngProductDetailsModal .cng-flavour-row{display:flex!important;flex-direction:row!important;flex-wrap:nowrap!important;
+  justify-content:space-between!important;align-items:center!important;gap:4px!important;overflow:visible!important;padding:6px 2px!important}
+#cngProductDetailsModal .cng-flavour-dot-btn{position:relative!important;flex:1 1 0!important;width:auto!important;height:44px!important;
+  min-width:0!important;padding:0!important;border:0!important;background:none!important;box-shadow:none!important;
+  display:flex!important;align-items:center!important;justify-content:center!important;cursor:pointer!important}
+#cngProductDetailsModal .cng-flavour-dot-btn .cng-flavour-dot{width:34px!important;height:34px!important;border-radius:50%!important;
+  box-shadow:inset 0 -6px 10px rgba(0,0,0,.28),inset 0 3px 6px rgba(255,255,255,.55),0 5px 12px rgba(61,21,32,.22)!important;
+  transition:transform .18s ease,box-shadow .18s ease!important}
+#cngProductDetailsModal .cng-flavour-dot-btn:active .cng-flavour-dot{transform:scale(.92)!important}
+#cngProductDetailsModal .cng-flavour-dot-btn.selected .cng-flavour-dot{transform:scale(1.08)!important;
+  box-shadow:0 0 0 2.5px #fff,0 0 0 5px #783344,inset 0 -6px 10px rgba(0,0,0,.28),inset 0 3px 6px rgba(255,255,255,.55),0 8px 18px rgba(90,7,22,.32)!important}
+#cngProductDetailsModal .cng-flavour-check{font-size:15px!important}
+#cngProductDetailsModal .cng-flavour-chosen{margin-top:8px!important;text-align:center!important}
+#cngProductDetailsModal .cng-picktwo-row{display:grid!important;grid-template-columns:1fr 1fr!important;gap:9px!important;margin:0!important}
+#cngProductDetailsModal .cng-picktwo-opt{min-height:46px!important;padding:10px 8px!important;border-radius:999px!important;
+  border:1.5px solid #ecd9de!important;background:#fff!important;color:#342c30!important;font-size:12.5px!important;font-weight:800!important;
+  box-shadow:0 4px 12px rgba(72,48,40,.06)!important;display:flex!important;align-items:center!important;justify-content:center!important;text-align:center!important}
+#cngProductDetailsModal .cng-picktwo-opt.selected{border-color:#783344!important;color:#fff!important;
+  background:linear-gradient(145deg,#8a3d50,#5a0716)!important;box-shadow:0 8px 18px rgba(90,7,22,.28)!important}
+#cngProductDetailsModal .cng-size-row{display:grid!important;grid-template-columns:1fr 1fr!important;gap:9px!important}
+#cngProductDetailsModal .cng-size-pill{min-height:46px!important;border-radius:999px!important}
+</style>
+
 </body>
 </html>
 
