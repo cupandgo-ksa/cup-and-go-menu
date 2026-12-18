@@ -1782,7 +1782,9 @@ const db={ref:cngCustomerRef};
         // FIREBASE
         // Admin notification listener starts after its state variable/function are initialized.
 
-        db.ref('/publicSettings').on('value', snap => {
+        /* Privacy (2026-12-19): read ONLY public children of /publicSettings, never the whole node (blockedCustomers/driverControl must stay hidden). Assembles the same settings object the old whole-node listener gave; first call waits for every child so defaults never flicker. */
+function cngPublicSettingsOn(db,cb,err){var F=['onlineDeliveryOn','onlineDeliveryMessage','onlineDeliveryMessageAr','onlineDeliveryMessageEn','driverName','driverWhatsApp','shopWhatsApp','openingHours','fridayPrayerBreak','deliveryScheduleOn','deliveryHours','deliveryRadiusKm','offerFreeDelivery','offerFreeThreshold','offerDeliveryCharge','offerDiscount','offerDiscountThreshold','offerDiscountPercent','memberLevels','memberGift','headlineOn','headlineAr','headlineEn','waitTime','location','itemOff','shopName','shopNameAr','shopLogo','ownerPhone','categories','categoryImages','promoBanners','offerPosterImage','currency','openTime','closeTime','introAd','brandImageUrl','headerNameImage','logoTextUrl','shopNameImage','wordmarkUrl'],o={},seen={},n=0;F.forEach(function(k){db.ref('/publicSettings/'+k).on('value',function(s){var v=s.val();if(v===null)delete o[k];else o[k]=v;if(!seen[k]){seen[k]=1;n++;if(n<F.length)return;}cb({val:function(){return Object.assign({},o);}});},err);});}
+cngPublicSettingsOn(db, snap => {
             let s = snap.val();
             window.__latestCustomerSettings = s || {};
             /* Item ON/OFF (cashier POS, 2026-12-15): OFF item shows
