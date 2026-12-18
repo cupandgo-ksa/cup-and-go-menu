@@ -8035,7 +8035,7 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
     var box=modal()&&modal().querySelector('.cng-product-details-box');
     var w=box?box.getBoundingClientRect().width:Math.min(window.innerWidth,430);
     var x=(window.innerWidth-w)/2;
-    var h=w*5/4; /* v169 full-photo 4/5 frame */
+    var h=window.innerHeight<=640?Math.max(260,window.innerHeight*0.46):Math.max(270,window.innerHeight*0.44);
     return{left:x,top:0,width:w,height:h};
   }
   function clone(src,rect,radius){
@@ -8063,7 +8063,7 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
     var anim=c.animate([
       {transform:tf(from),borderRadius:(r0*base.width/from.width)+'px',opacity:1,offset:0},
       {transform:tf(to),borderRadius:(r1*base.width/to.width)+'px',opacity:1,offset:1}
-    ],{duration:dur,easing:'cubic-bezier(.42,0,.58,1)',fill:'forwards'});
+    ],{duration:dur,easing:'cubic-bezier(.32,.72,0,1)',fill:'forwards'});
     var fin=function(){try{c.remove();}catch(e){}if(done)done();};
     if(anim&&anim.finished&&anim.finished.then)anim.finished.then(fin).catch(fin);
     else setTimeout(fin,dur+30);
@@ -8085,17 +8085,9 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
         if(lastRect&&lastSrc&&!reduced()){
           var from=lastRect,to=actualImageRect()||targetRect();
           var imgEl=document.getElementById('cngDetailImage');
-          if(imgEl){imgEl.style.transition='none';imgEl.style.opacity='0';}
-          /* v173 (Mohammed): white sheet/box appears FIRST, then the
-             photo morphs in over it — avoids the cut look where the
-             photo arrived before the frame. Sheet is already opaque
-             from frame 0; clone starts after a short beat. */
-          setTimeout(function(){
-            if(!m||m.style.display!=='flex'){if(imgEl){imgEl.style.transition='';imgEl.style.opacity='';}return;}
-            var c=clone(lastSrc,from,24);
-            morphTo(c,from,to,24,0,480,function(){if(imgEl){imgEl.style.transition='';imgEl.style.opacity='';}});
-            /* v175: no opacity crossfade/flash — real image swaps in at landing, same brightness */
-          },300); /* v177 approved: sheet rises first, photo morphs after */
+          var c=clone(lastSrc,from,24);
+          if(imgEl){imgEl.style.transition='none';imgEl.style.opacity='1';}
+          morphTo(c,from,to,24,0,520,function(){if(imgEl){imgEl.style.transition='';imgEl.style.opacity='';}});
         }
       }
       return r;
@@ -8116,17 +8108,16 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
         var self=this,args=arguments;
         var card=lastPid?document.querySelector('.item-card[data-pid="'+CSS.escape(lastPid)+'"]'):null;
         var wrap=card?card.querySelector('.item-img-wrap,.item-icon-fallback'):null;
-        var wrapRect=wrap?wrap.getBoundingClientRect():null;
-        var doMorph=!reduced()&&!window.__cngSuppressReverse&&lastSrc&&wrap&&wrapRect&&wrapRect.width>10&&wrapRect.height>10;
+        var doMorph=!reduced()&&!window.__cngSuppressReverse&&lastSrc&&wrap;
         window.__cngPreviewClosing=true;
         reversing=true;
         var box=m.querySelector('.cng-product-details-box');
         if(doMorph){
-          var to=wrapRect;
+          var to=wrap.getBoundingClientRect();
           var from=window.__cngReverseFromRect||actualImageRect()||targetRect();
           window.__cngReverseFromRect=null;
           var c=clone(lastSrc,from,0);
-          morphTo(c,from,to,0,24,440,function(){});
+          morphTo(c,from,to,0,24,460,function(){});
         }
         /* fade sheet+backdrop out under the clone: no instant vanish,
            no white flash, dragged position kept (no jump back).
@@ -8134,8 +8125,6 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
            backdrop fades, menu revealed at same scroll. No fly clone,
            no sudden vanish/thud (Mohammed 2026-12-18 03:24). */
         var gentle=!!window.__cngGentleAddClose;window.__cngGentleAddClose=false;
-        /* v174: sheet sinks down like swipe-down while photo shrinks into card (Add/back same) */
-        if(doMorph&&box&&!reduced()&&box.animate){var _bd=box.querySelector('.cng-product-details-body');if(_bd)_bd.animate([{transform:'translateY(0)',opacity:1},{transform:'translateY(46vh)',opacity:.96}],{duration:430,easing:'cubic-bezier(.42,0,.58,1)',fill:'forwards'});}
         var dur=reduced()?140:(doMorph?430:(gentle?420:240));
         m.style.pointerEvents='none';
         var gentleAnims=[];
@@ -8220,22 +8209,25 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
       btn.classList.add('cng-add-done');
       btn.innerHTML='✓';
       setTimeout(function(){
-        /* v173 (Mohammed 2026-12-18 06:16): Add from preview uses
-           the SAME transition as back — photo reverse-morphs into
-           its menu card item, no direct vanish. Spinner/tick above
-           already shown; add once, then normal closeModal reverse
-           morph (440ms), badge pops after. */
+        /* v154 LOCAL (Mohammed 2026-12-18 03:24): NO fly-to-cart
+           clone (it landed with a thud and preview vanished suddenly).
+           Small side animation only: add once, preview sheet slides
+           gently down + fades, backdrop fades, menu same scroll,
+           then cart badge pops where customer can see it. */
         window.__cngHoldPreviewClose=true;
         try{if(typeof window.cngAddDetailProduct==='function')window.cngAddDetailProduct();}catch(e){}
         window.__cngHoldPreviewClose=false;
+        window.__cngSuppressReverse=true;
+        window.__cngGentleAddClose=true;
         if(typeof window.closeModal==='function')window.closeModal('cngProductDetailsModal');
+        window.__cngSuppressReverse=false;
         setTimeout(function(){
           var bd=document.getElementById('cartNavBadge');
           if(bd&&bd.style.display!=='none'){bd.classList.remove('cng-badge-pop');void bd.offsetWidth;bd.classList.add('cng-badge-pop');setTimeout(function(){bd.classList.remove('cng-badge-pop');},550);}
           btn.__cngMorphing=false;
           btn.classList.remove('cng-add-morph','cng-add-done');
           btn.innerHTML=old;
-        },reduced()?160:820);
+        },reduced()?160:450);
       },240);
     },300);
   },true);
@@ -8424,23 +8416,6 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
 .menu-grid .item-card .cng-card-rating:empty{display:none!important}
 .menu-grid .item-info{justify-content:flex-start!important;min-height:92px!important;box-sizing:border-box!important}
 .menu-grid .item-bottom{margin-top:6px!important}
-#cngProductDetailsModal .cng-product-details-image{height:auto!important;min-height:0!important;aspect-ratio:4/5!important;background:#fff!important}
-#cngProductDetailsModal .cng-product-details-image img{object-fit:contain!important;background:#fff!important}
-#cngProductDetailsModal .cng-product-details-body{min-height:max(340px,calc(100dvh - 125vw + 40px))!important}
-</style>
-<style id="cng-anim-v157-restore-v172">
-/* v172: Mohammed — transition before 04:47 (v157) was correct.
-   No sheet rise; sheet content stagger exactly as v157, morph
-   480ms open / 440ms back, ease-in-out, crossfade tail.
-   Add animation already identical to v157. Current design kept. */
-#cngProductDetailsModal.cng-preview-in .cng-product-details-body>*{animation:cngSheetIn .5s cubic-bezier(.22,.9,.3,1) both!important}
-#cngProductDetailsModal.cng-preview-in .cng-product-details-body>*:nth-child(2){animation-delay:.05s!important}
-#cngProductDetailsModal.cng-preview-in .cng-product-details-body>*:nth-child(3){animation-delay:.1s!important}
-#cngProductDetailsModal.cng-preview-in .cng-product-details-body>*:nth-child(4){animation-delay:.15s!important}
-#cngProductDetailsModal.cng-preview-in .cng-product-details-body>*:nth-child(5){animation-delay:.2s!important}
-#cngProductDetailsModal.cng-preview-in .cng-product-details-body>*:nth-child(6){animation-delay:.25s!important}
-.cng-morph-clone{object-fit:contain!important;background:#fff!important}
-@media (prefers-reduced-motion:reduce){#cngProductDetailsModal.cng-preview-in .cng-product-details-body>*{animation:none!important}}
 </style>
 <style id="cng-speed-v173">
 /* v173 speed: same design, cheaper paint. Sticky Add bar blur capped,
@@ -8454,21 +8429,6 @@ body.cng-hidden *,body.cng-hidden *::before,body.cng-hidden *::after{animation-p
 (function(){function sync(){document.body.classList.toggle('cng-hidden',document.hidden);}
 document.addEventListener('visibilitychange',sync);sync();})();
 </script>
-<style id="cng-sheet-rise-speed-v174">
-/* v174 Mohammed: white sheet rises FROM BELOW properly (not white box
-   sitting at background top), photo morphs in after. Box/image area
-   transparent during rise so only dim + rising sheet show. */
-#cngProductDetailsModal.cng-preview-in .cng-product-details-box{background:transparent!important}
-#cngProductDetailsModal.cng-preview-in .cng-product-details-image{background:transparent!important}
-#cngProductDetailsModal.cng-preview-in .cng-product-details-body{animation:cngSheetRiseV174 .46s cubic-bezier(.32,.72,0,1) both!important;will-change:transform}
-@keyframes cngSheetRiseV174{from{transform:translateY(54vh)}to{transform:translateY(0)}}
-@media (prefers-reduced-motion:reduce){#cngProductDetailsModal.cng-preview-in .cng-product-details-body{animation:none!important}}
-/* speed: cheaper paint, same look */
-.item-card{box-shadow:0 4px 14px rgba(61,21,32,.08)!important}
-.bottom-nav,.cng-bottom-nav{-webkit-backdrop-filter:blur(8px) saturate(140%)!important;backdrop-filter:blur(8px) saturate(140%)!important}
-.menu-grid .item-img-wrap img{content-visibility:auto}
-.cng-morph-clone{background:transparent!important;filter:none!important}
-</style>
 <script id="cng-speed-v174-js">
 (function(){
 /* decode off main thread, low priority below fold; pause ticker offscreen */
@@ -8477,32 +8437,6 @@ tune();[800,2000,4500].forEach(function(ms){setTimeout(tune,ms);});document.addE
 try{var tick=document.querySelector('.ticker-track,.announce-track,.marquee-track');if(tick&&'IntersectionObserver' in window){new IntersectionObserver(function(es){es.forEach(function(e){tick.style.animationPlayState=e.isIntersecting?'':'paused';});}).observe(tick);}}catch(e){}
 })();
 </script>
-<style id="cng-preview-opaque-v176">
-/* v176 Mohammed screenshot: sheet transparent, menu showed through, photo
-   separate at top. Sheet opaque white, backdrop dim solid, photo attached
-   to sheet (overlap, no gap), no separate sheet rise. */
-#cngProductDetailsModal{background:rgba(20,5,10,.72)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;opacity:1!important}
-#cngProductDetailsModal .cng-product-details-box{background:#fff!important;opacity:1!important}
-#cngProductDetailsModal.cng-preview-in .cng-product-details-box{background:#fff!important}
-#cngProductDetailsModal .cng-product-details-image{background:#fff!important;margin:0!important;padding:0!important;opacity:1!important}
-#cngProductDetailsModal.cng-preview-in .cng-product-details-image{background:#fff!important}
-#cngProductDetailsModal .cng-product-details-image img{background:#fff!important;margin:0!important;padding:0!important;display:block!important}
-#cngProductDetailsModal .cng-product-details-body{background:#fff!important;opacity:1!important;margin-top:-40px!important;position:relative!important;z-index:2!important;border-radius:44px 44px 0 0!important}
-/* v177 sheet rise restored */
-.cng-morph-clone{background:#fff!important;opacity:1!important}
-</style>
-<style id="cng-anim-intro-v177">
-/* v177 restore approved animation: opaque white sheet rises from below,
-   photo morphs in after (300ms), no flash; Add/back reverse morph kept.
-   Box transparent during rise so only dim + opaque sheet show; menu
-   never shows through the sheet itself. */
-#cngProductDetailsModal{background:rgba(20,5,10,.72)!important;opacity:1!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
-#cngProductDetailsModal.cng-preview-in .cng-product-details-box{background:transparent!important}
-#cngProductDetailsModal.cng-preview-in .cng-product-details-image{background:transparent!important;opacity:1!important}
-#cngProductDetailsModal .cng-product-details-body{background:#fff!important;opacity:1!important}
-#cngProductDetailsModal.cng-preview-in .cng-product-details-body{background:#fff!important;opacity:1!important;animation:cngSheetRiseV174 .46s cubic-bezier(.32,.72,0,1) both!important;will-change:transform}
-.cng-morph-clone{background:transparent!important;opacity:1!important;filter:none!important}
-</style>
 </body>
 </html>
 
