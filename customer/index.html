@@ -3415,7 +3415,7 @@ window.cngPickFlavour=function(key,btn){
        divider lines, no empty gap). Rating summary stays at top. */
     if(!reviews.length){box.innerHTML='';return;}
     box.innerHTML='<div style="border-top:1px solid #f0e6e9;margin-top:14px;padding-top:2px">'
-      +'<div class="cng-reviews-plain">'+reviews.map(r=>'<div class="cng-review-plain"><div class="cng-review-head"><b>'+esc(String(r.name||(isArabic?'عميل':'Customer')).slice(0,40))+'</b><span class="cng-review-stars">'+cngRatingStars(r.stars)+'</span></div><div class="cng-review-text">'+esc(String(r.text).slice(0,300))+'</div></div>').join('')+'</div>'
+      +'<div class="cng-reviews-plain">'+reviews.map(r=>{const nm=String(r.name||(isArabic?'عميل':'Customer')).trim().slice(0,40)||(isArabic?'عميل':'Customer');const ini=(Array.from(nm)[0]||'C').toUpperCase();const cols=['#7a1f2b','#14705f','#b7791f','#5b4a8a','#2563eb','#a33d63'];let h=0;for(const ch of nm)h=(h*31+ch.codePointAt(0))>>>0;const ts=Number(r.updatedAt||0);let dt='';if(ts){const d=Math.floor((Date.now()-ts)/86400000);dt=d<1?(isArabic?'اليوم':'Today'):d===1?(isArabic?'قبل يوم':'1 day ago'):d<7?(isArabic?('قبل '+d+' أيام'):(d+' days ago')):d<14?(isArabic?'قبل أسبوع':'1 week ago'):new Date(ts).toLocaleDateString(isArabic?'ar-SA':'en-GB',{day:'numeric',month:'short',year:'numeric'});}return '<div class="cng-review-plain"><div class="cng-review-head"><span class="cng-review-avatar" style="background:'+cols[h%cols.length]+'" aria-hidden="true">'+esc(ini)+'</span><div class="cng-review-who"><b>'+esc(nm)+'</b><span class="cng-review-stars">'+cngRatingStars(r.stars)+'</span></div>'+(dt?'<span class="cng-review-date">'+esc(dt)+'</span>':'')+'</div><div class="cng-review-text">'+esc(String(r.text).slice(0,300))+'</div></div>';}).join('')+'</div>'
       +'</div>';
   }
   window.cngRatingKeyOf=function(p){return cngRatingKey(p);};
@@ -8491,6 +8491,20 @@ try{var tick=document.querySelector('.ticker-track,.announce-track,.marquee-trac
 #cngDetailReviews:empty{display:none!important;margin:0!important;padding:0!important;border:0!important}
 </style>
 <style id="cng-shrink-melt-v180">.cng-morph-clone{filter:none;will-change:transform,opacity,filter!important}</style>
+<style id="cng-review-avatar-v188">
+/* Mohammed 2026-12-18 approved sample: round profile initial beside
+   review, name bold, stars directly UNDER name, date opposite,
+   comment below. v181 preview animation untouched. */
+#cngProductDetailsModal .cng-review-plain{padding:14px 0!important;border-bottom:1px solid #f0e4e7!important}
+#cngProductDetailsModal .cng-review-plain:last-child{border-bottom:0!important}
+#cngProductDetailsModal .cng-review-head{display:flex!important;align-items:center!important;gap:11px!important}
+#cngProductDetailsModal .cng-review-avatar{flex:0 0 48px!important;width:48px!important;height:48px!important;border-radius:50%!important;display:grid!important;place-items:center!important;color:#fff!important;font-size:21px!important;font-weight:800!important;line-height:1!important;box-shadow:inset 0 0 0 2px rgba(255,255,255,.35),0 4px 12px rgba(43,20,27,.16)!important}
+#cngProductDetailsModal .cng-review-who{display:flex!important;flex-direction:column!important;align-items:flex-start!important;gap:2px!important;min-width:0!important}
+#cngProductDetailsModal .cng-review-who b{font-size:14px!important;line-height:1.25!important;color:#2b141b!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;max-width:100%!important}
+#cngProductDetailsModal .cng-review-stars{color:#e79a12!important;font-size:13px!important;line-height:1!important;letter-spacing:1.5px!important}
+#cngProductDetailsModal .cng-review-date{margin-inline-start:auto!important;flex:0 0 auto!important;font-size:11.5px!important;color:#9a858c!important;white-space:nowrap!important}
+#cngProductDetailsModal .cng-review-text{margin-top:9px!important;font-size:13.5px!important;line-height:1.65!important;color:#5f4a50!important}
+</style>
 </body>
 </html>
 
