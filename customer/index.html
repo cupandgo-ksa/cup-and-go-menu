@@ -3408,7 +3408,7 @@ window.cngPickFlavour=function(key,btn){
     /* v189: show every rating row (avatar+name+stars, text when written).
        Filtering to written text only hid the whole section for items
        like Coffee V60 Cold (5 ratings, no written text). */
-    const reviews=Object.values(votes||{}).filter(v=>v&&typeof v==='object'&&Number(v.stars)>=1&&Number(v.stars)<=5)
+    const reviews=Object.entries(votes||{}).map(([uid,v])=>Object.assign({_uid:uid},v)).filter(v=>v&&typeof v==='object'&&Number(v.stars)>=1&&Number(v.stars)<=5)
       .sort((a,b)=>Number(b.updatedAt||0)-Number(a.updatedAt||0)).slice(0,5);
     /* v154 LOCAL: ONE rating summary only (top ★ average · count, like
        other apps). Below: plain reviews header + list, no duplicate. */
@@ -3420,14 +3420,14 @@ window.cngPickFlavour=function(key,btn){
     if(_modal){_modal.classList.toggle('cng-has-reviews',!!reviews.length);_modal.classList.toggle('cng-no-reviews',!reviews.length);}
     if(!reviews.length){box.innerHTML='';return;}
     box.innerHTML='<div style="border-top:1px solid #f0e6e9;margin-top:14px;padding-top:2px">'
-      +'<div class="cng-reviews-plain">'+reviews.map(r=>{const nm=String(r.name||(isArabic?'عميل':'Customer')).trim().slice(0,40)||(isArabic?'عميل':'Customer');const ini=(Array.from(nm)[0]||'C').toUpperCase();const cols=['#7a1f2b','#14705f','#b7791f','#5b4a8a','#2563eb','#a33d63'];let h=0;for(const ch of nm)h=(h*31+ch.codePointAt(0))>>>0;const ts=Number(r.updatedAt||0);let dt='';if(ts){const d=Math.floor((Date.now()-ts)/86400000);dt=d<1?(isArabic?'اليوم':'Today'):d===1?(isArabic?'قبل يوم':'1 day ago'):d<7?(isArabic?('قبل '+d+' أيام'):(d+' days ago')):d<14?(isArabic?'قبل أسبوع':'1 week ago'):new Date(ts).toLocaleDateString(isArabic?'ar-SA':'en-GB',{day:'numeric',month:'short',year:'numeric'});}return '<div class="cng-review-plain"><div class="cng-review-head"><span class="cng-review-avatar" style="background:'+cols[h%cols.length]+'" aria-hidden="true">'+esc(ini)+'</span><div class="cng-review-who"><b>'+esc(nm)+'</b><span class="cng-review-stars">'+cngRatingStars(r.stars)+'</span></div>'+(dt?'<span class="cng-review-date">'+esc(dt)+'</span>':'')+'</div>'+(String(r.text||'').trim()?'<div class="cng-review-text">'+esc(String(r.text).slice(0,300))+'</div>':'')+'</div>';}).join('')+'</div>'
+      +'<div class="cng-reviews-plain">'+reviews.map(r=>{const _own=(typeof cngCustomerUid!=='undefined'&&cngCustomerUid&&String(r._uid)===String(cngCustomerUid))?String(localStorage.getItem('cng_name')||'').trim():'';const _raw=String(r.name||r.customerName||r.displayName||_own||'').trim();const nm=((/^(customer|guest|عميل|ضيف)$/i.test(_raw)?'':_raw).slice(0,40))||(isArabic?'عميل':'Customer');const ini=(Array.from(nm)[0]||'C').toUpperCase();const cols=['#7a1f2b','#14705f','#b7791f','#5b4a8a','#2563eb','#a33d63'];let h=0;for(const ch of nm)h=(h*31+ch.codePointAt(0))>>>0;const ts=Number(r.updatedAt||0);let dt='';if(ts){const d=Math.floor((Date.now()-ts)/86400000);dt=d<1?(isArabic?'اليوم':'Today'):d===1?(isArabic?'قبل يوم':'1 day ago'):d<7?(isArabic?('قبل '+d+' أيام'):(d+' days ago')):d<14?(isArabic?'قبل أسبوع':'1 week ago'):new Date(ts).toLocaleDateString(isArabic?'ar-SA':'en-GB',{day:'numeric',month:'short',year:'numeric'});}return '<div class="cng-review-plain"><div class="cng-review-head"><span class="cng-review-avatar" style="background:'+cols[h%cols.length]+'" aria-hidden="true">'+esc(ini)+'</span><div class="cng-review-who"><b>'+esc(nm)+'</b><span class="cng-review-stars">'+cngRatingStars(r.stars)+'</span></div>'+(dt?'<span class="cng-review-date">'+esc(dt)+'</span>':'')+'</div>'+(String(r.text||'').trim()?'<div class="cng-review-text">'+esc(String(r.text).slice(0,300))+'</div>':'')+'</div>';}).join('')+'</div>'
       +'</div>';
   }
   window.cngRatingKeyOf=function(p){return cngRatingKey(p);};
   window.cngMyRatingsGet=function(){return cngMyRatings();};
   /* Shared save: item preview AND History review write the same
      /menuRatings vote, so a History review appears in the preview. */
-  window.cngSubmitReviewForProduct=async function(p,stars,text){
+  window.cngSubmitReviewForProduct=async function(p,stars,text,orderName){
     if(typeof window.cngEnsureGuestReady==='function')await window.cngEnsureGuestReady();
     /* Rules: auth.uid must equal the vote uid. Always write under the
        CURRENT auth uid, never a stale stored guest uid. */
@@ -3435,7 +3435,16 @@ window.cngPickFlavour=function(key,btn){
       (typeof cngCustomerUid!=='undefined'&&cngCustomerUid);
     if(!uid)throw new Error('no-uid');
     const key=cngRatingKey(p);
-    const name=String(localStorage.getItem('cng_name')||'').trim().slice(0,40);
+    /* v190: real customer name — order name first, then saved profile /
+       checkout inputs / last order. Old votes saved before the name
+       field existed show the fallback; every new rating carries the
+       real name so the preview never shows plain "Customer". */
+    const _bad=/^(customer|guest|عميل|ضيف)$/i;
+    const _pick=v=>{const t=String(v||'').trim();return t&&!_bad.test(t)?t:'';};
+    let _lastName='';try{_lastName=_pick((JSON.parse(localStorage.getItem('cng_last_order')||'null')||{}).customerName);}catch(e){}
+    if(!_lastName){try{const _mo=JSON.parse(localStorage.getItem('cng_my_orders')||'[]');for(let i=_mo.length-1;i>=0;i--){_lastName=_pick(_mo[i]&&_mo[i].customerName);if(_lastName)break;}}catch(e){}}
+    const name=(_pick(orderName)||_pick(localStorage.getItem('cng_name'))||_pick((document.getElementById('custName')||{}).value)||_pick((document.getElementById('profileNameInput')||{}).value)||_lastName).slice(0,40);
+    if(name){try{localStorage.setItem('cng_name',name);}catch(e){}}
     /* Server timestamp (Mohammed 2026-12-16 19:13 rating could not
        send): rules validate updatedAt<=now, so a phone clock even a
        little fast made every written review fail validation. */
@@ -4725,7 +4734,7 @@ if(cngReceivedAsked(o))return;
           var stars=mine?Number(mine.stars)||0:0;
           var elId='cngHistRev_'+String(o.id||o.timestamp||'').replace(/[^A-Za-z0-9]/g,'')+'_'+idx;
           var starBtns=[1,2,3,4,5].map(function(n){return '<button type="button" class="cng-hist-star" aria-label="'+n+'" data-star="'+n+'" onclick="cngHistPickStars(\''+elId+'\','+n+')" style="background:none;border:0;cursor:pointer;font-size:28px;line-height:1;padding:2px 4px;color:'+(n<=stars?'#f5a623':'#d8dce3')+'">★</button>';}).join('');
-          out+='<div id="'+elId+'" data-stars="'+stars+'" style="margin-top:10px;border-top:1px solid #f0e6e9;padding-top:10px">'
+          out+='<div id="'+elId+'" data-stars="'+stars+'" data-cname="'+esc(String(o.customerName||'').slice(0,40))+'" style="margin-top:10px;border-top:1px solid #f0e6e9;padding-top:10px">'
             +'<b style="font-size:13px">'+esc(tr('Rate','قيّم'))+' · '+esc(histItemName(it))+'</b>'
             +'<div dir="ltr" class="cng-hist-stars">'+starBtns+'</div>'
             +'<textarea id="'+elId+'_text" maxlength="300" rows="2" placeholder="'+esc(tr('Write your review (optional)','اكتب رأيك (اختياري)'))+'" style="width:100%;box-sizing:border-box;border:1.5px solid #eadde0;border-radius:12px;padding:10px;font-family:inherit;font-size:13px;resize:none">'+esc(mine&&(mine.text||mine.textDraft)?(mine.text||mine.textDraft):'')+'</textarea>'
@@ -4770,7 +4779,7 @@ if(cngReceivedAsked(o))return;
         box.dataset.sending='1';
         if(btn){btn.disabled=true;btn.textContent=tr('Sending…','جارٍ الإرسال…');}
         try{
-          var _revRes=await window.cngSubmitReviewForProduct(prod,stars,text);
+          var _revRes=await window.cngSubmitReviewForProduct(prod,stars,text,box.getAttribute('data-cname')||'');
           if(text&&_revRes&&_revRes.textSaved===false){
             if(btn){btn.disabled=false;btn.textContent=tr('Send rating','إرسال التقييم');}
             if(typeof showToast==='function')showToast(tr('Stars saved, but your written review could not be saved. Please try again.','تم حفظ النجوم، لكن تعذّر حفظ تقييمك المكتوب. يرجى المحاولة مرة أخرى.'));
