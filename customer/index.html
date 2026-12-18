@@ -8087,7 +8087,7 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
             var c=clone(lastSrc,from,24);
             morphTo(c,from,to,24,0,480,function(){if(imgEl){imgEl.style.transition='';imgEl.style.opacity='';}});
             setTimeout(function(){if(imgEl){imgEl.style.transition='opacity 130ms ease';imgEl.style.opacity='1';}},370);
-          },180);
+          },300);
         }
       }
       return r;
@@ -8126,6 +8126,8 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
            backdrop fades, menu revealed at same scroll. No fly clone,
            no sudden vanish/thud (Mohammed 2026-12-18 03:24). */
         var gentle=!!window.__cngGentleAddClose;window.__cngGentleAddClose=false;
+        /* v174: sheet sinks down like swipe-down while photo shrinks into card (Add/back same) */
+        if(doMorph&&box&&!reduced()&&box.animate){var _bd=box.querySelector('.cng-product-details-body');if(_bd)_bd.animate([{transform:'translateY(0)',opacity:1},{transform:'translateY(46vh)',opacity:.96}],{duration:430,easing:'cubic-bezier(.42,0,.58,1)',fill:'forwards'});}
         var dur=reduced()?140:(doMorph?430:(gentle?420:240));
         m.style.pointerEvents='none';
         var gentleAnims=[];
@@ -8423,7 +8425,6 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
    No sheet rise; sheet content stagger exactly as v157, morph
    480ms open / 440ms back, ease-in-out, crossfade tail.
    Add animation already identical to v157. Current design kept. */
-#cngProductDetailsModal.cng-preview-in .cng-product-details-body{animation:none!important;transform:none!important}
 #cngProductDetailsModal.cng-preview-in .cng-product-details-body>*{animation:cngSheetIn .5s cubic-bezier(.22,.9,.3,1) both!important}
 #cngProductDetailsModal.cng-preview-in .cng-product-details-body>*:nth-child(2){animation-delay:.05s!important}
 #cngProductDetailsModal.cng-preview-in .cng-product-details-body>*:nth-child(3){animation-delay:.1s!important}
@@ -8444,6 +8445,28 @@ body.cng-hidden *,body.cng-hidden *::before,body.cng-hidden *::after{animation-p
 <script id="cng-speed-v173-js">
 (function(){function sync(){document.body.classList.toggle('cng-hidden',document.hidden);}
 document.addEventListener('visibilitychange',sync);sync();})();
+</script>
+<style id="cng-sheet-rise-speed-v174">
+/* v174 Mohammed: white sheet rises FROM BELOW properly (not white box
+   sitting at background top), photo morphs in after. Box/image area
+   transparent during rise so only dim + rising sheet show. */
+#cngProductDetailsModal.cng-preview-in .cng-product-details-box{background:transparent!important}
+#cngProductDetailsModal.cng-preview-in .cng-product-details-image{background:transparent!important}
+#cngProductDetailsModal.cng-preview-in .cng-product-details-body{animation:cngSheetRiseV174 .46s cubic-bezier(.32,.72,0,1) both!important;will-change:transform}
+@keyframes cngSheetRiseV174{from{transform:translateY(54vh)}to{transform:translateY(0)}}
+@media (prefers-reduced-motion:reduce){#cngProductDetailsModal.cng-preview-in .cng-product-details-body{animation:none!important}}
+/* speed: cheaper paint, same look */
+.item-card{box-shadow:0 4px 14px rgba(61,21,32,.08)!important}
+.bottom-nav,.cng-bottom-nav{-webkit-backdrop-filter:blur(8px) saturate(140%)!important;backdrop-filter:blur(8px) saturate(140%)!important}
+.menu-grid .item-img-wrap img{content-visibility:auto}
+</style>
+<script id="cng-speed-v174-js">
+(function(){
+/* decode off main thread, low priority below fold; pause ticker offscreen */
+function tune(){try{var imgs=document.querySelectorAll('.menu-grid .item-img-wrap img');imgs.forEach(function(im,i){im.decoding='async';if(i>5&&!im.hasAttribute('fetchpriority'))im.setAttribute('fetchpriority','low');if(i>11&&!im.hasAttribute('loading'))im.loading='lazy';});}catch(e){}}
+tune();[800,2000,4500].forEach(function(ms){setTimeout(tune,ms);});document.addEventListener('click',function(e){if(e.target.closest&&e.target.closest('.cat-tile,.category-tile'))setTimeout(tune,350);},true);
+try{var tick=document.querySelector('.ticker-track,.announce-track,.marquee-track');if(tick&&'IntersectionObserver' in window){new IntersectionObserver(function(es){es.forEach(function(e){tick.style.animationPlayState=e.isIntersecting?'':'paused';});}).observe(tick);}}catch(e){}
+})();
 </script>
 </body>
 </html>
