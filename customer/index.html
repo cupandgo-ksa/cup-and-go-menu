@@ -10837,6 +10837,14 @@ html[dir="rtl"] #cngBackArrow svg{transform:scaleX(-1)}
     return out;
   }
   function closeTopPopup(){
+    /* v150: preview back always closes preview to menu, never exits */
+    var pv=document.getElementById('cngProductDetailsModal');
+    if(pv&&pv.style.display==='flex'){
+      pv.classList.remove('cng-pop-held','modal-suspended');
+      if(typeof window.closeModal==='function')window.closeModal('cngProductDetailsModal');
+      else pv.style.display='none';
+      return true;
+    }
     var top=visiblePopups()[0];
     if(!top)return false;
     try{
@@ -12408,7 +12416,7 @@ div.header,body.cng-scrolling div.header{
   if(typeof origClose==='function'&&!origClose.__cngV147){
     var wrappedClose=function(id){
       var m=modal();
-      if(id==='cngProductDetailsModal'&&m&&m.style.display==='flex'&&!reversing&&lastSrc&&!reduced()){
+      if(id==='cngProductDetailsModal'&&m&&m.style.display==='flex'&&!reversing&&lastSrc&&!reduced()&&!window.__cngSuppressReverse){
         var card=lastPid?document.querySelector('.item-card[data-pid="'+CSS.escape(lastPid)+'"]'):null;
         var wrap=card?card.querySelector('.item-img-wrap,.item-icon-fallback'):null;
         if(wrap){
@@ -12480,12 +12488,38 @@ div.header,body.cng-scrolling div.header{
       btn.classList.add('cng-add-done');
       btn.innerHTML='✓';
       setTimeout(function(){
-        btn.__cngMorphing=false;
-        btn.classList.remove('cng-add-morph','cng-add-done');
-        btn.innerHTML=old;
-        if(typeof window.cngAddDetailProduct==='function')window.cngAddDetailProduct();
-      },380);
-    },520);
+        /* v150 fly-to-cart: small round photo clone arcs to Cart icon,
+           transform/opacity only; item added once on landing, badge pops */
+        var finish=function(){
+          window.__cngSuppressReverse=true;
+          try{if(typeof window.cngAddDetailProduct==='function')window.cngAddDetailProduct();}catch(e){}
+          window.__cngSuppressReverse=false;
+          btn.__cngMorphing=false;
+          btn.classList.remove('cng-add-morph','cng-add-done');
+          btn.innerHTML=old;
+        };
+        var img=document.querySelector('#cngProductDetailsModal .cng-product-details-image img');
+        var cartBtn=document.querySelector('.bottom-nav .nav-item[data-tab="cart"]');
+        if(!img||!cartBtn||reduced()){finish();return;}
+        var ir=img.getBoundingClientRect(),cr=cartBtn.getBoundingClientRect();
+        var size=64,sx=ir.left+ir.width/2-size/2,sy=Math.min(ir.top+ir.height/2-size/2,window.innerHeight*0.45);
+        var tx=cr.left+cr.width/2-size/2,ty=cr.top+cr.height/2-size/2;
+        var fly=document.createElement('img');
+        fly.src=img.currentSrc||img.src;fly.alt='';fly.className='cng-fly-clone';
+        fly.style.left=sx+'px';fly.style.top=sy+'px';
+        document.body.appendChild(fly);
+        var dx=tx-sx,dy=ty-sy;
+        var anim=fly.animate([
+          {transform:'translate(0,0) scale(1)',opacity:1,borderRadius:'50%'},
+          {transform:'translate('+(dx*0.55)+'px,'+(dy*0.55-70)+'px) scale(.55)',opacity:1,borderRadius:'50%',offset:.55},
+          {transform:'translate('+dx+'px,'+dy+'px) scale(.18)',opacity:.9,borderRadius:'50%'}
+        ],{duration:680,easing:'cubic-bezier(.3,.7,.3,1)',fill:'forwards'});
+        var landed=false;
+        var land=function(){if(landed)return;landed=true;try{fly.remove();}catch(e){}finish();};
+        if(anim&&anim.finished&&anim.finished.then)anim.finished.then(land).catch(land);
+        else setTimeout(land,710);
+      },360);
+    },480);
   },true);
   /* Swipe down on the sheet top (scroll at top) closes with reverse morph. */
   var touchY=null;
@@ -12568,6 +12602,8 @@ div.header .live-clock,div.header .lang-container .live-clock{display:none!impor
 #cngProductDetailsModal .cng-detail-qty{display:inline-flex!important;align-items:center!important;justify-content:space-between!important;width:122px!important;max-width:122px!important;flex:0 0 122px!important;gap:2px!important;padding:4px!important;border-radius:999px!important;background:#faf3f5!important;border:1px solid #f0e0e5!important}
 #cngProductDetailsModal .cng-detail-qty button{width:36px!important;height:36px!important;flex:0 0 36px!important;border-radius:50%!important}
 #cngProductDetailsModal .cng-detail-qty b{min-width:30px!important;flex:1 1 auto!important;text-align:center!important}
+
+.cng-fly-clone{position:fixed!important;z-index:99996!important;width:64px!important;height:64px!important;object-fit:cover!important;border-radius:50%!important;pointer-events:none!important;box-shadow:0 14px 34px rgba(61,21,32,.35)!important;will-change:transform,opacity!important;margin:0!important;padding:0!important}
 </style>
 </body>
 </html>
