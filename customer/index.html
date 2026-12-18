@@ -1010,6 +1010,27 @@ html.lang-ar .bottom-nav .nav-item span:last-child{direction:rtl!important;unico
 window.cngImgUrl=function(u,w){try{u=String(u||'');if(u.indexOf('res.cloudinary.com/')===-1||u.indexOf('/image/upload/')===-1)return u;if(/\/image\/upload\/[^/]*[wfq]_/.test(u))return u;return u.replace('/image/upload/','/image/upload/f_auto,q_auto,w_'+(w||560)+',c_limit/');}catch(e){return u;}};
 </script>
 <body>
+<style id="cng-intro-lock-v159">
+html.cng-intro-lock,html.cng-intro-lock body{overflow:hidden!important;overscroll-behavior:none!important;height:100dvh!important}
+#splash-screen{touch-action:none!important;overscroll-behavior:none!important}
+/* Card rating row back under name (v159): fixed height keeps equal cards */
+.item-card .cng-card-rating{display:flex!important;align-items:center;gap:5px;min-height:18px;margin:0 0 7px;font-size:11px;line-height:1;color:#8b93a1}
+.item-card .cng-card-rating .cng-rating-stars{color:#f2b705;letter-spacing:1px;font-size:11px}
+.item-card .cng-card-rating .cng-rating-avg{font-weight:800;color:#6b7280}
+.menu-grid .item-card .cng-card-rating .cng-rating-row{display:flex!important;margin-top:0}
+/* Assistant photo visible, raised above bottom bar (v159) */
+html body #cngAssistantLauncher{bottom:calc(104px + env(safe-area-inset-bottom,0px))!important;z-index:1300!important}
+#cngAssistantLauncher .cng-saudi-character{width:56px!important;height:56px!important;opacity:1!important;visibility:visible!important}
+#cngAssistantLauncher .cng-saudi-character img{opacity:1!important;visibility:visible!important}
+</style>
+<script>
+(function(){try{document.documentElement.classList.add('cng-intro-lock');}catch(e){}
+window.cngReleaseIntroLock=function(){try{document.documentElement.classList.remove('cng-intro-lock');}catch(e){}};
+document.addEventListener('touchmove',function(e){if(document.documentElement.classList.contains('cng-intro-lock'))e.preventDefault();},{passive:false});
+document.addEventListener('wheel',function(e){if(document.documentElement.classList.contains('cng-intro-lock'))e.preventDefault();},{passive:false});
+})();
+</script>
+
 <!-- Session boot screen removed: no sign-in any more (guest WhatsApp ordering). -->
 
 
@@ -1044,6 +1065,7 @@ window.cngImgUrl=function(u,w){try{u=String(u||'');if(u.indexOf('res.cloudinary.
       setTimeout(function(){
         if(window.__cngIntroHidden) return;
         window.__cngIntroHidden=true;
+        try{ if(window.cngReleaseIntroLock)window.cngReleaseIntroLock(); }catch(e){}
         try{ if(returning&&typeof window.__cngTryRestoreScroll==='function') window.__cngTryRestoreScroll(); }catch(e){}
         var s=document.getElementById('splash-screen');
         if(s){s.classList.add('hide');s.style.opacity='0';setTimeout(function(){s.style.display='none';},760);}
@@ -1057,7 +1079,7 @@ window.cngImgUrl=function(u,w){try{u=String(u||'');if(u.indexOf('res.cloudinary.
     setTimeout(function(){window.cngHideIntro();},6000);
     /* v157 watchdog: intro can NEVER stay as a white cover — force-lift at 8s
        whatever happened to menu-data readiness. */
-    setTimeout(function(){try{var s=document.getElementById('splash-screen');if(s&&s.style.display!=='none'){window.__cngIntroHidden=true;s.classList.add('hide');s.style.opacity='0';setTimeout(function(){s.style.display='none';},400);}}catch(e){}},8000);
+    setTimeout(function(){try{var s=document.getElementById('splash-screen');if(s&&s.style.display!=='none'){window.__cngIntroHidden=true;try{if(window.cngReleaseIntroLock)window.cngReleaseIntroLock();}catch(e){}s.classList.add('hide');s.style.opacity='0';setTimeout(function(){s.style.display='none';},400);}}catch(e){}},8000);
     </script>
 
     
@@ -5605,7 +5627,7 @@ window.cngPickFlavour=function(key,btn){
       const image=(p.icon&&String(p.icon).length>15)
         ? `<button type="button" class="item-img-wrap" onclick="cngOpenProductDetails('${id}')"><img src="${esc(window.cngImgUrl?window.cngImgUrl(p.icon,560):p.icon)}" alt="${esc(name)}" class="item-img" loading="lazy" decoding="async"></button>`
         : `<button type="button" class="item-icon-fallback" onclick="cngOpenProductDetails('${id}')">${cngIcon('coffee')}</button>`;
-      grid.insertAdjacentHTML('beforeend',`<div class="item-card" data-pid="${id}" style="position:relative;">${badgeHtml(p)}<button class="cng-favourite-btn ${favourites.has(keyOf(p))?'active':''}" onclick="cngToggleFavourite('${id}',event)">${cngIcon('heart')}</button>${image}<div class="item-info"><div class="item-name">${esc(name)}</div><div class="item-bottom"><div class="item-price">${Number(p.price||0).toFixed(2)} ﷼</div><button class="btn-add" ${sold?'disabled':''} onclick="${window.cngAddClick(p)}">${sold?(isArabic?'نفد':'Sold out'):(isArabic?'+ إضافة':'+ Add')}</button></div></div></div>`);
+      grid.insertAdjacentHTML('beforeend',`<div class="item-card" data-pid="${id}" style="position:relative;">${badgeHtml(p)}<button class="cng-favourite-btn ${favourites.has(keyOf(p))?'active':''}" onclick="cngToggleFavourite('${id}',event)">${cngIcon('heart')}</button>${image}<div class="item-info"><div class="item-name">${esc(name)}</div><div class="cng-card-rating">${cngRatingRowHtml(p)}</div><div class="item-bottom"><div class="item-price">${Number(p.price||0).toFixed(2)} ﷼</div><button class="btn-add" ${sold?'disabled':''} onclick="${window.cngAddClick(p)}">${sold?(isArabic?'نفد':'Sold out'):(isArabic?'+ إضافة':'+ Add')}</button></div></div></div>`);
     });
   }
   function enhancedRenderMenu(){
@@ -12377,7 +12399,7 @@ div.header,body.cng-scrolling div.header{
 #cngProductDetailsModal.cng-preview-in .cng-product-details-body>*:nth-child(5){animation-delay:.2s}
 #cngProductDetailsModal.cng-preview-in .cng-product-details-body>*:nth-child(6){animation-delay:.25s}
 @keyframes cngSheetIn{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
-.cng-morph-clone{position:fixed!important;z-index:100002!important;margin:0!important;padding:0!important;object-fit:cover!important;pointer-events:none!important;will-change:transform,opacity!important}
+.cng-morph-clone{filter:none!important;background:#ede9e6;position:fixed!important;z-index:100002!important;margin:0!important;padding:0!important;object-fit:cover!important;pointer-events:none!important;will-change:transform,opacity!important}
 @media (prefers-reduced-motion:reduce){
   #cngProductDetailsModal.cng-preview-in .cng-product-details-body>*{animation:none!important}
   .cng-add-spinner{animation-duration:1.4s!important}
@@ -12431,9 +12453,8 @@ div.header,body.cng-scrolling div.header{
     function tf(r){return 'translate('+(r.left-base.left)+'px,'+(r.top-base.top)+'px) scale('+(r.width/base.width)+','+(r.height/base.height)+')';}
     var anim=c.animate([
       {transform:tf(from),borderRadius:(r0*base.width/from.width)+'px',opacity:1,offset:0},
-      {transform:tf(to),borderRadius:(r1*base.width/to.width)+'px',opacity:1,offset:.84},
-      {transform:tf(to),borderRadius:(r1*base.width/to.width)+'px',opacity:0,offset:1}
-    ],{duration:dur,easing:'cubic-bezier(.42,0,.58,1)',fill:'forwards'});
+      {transform:tf(to),borderRadius:(r1*base.width/to.width)+'px',opacity:1,offset:1}
+    ],{duration:dur,easing:'cubic-bezier(.32,.72,0,1)',fill:'forwards'});
     var fin=function(){try{c.remove();}catch(e){}if(done)done();};
     if(anim&&anim.finished&&anim.finished.then)anim.finished.then(fin).catch(fin);
     else setTimeout(fin,dur+30);
@@ -12456,9 +12477,8 @@ div.header,body.cng-scrolling div.header{
           var from=lastRect,to=actualImageRect()||targetRect();
           var c=clone(lastSrc,from,24);
           var imgEl=document.getElementById('cngDetailImage');
-          if(imgEl){imgEl.style.transition='none';imgEl.style.opacity='0';}
-          morphTo(c,from,to,24,0,480,function(){if(imgEl){imgEl.style.transition='';imgEl.style.opacity='';}});
-          setTimeout(function(){if(imgEl){imgEl.style.transition='opacity 130ms ease';imgEl.style.opacity='1';}},370);
+          if(imgEl){imgEl.style.transition='none';imgEl.style.opacity='1';}
+          morphTo(c,from,to,24,0,520,function(){if(imgEl){imgEl.style.transition='';imgEl.style.opacity='';}});
         }
       }
       return r;
@@ -12488,7 +12508,7 @@ div.header,body.cng-scrolling div.header{
           var from=window.__cngReverseFromRect||actualImageRect()||targetRect();
           window.__cngReverseFromRect=null;
           var c=clone(lastSrc,from,0);
-          morphTo(c,from,to,0,24,440,function(){});
+          morphTo(c,from,to,0,24,460,function(){});
         }
         /* fade sheet+backdrop out under the clone: no instant vanish,
            no white flash, dragged position kept (no jump back).
