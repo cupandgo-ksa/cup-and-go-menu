@@ -8351,6 +8351,33 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
 .menu-grid .item-price{font-size:18px!important;line-height:1!important;font-weight:900!important;letter-spacing:.1px!important;color:#5a0716!important;text-shadow:none!important}
 .menu-grid .btn-add{min-height:36px!important;padding:7px 13px!important;font-size:13px!important}
 </style>
+<style id="cng-preview-together-v162">
+/* Mohammed 2026-12-18: photo grows AND white sheet rises together,
+   same start/timing/ease, one unbroken motion. No stagger delay. */
+#cngProductDetailsModal.cng-preview-in .cng-product-details-body{animation:cngSheetRiseTogether .52s cubic-bezier(.32,.72,0,1) both!important;will-change:transform}
+#cngProductDetailsModal.cng-preview-in .cng-product-details-body>*{animation:none!important;opacity:1!important}
+@keyframes cngSheetRiseTogether{from{transform:translateY(44dvh)}to{transform:translateY(0)}}
+@media (prefers-reduced-motion:reduce){#cngProductDetailsModal.cng-preview-in .cng-product-details-body{animation:none!important}}
+</style>
+<script id="cng-preview-together-v162-js">
+(function(){
+  /* Close: sheet sinks with the same timing/ease as reverse morph. */
+  var orig=window.closeModal;
+  if(typeof orig!=='function'||orig.__cngTogether)return;
+  var wrapped=function(id){
+    try{
+      var m=document.getElementById('cngProductDetailsModal');
+      if(id==='cngProductDetailsModal'&&m&&m.style.display==='flex'&&!window.__cngHoldPreviewClose&&!window.__cngGentleAddClose&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+        var body=m.querySelector('.cng-product-details-body');
+        if(body&&body.animate)body.animate([{transform:'translateY(0)'},{transform:'translateY(44dvh)'}],{duration:460,easing:'cubic-bezier(.32,.72,0,1)',fill:'forwards'});
+      }
+    }catch(e){}
+    return orig.apply(this,arguments);
+  };
+  wrapped.__cngTogether=true;
+  window.closeModal=wrapped;
+})();
+</script>
 </body>
 </html>
 
