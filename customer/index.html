@@ -8342,69 +8342,23 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
 /* Mohammed 2026-12-18: smaller cards, stars close under name, price bigger/clear */
 .menu-grid{gap:11px!important;padding-left:12px!important;padding-right:12px!important}
 .menu-grid .item-card{border-radius:20px!important}
-.menu-grid .item-img-wrap{aspect-ratio:4/5!important}
-.menu-grid .item-info{padding:9px 11px 10px!important}
-.menu-grid .item-name{font-size:13.5px!important;line-height:1.28!important;min-height:35px!important;height:35px!important;margin:0!important}
-.menu-grid .item-card .cng-card-rating{min-height:15px!important;margin:1px 0 5px!important;font-size:11px!important}
+.menu-grid .item-img-wrap{aspect-ratio:1/1!important}
+.menu-grid .item-info{padding:8px 11px 9px!important}
+.menu-grid .item-name{font-size:13.5px!important;line-height:1.25!important;min-height:0!important;height:auto!important;margin:0!important}
+.menu-grid .item-card .cng-card-rating{min-height:14px!important;margin:2px 0 4px!important;font-size:11px!important;line-height:1.2!important}
 .menu-grid .item-card .cng-card-rating .cng-rating-stars{font-size:11px!important}
 .menu-grid .item-bottom{min-height:36px!important;gap:7px!important}
 .menu-grid .item-price{font-size:18px!important;line-height:1!important;font-weight:900!important;letter-spacing:.1px!important;color:#5a0716!important;text-shadow:none!important}
 .menu-grid .btn-add{min-height:36px!important;padding:7px 13px!important;font-size:13px!important}
 </style>
-<style id="cng-preview-together-v162">
-/* Mohammed 2026-12-18: photo grows AND white sheet rises together,
-   same start/timing/ease, one unbroken motion. No stagger delay. */
-#cngProductDetailsModal.cng-preview-in .cng-product-details-body{animation:cngSheetRiseTogether .52s cubic-bezier(.32,.72,0,1) both!important;will-change:transform}
-#cngProductDetailsModal.cng-preview-in .cng-product-details-body>*{animation:none!important;opacity:1!important}
-@keyframes cngSheetRiseTogether{from{transform:translateY(44dvh)}to{transform:translateY(0)}}
-@media (prefers-reduced-motion:reduce){#cngProductDetailsModal.cng-preview-in .cng-product-details-body{animation:none!important}}
-</style>
-<script id="cng-preview-together-v162-js">
-(function(){
-  /* Close: sheet sinks with the same timing/ease as reverse morph. */
-  var orig=window.closeModal;
-  if(typeof orig!=='function'||orig.__cngTogether)return;
-  var wrapped=function(id){
-    try{
-      var m=document.getElementById('cngProductDetailsModal');
-      if(id==='cngProductDetailsModal'&&m&&m.style.display==='flex'&&!window.__cngHoldPreviewClose&&!window.__cngGentleAddClose&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches){
-        var body=m.querySelector('.cng-product-details-body');
-        if(body&&body.animate)body.animate([{transform:'translateY(0)'},{transform:'translateY(44dvh)'}],{duration:460,easing:'cubic-bezier(.32,.72,0,1)',fill:'forwards'});
-      }
-    }catch(e){}
-    return orig.apply(this,arguments);
-  };
-  wrapped.__cngTogether=true;
-  window.closeModal=wrapped;
-})();
-</script>
-<style id="cng-preview-fill-v163">
+<style id="cng-preview-fill-v164">
 /* Mohammed 2026-12-18: no white gap — photo fills the whole top
    frame, sheet overlaps its bottom by 40px, any phone height. */
-#cngProductDetailsModal .cng-product-details-box{display:block!important;height:100dvh!important;max-height:100dvh!important;background:#fff!important}
-#cngProductDetailsModal .cng-product-details-image{position:relative!important;width:100%!important;height:58dvh!important;min-height:340px!important;max-height:none!important;aspect-ratio:auto!important;overflow:hidden!important;background:#efe5dc!important;flex:none!important}
+#cngProductDetailsModal .cng-product-details-image{position:relative!important;width:100%!important;height:62dvh!important;min-height:370px!important;max-height:none!important;aspect-ratio:auto!important;overflow:hidden!important;background:#efe5dc!important;flex:none!important}
 #cngProductDetailsModal .cng-product-details-image img{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;object-fit:cover!important;object-position:center!important;display:block!important}
-#cngProductDetailsModal .cng-product-details-body{position:relative!important;z-index:2!important;margin-top:-40px!important;min-height:calc(42dvh + 40px)!important;border-radius:44px 44px 0 0!important;background:#fff!important}
-#cngProductDetailsModal.cng-preview-in .cng-product-details-body{animation:cngSheetRiseTogether .52s cubic-bezier(.32,.72,0,1) both!important}
-#cngProductDetailsModal.cng-preview-settled .cng-product-details-body{animation:none!important;transform:none!important}
+#cngProductDetailsModal .cng-product-details-body{position:relative!important;z-index:2!important;margin-top:-40px!important;border-radius:44px 44px 0 0!important;background:#fff!important}
+#cngProductDetailsModal .cng-product-details-box{touch-action:pan-y!important;overflow-y:auto!important}
 </style>
-<script id="cng-preview-fill-v163-js">
-(function(){
-  /* Never let the sheet-rise animation stick part-way (white gap):
-     settle to transform:none right after it should finish. */
-  var m=document.getElementById('cngProductDetailsModal');
-  if(!m||m.__cngFill163)return; m.__cngFill163=true;
-  new MutationObserver(function(){
-    if(m.classList.contains('cng-preview-in')&&!m.classList.contains('cng-preview-settled')){
-      clearTimeout(m.__cngSettleT);
-      m.__cngSettleT=setTimeout(function(){
-        if(m.style.display==='flex')m.classList.add('cng-preview-settled');
-      },580);
-    }
-    if(m.style.display!=='flex')m.classList.remove('cng-preview-settled');
-  }).observe(m,{attributes:true,attributeFilter:['class','style']});
-})();
-</script>
 </body>
 </html>
 
