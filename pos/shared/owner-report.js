@@ -1,7 +1,7 @@
 /* Cup and Go Owner Report — exact copy of the website-admin design
  * (cup-and-go-menu-clone/admin modal-owner + modal-owner-monthly,
  * screenshot 2026-12-14): white/pinstripe premium (maroon frame removed 2026-12-14),
- * Sale Today / ATM, Expenses Water/Lemon/Nana/Others (cashier
+ * Sale Today / Mada + Visa (Total ATM auto; old ATM-only rows kept), Expenses Water/Lemon/Nana/Others (cashier
  * writes the Others item name, Mohammed 2026-12-19), Extra & Cup Sales
  * More Today/Cup Plastic/Cup Small/Cup Big, Total Expenses (red),
  * Total Cash (gold), Save Daily (green->blue) / PDF (gold) /
@@ -9,7 +9,7 @@
  *   totalExp = water+lemon+nana+others
  *   intermediateCash = sale-atm-totalExp
  *   totalCash = intermediateCash+more+plastic+cupBig+cupSmall
- * Rows keep the website shape {date,sale,atm,water,lemon,nana,
+ * Rows keep the website shape {date,sale,mada,visa,atm,water,lemon,nana,
  * others,othersName,more,
  * plastic,cupBig,cupSmall,totalExp,intermediateCash,totalCash,
  * createdAt,updatedAt,timestamp} stored per date, never deleted.
@@ -21,15 +21,15 @@
   root.CNGOwnerReport = api;
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
-  const FIELDS = ['sale', 'atm', 'water', 'lemon', 'nana', 'others', 'more',
+  const FIELDS = ['sale', 'mada', 'visa', 'water', 'lemon', 'nana', 'others', 'more',
     'plastic', 'cupSmall', 'cupBig'];
-  const LABELS = { sale: 'Sale Today', atm: 'ATM', water: 'Water',
+  const LABELS = { sale: 'Sale Today', mada: 'Mada', visa: 'Visa', atm: 'ATM', water: 'Water',
     lemon: 'Lemon', nana: 'Nana', others: 'Others', more: 'More Today',
     plastic: 'Cup Plastic', cupSmall: 'Cup Small', cupBig: 'Cup Big' };
   /* One language at a time (audit bug 35): mobile passes its lang;
      default English keeps computer/website output unchanged. The
      Copy/WhatsApp text format itself is never translated. */
-  const LABELS_AR = { sale: 'مبيعات اليوم', atm: 'الصراف', water: 'الماء',
+  const LABELS_AR = { sale: 'مبيعات اليوم', mada: 'مدى', visa: 'فيزا', atm: 'الصراف', water: 'الماء',
     lemon: 'الليمون', nana: 'النعناع', others: 'أخرى', more: 'إضافي اليوم',
     plastic: 'أكواب بلاستيك', cupSmall: 'كوب صغير', cupBig: 'كوب كبير' };
   function langOf(v) { return v === 'ar' ? 'ar' : 'en'; }
@@ -76,7 +76,11 @@
   function calc(v) {
     v = v || {};
     const n = k => Number(v[k]) || 0;
-    const sale = n('sale'), atm = n('atm'), water = n('water'),
+    const sale = n('sale'), mada = n('mada'), visa = n('visa'),
+      /* New rows: ATM is Mada+Visa auto. Old rows have atm only
+         (no split) and keep that exact total — never lost. */
+      atm = (mada || visa) ? round2(mada + visa) : n('atm'),
+      water = n('water'),
       lemon = n('lemon'), nana = n('nana'), others = n('others'),
       more = n('more'), plastic = n('plastic'), cupBig = n('cupBig'),
       cupSmall = n('cupSmall');
@@ -85,7 +89,8 @@
     const totalExp = round2(water + lemon + nana + others);
     const intermediateCash = round2(sale - atm - totalExp);
     const totalCash = round2(intermediateCash + more + plastic + cupBig + cupSmall);
-    return { sale: round2(sale), atm: round2(atm), water: round2(water),
+    return { sale: round2(sale), mada: round2(mada), visa: round2(visa),
+      atm: round2(atm), water: round2(water),
       lemon: round2(lemon), nana: round2(nana), others: round2(others),
       othersName, more: round2(more),
       plastic: round2(plastic), cupBig: round2(cupBig),
@@ -112,7 +117,7 @@
      synced or printed — an empty day simply has no report. */
   function isZeroRow(row) {
     if (!row || typeof row !== 'object') return true;
-    return FIELDS.every(k => !(Number(row[k]) || 0));
+    return FIELDS.every(k => !(Number(row[k]) || 0)) && !(Number(row.atm) || 0);
   }
   /* Accept array (POS storage / legacy /ownerReports) or the
      /ownerReportsByDate object map. Sorted, one row per date.
@@ -203,13 +208,18 @@
     const d = stepData(r);
     const total = round2((Number(r.sale) || 0) + d.additions);
     const card = round2(Number(r.atm) || 0);
+    const mada = round2(Number(r.mada) || 0), visa = round2(Number(r.visa) || 0);
     return { day: Number(String(r.date).slice(8, 10)) || 0,
+      mada, visa, atmOld: (mada || visa) ? 0 : card,
       card, cash: round2(total - card), total };
   }
   function monthClosing(rows) {
     rows = rowsOf(rows);
     const sum = k => rows.reduce((a, r) => a + Number(r[k] || 0), 0);
     const base = sum('sale'), atm = sum('atm');
+    const mada = round2(sum('mada')), visa = round2(sum('visa'));
+    const atmOld = round2(rows.reduce((a, r) =>
+      a + ((Number(r.mada) || 0) || (Number(r.visa) || 0) ? 0 : Number(r.atm) || 0), 0));
     const additions = sum('more') + sum('cupSmall') + sum('cupBig') + sum('plastic');
     const expenses = rows.reduce((a, r) => a + stepData(r).expenses, 0);
     const totalSales = base + additions, cashSales = totalSales - atm;
@@ -230,10 +240,12 @@
         item('Nana', 'nana')].concat(Array.from(othersByName.values())),
       additionItems: [item('More Today', 'more'), item('Cup Small', 'cupSmall'),
         item('Cup Big', 'cupBig'), item('Cup Plastic', 'plastic')],
-      totals: [['Total expenses', expenses],
-        ['Total additional income', additions], ['ATM / Card', atm],
-        ['CASH IN HAND', cashAfterExpenses]],
-      totalSales, atm, cashSales, expenses, cashAfterExpenses,
+      totals: [['Total Mada', mada], ['Total Visa', visa]]
+        .concat(atmOld ? [['ATM (old, no split)', atmOld]] : [])
+        .concat([['Total expenses', expenses],
+        ['Total additional income', additions], ['Total ATM / Card', atm],
+        ['CASH IN HAND', cashAfterExpenses]]),
+      totalSales, atm, mada, visa, atmOld, cashSales, expenses, cashAfterExpenses,
       netTotal: cashAfterExpenses + atm
     };
   }
@@ -250,7 +262,10 @@
     const fmt = n => (n || 0).toFixed(2);
     return 'Daily Owner report\nDate : ' + ((row && row.date) || todayRiyadh()) +
       ' 🗓️\n----------------------\nSale Today =    ' + fmt(d.sale) +
-      ' SAR\nATM 🏧 =     ' + fmt(d.atm) +
+      ' SAR\n' + ((d.mada || d.visa)
+        ? 'Mada =     ' + fmt(d.mada) + ' SAR\nVisa =     ' + fmt(d.visa) +
+          ' SAR\nATM 🏧 =     ' + fmt(d.atm)
+        : 'ATM 🏧 =     ' + fmt(d.atm)) +
       ' SAR\n----------------------\nWater 💧 =       ' + fmt(d.water) +
       ' SAR\nLemon 🍋 =       ' + fmt(d.lemon) +
       ' SAR\nNana   =       ' + fmt(d.nana) + ' SAR\n' +
@@ -280,7 +295,11 @@
       'Daily Owner Report</div><div style="text-align:center;font-size:12px;">' +
       esc((row && row.date) || '') + '</div>' +
       '<hr style="border:0;border-top:3px double #000;margin:6px 0;">' +
-      line('Sale Today', d.sale) + line('ATM', d.atm) +
+      line('Sale Today', d.sale) +
+      ((d.mada || d.visa)
+        ? line('Mada', d.mada) + line('Visa', d.visa) +
+          line('Total ATM', d.atm, true)
+        : line('ATM', d.atm)) +
       '<hr style="border:0;border-top:1px dashed #000;margin:4px 0;">' +
       line('Water', d.water) + line('Lemon', d.lemon) + line('Nana', d.nana) +
       (d.others ? line('Others' + (d.othersName ? ' (' + d.othersName + ')' : ''), d.others) : '') +
@@ -311,9 +330,10 @@
       esc(month) + ' · ' + rows.length + ' saved days<br>' +
       esc(reportRange(rows)) + '</div>' +
       '<hr style="border:0;border-top:3px double #000;margin:6px 0;">' +
-      '<div style="display:grid;grid-template-columns:8mm 1fr 1fr 1fr;gap:1mm;font-size:11px;font-weight:900;padding:2px 0;border-bottom:1px solid #000;"><span>Day</span><span style="text-align:right;">Card</span><span style="text-align:right;">Cash</span><span style="text-align:right;">Total</span></div>' +
+      '<div style="display:grid;grid-template-columns:7mm 1fr 1fr 1fr 1fr;gap:1mm;font-size:10.5px;font-weight:900;padding:2px 0;border-bottom:1px solid #000;"><span>Day</span><span style="text-align:right;">Mada</span><span style="text-align:right;">Visa</span><span style="text-align:right;">Cash</span><span style="text-align:right;">Total</span></div>' +
       rows.map(r => { const d = dailyLine(r);
-        return '<div style="display:grid;grid-template-columns:8mm 1fr 1fr 1fr;gap:1mm;font-size:11px;padding:2px 0;border-bottom:1px dotted #999;"><span>' + d.day + '</span><span style="text-align:right;">' + money(d.card) + '</span><span style="text-align:right;">' + money(d.cash) + '</span><span style="text-align:right;font-weight:900;">' + money(d.total) + '</span></div>'; }).join('') +
+        return '<div style="display:grid;grid-template-columns:7mm 1fr 1fr 1fr 1fr;gap:1mm;font-size:10.5px;padding:2px 0;border-bottom:1px dotted #999;"><span>' + d.day + '</span><span style="text-align:right;">' + money(d.mada) + '</span><span style="text-align:right;">' + money(d.visa) + '</span><span style="text-align:right;">' + money(d.cash) + '</span><span style="text-align:right;font-weight:900;">' + money(d.total) + '</span></div>' +
+          (d.atmOld ? '<div style="font-size:10px;padding:1px 0 2px 8mm;">ATM (old, no split) ' + money(d.atmOld) + '</div>' : ''); }).join('') +
       '<div style="font-size:12px;font-weight:900;margin:7px 0 2px;">Expenses for the month</div>' +
       c.expenseItems.map(i => line(i.name + ' (' + i.days + ' days)', i.total)).join('') +
       '<div style="font-size:12px;font-weight:900;margin:7px 0 2px;">Additional income</div>' +
@@ -340,6 +360,11 @@
     /* Exact old-admin sendMonthlyOwnerWhatsApp format/emoji. */
     return '*☕ Cup And Go*\n📊 *Monthly Owner Report*\n📅 Month: ' + month +
       '\n━━━━━━━━━━━━━━━━━━\n💰 Gross Sale: ' + f(gross) + ' SR' +
+      ((c.mada || c.visa)
+        ? '\n💳 Total Mada: ' + f(c.mada) + ' SR\n💳 Total Visa: ' +
+          f(c.visa) + ' SR' +
+          (c.atmOld ? '\n💳 ATM (old, no split): ' + f(c.atmOld) + ' SR' : '')
+        : '') +
       '\n💳 Total ATM: ' + f(c.atm) + ' SR\n━━━━━━━━━━━━━━━━━━' +
       '\n📉 Total Expenses: ' + f(c.expenses) + ' SR' +
       '\n📈 Extra Sales: ' + f(extra) + ' SR\n━━━━━━━━━━━━━━━━━━' +
@@ -390,7 +415,9 @@
       (admin
         ? '<div style="background:#fff;padding:4px 11px;border-radius:11px;' +
           'border:1px solid #f0dde2;">' +
-          [[labels.sale, 'sum-sale'], [labels.atm, 'sum-atm'],
+          [[labels.sale, 'sum-sale'], [labels.mada, 'sum-mada'],
+           [labels.visa, 'sum-visa'],
+           [lt(lang, 'Total ATM', 'إجمالي الصراف'), 'sum-atm'],
            [lt(lang, 'Extra &amp; Cup Sales', 'الإضافي ومبيعات الأكواب'),
             'sum-extra']].map(function (r) {
             return '<div style="display:flex;justify-content:space-between;' +
@@ -403,7 +430,13 @@
           'border-bottom:1px dashed #e8ccd3;"><span id="' + prefix +
           '-sum-others-label">' + labels.others + '</span><b id="' + prefix +
           '-sum-others">0.00</b></div></div>'
-        : row(field('sale'), field('atm')) +
+        : field('sale') + row(field('mada'), field('visa')) +
+          '<div style="display:flex;justify-content:space-between;gap:6px;' +
+          'background:#fff7e0;border:1px solid #ecd28a;border-radius:11px;' +
+          'padding:8px 11px;margin-bottom:7px;font-size:13px;font-weight:900;' +
+          'color:#7a5a00;"><span>' +
+          lt(lang, 'Total ATM (auto)', 'إجمالي الصراف (تلقائي)') +
+          '</span><b id="' + prefix + '-sum-atm">0.00</b></div>' +
           head(lt(lang, 'Expenses', 'المصروفات')) +
           row(field('water', 'water'), field('lemon', 'lemon')) +
           row(field('nana', 'nana'), field('others', 'others')) +
@@ -526,8 +559,10 @@
       'gap:8px;padding:7px 9px;margin-top:5px;border-radius:12px;' +
       'border:1px solid #e3d5da;background:#fff;color:#24313d;font:inherit;' +
       'text-align:left;cursor:pointer;box-sizing:border-box;"><span>' +
-      dailyLine(r).day + '</span><span>' + lt(lang, 'Card', 'بطاقة') +
-      ' <b>' + money(dailyLine(r).card) + '</b> · ' +
+      dailyLine(r).day + '</span><span>' + lt(lang, 'Mada', 'مدى') +
+      ' <b>' + money(dailyLine(r).mada) + '</b> · ' +
+      lt(lang, 'Visa', 'فيزا') + ' <b>' + money(dailyLine(r).visa) +
+      '</b> · ' +
       lt(lang, 'Cash', 'نقد') + ' <b>' + money(dailyLine(r).cash) +
       '</b> · ' + lt(lang, 'Total:', 'الإجمالي:') +
       ' <b>' + money(dailyLine(r).total) + ' ' +
@@ -538,10 +573,10 @@
       esc(reportRange(rows)) + lt(lang, ' · Currency: SAR', ' · العملة: ر.س') +
       '</p>' + h3(lt(lang, 'Daily statement', 'البيان اليومي')) +
       table(lang === 'ar'
-        ? ['اليوم', 'بطاقة', 'نقد', 'الإجمالي']
-        : ['Day', 'Card', 'Cash', 'Total'],
+        ? ['اليوم', 'مدى', 'فيزا', 'نقد', 'الإجمالي']
+        : ['Day', 'Mada', 'Visa', 'Cash', 'Total'],
         rows.map(r => { const d = dailyLine(r);
-          return '<tr>' + [d.day, money(d.card), money(d.cash), money(d.total)]
+          return '<tr>' + [d.day, money(d.mada), money(d.visa), money(d.cash), money(d.total)]
             .map((v, i) => '<td style="padding:4px 4px;border-bottom:1px ' +
               'solid #eee;text-align:' + (i ? 'right' : 'left') + ';">' +
               esc(v) + '</td>').join('') + '</tr>'; }).join('')) +
@@ -555,7 +590,9 @@
         .map(t => [lt(lang, t[0], ({
           'Total expenses': 'إجمالي المصروفات',
           'Total additional income': 'إجمالي الدخل الإضافي',
-          'ATM / Card': 'الصراف / البطاقة',
+          'Total Mada': 'إجمالي مدى', 'Total Visa': 'إجمالي فيزا',
+          'ATM (old, no split)': 'الصراف (قديم، بدون تقسيم)',
+          'Total ATM / Card': 'إجمالي الصراف / البطاقة',
           'CASH IN HAND': 'النقد في اليد',
           'Total shop sales': 'إجمالي مبيعات المحل'
         })[t[0]] || t[0]), t[1]]).map(t =>
@@ -660,9 +697,10 @@
       pages.push(canvas);
     }
     header(monthly ? 'Daily statement - one line per date' : 'Daily statement');
-    const columns = monthly ? [14, 34, 88, 142, 196] : [14, 46, 78, 106, 136, 166, 196];
-    const names = monthly ? ['Day', 'Card', 'Cash', 'Total']
-      : ['Date', 'Sale', 'ATM', 'Expenses', 'Additions', 'Final Cash'];
+    const columns = monthly ? [14, 30, 68, 106, 144, 196]
+      : [14, 40, 64, 88, 112, 140, 168, 196];
+    const names = monthly ? ['Day', 'Mada', 'Visa', 'Cash', 'Total']
+      : ['Date', 'Sale', 'Mada', 'Visa', 'ATM', 'Expenses', 'Additions', 'Final Cash'];
     function tableHead(ty) {
       x.fillStyle = '#f0e9ec';
       x.fillRect(margin * S, (ty - 5) * S, 182 * S, 8 * S);
@@ -676,9 +714,9 @@
         tableHead(tableY); tableY += 9;
       }
       const d = stepData(r), dl = dailyLine(r);
-      (monthly ? [dl.day, money(dl.card), money(dl.cash), money(dl.total)]
-        : [r.date, money(r.sale), money(r.atm), money(d.expenses),
-          money(d.additions), money(d.final)]).forEach((v, i) =>
+      (monthly ? [dl.day, money(dl.mada), money(dl.visa), money(dl.cash), money(dl.total)]
+        : [r.date, money(r.sale), money(r.mada), money(r.visa), money(r.atm),
+          money(d.expenses), money(d.additions), money(d.final)]).forEach((v, i) =>
         text(v, i ? columns[i + 1] - 2 : 16, tableY, 9, false,
           i ? 'right' : 'left'));
       x.strokeStyle = '#aaaaaa'; x.lineWidth = 1;

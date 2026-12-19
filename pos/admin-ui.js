@@ -5254,12 +5254,23 @@
         });
         var nameEl = fieldEl('othersName');
         v.othersName = nameEl ? nameEl.value : '';
+        /* Old day (ATM only, no split): keep its ATM total until
+           Mada/Visa are typed — editing other figures must not
+           erase the card total. */
+        if (!v.mada && !v.visa) {
+          var saved = ownerRows().find(function (r) {
+            return r.date === ownerRenderedDate; });
+          if (saved && !(Number(saved.mada) || 0) &&
+              !(Number(saved.visa) || 0)) v.atm = Number(saved.atm) || 0;
+        }
         return v;
       }
       function recalc() {
         var c = OR.calc(formValues());
         if (admin) {
           document.getElementById('admOwner-sum-sale').textContent = OR.money(c.sale);
+          document.getElementById('admOwner-sum-mada').textContent = OR.money(c.mada);
+          document.getElementById('admOwner-sum-visa').textContent = OR.money(c.visa);
           document.getElementById('admOwner-sum-atm').textContent = OR.money(c.atm);
           document.getElementById('admOwner-sum-extra').textContent =
             OR.money(c.more + c.plastic + c.cupSmall + c.cupBig);
@@ -5272,6 +5283,10 @@
             document.getElementById('admOwner-sum-others').textContent =
               OR.money(c.others);
           }
+        }
+        if (!admin) {
+          var atmEl = document.getElementById('admOwner-sum-atm');
+          if (atmEl) atmEl.textContent = OR.money(c.atm);
         }
         document.getElementById('admOwner-exp-total').textContent =
           OR.money(c.totalExp);
