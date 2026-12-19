@@ -5165,6 +5165,71 @@
         var pend = local().ownerReport || {};
         return pend.pendingDates || {};
       }
+      /* Direct-to-cloud Owner save (Mohammed 2026-12-19: Dec
+         17-18 never reached the computer). The report goes to
+         cloud ownerReportsByDate/<date> at once — computer off
+         or closed no longer traps it; the computer imports it
+         within 60s / on Owner-page open, newer-wins merge-only.
+         The stock.add command to the computer stays as a second
+         path. Cloud-confirmed (or a newer cloud row) clears
+         pending; any failure keeps the pending row for retry.
+         Nothing is ever deleted. */
+      var ownerDirectInflight = {};
+      function ownerCloudMark(date, updatedAt, superseded) {
+        var st = local();
+        st.ownerReport = st.ownerReport || {};
+        st.ownerReport.pendingDates = st.ownerReport.pendingDates || {};
+        delete st.ownerReport.pendingDates[date];
+        var key = superseded ? 'supersededDates' : 'cloudDates';
+        st.ownerReport[key] = st.ownerReport[key] || {};
+        st.ownerReport[key][date] = Number(updatedAt) || 0;
+        saveLocal(st);
+      }
+      function ownerCloudDone(row) {
+        var pend = local().ownerReport || {};
+        var at = Number(row && row.updatedAt) || 0;
+        return !!at && (((pend.cloudDates || {})[row.date] === at) ||
+          ((pend.supersededDates || {})[row.date] === at));
+      }
+      function pushOwnerDirect(row) {
+        if (!row || !row.date || OR.isZeroRow(row) ||
+            ownerCloudDone(row) || ownerDirectInflight[row.date] ||
+            !live.transport || !live.transport.saveOwnerReportDirect)
+          return Promise.resolve(false);
+        ownerDirectInflight[row.date] = 1;
+        var ready = live.ensureStaffSession
+          ? live.ensureStaffSession() : Promise.resolve(true);
+        return ready.then(function () {
+          return live.transport.saveOwnerReportDirect(row.date, row);
+        }).then(function (r) {
+          delete ownerDirectInflight[row.date];
+          if (r && r.saved) {
+            ownerCloudMark(row.date, row.updatedAt, false);
+            var note = document.getElementById('admOwner-note');
+            if (note && dateEl.value === row.date) note.textContent =
+              ooT('Saved in cloud — shop computer will get it automatically: ',
+                'تم الحفظ في السحابة — سيصل إلى كمبيوتر المحل تلقائياً: ') +
+              row.date;
+            return true;
+          }
+          if (r && r.reason === 'newer-exists') {
+            /* A newer correction is already in cloud; this older
+               local copy must never replace it. */
+            ownerCloudMark(row.date, row.updatedAt, true);
+            legacyReports().then(function (legacy) {
+              if (!legacy || !legacy.ownerReportsByDate) return;
+              var st = local();
+              st.legacyOwner = legacy.ownerReportsByDate;
+              saveLocal(st); loadDate(dateEl.value, true);
+            });
+            return true;
+          }
+          return false;
+        }).catch(function () {
+          delete ownerDirectInflight[row.date];
+          return false; /* pending kept; command path + retry remain */
+        });
+      }
       function reconcileOwnerPending() {
         var pendDates = ownerPending();
         var dates = Object.keys(pendDates);
@@ -5174,6 +5239,9 @@
         dates.forEach(function (d) {
           var catRow = catRows.find(function (r) { return r.date === d; });
           var localRow = localRows.find(function (r) { return r.date === d; });
+          if (localRow && ownerCloudDone(localRow)) {
+            delete pendDates[d]; changed = true; return;
+          }
           if (catRow && (!localRow || !localRow.updatedAt ||
               !catRow.updatedAt || catRow.updatedAt >= localRow.updatedAt)) {
             delete pendDates[d]; changed = true;
@@ -5222,6 +5290,8 @@
         Object.keys(dates).forEach(function (d) {
           var row = rows.find(function (r) { return r.date === d; });
           if (!row || OR.isZeroRow(row)) return; /* zero never syncs */
+          if (ownerCloudDone(row)) return; /* already safe in cloud */
+          pushOwnerDirect(row); /* direct cloud first, command below */
           var outbox = (live.client.commandOutbox
             ? live.client.commandOutbox() : []) || [];
           var mine = outbox.filter(function (c) {
@@ -5345,8 +5415,11 @@
         reconcileOwnerPending();
         document.getElementById('admOwner-note').textContent =
           ownerPending()[date]
-            ? ooT('Saved on this phone — sending to the shop computer…',
-                'تم الحفظ على هذا الهاتف — جارٍ الإرسال إلى كمبيوتر المحل…')
+            ? ooT('Saved on this phone — sending to cloud and shop computer…',
+                'تم الحفظ على هذا الهاتف — جارٍ الإرسال إلى السحابة وكمبيوتر المحل…')
+            : (row && ownerCloudDone(row))
+              ? ooT('Saved in cloud — shop computer will get it automatically: ',
+                  'تم الحفظ في السحابة — سيصل إلى كمبيوتر المحل تلقائياً: ') + date
             : row
               ? ooT('Saved report loaded: ', 'تم تحميل التقرير المحفوظ: ') + date
               : ooT('No saved report for ', 'لا تقرير محفوظ لـ ') + date +
@@ -5396,9 +5469,14 @@
           reconcileOwnerPending();
           if (!ownerPending()[date]) {
             var note = document.getElementById('admOwner-note');
+            var localRow2 = ((local().ownerReport || {}).rows || [])
+              .find(function (r) { return r.date === date; });
             if (note && dateEl.value === date) note.textContent =
-              ooT('Saved report confirmed by shop computer: ',
-                'تم تأكيد التقرير من كمبيوتر المحل: ') + date;
+              (localRow2 && ownerCloudDone(localRow2))
+                ? ooT('Saved in cloud — shop computer will get it automatically: ',
+                    'تم الحفظ في السحابة — سيصل إلى كمبيوتر المحل تلقائياً: ') + date
+                : ooT('Saved report confirmed by shop computer: ',
+                    'تم تأكيد التقرير من كمبيوتر المحل: ') + date;
             msg(ooT('Daily report saved: ', 'تم حفظ التقرير اليومي: ') +
               date, 'ok');
             return;
@@ -5475,12 +5553,13 @@
         addAudit('owner-report.save', { date: date });
         var cmd = send('stock.add',
           { kind: 'owner-report', date: date, report: row });
+        pushOwnerDirect(row); /* cloud at once; command is backup */
         var note = document.getElementById('admOwner-note');
         if (note) note.textContent = stored === false
           ? ooT('Not saved on this phone — storage is full. Sending to the shop computer…',
               'لم يُحفظ على هذا الهاتف — التخزين ممتلئ. جارٍ الإرسال إلى كمبيوتر المحل…')
-          : ooT('Saved on this phone — sending to the shop computer…',
-              'تم الحفظ على هذا الهاتف — جارٍ الإرسال إلى كمبيوتر المحل…');
+          : ooT('Saved on this phone — sending to cloud and shop computer…',
+              'تم الحفظ على هذا الهاتف — جارٍ الإرسال إلى السحابة وكمبيوتر المحل…');
         loadDate(date, true); /* Daily Reports list shows it at once */
         watchOwnerConfirm(date, cmd);
         return row;

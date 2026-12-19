@@ -1309,6 +1309,35 @@
      against the catalog and re-queue any pending date that has
      no command in flight. Cashier session only (Admin view-only).
      Never deletes a row; catalog confirmation clears pending. */
+  /* Direct-to-cloud Owner push (2026-12-19): pending rows go to
+     cloud ownerReportsByDate/<date> on login/online/flush/60s,
+     so Dec 17-18 style rows reach the computer's 60s import
+     even if the computer was off at save time. Newer cloud row
+     wins; failure keeps pending; nothing deleted. */
+  var ownerDirectInflight = {};
+  function pushOwnerDirect(row) {
+    if (!row || !row.date || ownerDirectInflight[row.date] ||
+        !transport || !transport.saveOwnerReportDirect) return;
+    if (window.CNGOwnerReport &&
+        window.CNGOwnerReport.isZeroRow(row)) return;
+    ownerDirectInflight[row.date] = 1;
+    ensureStaffSession().then(function () {
+      return transport.saveOwnerReportDirect(row.date, row);
+    }).then(function (r) {
+      delete ownerDirectInflight[row.date];
+      if (!r || (!r.saved && r.reason !== 'newer-exists')) return;
+      var st = storage.load('cng_mobile_admin_local_v1', null) || {};
+      st.ownerReport = st.ownerReport || {};
+      st.ownerReport.pendingDates = st.ownerReport.pendingDates || {};
+      delete st.ownerReport.pendingDates[row.date];
+      var key = r.saved ? 'cloudDates' : 'supersededDates';
+      st.ownerReport[key] = st.ownerReport[key] || {};
+      st.ownerReport[key][row.date] = Number(row.updatedAt) || 0;
+      storage.save('cng_mobile_admin_local_v1', st);
+    }).catch(function () {
+      delete ownerDirectInflight[row.date];
+    });
+  }
   function resendOwnerPending() {
     try {
       var sess = client.session || savedSession();
@@ -1357,6 +1386,15 @@
           }
           return;
         }
+        var cloudAt = Number(localRow.updatedAt) || 0;
+        if (cloudAt && (((pend.cloudDates || {})[d] === cloudAt) ||
+            ((pend.supersededDates || {})[d] === cloudAt))) {
+          if (pend.pendingDates[d]) {
+            delete pend.pendingDates[d]; changed = true;
+          }
+          return; /* already safe in cloud */
+        }
+        pushOwnerDirect(localRow);
         if (!pend.pendingDates[d]) { pend.pendingDates[d] = 1; changed = true; }
         var outbox = client.commandOutbox() || [];
         var mine = outbox.filter(function (c) {

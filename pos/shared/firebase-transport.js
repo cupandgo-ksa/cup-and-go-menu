@@ -904,6 +904,50 @@
           one('ownerReportsByDate')]);
       return { stockRecords, stockItemHeaders, ownerReportsByDate };
     }
+    /* Owner Report direct-to-cloud (Mohammed 2026-12-19: Dec 17-18
+       stuck because mobile save waited for the shop computer).
+       One date only, staff session only, ETag-conditional so a
+       race can never overwrite a newer cloud row; a newer cloud
+       row always wins and is reported back, never replaced.
+       Rules 28 grants active staff/computer this child write
+       (no delete, no whole-node write). Until Rules 28 is
+       published this rejects and the computer command path
+       remains the fallback — pending row is kept either way. */
+    async saveOwnerReportDirect(date, row) {
+      await this._requireIdentitySession();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date || '')) ||
+          !row || typeof row !== 'object' ||
+          row.date !== date || !(Number(row.updatedAt) > 0))
+        throw new Error('owner-report-direct-invalid');
+      const path = 'ownerReportsByDate/' + date;
+      const cur = await this._db('GET', path, undefined, { etag: true });
+      if (!cur.ok) throw new Error('GET ' + path + ' failed ' + cur.status);
+      const existing = cur.data;
+      const existingAt = existing
+        ? Number(existing.updatedAt || existing.timestamp || 0) : 0;
+      if (existing && existingAt > Number(row.updatedAt))
+        return { saved: false, reason: 'newer-exists', existing };
+      if (existing && existingAt === Number(row.updatedAt) &&
+          canonical(stripNulls(existing)) === canonical(stripNulls(row)))
+        return { saved: true, duplicate: true, existing };
+      const put = await this._db('PUT', path, stripNulls(row),
+        cur.etag ? { ifMatch: cur.etag } : {});
+      if (put.status === 412) {
+        const now = await this._get(path).catch(() => null);
+        const nowAt = now ? Number(now.updatedAt || now.timestamp || 0) : 0;
+        if (now && nowAt >= Number(row.updatedAt))
+          return { saved: nowAt === Number(row.updatedAt) &&
+              canonical(stripNulls(now)) === canonical(stripNulls(row)),
+            reason: nowAt > Number(row.updatedAt) ? 'newer-exists' : 'conflict',
+            existing: now };
+        throw new Error('owner-report-direct-conflict');
+      }
+      if (!put.ok) throw new Error('PUT ' + path + ' failed ' + put.status);
+      const back = await this._get(path);
+      if (!back || Number(back.updatedAt || 0) !== Number(row.updatedAt))
+        throw new Error('owner-report-direct-verify-failed');
+      return { saved: true, existing: back };
+    }
     async setComputerStatus(s) {
       const uid = this._requireIdentity().uid;
       const wire = stripNulls({ online: s.online !== false, printerOk: s.printerOk !== false,
