@@ -3312,10 +3312,14 @@
       onlineOn: ps.onlineDeliveryOn !== false,
       onlineMsg: typeof ps.onlineDeliveryMessage === 'string'
         ? ps.onlineDeliveryMessage : '',
+      onlineMsgEn: typeof ps.onlineDeliveryMessageEn === 'string'
+        ? ps.onlineDeliveryMessageEn : '',
+      onlineMsgAr: typeof ps.onlineDeliveryMessageAr === 'string'
+        ? ps.onlineDeliveryMessageAr : '',
       deliveryScheduleOn: ps.deliveryScheduleOn !== false,
       deliveryHours: { from: dcTime(dh.from, '13:00'),
         to: dcTime(dh.to, '01:00') },
-      deliveryRadiusKm: dcNum(ps.deliveryRadiusKm, 3),
+      deliveryExtraKm: Math.min(50, Math.max(0, dcNum(ps.deliveryExtraKm, 0))),
       offerFreeDelivery: ps.offerFreeDelivery !== false,
       offerFreeThreshold: dcNum(ps.offerFreeThreshold, 50),
       offerDeliveryCharge: dcNum(ps.offerDeliveryCharge, 5),
@@ -3623,14 +3627,17 @@
   }
   function dcDeliveryPage() {
     dcPage('Online Delivery', 'التوصيل الإلكتروني',
-      'Delivery on/off, hours and radius',
-      'تشغيل التوصيل وساعاته ونطاقه', function (el, d) {
+      'Delivery on/off, hours and area',
+      'تشغيل التوصيل وساعاته ومنطقته', function (el, d) {
       el.innerHTML =
         dcCheck(ooT('Online delivery ON', 'التوصيل الإلكتروني مفتوح'),
           'dcOnlineOn', d.onlineOn) +
-        field(ooT('Message when OFF (customers see this)',
-            'الرسالة عند الإغلاق (يراها العملاء)'),
-          'dcOnlineMsg', d.onlineMsg) +
+        field(ooT('Message when OFF — English (customers see this)',
+            'رسالة الإغلاق — بالإنجليزية (يراها العملاء)'),
+          'dcOnlineMsgEn', d.onlineMsgEn || d.onlineMsg) +
+        field(ooT('Message when OFF — Arabic (customers see this)',
+            'رسالة الإغلاق — بالعربية (يراها العملاء)'),
+          'dcOnlineMsgAr', d.onlineMsgAr) +
         dcCheck(ooT('Use delivery schedule', 'استخدام جدول التوصيل'),
           'dcSchedOn', d.deliveryScheduleOn) +
         '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">' +
@@ -3638,25 +3645,30 @@
           d.deliveryHours.from, 'time') + '</span>' +
         '<span>' + field(ooT('Delivery to', 'التوصيل إلى'), 'dcDelTo',
           d.deliveryHours.to, 'time') + '</span></div>' +
-        field(ooT('Delivery radius (km)', 'نطاق التوصيل (كم)'), 'dcRadius',
-          d.deliveryRadiusKm, 'number',
-          'inputmode="decimal" step="0.1" min="0.5" max="50"') +
+        field(ooT('Extra delivery range outside Al-Muhammadiyah (km) — 0 = Al-Muhammadiyah only',
+            'نطاق توصيل إضافي خارج المحمدية (كم) — 0 = المحمدية فقط'), 'dcRadius',
+          d.deliveryExtraKm, 'number',
+          'inputmode="decimal" step="0.5" min="0" max="50"') +
         dcSaveBtn();
       document.getElementById('dcSave').onclick = function () {
         var btn = this;
         var onlineOn = dcChecked('dcOnlineOn');
-        var onlineMsg = val('dcOnlineMsg').slice(0, 300);
-        var radius = Math.min(50, Math.max(0.5, num('dcRadius') || 3));
-        var map = { deliveryScheduleOn: dcChecked('dcSchedOn'),
+        var onlineMsgEn = val('dcOnlineMsgEn').trim().slice(0, 300);
+        var onlineMsgAr = val('dcOnlineMsgAr').trim().slice(0, 300);
+        var onlineMsg = onlineMsgEn || onlineMsgAr;
+        var extraKm = Math.min(50, Math.max(0, num('dcRadius') || 0));
+        var map = { onlineDeliveryOn: onlineOn,
+          onlineDeliveryMessage: onlineMsg,
+          onlineDeliveryMessageEn: onlineMsgEn,
+          onlineDeliveryMessageAr: onlineMsgAr,
+          deliveryScheduleOn: dcChecked('dcSchedOn'),
           deliveryHours: { from: dcTime(val('dcDelFrom'), '13:00'),
             to: dcTime(val('dcDelTo'), '01:00') },
-          deliveryRadiusKm: radius };
+          deliveryExtraKm: extraKm };
         function save() {
           return dcWrite(btn, function () {
             return dcPatchRoot(map).then(function () {
               return Promise.all([
-                dcPut('publicSettings/onlineDeliveryOn', onlineOn),
-                dcPut('publicSettings/onlineDeliveryMessage', onlineMsg),
                 dcPut('publicSettings/onlineDeliveryUpdatedBy', ooUserName()),
                 dcPut('publicSettings/onlineDeliveryUpdatedAt', Date.now())
               ]);
@@ -3667,7 +3679,7 @@
                 dcCache.onlineDeliveryMessage = onlineMsg;
               }
               var r = document.getElementById('dcRadius');
-              if (r) r.value = radius;
+              if (r) r.value = extraKm;
             });
           });
         }
