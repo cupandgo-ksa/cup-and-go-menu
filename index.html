@@ -3938,10 +3938,19 @@ setTimeout(finish,reduced?800:3200);
 .cng3d-meta{text-align:center;margin-top:6px;min-height:44px}
 .cng3d-name{font-size:16px;font-weight:950;color:#f5efe7}
 .cng3d-price{font-size:13px;font-weight:900;color:#e5c158}
-.hero .stage,.hero .hero-copy{display:none!important}
-.hero{min-height:0!important;padding-top:18px!important;padding-bottom:10px!important}
+.hero .stage{display:none!important}
+.hero{display:flex!important;flex-direction:column!important;min-height:0!important;padding-top:18px!important;padding-bottom:22px!important}
+#cng3d{order:1}
+.hero .hero-copy{order:2;display:block!important;max-width:none!important;width:100%!important;padding:0 18px!important;margin:8px auto 0!important;text-align:center!important}
+.hero .hero-copy .kicker,.hero .hero-copy h1,.hero .hero-copy .lead{display:none!important}
+.hero .hero-actions{justify-content:center!important;margin-top:6px!important}
 #cng3d{position:relative;z-index:2;max-width:560px;margin:10px auto 0;width:100%}
 @media(min-width:700px){#cng3d{transform:scale(1.3);margin-top:44px;margin-bottom:44px}}
+
+/* logo seal centred, clean ring (2026-12-21) */
+#baristas .shop-card .owner-photo{padding:0!important;background:#fff!important;border:2px solid #d6bb83!important;box-shadow:0 0 0 1px rgba(225,196,139,.45),0 16px 38px rgba(0,0,0,.42)!important;overflow:hidden!important}
+#baristas .shop-card .owner-photo:before{display:none!important}
+#baristas .shop-card .owner-photo img{object-fit:cover!important;object-position:50% 50%!important;transform:scale(1.02)!important}
 </style>
 <section id="cng3d" aria-label="Featured"><div class="cng3d-stage" id="cng3dStage"><div class="cng3d-ring" id="cng3dRing"></div><div class="cng3d-ground"></div><img class="cng3d-base" src="https://res.cloudinary.com/zrqabfjb/image/upload/w_300,f_auto,q_auto/v1797804405/phcgs5dtd8x0vdbetwo3.png" alt=""></div><div class="cng3d-meta"><div class="cng3d-name" id="cng3dName"></div><div class="cng3d-price" id="cng3dPrice"></div></div></section>
 <script id="cng-hero3d-js">
