@@ -445,9 +445,9 @@ function lang(){try{return localStorage.getItem('cng_lang')==='en'?'en':'ar'}cat
 function centreIdx(){var a=(((-angle)%360)+360)%360;return Math.round(a/step)%N}
 function render(){
  cards.forEach(function(c,i){var a=(angle+i*step)*Math.PI/180;
-  var x=Math.sin(a)*R,z=Math.cos(a)*R-R,s=.72+.28*((Math.cos(a)+1)/2),ry=-Math.sin(a)*38;
+  var x=Math.sin(a)*R,z=Math.cos(a)*R-R,s=1-.14*Math.abs(Math.sin(a)),ry=-Math.sin(a)*52;
   c.style.transform='translateX('+x+'px) translateZ('+z+'px) rotateY('+ry+'deg) scale('+s+')';
-  var t=(Math.cos(a)+1)/2;c.style.opacity=(.68+.32*t).toFixed(2);c.style.boxShadow=t>.93?'0 18px 34px rgba(255,196,96,.34),0 8px 18px rgba(90,45,35,.13)':'0 10px 22px rgba(90,45,35,.12)';
+  var t=(Math.cos(a)+1)/2;c.style.opacity=(.68+.32*t).toFixed(2);c.style.boxShadow=t>.93?'0 18px 34px rgba(255,196,96,.30),0 8px 18px rgba(90,45,35,.10)':'0 3px 8px rgba(90,45,35,.06)';
   c.style.filter='brightness('+(0.90+0.10*t).toFixed(2)+')';
   c.style.zIndex=Math.round(100+Math.cos(a)*100)});
  var it=ITEMS[centreIdx()],L=lang();
