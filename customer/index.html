@@ -337,6 +337,22 @@ document.addEventListener('wheel',function(e){if(document.documentElement.classL
     </div>
 
     
+    <div class="modal notranslate" id="cngDeliveryAreaModal" translate="no" onclick="closeModalOverlay(event, 'cngDeliveryAreaModal')">
+        <div class="modal-box" onclick="event.stopPropagation()" style="text-align:center; padding:26px 20px; max-width:320px;">
+            <button type="button" class="cng-modal-close" onclick="closeModal('cngDeliveryAreaModal')" aria-label="Close">✕</button>
+            <div aria-hidden="true" style="width:64px;height:64px;margin:0 auto 10px;border-radius:50%;background:rgba(120,51,68,.08);display:grid;place-items:center;">
+              <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="#783344" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+            </div>
+            <h2 id="cngDelAreaTitle" style="margin:0 0 10px; padding:0 30px; font-weight:900; font-size:19px; color:#783344;"></h2>
+            <p id="cngDelAreaBody" style="margin:0; font-size:14px; line-height:1.7; color:#4b5563;"></p>
+            <p id="cngDelAreaPickup" style="margin:12px 0 0; font-size:13px; font-weight:700; line-height:1.6; color:#34704c;"></p>
+            <div style="display:flex; gap:10px; margin-top:18px;">
+                <button type="button" id="cngDelAreaPickupBtn" onclick="window.cngDelAreaChoosePickup&&window.cngDelAreaChoosePickup()" style="flex:1.15; border:0; border-radius:13px; padding:8px 10px; background:linear-gradient(135deg,#a34a5e,#783344); color:#fff; font-weight:900; font-family:inherit; font-size:12.5px; cursor:pointer; min-height:42px;"></button>
+                <button type="button" id="cngDelAreaOkBtn" onclick="closeModal('cngDeliveryAreaModal')" style="flex:.85; border:1px solid #e5e7eb; border-radius:13px; padding:8px 10px; background:#fff; color:#783344; font-weight:900; font-family:inherit; font-size:12.5px; cursor:pointer; min-height:42px;"></button>
+            </div>
+        </div>
+    </div>
+
     <div class="modal notranslate" id="cngInstallIosModal" translate="no" onclick="closeModalOverlay(event, 'cngInstallIosModal')">
         <div class="modal-box" onclick="event.stopPropagation()" style="text-align:center; padding: 26px 20px;">
             <button type="button" class="cng-modal-close" onclick="closeModal('cngInstallIosModal')" aria-label="Close">✕</button>
@@ -1783,7 +1799,7 @@ const db={ref:cngCustomerRef};
         // Admin notification listener starts after its state variable/function are initialized.
 
         /* Privacy (2026-12-19): read ONLY public children of /publicSettings, never the whole node (blockedCustomers/driverControl must stay hidden). Assembles the same settings object the old whole-node listener gave; first call waits for every child so defaults never flicker. */
-function cngPublicSettingsOn(db,cb,err){var F=['onlineDeliveryOn','onlineDeliveryMessage','onlineDeliveryMessageAr','onlineDeliveryMessageEn','driverName','driverWhatsApp','shopWhatsApp','openingHours','fridayPrayerBreak','deliveryScheduleOn','deliveryHours','deliveryRadiusKm','offerFreeDelivery','offerFreeThreshold','offerDeliveryCharge','offerDiscount','offerDiscountThreshold','offerDiscountPercent','memberLevels','memberGift','headlineOn','headlineAr','headlineEn','waitTime','location','itemOff','shopName','shopNameAr','shopLogo','ownerPhone','categories','categoryImages','promoBanners','offerPosterImage','currency','openTime','closeTime','introAd','brandImageUrl','headerNameImage','logoTextUrl','shopNameImage','wordmarkUrl'],o={},seen={},n=0;F.forEach(function(k){db.ref('/publicSettings/'+k).on('value',function(s){var v=s.val();if(v===null)delete o[k];else o[k]=v;if(!seen[k]){seen[k]=1;n++;if(n<F.length)return;}cb({val:function(){return Object.assign({},o);}});},err);});}
+function cngPublicSettingsOn(db,cb,err){var F=['onlineDeliveryOn','onlineDeliveryMessage','onlineDeliveryMessageAr','onlineDeliveryMessageEn','driverName','driverWhatsApp','shopWhatsApp','openingHours','fridayPrayerBreak','deliveryScheduleOn','deliveryHours','deliveryRadiusKm','deliveryExtraKm','offerFreeDelivery','offerFreeThreshold','offerDeliveryCharge','offerDiscount','offerDiscountThreshold','offerDiscountPercent','memberLevels','memberGift','headlineOn','headlineAr','headlineEn','waitTime','location','itemOff','shopName','shopNameAr','shopLogo','ownerPhone','categories','categoryImages','promoBanners','offerPosterImage','currency','openTime','closeTime','introAd','brandImageUrl','headerNameImage','logoTextUrl','shopNameImage','wordmarkUrl'],o={},seen={},n=0;F.forEach(function(k){db.ref('/publicSettings/'+k).on('value',function(s){var v=s.val();if(v===null)delete o[k];else o[k]=v;if(!seen[k]){seen[k]=1;n++;if(n<F.length)return;}cb({val:function(){return Object.assign({},o);}});},function(e){if(!seen[k]){seen[k]=1;n++;if(n>=F.length)cb({val:function(){return Object.assign({},o);}});}});});}
 cngPublicSettingsOn(db, snap => {
             let s = snap.val();
             window.__latestCustomerSettings = s || {};
@@ -4103,19 +4119,50 @@ document.getElementById('coChoosePickup').onclick=function(){window.cngFulfillme
  /* Share/add a location fills ALL address fields: pin + preview +
     reverse-geocoded full address (forced, even over an old address)
     + saved record updated with that address when it arrives. */
- window.cngAttachSharedLocation=function(lat,lng){selected={lat:lat,lng:lng};revGeoManual=false;revGeoAutoAddr=address.value.trim();try{locationView();}catch(e){}try{cngNoteRadius();}catch(e){}try{reverseGeocode(lat,lng);}catch(e){}try{cngSaveLocation(lat,lng,address.value.trim(),window.cngHousePhotoUrl||null);}catch(e){}};
- /* ===== DELIVERY RADIUS — home delivery only inside Al-Muhammadiyah =====
+ window.cngAttachSharedLocation=function(lat,lng){selected={lat:lat,lng:lng};revGeoManual=false;revGeoAutoAddr=address.value.trim();try{locationView();}catch(e){}try{cngNoteRadius(true);}catch(e){}try{reverseGeocode(lat,lng);}catch(e){}try{cngSaveLocation(lat,lng,address.value.trim(),window.cngHousePhotoUrl||null);}catch(e){}};
+ /* ===== DELIVERY AREA — home delivery only inside Al-Muhammadiyah =====
      Shop (FIXED): Cup and Go, Al-Muhammadiyah, Hafar Al-Batin.
-     Radius comes from /publicSettings/deliveryRadiusKm (admin "Delivery
-     radius (km)"), default 3 km. Checked at submit (cngDeliveryDetails)
+     District boundary: OpenStreetMap Al-Muhammadiyah polygon
+     (bbox lat 28.3658107-28.3988537, lng 45.9623919-45.9922230;
+     farthest point ~3.11 km from the shop, district ~3.7 x 2.9 km).
+     Admin may widen later: /publicSettings/deliveryExtraKm (default
+     0 = Al-Muhammadiyah only). Extra > 0 also allows points within
+     (3.2 + extra) km of the shop. The old deliveryRadiusKm value is
+     ignored for this check. Checked at submit (cngDeliveryDetails)
      and right after the customer shares/picks a location. */
   window.CNG_SHOP_LOCATION={lat:28.3872335,lng:45.9717103};
-  window.cngDeliveryRadiusKm=function(){var n=NaN;try{n=Number((window.__latestCustomerSettings||{}).deliveryRadiusKm);}catch(e){}return (isFinite(n)&&n>0)?n:3;};
+  window.CNG_MUHAMMADIYAH_POLYGON=[[28.3784924,45.9623919],[28.373497,45.972679],[28.370921,45.978401],[28.370149,45.980477],[28.3693319,45.9825351],[28.3670379,45.9888605],[28.3658107,45.992223],[28.3683025,45.9915626],[28.3826896,45.9874702],[28.3938067,45.9844582],[28.3988537,45.9831012],[28.395151,45.965675],[28.39508,45.963931]];
+  window.cngDeliveryExtraKm=function(){var n=NaN;try{n=Number((window.__latestCustomerSettings||{}).deliveryExtraKm);}catch(e){}return (isFinite(n)&&n>0)?Math.min(50,n):0;};
   window.cngDistanceToShopKm=function(p){if(!valid(p))return NaN;var R=6371,rad=Math.PI/180,dLat=(p.lat-window.CNG_SHOP_LOCATION.lat)*rad,dLng=(p.lng-window.CNG_SHOP_LOCATION.lng)*rad,a=Math.sin(dLat/2)*Math.sin(dLat/2)+Math.cos(window.CNG_SHOP_LOCATION.lat*rad)*Math.cos(p.lat*rad)*Math.sin(dLng/2)*Math.sin(dLng/2);return 2*R*Math.asin(Math.min(1,Math.sqrt(a)));};
-  function cngFmtKm(n){return String(Math.round(n*100)/100);}
-  window.cngDeliveryRadiusCheck=function(p){var r=window.cngDeliveryRadiusKm();var d=window.cngDistanceToShopKm(p);if(!isFinite(d))return{ok:true,km:NaN,radius:r};if(d<=r)return{ok:true,km:d,radius:r};var _nd=(typeof window.cngNearestOpenShopKm==='function')?window.cngNearestOpenShopKm(p):NaN;if(isFinite(_nd)&&_nd<=r)return{ok:true,km:_nd,radius:r};return{ok:false,km:d,radius:r,message:tr('Sorry, delivery only inside Al-Muhammadiyah (within '+cngFmtKm(r)+' km of the shop).','عذراً، التوصيل داخل حي المحمدية فقط (ضمن '+cngFmtKm(r)+' كم من المتجر).')};};
-  function cngNoteRadius(){if(!valid(selected))return true;var rc=null;try{rc=window.cngDeliveryRadiusCheck(selected);}catch(e){}if(rc&&!rc.ok){status.textContent=rc.message;return false;}return true;}
- window.cngDeliveryDetails=function(){if(window.cngFulfillmentChoice==='pickup')return{fulfillment:'pickup',deliveryAddress:''};if(typeof window.cngIsDeliveryOn==='function'&&!window.cngIsDeliveryOn())throw Error(tr('Delivery is not available right now.','التوصيل غير متاح الآن.'));const text=address.value.trim();if(!valid(selected)&&!text)throw Error(tr('Choose a delivery location or enter your address.','اختر موقع التوصيل أو أدخل عنوانك.'));var _loc=valid(selected)?{lat:selected.lat,lng:selected.lng}:null;if(!_loc){try{var _sv=cngReadSavedLocation();if(_sv&&valid(_sv))_loc={lat:_sv.lat,lng:_sv.lng};}catch(e){}}if(_loc){var _rc=null;try{_rc=window.cngDeliveryRadiusCheck?window.cngDeliveryRadiusCheck(_loc):null;}catch(e){}if(_rc&&!_rc.ok)throw Error(_rc.message);}const result={fulfillment:'delivery',deliveryAddress:text};if(_loc)result.deliveryLocation={lat:_loc.lat,lng:_loc.lng};return result;};
+  window.cngInsideMuhammadiyah=function(p){if(!valid(p))return false;var poly=window.CNG_MUHAMMADIYAH_POLYGON,inside=false;for(var i=0,j=poly.length-1;i<poly.length;j=i++){var yi=poly[i][0],xi=poly[i][1],yj=poly[j][0],xj=poly[j][1];if(((yi>p.lat)!==(yj>p.lat))&&(p.lng<(xj-xi)*(p.lat-yi)/(yj-yi)+xi))inside=!inside;}return inside;};
+  window.cngDeliveryAreaMessage=function(){return tr('Sorry, delivery is currently available only inside Al-Muhammadiyah.','عذراً، التوصيل متاح حالياً داخل حي المحمدية فقط.');};
+  window.cngShowDeliveryAreaPopup=function(){
+    function set(id,t){var e=document.getElementById(id);if(e)e.textContent=t;}
+    set('cngDelAreaTitle',tr('Delivery area','منطقة التوصيل'));
+    set('cngDelAreaBody',tr('Sorry, delivery is currently available only inside Al-Muhammadiyah. We will expand to more areas soon.','عذراً، التوصيل متاح حالياً داخل حي المحمدية فقط. سنوسع منطقة التوصيل قريباً.'));
+    set('cngDelAreaPickup',tr('Pickup is available for everyone. Thank you for staying with us.','الاستلام من المتجر متاح للجميع. شكراً لبقائكم معنا.'));
+    set('cngDelAreaPickupBtn',tr('Pickup from shop','استلام من المتجر'));
+    set('cngDelAreaOkBtn',tr('Okay','حسناً'));
+    if(typeof window.openModal==='function')window.openModal('cngDeliveryAreaModal');
+  };
+  window.cngDelAreaChoosePickup=function(){
+    window.cngFulfillmentChoice='pickup';
+    try{if(typeof window.cngApplyFulfillmentChoice==='function')window.cngApplyFulfillmentChoice();}catch(e){}
+    if(typeof window.closeModal==='function')window.closeModal('cngDeliveryAreaModal');
+  };
+  window.cngDeliveryRadiusCheck=function(p){
+    var extra=window.cngDeliveryExtraKm(),limit=3.2+extra,d=window.cngDistanceToShopKm(p);
+    if(!isFinite(d))return{ok:false,km:NaN,extra:extra,message:window.cngDeliveryAreaMessage()};
+    if(window.cngInsideMuhammadiyah(p))return{ok:true,km:d,extra:extra,inside:true};
+    if(extra>0&&d<=limit)return{ok:true,km:d,extra:extra,inside:false};
+    /* Multi-shop: a second open shop may serve its own area; shop1
+       alone never bypasses the Al-Muhammadiyah boundary. */
+    var _nd=(typeof window.cngNearestOpenShopKm==='function')?window.cngNearestOpenShopKm(p):NaN;
+    if(isFinite(_nd)&&_nd< d&&_nd<=limit)return{ok:true,km:_nd,extra:extra,inside:false};
+    return{ok:false,km:d,extra:extra,message:window.cngDeliveryAreaMessage()};
+  };
+  function cngNoteRadius(showPopup){if(!valid(selected))return true;var rc=null;try{rc=window.cngDeliveryRadiusCheck(selected);}catch(e){}if(rc&&!rc.ok){status.textContent=rc.message;if(showPopup)try{window.cngShowDeliveryAreaPopup();}catch(e){}return false;}return true;}
+ window.cngDeliveryDetails=function(){if(window.cngFulfillmentChoice==='pickup')return{fulfillment:'pickup',deliveryAddress:''};if(typeof window.cngIsDeliveryOn==='function'&&!window.cngIsDeliveryOn())throw Error(tr('Delivery is not available right now.','التوصيل غير متاح الآن.'));const text=address.value.trim();var _loc=valid(selected)?{lat:selected.lat,lng:selected.lng}:null;if(!_loc){try{var _sv=cngReadSavedLocation();if(_sv&&valid(_sv))_loc={lat:_sv.lat,lng:_sv.lng};}catch(e){}}if(!_loc)throw Error(tr('Please share your location or choose it on the map so the shop can deliver to you.','فضلاً شارك موقعك أو حدده على الخريطة حتى يتمكن المتجر من التوصيل إليك.'));var _rc=null;try{_rc=window.cngDeliveryRadiusCheck(_loc);}catch(e){}if(_rc&&!_rc.ok){try{window.cngShowDeliveryAreaPopup();}catch(e){}throw Error(_rc.message);}const result={fulfillment:'delivery',deliveryAddress:text,deliveryLocation:{lat:_loc.lat,lng:_loc.lng}};return result;};
  function locationView(){const preview=document.getElementById('coLocationPreview');preview.hidden=!valid(selected);if(valid(selected)){preview.href=mapURL(selected);var _a=address.value.trim();var _t=_a||tr('View selected location','عرض الموقع المحدد');preview.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="cng-ico" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg><span style="flex:1;min-width:0"><b style="display:block;font-size:12px;color:#342c30;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+String(_t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;')+'</b><small style="display:block;font-size:11px;color:#783344;font-weight:700;margin-top:2px">'+tr('View on map','عرض على الخريطة')+'</small></span><span aria-hidden="true" style="font-size:16px;color:#783344;flex:0 0 auto">\u2197</span>';status.textContent=tr('Location selected. Check the pin before confirming.','تم تحديد الموقع. تأكد من النقطة قبل تأكيد الطلب.');}else status.textContent=tr('Choose a pin, use your current location, or type your address.','حدد نقطة على الخريطة أو استخدم موقعك الحالي أو اكتب عنوانك.');try{cngNoteRadius();}catch(e){}}
  function cngAttachSavedLocation(){if(valid(selected))return false;var sv=null;try{sv=cngReadSavedLocation();}catch(e){}if(!sv)return false;selected={lat:sv.lat,lng:sv.lng};if(sv.address&&!address.value.trim()){address.value=sv.address;revGeoAutoAddr=sv.address;revGeoManual=false;}locationView();status.textContent=tr('Your saved location is attached. Tap \u201cShare my location\u201d to update it.','تم إرفاق موقعك المحفوظ. اضغط \u00abمشاركة موقعي\u00bb لتحديثه.');try{cngNoteRadius();}catch(e){}return true;}
   try{cngAttachSavedLocation();}catch(e){}
@@ -6814,7 +6861,7 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
   /* Priority: higher shows first, the rest wait in line (held, invisible).
      User-action dialogs and order-status news outrank promo/install. */
   var PRIO={appDialogModal:95,cngBlockedModal:94,cngOrderTick:90,orderSuccessModal:88,
-    readyPopup:85,cngReceivedModal:78,cngDeliveryOffModal:75,
+    readyPopup:85,cngReceivedModal:78,cngDeliveryAreaModal:76,cngDeliveryOffModal:75,
     cngClosedModal:70,cngTrackModal:65,welcomePromoModal:60,cngInstallIosModal:55,
     cngInstallAndroidModal:55,cngCustomerPopup:50,hdProductImageModal:45,
     cngReceiptModal:42,orderHistoryModal:40,notifModal:40,cngProductDetailsModal:40,
@@ -7288,7 +7335,7 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
      after every handled press, so back can never dump the customer out
      from an inner page. */
   var PRIO={appDialogModal:95,cngBlockedModal:94,cngOrderTick:90,orderSuccessModal:88,
-    readyPopup:85,cngReceivedModal:78,cngDeliveryOffModal:75,
+    readyPopup:85,cngReceivedModal:78,cngDeliveryAreaModal:76,cngDeliveryOffModal:75,
     cngClosedModal:70,cngTrackModal:65,welcomePromoModal:60,cngInstallIosModal:55,
     cngInstallAndroidModal:55,cngCustomerPopup:50,hdProductImageModal:45,
     cngReceiptModal:42,orderHistoryModal:40,notifModal:40,cngProductDetailsModal:40,
