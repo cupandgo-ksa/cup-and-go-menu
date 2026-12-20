@@ -8489,16 +8489,14 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
        (blur+fade flashed below, Mohammed 2026-12-18 19:53). Photo
        shrinks to exact card size/shape and swaps invisibly at land. */
     var frames=melt?[
-      {transform:tf(from),borderRadius:radAt(0,from),opacity:1,offset:0},
-      {transform:tf(lerpRect(0.55)),borderRadius:radAt(0.55,lerpRect(0.55)),opacity:1,offset:0.55},
-      {transform:tf(lerpRect(0.97)),borderRadius:radAt(0.97,lerpRect(0.97)),opacity:1,offset:0.97},
-      {transform:tf(to),borderRadius:radAt(1,to),opacity:0,offset:1}
+      {transform:tf(from),borderRadius:radAt(0,from),opacity:1},
+      {transform:tf(to),borderRadius:radAt(1,to),opacity:1}
     ]:[
       {transform:tf(from),borderRadius:radAt(0,from),opacity:1,offset:0},
       {transform:tf(lerpRect(0.5)),borderRadius:radAt(0.5,lerpRect(0.5)),opacity:1,offset:0.5},
       {transform:tf(to),borderRadius:radAt(1,to),opacity:1,offset:1}
     ];
-    var anim=c.animate(frames,{duration:dur,easing:melt?'cubic-bezier(.45,0,.25,1)':'cubic-bezier(.32,.72,0,1)',fill:'forwards'});
+    var anim=c.animate(frames,{duration:dur,easing:melt?'cubic-bezier(.4,0,.2,1)':'cubic-bezier(.32,.72,0,1)',fill:'forwards'});
     /* v179 exact sync: photo morph shares the white sheet rise
        animation's startTime — same frame, same 520ms, same ease,
        neither arrives separately. */
@@ -8560,7 +8558,7 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
           var from=window.__cngReverseFromRect||actualImageRect()||targetRect();
           window.__cngReverseFromRect=null;
           var c=clone(lastSrc,from,[0,0,0,0]);c.classList.add('cng-morph-close');
-          morphTo(c,from,to,[0,0,0,0],cardRadius(card),460,function(){},true);
+          morphTo(c,from,to,[0,0,0,0],cardRadius(card),620,function(){},true);
         }
         /* fade sheet+backdrop out under the clone: no instant vanish,
            no white flash, dragged position kept (no jump back).
@@ -8568,7 +8566,7 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
            backdrop fades, menu revealed at same scroll. No fly clone,
            no sudden vanish/thud (Mohammed 2026-12-18 03:24). */
         var gentle=!!window.__cngGentleAddClose;window.__cngGentleAddClose=false;
-        var dur=reduced()?140:(doMorph?460:(gentle?420:240));
+        var dur=reduced()?140:(doMorph?620:(gentle?420:240));
         m.style.pointerEvents='none';
         var gentleAnims=[];
         /* v203: white sheet slides DOWN away from photo on back/Add,
@@ -8576,10 +8574,9 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
         if(doMorph&&!gentle&&!reduced()){
           var bd=m.querySelector('.cng-product-details-body');
           if(bd&&bd.animate)gentleAnims.push(bd.animate([
-            {transform:'translateY(0)',opacity:1},
-            {transform:'translateY(62dvh)',opacity:1,offset:0.85},
-            {transform:'translateY(72dvh)',opacity:0}
-          ],{duration:dur,easing:'cubic-bezier(.32,.72,0,1)',fill:'forwards'}));
+            {transform:'translate3d(0,0,0)',opacity:1},
+            {transform:'translate3d(0,72dvh,0)',opacity:1}
+          ],{duration:dur,easing:'cubic-bezier(.4,0,.2,1)',fill:'forwards'}));
         }
         if(gentle&&box&&!reduced()&&box.animate){
           /* WAAPI, starts immediately, monotonic slide+fade, no
@@ -8590,12 +8587,14 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
           ],{duration:dur,easing:'cubic-bezier(.42,0,.58,1)',fill:'forwards'}));
           gentleAnims.push(m.animate([{opacity:1},{opacity:0}],{duration:dur,easing:'cubic-bezier(.42,0,.58,1)',fill:'forwards'}));
         }else{
-          m.style.transition='opacity '+dur+'ms cubic-bezier(.42,0,.58,1)';
-          requestAnimationFrame(function(){m.style.opacity='0';});
+          if(doMorph&&!gentle){m.style.transition='background-color '+dur+'ms cubic-bezier(.4,0,.2,1)';
+            requestAnimationFrame(function(){m.style.backgroundColor='rgba(35,8,16,0)';});}
+          else{m.style.transition='opacity '+dur+'ms cubic-bezier(.42,0,.58,1)';
+            requestAnimationFrame(function(){m.style.opacity='0';});}
         }
         setTimeout(function(){
           var r=origClose.apply(self,args);
-          m.style.transition='';m.style.opacity='';m.style.pointerEvents='';
+          m.style.transition='';m.style.opacity='';m.style.backgroundColor='';m.style.pointerEvents='';
           gentleAnims.forEach(function(a){try{a.cancel();}catch(e){}});
           if(box){box.style.transition='';box.style.transform='';box.style.opacity='';}
           window.__cngPreviewClosing=false;reversing=false;
@@ -9139,6 +9138,148 @@ div.header .nav-icon-btn,div.header .lang-btn,div.header .header-icon-btn{-webki
  Object.keys(FIND).forEach(function(k){var sl=slides.filter(function(x){return x.getAttribute('data-ad')===k;})[0];if(!sl)return;sl.addEventListener('click',function(){try{var list=(typeof menuProducts!=='undefined'&&Array.isArray(menuProducts))?menuProducts:[];var p=list.find(function(x){return FIND[k].test(String(x.name||'').trim())||FIND[k].test(String(x.nameAr||'').trim());});if(p&&typeof window.cngOpenProductDetails==='function')window.cngOpenProductDetails(encodeURIComponent(String(p.id)));}catch(e){}});});
  var giftSl=slides.filter(function(x){return x.getAttribute('data-ad')==='gift';})[0];
  if(giftSl)giftSl.addEventListener('click',function(){try{var b=document.querySelector('.bottom-nav .nav-item[data-tab="about"]');if(typeof switchTab==='function')switchTab('about',b);}catch(e){}});
+})();
+</script>
+
+<!-- 2026-12-21: COMBINED preview: side-slide open + back melt + arrow/share + equal Add/qty bottom.
+     Tap item -> page slides in from the side, frame starts straight,
+     leading side turns round as it lands. Preview top, comments
+     below, Back: photo melts into its item card (current animation). -->
+<style id="cng-preview-side">
+#cngProductDetailsModal{background:rgba(35,8,16,0)!important;transition:background-color .62s cubic-bezier(.22,1,.36,1)!important}
+#cngProductDetailsModal.cng-side-open{background:rgba(35,8,16,.38)!important}
+#cngProductDetailsModal .cng-product-details-box{will-change:transform;transform:translateZ(0);backface-visibility:hidden;box-shadow:-18px 0 44px rgba(43,2,9,.30)!important;border-radius:28px 0 0 28px!important}
+#cngProductDetailsModal.cng-side-in .cng-product-details-box{animation:cngSidePageIn .62s cubic-bezier(.22,1,.36,1) both}
+@keyframes cngSidePageIn{
+ from{transform:translate3d(102%,0,0)}
+ to{transform:translate3d(0,0,0)}}
+/* back = current melt animation, NOT whole-page slide out */
+#cngProductDetailsModal.cng-preview-in .cng-product-details-body,
+#cngProductDetailsModal .cng-product-details-body{animation:none!important}
+#cngProductDetailsModal.cng-preview-in .cng-product-details-body>*{animation:none!important}
+.cng-morph-clone{display:none!important}
+html.cng-side-melt-close .cng-morph-clone{display:block!important}
+/* realistic round top buttons: back arrow one side, share opposite, same line */
+#cngProductDetailsModal .cng-side-topbtn{display:flex!important;align-items:center!important;justify-content:center!important;position:sticky!important;top:14px!important;z-index:40!important;width:44px!important;height:44px!important;border-radius:50%!important;background:linear-gradient(180deg,#ffffff,#f6ecec)!important;color:#3d1520!important;box-shadow:0 6px 18px rgba(61,21,32,.30),inset 0 1px 0 #fff,inset 0 -1px 2px rgba(61,21,32,.14)!important;font-size:0!important;padding:0!important;border:1px solid rgba(61,21,32,.10)!important;cursor:pointer!important;-webkit-tap-highlight-color:transparent;transition:transform .16s ease,box-shadow .16s ease!important}
+#cngProductDetailsModal .cng-side-topbtn:active{transform:scale(.90)!important;box-shadow:0 3px 10px rgba(61,21,32,.30),inset 0 2px 5px rgba(61,21,32,.18)!important}
+#cngProductDetailsModal .cng-feature-close.cng-side-back{float:left!important;margin:14px 0 -58px 14px!important}
+#cngProductDetailsModal .cng-side-share{float:right!important;margin:14px 14px -58px 0!important}
+[dir="ltr"] #cngProductDetailsModal .cng-feature-close.cng-side-back{float:right!important;margin:14px 14px -58px 0!important}
+[dir="ltr"] #cngProductDetailsModal .cng-side-share{float:left!important;margin:14px 0 -58px 14px!important}
+#cngProductDetailsModal .cng-side-topbtn svg{width:23px!important;height:23px!important;flex:none!important;display:block;filter:drop-shadow(0 1px 0 rgba(255,255,255,.8))}
+.cng-side-reviews-head{font-size:16px;font-weight:950;color:#2b141b;margin:18px 0 2px}
+@media (prefers-reduced-motion:reduce){
+ #cngProductDetailsModal.cng-side-in .cng-product-details-box{animation-duration:.01s!important}}
+</style>
+<script id="cng-preview-side-js">
+(function(){
+ var ID='cngProductDetailsModal',closing=false;
+ function modal(){return document.getElementById(ID);}
+ function decorate(){
+   var m=modal();if(!m)return;
+   var btn=m.querySelector('.cng-feature-close');
+   var rtl=document.documentElement.dir!=='ltr';
+   if(btn&&!btn.classList.contains('cng-side-back')){
+     btn.classList.add('cng-side-back','cng-side-topbtn');
+     btn.setAttribute('aria-label','Back');
+     /* realistic back arrow: shaft + head, points back (right in RTL, left in LTR) */
+     btn.innerHTML=rtl
+       ?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15"/><path d="M13.5 5.5L20 12l-6.5 6.5"/></svg>'
+       :'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H5"/><path d="M10.5 5.5L4 12l6.5 6.5"/></svg>';
+   }
+   /* share button opposite the back arrow, same line */
+   if(btn&&!m.querySelector('.cng-side-share')){
+     var sh=document.createElement('button');
+     sh.type='button';sh.className='cng-side-share cng-side-topbtn';
+     sh.setAttribute('aria-label',rtl?'مشاركة':'Share');
+     sh.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="12" r="2.6"/><circle cx="17.5" cy="5.5" r="2.6"/><circle cx="17.5" cy="18.5" r="2.6"/><path d="M8.3 10.8l6.9-4"/><path d="M8.3 13.2l6.9 4"/></svg>';
+     sh.addEventListener('click',function(e){
+       e.preventDefault();e.stopPropagation();
+       var nameEl=document.getElementById('cngDetailName');
+       var name=nameEl?nameEl.textContent.trim():'Cup and Go';
+       var url='https://cupandgoksa.com/customer/';
+       if(navigator.share){navigator.share({title:'Cup and Go',text:name,url:url}).catch(function(){});}
+       else if(navigator.clipboard){navigator.clipboard.writeText(name+' '+url).then(function(){
+         sh.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="#1d7a3a" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12.5l5 5L19.5 7"/></svg>';
+         setTimeout(function(){sh.remove();decorate();},1400);
+       }).catch(function(){});}
+     });
+     btn.parentNode.insertBefore(sh,btn.nextSibling);
+   }
+   var rev=document.getElementById('cngDetailReviews');
+   if(rev&&rev.textContent.trim()){
+     var h=m.querySelector('.cng-side-reviews-head');
+     if(!h){h=document.createElement('div');h.className='cng-side-reviews-head';
+       h.textContent=(document.documentElement.dir==='rtl')?'التعليقات':'Reviews';}
+     var anchor=document.getElementById('cngFlavourBox')||m.querySelector('.cng-detail-qtyrow');
+     if(anchor&&anchor.parentNode){anchor.parentNode.insertBefore(h,anchor);anchor.parentNode.insertBefore(rev,anchor);}
+   }
+ }
+ var origOpen=window.openModal,origClose=window.closeModal;
+ if(typeof origOpen==='function'){
+   window.openModal=function(id){
+     var m=id===ID?modal():null;
+     if(m){closing=false;decorate();m.classList.remove('cng-preview-in','cng-side-open');
+       document.documentElement.classList.remove('cng-side-melt-close');
+       m.classList.remove('cng-side-in');void m.offsetWidth;m.classList.add('cng-side-in');}
+     var r=origOpen.apply(this,arguments);
+     if(m){requestAnimationFrame(function(){requestAnimationFrame(function(){m.classList.add('cng-side-open');});});}
+     return r;
+   };
+ }
+ if(typeof origClose==='function'){
+   window.closeModal=function(id){
+     var m=modal();
+     if(id!==ID||!m||m.style.display!=='flex'||closing)return origClose.apply(this,arguments);
+     closing=true;var self=this,args=arguments;
+     /* Back: current animation - photo melts into its item card,
+        white sheet slides down, backdrop fades (v147 close wrapper).
+        Un-hide morph clone only for close; open stays side slide. */
+     document.documentElement.classList.add('cng-side-melt-close');
+     m.classList.remove('cng-side-open');
+     try{origClose.apply(self,args);}catch(e){}
+     setTimeout(function(){
+       document.documentElement.classList.remove('cng-side-melt-close');
+       m.classList.remove('cng-side-in');closing=false;
+     },1000);
+   };
+ }
+ /* swipe right on the page = back */
+ document.addEventListener('touchstart',function(e){
+   var m=modal();if(!m||m.style.display!=='flex')return;
+   if(e.target.closest&&e.target.closest('#'+ID+' .cng-product-details-box'))
+     window.__cngSideTouchX=e.touches[0].clientX;
+ },{passive:true});
+ document.addEventListener('touchend',function(e){
+   if(window.__cngSideTouchX==null)return;
+   var dx=e.changedTouches[0].clientX-window.__cngSideTouchX;
+   window.__cngSideTouchX=null;
+   if(dx>95&&typeof window.closeModal==='function')window.closeModal(ID);
+ },{passive:true});
+})();
+</script>
+<!-- 2026-12-21: qty +/- in sticky bottom bar beside Add, equal height. -->
+<style id="cng-preview-add-qty">
+#cngProductDetailsModal .cng-detail-qtyrow{display:none!important}
+#cngProductDetailsModal .cng-detail-actions{grid-template-columns:auto 112px minmax(0,1fr)!important;gap:8px!important;padding:10px 14px calc(12px + env(safe-area-inset-bottom,0px))!important}
+#cngProductDetailsModal .cng-detail-total{min-width:74px!important}
+#cngProductDetailsModal .cng-detail-total b{white-space:nowrap!important;font-size:17px!important}
+#cngProductDetailsModal .cng-detail-qty{width:112px!important;min-width:112px!important;max-width:112px!important;height:44px!important;min-height:44px!important;max-height:44px!important;flex:0 0 112px!important;padding:4px!important;box-sizing:border-box!important;border-radius:999px!important}
+#cngProductDetailsModal .cng-detail-qty button{width:34px!important;height:34px!important;min-width:34px!important;font-size:17px!important}
+#cngProductDetailsModal .cng-detail-add{min-height:44px!important;height:44px!important;max-height:44px!important;padding:0 12px!important;font-size:13.5px!important;border-radius:999px!important;box-sizing:border-box!important}
+</style>
+<script id="cng-preview-add-qty-js">
+(function(){
+ function place(){
+  var actions=document.querySelector('#cngProductDetailsModal .cng-detail-actions');
+  var qty=document.querySelector('#cngProductDetailsModal .cng-detail-qty');
+  var add=document.getElementById('cngDetailAdd');
+  if(actions&&qty&&add&&qty.parentNode!==actions)actions.insertBefore(qty,add);
+ }
+ place();
+ var mo=new MutationObserver(place);
+ mo.observe(document.documentElement,{childList:true,subtree:true});
+ setInterval(place,800);
 })();
 </script>
 </body>
