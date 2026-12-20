@@ -418,6 +418,72 @@ try{if(!sessionStorage.getItem('cng.menu.intro.seen.session.v1'))document.docume
   <main class="app-shell content">
     <section id="slider" class="slider" aria-label="العروض"><div id="sliderTrack" class="slider-track"></div><div id="sliderDots" class="dots"></div></section>
     <div class="menu-head"><div><h2 id="menuTitle" translate="no">منيو كوب أند جو</h2><div id="menuSub" class="menu-item-ticker" translate="no" aria-label="أصناف القائمة"><span id="menuItemTickerTrack" class="menu-item-ticker-track show">قهوتك، مزاجك، ويومك يصير أجمل</span></div></div></div>
+<style id="cng-hero3d-css">
+#cngHero3d{user-select:none;-webkit-user-select:none;margin:2px 0 6px;padding:6px 0 2px;overflow:hidden;direction:ltr}
+.ch3-title{text-align:center;font-size:15px;font-weight:950;color:#5b1220;letter-spacing:.2px}
+.ch3-stage{position:relative;height:212px;perspective:900px;touch-action:pan-y;cursor:grab}
+.ch3-stage:active{cursor:grabbing}
+.ch3-item{position:absolute;left:50%;top:8px;width:185px;height:205px;margin-left:-92px;will-change:transform,opacity,filter;backface-visibility:hidden}
+.ch3-item img{width:100%;height:100%;object-fit:contain;display:block;filter:drop-shadow(0 18px 20px rgba(60,10,20,.30));pointer-events:none;-webkit-user-drag:none}
+.ch3-item .ch3-refl{display:none}
+.ch3-floor{position:absolute;left:50%;bottom:2px;width:170px;height:22px;margin-left:-85px;border-radius:50%;background:radial-gradient(ellipse,rgba(60,10,20,.35),transparent 70%)}
+.ch3-name{text-align:center;margin-top:2px;font-size:16px;font-weight:950;color:#3a0d16;min-height:20px;line-height:1.2}
+.ch3-sub{text-align:center;font-size:13px;font-weight:900;color:#b07d2b}
+.ch3-dots{display:none}
+</style>
+<section id="cngHero3d" aria-label="Categories">
+ <div class="ch3-title" id="ch3Title">الأصناف</div>
+ <div class="ch3-floor"></div>
+ <div class="ch3-stage" id="ch3Stage"></div>
+ <div class="ch3-name" id="ch3Name"></div>
+ <div class="ch3-sub" id="ch3Sub"></div>
+ <div class="ch3-dots" id="ch3Dots"></div>
+</section>
+<script id="cng-hero3d-js">
+(function(){
+var CATS=[
+ {img:'https://res.cloudinary.com/zrqabfjb/image/upload/w_520,f_auto,q_auto/v1797801929/mspcvn1llvfcisqred1q.webp',ar:'قهوة',en:'Coffee',subAr:'طازجة كل يوم',subEn:'Fresh every day',key:'coffee'},
+ {img:'https://res.cloudinary.com/zrqabfjb/image/upload/w_520,f_auto,q_auto/v1797801930/gu2ojav9ood9wxluiddu.webp',ar:'مشروبات باردة',en:'Cold Drinks',subAr:'منعشة وباردة',subEn:'Cool & refreshing',key:'cold'},
+ {img:'https://res.cloudinary.com/zrqabfjb/image/upload/w_520,f_auto,q_auto/v1797801931/bol072azhd02tnecuebh.webp',ar:'موهيتو',en:'Mojito',subAr:'نكهات منعشة',subEn:'Refreshing flavours',key:'mojito'},
+ {img:'https://res.cloudinary.com/zrqabfjb/image/upload/w_520,f_auto,q_auto/v1797801932/iwjszqd1dnprfcib03ox.webp',ar:'حلى',en:'Sweet',subAr:'حلى يذوب في الفم',subEn:'Melts in your mouth',key:'sweet'},
+ {img:'https://res.cloudinary.com/zrqabfjb/image/upload/w_520,f_auto,q_auto/v1797801933/zzgtb3d8talrifz42n9g.webp',ar:'بوكس القهوة',en:'Coffee Box',subAr:'للمشاركة مع الأحباب',subEn:'Share with loved ones',key:'box'},
+ {img:'https://res.cloudinary.com/zrqabfjb/image/upload/w_520,f_auto,q_auto/v1797801934/awc5tit98krle6oixnmu.webp',ar:'بوكس الحلى',en:'Sweet Box',subAr:'هدية حلوة',subEn:'A sweet gift',key:'sweet'}];
+var stage=document.getElementById('ch3Stage'),nameEl=document.getElementById('ch3Name'),subEl=document.getElementById('ch3Sub'),dotsEl=document.getElementById('ch3Dots'),titleEl=document.getElementById('ch3Title');
+if(!stage)return;
+var items=CATS.map(function(c,i){var d=document.createElement('div');d.className='ch3-item';d.innerHTML='<img src="'+c.img+'" alt=""><img class="ch3-refl" src="'+c.img+'" alt="">';d.addEventListener('click',function(){tap(i)});stage.appendChild(d);var dot=document.createElement('i');dotsEl.appendChild(dot);return d});
+var N=CATS.length,pos=0,target=0,vel=0,dragging=false,startX=0,startPos=0,lastX=0,lastT=0,moved=0,autoT=null,shown=-1;
+function isAr(){try{return (localStorage.getItem('cng_lang')||'ar')!=='en'}catch(e){return true}}
+function wrap(d){while(d>N/2)d-=N;while(d<-N/2)d+=N;return d}
+function render(){
+ for(var i=0;i<N;i++){var d=wrap(i-pos),a=Math.abs(d);
+  var ang=d*(360/N)*Math.PI/180,x=Math.sin(ang)*166,sc=.72+.28*((Math.cos(ang)+1)/2),ry=-Math.sin(ang)*38,z=Math.cos(ang)*166-166,op=.45+.55*((Math.cos(ang)+1)/2),br=.72+.28*((Math.cos(ang)+1)/2),bl=0;
+  items[i].style.transform='translateX('+x+'px) translateZ('+z+'px) rotateY('+ry+'deg) scale('+sc+')';
+  items[i].style.opacity=op;items[i].style.zIndex=String(Math.round(100+Math.cos(ang)*100));
+  items[i].style.filter='brightness('+br+')'+(bl?' blur('+bl+'px)':'');
+  items[i].style.pointerEvents=op?'auto':'none';}
+ var idx=((Math.round(pos)%N)+N)%N;
+ if(idx!==shown){shown=idx;var ar=isAr();titleEl.textContent=ar?'الأصناف':'Categories';nameEl.textContent=ar?CATS[idx].ar:CATS[idx].en;subEl.textContent=ar?CATS[idx].subAr:CATS[idx].subEn;
+  Array.prototype.forEach.call(dotsEl.children,function(dot,j){dot.className=j===idx?'on':''});}
+}
+function loop(){
+ if(!dragging){if(Math.abs(vel)>.001){pos+=vel;vel*=.94;target=Math.round(pos)}else{pos+=(target-pos)*.085;if(Math.abs(target-pos)<.001)pos=target}}
+ render();requestAnimationFrame(loop)}
+function go(i){target=pos+wrap(i-pos);restartAuto()}
+function tap(i){if(moved>8)return;var idx=((Math.round(pos)%N)+N)%N;
+ if(i!==idx){go(i);return}
+ var key=CATS[i].key,tiles=document.querySelectorAll('[data-cat]'),hit=null;
+ for(var j=0;j<tiles.length;j++){var v=(tiles[j].getAttribute('data-cat')||'').toLowerCase();
+  if(v.indexOf(key)>-1||(key==='cold'&&/cold|mojito|بارد/.test(v))||(key==='sweet'&&/sweet|حلى|حلو/.test(v))||(key==='coffee'&&/coffee|قهوة/.test(v))||(key==='box'&&/box|بوكس/.test(v))){hit=tiles[j];break}}
+ if(hit){hit.click();var g=document.getElementById('menuGrid');if(g)setTimeout(function(){g.scrollIntoView({behavior:'smooth',block:'start'})},80)}}
+function restartAuto(){clearInterval(autoT);autoT=setInterval(function(){if(!dragging&&!document.hidden)target+=1},4200)}
+stage.addEventListener('pointerdown',function(e){dragging=true;moved=0;startX=lastX=e.clientX;startPos=pos;lastT=performance.now();vel=0;stage.setPointerCapture(e.pointerId);clearInterval(autoT)});
+stage.addEventListener('pointermove',function(e){if(!dragging)return;var dx=e.clientX-startX;moved=Math.max(moved,Math.abs(dx));pos=startPos-dx*.35/(360/N);var now=performance.now(),dt=Math.max(1,now-lastT);vel=-(e.clientX-lastX)*.35/(360/N)*(16/dt);lastX=e.clientX;lastT=now});
+function end(e){if(!dragging)return;dragging=false;if(Math.abs(vel)<.02)target=Math.round(pos);restartAuto()}
+stage.addEventListener('pointerup',end);stage.addEventListener('pointercancel',end);
+setInterval(function(){shown=-1},1500);
+render();loop();restartAuto();
+})();
+</script>
     <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><clipPath id="cngFoldClip" clipPathUnits="objectBoundingBox"><path d="M0,0 L0.69,0 Q1,0.04 1,0.31 L1,1 L0.31,1 Q0.04,0.96 0,0.69 Z"/></clipPath></defs></svg>
     <nav id="categories" translate="no" class="categories" aria-label="فئات القائمة"></nav>
     <section id="menuGrid" translate="no" class="menu-grid"><div class="loading">جاري تحميل القائمة…</div></section>
