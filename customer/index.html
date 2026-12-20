@@ -628,6 +628,80 @@ document.addEventListener('wheel',function(e){if(document.documentElement.classL
         
         <section id="cngThinAd" class="cng-thin-ad" aria-label="Offer"><div class="cng-thin-ad-shine"></div><button type="button" class="cng-thin-ad-slide on" data-ad="shop"><img class="cng-thin-ad-logo cng-thin-ad-logo-main" src="./icon-512.png" alt="Cup and Go"><span class="cng-thin-ad-txt"><span class="cng-thin-ad-welcome">أهلاً وسهلاً</span></span><span class="cng-thin-ad-cta"></span></button><button type="button" class="cng-thin-ad-slide" data-ad="cold"><span class="cng-thin-ad-frame"><img class="cng-thin-ad-photo" src="https://res.cloudinary.com/zrqabfjb/image/upload/c_crop,x_0.14,y_0.20,w_0.78,h_0.37/w_296,f_auto,q_auto/v1796703747/p13rfjtxhakk99k7r3nm.jpg" alt=""></span><span class="cng-thin-ad-txt"></span><span class="cng-thin-ad-cta"></span></button><button type="button" class="cng-thin-ad-slide" data-ad="free"><img class="cng-thin-ad-logo cng-thin-ad-logo-main" src="./icon-512.png" alt="Cup and Go"><span class="cng-thin-ad-txt"></span><span class="cng-thin-ad-cta"></span></button><button type="button" class="cng-thin-ad-slide" data-ad="hotcoffee"><span class="cng-thin-ad-frame"><img class="cng-thin-ad-photo" src="https://res.cloudinary.com/zrqabfjb/image/upload/c_crop,x_0.125,y_0.33,w_0.78,h_0.37/w_296,f_auto,q_auto/v1796677665/m7jaodrue6hejmu48vuo.jpg" alt=""></span><span class="cng-thin-ad-txt"></span><span class="cng-thin-ad-cta"></span></button><button type="button" class="cng-thin-ad-slide" data-ad="charge"><img class="cng-thin-ad-logo cng-thin-ad-logo-main" src="./icon-512.png" alt="Cup and Go"><span class="cng-thin-ad-txt"></span><span class="cng-thin-ad-cta"></span></button><button type="button" class="cng-thin-ad-slide" data-ad="gift"><img class="cng-thin-ad-logo cng-thin-ad-logo-main" src="./icon-512.png" alt="Cup and Go"><span class="cng-thin-ad-txt"></span><span class="cng-thin-ad-cta"></span></button><button type="button" class="cng-thin-ad-slide" data-ad="pickup"><img class="cng-thin-ad-logo cng-thin-ad-logo-main" src="./icon-512.png" alt="Cup and Go"><span class="cng-thin-ad-txt"></span><span class="cng-thin-ad-cta"></span></button></section>
         
+        <style id="cng-sample-centre-css">
+.cng-thin-ad-txt{position:absolute!important;left:50%!important;top:50%!important;transform:translate(-50%,-50%)!important;text-align:center!important;align-items:center!important;justify-content:center!important;width:max-content;max-width:62%}
+.cng-thin-ad-txt>*{text-align:center!important;margin-inline:auto!important}
+</style>
+<style id="cng-hero3d-css">
+#cngHero3d{user-select:none;-webkit-user-select:none;position:relative;margin:12px 12px 4px;border-radius:26px;overflow:hidden;background:radial-gradient(120% 90% at 50% 0%,#5a1220 0%,#2a060e 46%,#120206 100%);box-shadow:0 18px 40px rgba(42,6,14,.38),inset 0 1px 0 rgba(255,220,160,.25);padding:14px 0 12px;direction:ltr}
+#cngHero3d:before{content:"";position:absolute;inset:0;background:radial-gradient(46% 38% at 50% 42%,rgba(255,190,90,.34),transparent 70%),linear-gradient(180deg,rgba(255,255,255,.06),transparent 30%);pointer-events:none}
+#cngHero3d:after{content:"";position:absolute;left:8%;right:8%;bottom:64px;height:54px;border-radius:50%;background:radial-gradient(50% 50% at 50% 50%,rgba(0,0,0,.62),transparent 70%);filter:blur(4px);pointer-events:none}
+.ch3-title{position:relative;z-index:3;text-align:center;color:#f3d9a4;font-weight:900;font-size:19px;letter-spacing:.02em;text-shadow:0 2px 14px rgba(0,0,0,.5)}
+.ch3-stage{position:relative;z-index:2;height:248px;perspective:950px;touch-action:pan-y;cursor:grab}
+.ch3-stage:active{cursor:grabbing}
+.ch3-item{position:absolute;left:50%;top:6px;width:218px;height:218px;margin-left:-109px;transform-style:preserve-3d;will-change:transform,opacity,filter}
+.ch3-item img{width:100%;height:100%;object-fit:contain;display:block;filter:drop-shadow(0 22px 22px rgba(0,0,0,.55));pointer-events:none;-webkit-user-drag:none}
+.ch3-item .ch3-refl{position:absolute;left:6%;right:6%;top:96%;height:52%;width:88%;transform:scaleY(-1);opacity:.20;filter:blur(1.5px) brightness(.8);-webkit-mask-image:linear-gradient(180deg,transparent 8%,#000 92%);mask-image:linear-gradient(180deg,transparent 8%,#000 92%)}
+.ch3-floor{position:absolute;z-index:1;left:50%;bottom:58px;width:230px;height:44px;margin-left:-115px;border-radius:50%;border:1.5px solid rgba(243,217,164,.55);box-shadow:0 0 24px rgba(243,217,164,.25),inset 0 0 24px rgba(243,217,164,.18);transform:rotateX(62deg)}
+.ch3-name{position:relative;z-index:3;text-align:center;color:#fff;font-weight:900;font-size:21px;line-height:1.15;min-height:25px;text-shadow:0 2px 12px rgba(0,0,0,.6);transition:opacity .25s,transform .25s}
+.ch3-sub{position:relative;z-index:3;text-align:center;color:#e9c37c;font-weight:700;font-size:12.5px;margin-top:2px}
+.ch3-dots{position:relative;z-index:3;display:flex;gap:6px;justify-content:center;margin-top:9px}
+.ch3-dots i{width:6px;height:6px;border-radius:99px;background:rgba(255,255,255,.28);transition:all .35s}
+.ch3-dots i.on{width:20px;background:#e9c37c}
+</style>
+<section id="cngHero3d" aria-label="Categories">
+ <div class="ch3-title" id="ch3Title">الأصناف</div>
+ <div class="ch3-floor"></div>
+ <div class="ch3-stage" id="ch3Stage"></div>
+ <div class="ch3-name" id="ch3Name"></div>
+ <div class="ch3-sub" id="ch3Sub"></div>
+ <div class="ch3-dots" id="ch3Dots"></div>
+</section>
+<script id="cng-hero3d-js">
+(function(){
+var CATS=[
+ {img:'https://res.cloudinary.com/zrqabfjb/image/upload/w_520,f_auto,q_auto/v1797801929/mspcvn1llvfcisqred1q.webp',ar:'قهوة',en:'Coffee',subAr:'طازجة كل يوم',subEn:'Fresh every day',key:'coffee'},
+ {img:'https://res.cloudinary.com/zrqabfjb/image/upload/w_520,f_auto,q_auto/v1797801930/gu2ojav9ood9wxluiddu.webp',ar:'مشروبات باردة',en:'Cold Drinks',subAr:'منعشة وباردة',subEn:'Cool & refreshing',key:'cold'},
+ {img:'https://res.cloudinary.com/zrqabfjb/image/upload/w_520,f_auto,q_auto/v1797801931/bol072azhd02tnecuebh.webp',ar:'موهيتو',en:'Mojito',subAr:'نكهات منعشة',subEn:'Refreshing flavours',key:'mojito'},
+ {img:'https://res.cloudinary.com/zrqabfjb/image/upload/w_520,f_auto,q_auto/v1797801932/iwjszqd1dnprfcib03ox.webp',ar:'حلى',en:'Sweet',subAr:'حلى يذوب في الفم',subEn:'Melts in your mouth',key:'sweet'},
+ {img:'https://res.cloudinary.com/zrqabfjb/image/upload/w_520,f_auto,q_auto/v1797801933/zzgtb3d8talrifz42n9g.webp',ar:'بوكس القهوة',en:'Coffee Box',subAr:'للمشاركة مع الأحباب',subEn:'Share with loved ones',key:'box'},
+ {img:'https://res.cloudinary.com/zrqabfjb/image/upload/w_520,f_auto,q_auto/v1797801934/awc5tit98krle6oixnmu.webp',ar:'بوكس الحلى',en:'Sweet Box',subAr:'هدية حلوة',subEn:'A sweet gift',key:'sweet'}];
+var stage=document.getElementById('ch3Stage'),nameEl=document.getElementById('ch3Name'),subEl=document.getElementById('ch3Sub'),dotsEl=document.getElementById('ch3Dots'),titleEl=document.getElementById('ch3Title');
+if(!stage)return;
+var items=CATS.map(function(c,i){var d=document.createElement('div');d.className='ch3-item';d.innerHTML='<img src="'+c.img+'" alt=""><img class="ch3-refl" src="'+c.img+'" alt="">';d.addEventListener('click',function(){tap(i)});stage.appendChild(d);var dot=document.createElement('i');dotsEl.appendChild(dot);return d});
+var N=CATS.length,pos=0,target=0,vel=0,dragging=false,startX=0,startPos=0,lastX=0,lastT=0,moved=0,autoT=null,shown=-1;
+function isAr(){try{return (localStorage.getItem('cng_lang')||'ar')!=='en'}catch(e){return true}}
+function wrap(d){while(d>N/2)d-=N;while(d<-N/2)d+=N;return d}
+function render(){
+ for(var i=0;i<N;i++){var d=wrap(i-pos),a=Math.abs(d);
+  var x=d*128,sc=Math.max(.42,1-a*.30),ry=-d*46,z=-a*150,op=a>2.15?0:Math.max(.18,1-a*.38),br=Math.max(.45,1-a*.30),bl=a>1.4?Math.min(2.2,(a-1.4)*2.4):0;
+  items[i].style.transform='translateX('+x+'px) translateZ('+z+'px) rotateY('+ry+'deg) scale('+sc+')';
+  items[i].style.opacity=op;items[i].style.zIndex=String(20-Math.round(a*5));
+  items[i].style.filter='brightness('+br+')'+(bl?' blur('+bl+'px)':'');
+  items[i].style.pointerEvents=op?'auto':'none';}
+ var idx=((Math.round(pos)%N)+N)%N;
+ if(idx!==shown){shown=idx;var ar=isAr();titleEl.textContent=ar?'الأصناف':'Categories';nameEl.textContent=ar?CATS[idx].ar:CATS[idx].en;subEl.textContent=ar?CATS[idx].subAr:CATS[idx].subEn;
+  Array.prototype.forEach.call(dotsEl.children,function(dot,j){dot.className=j===idx?'on':''});}
+}
+function loop(){
+ if(!dragging){if(Math.abs(vel)>.001){pos+=vel;vel*=.94;target=Math.round(pos)}else{pos+=(target-pos)*.085;if(Math.abs(target-pos)<.001)pos=target}}
+ render();requestAnimationFrame(loop)}
+function go(i){target=pos+wrap(i-pos);restartAuto()}
+function tap(i){if(moved>8)return;var idx=((Math.round(pos)%N)+N)%N;
+ if(i!==idx){go(i);return}
+ var key=CATS[i].key,tiles=document.querySelectorAll('[data-cat]'),hit=null;
+ for(var j=0;j<tiles.length;j++){var v=(tiles[j].getAttribute('data-cat')||'').toLowerCase();
+  if(v.indexOf(key)>-1||(key==='cold'&&/cold|mojito|بارد/.test(v))||(key==='sweet'&&/sweet|حلى|حلو/.test(v))||(key==='coffee'&&/coffee|قهوة/.test(v))||(key==='box'&&/box|بوكس/.test(v))){hit=tiles[j];break}}
+ if(hit){hit.click();var g=document.getElementById('menuGrid');if(g)setTimeout(function(){g.scrollIntoView({behavior:'smooth',block:'start'})},80)}}
+function restartAuto(){clearInterval(autoT);autoT=setInterval(function(){if(!dragging&&!document.hidden)target+=1},4200)}
+stage.addEventListener('pointerdown',function(e){dragging=true;moved=0;startX=lastX=e.clientX;startPos=pos;lastT=performance.now();vel=0;stage.setPointerCapture(e.pointerId);clearInterval(autoT)});
+stage.addEventListener('pointermove',function(e){if(!dragging)return;var dx=e.clientX-startX;moved=Math.max(moved,Math.abs(dx));pos=startPos-dx/128;var now=performance.now(),dt=Math.max(1,now-lastT);vel=-(e.clientX-lastX)/128*(16/dt);lastX=e.clientX;lastT=now});
+function end(e){if(!dragging)return;dragging=false;if(Math.abs(vel)<.02)target=Math.round(pos);restartAuto()}
+stage.addEventListener('pointerup',end);stage.addEventListener('pointercancel',end);
+setInterval(function(){shown=-1},1500);
+render();loop();restartAuto();
+})();
+</script>
         <section id="cngOffersRow" class="cng-offers-row" hidden>
             <div class="cng-offers-head"><h3 id="cngOffersTitle">Weekly Offers</h3></div>
             <div class="cng-offers-scroll" id="cngOffersScroll"></div>
