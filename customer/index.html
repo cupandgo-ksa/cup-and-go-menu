@@ -9103,6 +9103,10 @@ div.header .nav-icon-btn,div.header .lang-btn,div.header .header-icon-btn{-webki
 .cng-thin-ad-slide.on .cng-thin-ad-txt{animation:cngThinTextIn .55s cubic-bezier(.22,.8,.3,1) both}
 .cng-thin-ad-slide.on .cng-thin-ad-welcome{animation:cngThinWelcomeIn .8s cubic-bezier(.22,.8,.3,1) both}
 .cng-thin-ad-txt{text-overflow:clip!important;overflow:visible!important}.cng-thin-ad-slide[data-ad="shop"] .cng-thin-ad-welcome{font-size:min(19px,5.2vw)!important;white-space:nowrap}.cng-thin-ad-txt{font-size:min(13.5px,3.8vw)}
+/* v227 two lines: main big, sub small; welcome only no name */
+.cng-thin-ad-main{display:block;font-size:min(15px,4.2vw);line-height:1.05;font-weight:950;white-space:nowrap;color:#fff7e8}
+.cng-thin-ad-sub{display:block;font-size:min(10.5px,3vw);line-height:1.05;font-weight:800;white-space:nowrap;color:#fff7e8;opacity:.94;margin-top:2px;text-shadow:0 1px 3px rgba(0,0,0,.95)}
+.cng-thin-ad-txt{overflow:hidden!important}
 @media (prefers-reduced-motion:reduce){.cng-thin-ad,.cng-thin-ad::before,.cng-thin-ad-shine,.cng-thin-ad-badge,.cng-thin-ad-cta,.cng-thin-ad-cream{animation:none}.cng-thin-ad-slide{transition:none}}
 </style>
 <script id="cng-thin-ad-js">
@@ -9117,20 +9121,12 @@ div.header .nav-icon-btn,div.header .lang-btn,div.header .header-icon-btn{-webki
   store:'<svg class="cng-thin-ad-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 10l1.5-5h13L20 10a3 3 0 0 1-6 0 3 3 0 0 1-4 0 3 3 0 0 1-6 0z"/><path d="M6 13v8h12v-8M10 21v-5h4v5"/></svg>',
   card:'<svg class="cng-thin-ad-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/></svg>'};
  function esc(v){return String(v||'').replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
- function custName(){
-  function pick(v){v=String(v||'').trim();if(!v||/^(customer|guest|عميل|ضيف)$/i.test(v))return'';return v.split(/\s+/)[0].slice(0,18);}
-  try{var n=pick(localStorage.getItem('cng_name'));if(n)return n;}catch(e){}
-  try{n=pick((JSON.parse(localStorage.getItem('cng_last_order')||'null')||{}).customerName);if(n)return n;}catch(e){}
-  try{var mo=JSON.parse(localStorage.getItem('cng_my_orders')||'[]');for(var i=mo.length-1;i>=0;i--){n=pick(mo[i]&&mo[i].customerName);if(n)return n;}}catch(e){}
-  return'';
- }
  function lang(){
   var ar=(typeof isArabic!=='undefined')?isArabic:(document.documentElement.lang==='ar');
   var o=Object.assign({freeOn:true,freeThreshold:50,charge:5},window.cngOfferSettings||{});
-  var nm=custName();
-  var M=ar?{shop:['<span class="cng-thin-ad-welcome">أهلاً وسهلاً'+(nm?'، <b>'+esc(nm)+'</b>':'')+'</span>','اطلب',IC.cup],cold:['<b>قهوة باردة</b>','اطلب',IC.cup],free:o.freeOn?['توصيل <b>مجاني</b> '+o.freeThreshold+'+','اطلب',IC.scooter]:['داخل <b>حي المحمدية</b>','اطلب',IC.scooter],hotcoffee:['<b>قهوة ساخنة</b>','اطلب',IC.cup],charge:['التوصيل <b>'+o.charge+' ر.س</b>','اطلب',IC.card],gift:['<b>هدية العضو</b>','حسابي',IC.gift],pickup:['<b>استلام من المتجر</b>','اطلب',IC.store]}
-          :{shop:['<span class="cng-thin-ad-welcome">WELCOME'+(nm?', <b>'+esc(nm)+'</b>':'')+'</span>','Order',IC.cup],cold:['<b>Iced Coffee</b>','Order',IC.cup],free:o.freeOn?['<b>FREE delivery</b> '+o.freeThreshold+'+','Order',IC.scooter]:['Inside <b>Al-Muhammadiyah</b>','Order',IC.scooter],hotcoffee:['<b>Hot Coffee</b>','Order',IC.cup],charge:['Delivery <b>'+o.charge+' SAR</b>','Order',IC.card],gift:['<b>Member Gift</b>','Account',IC.gift],pickup:['<b>Pickup</b> for everyone','Order',IC.store]};
-  slides.forEach(function(sl){var k=sl.getAttribute('data-ad');var t=M[k];if(!t)return;var tx=sl.querySelector('.cng-thin-ad-txt');tx.innerHTML=t[2]+t[0]+t[2];sl.querySelector('.cng-thin-ad-cta').textContent=t[1];tx.style.fontSize='';var fs=parseFloat(getComputedStyle(tx).fontSize)||13.5;var guard=0;while(tx.scrollWidth>tx.clientWidth&&fs>9.5&&guard++<12){fs-=0.5;tx.style.fontSize=fs+'px';}});
+  var M=ar?{shop:['أهلاً وسهلاً','','اطلب',IC.cup],cold:['قهوة باردة','اطلب الآن','اطلب',IC.cup],free:o.freeOn?['توصيل مجاني',o.freeThreshold+' ر.س فأكثر','اطلب',IC.scooter]:['حي المحمدية','التوصيل داخل الحي','اطلب',IC.scooter],hotcoffee:['قهوة ساخنة','اطلب الآن','اطلب',IC.cup],charge:['التوصيل','فقط '+o.charge+' ر.س','اطلب',IC.card],gift:['هدية العضو','بعد 5 طلبات','حسابي',IC.gift],pickup:['استلام من المتجر','للجميع','اطلب',IC.store]}
+          :{shop:['WELCOME','','Order',IC.cup],cold:['Iced Coffee','order now','Order',IC.cup],free:o.freeOn?['FREE delivery',o.freeThreshold+' SAR+','Order',IC.scooter]:['Al-Muhammadiyah','delivery inside','Order',IC.scooter],hotcoffee:['Hot Coffee','order now','Order',IC.cup],charge:['Delivery','only '+o.charge+' SAR','Order',IC.card],gift:['Member Gift','5 orders','Account',IC.gift],pickup:['Pickup','for everyone','Order',IC.store]};
+  slides.forEach(function(sl){var k=sl.getAttribute('data-ad');var t=M[k];if(!t)return;var tx=sl.querySelector('.cng-thin-ad-txt');if(k==='shop'){tx.innerHTML='<span class="cng-thin-ad-welcome">'+t[0]+'</span>';}else{tx.innerHTML='<span class="cng-thin-ad-main">'+t[3]+'<b>'+t[0]+'</b>'+t[3]+'</span>'+(t[1]?'<span class="cng-thin-ad-sub">'+t[1]+'</span>':'');}sl.querySelector('.cng-thin-ad-cta').textContent=t[2];var mn=tx.querySelector('.cng-thin-ad-main');if(mn){mn.style.fontSize='';var fs=parseFloat(getComputedStyle(mn).fontSize)||15;var guard=0;while(mn.scrollWidth>tx.clientWidth&&fs>10&&guard++<12){fs-=0.5;mn.style.fontSize=fs+'px';}}});
  }
  lang();
  try{var _at=applyTranslations;applyTranslations=function(){var v=_at.apply(this,arguments);lang();return v;};}catch(e){}
