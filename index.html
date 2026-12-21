@@ -4417,5 +4417,88 @@ Promise.all([Promise.all(['onlineDeliveryOn','onlineDeliveryMessage','onlineDeli
   db.ref('/website/config').on('value',x=>{const v=x.val()||{},z=sig(v);if(z===sC)return;sC=z;cfg=v;try{localStorage.setItem('cng_website_config',JSON.stringify(v))}catch(e){}render()});
   db.ref('/menuRatings').on('value',x=>{menuRatings=x.val()||{};renderPopular()});
 }).catch(()=>{});
-})();</script><!-- DOMAIN_OWNER_RECLAIM_20260926 --><script id="cngRatingOnlyLiveScript">(()=>{const q=s=>document.querySelector(s),ar=()=>document.documentElement.lang==="ar",data={en:{k:"YOUR EXPERIENCE MATTERS",t:"Share your <em>moment.</em>",s:"400+ customers love Cup And Go",m:"Share your experience on Google",b:"WRITE A GOOGLE REVIEW ↗",h:["Your opinion matters to us","Loved your cup? Tell us","Share your coffee moment"],label:"COFFEE MOMENTS",items:["Fresh coffee, made for your moment.","A warm cup and a better day.","Made with care, served with heart.","Find your favorite coffee moment.","Good coffee brings people together.","A little pause, a beautiful cup."]},ar:{k:"رأيك يهمنا",t:"شاركنا <em>لحظتك.</em>",s:"أكثر من ٤٠٠ عميل يحبون كوب أند جو",m:"شارك تجربتك على Google",b:"اكتب مراجعة على Google ↗",h:["رأيك يهمنا","هل أعجبتك قهوتك؟ أخبرنا","شاركنا لحظتك مع القهوة"],label:"لحظات القهوة",items:["قهوة طازجة صنعت للحظة الخاصة بك.","كوب دافئ ويوم أجمل.","نصنعها بعناية ونقدمها بمحبة.","اكتشف لحظتك المفضلة مع القهوة.","القهوة الجميلة تجمعنا.","استراحة صغيرة وكوب جميل."]}};let i=0;function text(){const x=data[ar()?"ar":"en"];q("#cngRoK").textContent=x.k;q("#cngRoT").innerHTML=x.t;q("#cngRoS").textContent=x.s;q("#cngRoMeta").textContent=x.m;q("#cngGoogleReviewButton").textContent=x.b;q("#cngRoH").textContent=x.h[0];q("#cngRoQ").textContent=x.items[0];q("#cngRoSampleLabel").textContent=x.label;i=0}function next(){const x=data[ar()?"ar":"en"],a=x.items;i=(i+1)%a.length;q("#cngRoQ").textContent=a[i];q("#cngRoH").classList.add("fade");setTimeout(()=>{q("#cngRoH").textContent=x.h[i%x.h.length];q("#cngRoH").classList.remove("fade")},300)}new MutationObserver(text).observe(document.documentElement,{attributes:true,attributeFilter:["lang"]});text();setInterval(next,4200)})()</script><script id="cng-rating-star-interaction">(()=>{const stars=[...document.querySelectorAll("#cngRatingOnlyLive .cng-ro-star")],meta=document.querySelector("#cngRoMeta"),btn=document.querySelector("#cngGoogleReviewButton"),KEY="cng_google_rating_once_v1";let selected=0,locked=false;const ar=()=>document.documentElement.lang==="ar";function paint(n,lock=locked){selected=n;locked=lock;stars.forEach((x,i)=>{x.classList.toggle("selected",i<n);x.classList.toggle("locked",lock);x.disabled=lock;x.setAttribute("aria-disabled",String(lock))});if(meta)meta.textContent=ar()?(lock?n+" نجوم — تم حفظ اختيارك على هذا الجهاز":"اضغط على النجوم لاختيار تقييمك"):lock?n+" star"+(n===1?"":"s")+" selected — your choice is saved on this device":n+" stars — tap to choose your rating"}function saved(){try{const n=Number(localStorage.getItem(KEY));return n>=1&&n<=5?n:0}catch(e){return 0}}const previous=saved();if(previous)paint(previous,true);stars.forEach(x=>x.addEventListener("click",()=>{if(locked)return;const n=+x.dataset.star;try{localStorage.setItem(KEY,String(n))}catch(e){}paint(n,true)}));if(btn)btn.addEventListener("click",()=>{if(selected)btn.href="https://maps.app.goo.gl/ER4X76MCEDBD59jB7"});new MutationObserver(()=>{if(selected)paint(selected,locked)}).observe(document.documentElement,{attributes:true,attributeFilter:["lang"]})})()</script></body></html>
+})();</script><!-- DOMAIN_OWNER_RECLAIM_20260926 --><script id="cngRatingOnlyLiveScript">(()=>{const q=s=>document.querySelector(s),ar=()=>document.documentElement.lang==="ar",data={en:{k:"YOUR EXPERIENCE MATTERS",t:"Share your <em>moment.</em>",s:"400+ customers love Cup And Go",m:"Share your experience on Google",b:"WRITE A GOOGLE REVIEW ↗",h:["Your opinion matters to us","Loved your cup? Tell us","Share your coffee moment"],label:"COFFEE MOMENTS",items:["Fresh coffee, made for your moment.","A warm cup and a better day.","Made with care, served with heart.","Find your favorite coffee moment.","Good coffee brings people together.","A little pause, a beautiful cup."]},ar:{k:"رأيك يهمنا",t:"شاركنا <em>لحظتك.</em>",s:"أكثر من ٤٠٠ عميل يحبون كوب أند جو",m:"شارك تجربتك على Google",b:"اكتب مراجعة على Google ↗",h:["رأيك يهمنا","هل أعجبتك قهوتك؟ أخبرنا","شاركنا لحظتك مع القهوة"],label:"لحظات القهوة",items:["قهوة طازجة صنعت للحظة الخاصة بك.","كوب دافئ ويوم أجمل.","نصنعها بعناية ونقدمها بمحبة.","اكتشف لحظتك المفضلة مع القهوة.","القهوة الجميلة تجمعنا.","استراحة صغيرة وكوب جميل."]}};let i=0;function text(){const x=data[ar()?"ar":"en"];q("#cngRoK").textContent=x.k;q("#cngRoT").innerHTML=x.t;q("#cngRoS").textContent=x.s;q("#cngRoMeta").textContent=x.m;q("#cngGoogleReviewButton").textContent=x.b;q("#cngRoH").textContent=x.h[0];q("#cngRoQ").textContent=x.items[0];q("#cngRoSampleLabel").textContent=x.label;i=0}function next(){const x=data[ar()?"ar":"en"],a=x.items;i=(i+1)%a.length;q("#cngRoQ").textContent=a[i];q("#cngRoH").classList.add("fade");setTimeout(()=>{q("#cngRoH").textContent=x.h[i%x.h.length];q("#cngRoH").classList.remove("fade")},300)}new MutationObserver(text).observe(document.documentElement,{attributes:true,attributeFilter:["lang"]});text();setInterval(next,4200)})()</script><script id="cng-rating-star-interaction">(()=>{const stars=[...document.querySelectorAll("#cngRatingOnlyLive .cng-ro-star")],meta=document.querySelector("#cngRoMeta"),btn=document.querySelector("#cngGoogleReviewButton"),KEY="cng_google_rating_once_v1";let selected=0,locked=false;const ar=()=>document.documentElement.lang==="ar";function paint(n,lock=locked){selected=n;locked=lock;stars.forEach((x,i)=>{x.classList.toggle("selected",i<n);x.classList.toggle("locked",lock);x.disabled=lock;x.setAttribute("aria-disabled",String(lock))});if(meta)meta.textContent=ar()?(lock?n+" نجوم — تم حفظ اختيارك على هذا الجهاز":"اضغط على النجوم لاختيار تقييمك"):lock?n+" star"+(n===1?"":"s")+" selected — your choice is saved on this device":n+" stars — tap to choose your rating"}function saved(){try{const n=Number(localStorage.getItem(KEY));return n>=1&&n<=5?n:0}catch(e){return 0}}const previous=saved();if(previous)paint(previous,true);stars.forEach(x=>x.addEventListener("click",()=>{if(locked)return;const n=+x.dataset.star;try{localStorage.setItem(KEY,String(n))}catch(e){}paint(n,true)}));if(btn)btn.addEventListener("click",()=>{if(selected)btn.href="https://maps.app.goo.gl/ER4X76MCEDBD59jB7"});new MutationObserver(()=>{if(selected)paint(selected,locked)}).observe(document.documentElement,{attributes:true,attributeFilter:["lang"]})})()</script>
+<!-- Cup and Go winter snow (sample): light canvas, no click block -->
+<style>#cngSnow{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:900}</style>
+<script>
+(function(){
+  if(window.__cngSnow) return; window.__cngSnow=true;
+  if(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  var cv=document.createElement('canvas'); cv.id='cngSnow'; cv.setAttribute('aria-hidden','true');
+  document.body.appendChild(cv);
+  var ctx=cv.getContext('2d');
+  var W=0,H=0,DPR=1,flakes=[],raf=0,last=0,running=true;
+  function sprite(kind,color,glow){
+    var s=64,c=document.createElement('canvas');c.width=s;c.height=s;
+    var x=c.getContext('2d');x.translate(s/2,s/2);
+    x.strokeStyle=color;x.fillStyle=color;x.lineCap='round';
+    x.shadowColor=glow;x.shadowBlur=5;
+    if(kind==='dot'){
+      var g=x.createRadialGradient(0,0,0,0,0,14);
+      g.addColorStop(0,color);g.addColorStop(.55,color);g.addColorStop(1,'rgba(255,255,255,0)');
+      x.fillStyle=g;x.beginPath();x.arc(0,0,14,0,6.283);x.fill();
+    }else{
+      x.lineWidth=3.4;
+      for(var i=0;i<6;i++){
+        x.save();x.rotate(i*Math.PI/3);
+        x.beginPath();x.moveTo(0,0);x.lineTo(0,-24);x.stroke();
+        x.lineWidth=2.6;
+        x.beginPath();x.moveTo(0,-13);x.lineTo(-7,-20);x.moveTo(0,-13);x.lineTo(7,-20);x.stroke();
+        x.beginPath();x.moveTo(0,-19);x.lineTo(-5,-25);x.moveTo(0,-19);x.lineTo(5,-25);x.stroke();
+        x.restore();
+      }
+      x.beginPath();x.arc(0,0,3.2,0,6.283);x.fill();
+    }
+    return c;
+  }
+  var SPR=[
+    sprite('flake','rgba(255,255,255,.96)','rgba(110,145,175,.6)'),
+    sprite('flake','rgba(102,152,194,.97)','rgba(255,255,255,.7)'),
+    sprite('dot','rgba(255,255,255,.95)','rgba(110,145,175,.5)'),
+    sprite('dot','rgba(128,176,214,.96)','rgba(255,255,255,.65)')
+  ];
+  function makeFlake(anyY){
+    var big=Math.random()<0.30;
+    return {x:Math.random()*W,y:anyY?Math.random()*H:-16,
+      r:big?4.8+Math.random()*3.8:1.5+Math.random()*2.3,
+      sp:big?16+Math.random()*18:20+Math.random()*26,
+      sway:8+Math.random()*20,ph:Math.random()*6.283,
+      rot:Math.random()*6.283,vr:(Math.random()-.5)*.5,
+      a:big?.62+Math.random()*.36:.45+Math.random()*.45,
+      spr:SPR[big?(Math.random()<.5?0:1):(Math.random()<.5?2:3)],big:big};
+  }
+  function resize(){
+    DPR=Math.min(window.devicePixelRatio||1,1.5);
+    W=window.innerWidth;H=window.innerHeight;
+    cv.width=Math.round(W*DPR);cv.height=Math.round(H*DPR);
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+    var n=Math.max(26,Math.min(46,Math.round(W/9.5)));
+    flakes=[];for(var i=0;i<n;i++)flakes.push(makeFlake(true));
+  }
+  function frame(t){
+    if(!running)return;
+    var dt=Math.min(.05,(t-last)/1000||.016);last=t;
+    ctx.clearRect(0,0,W,H);
+    for(var i=0;i<flakes.length;i++){
+      var f=flakes[i];
+      f.y+=f.sp*dt;f.ph+=dt*1.1;f.rot+=f.vr*dt;
+      var x=f.x+Math.sin(f.ph)*f.sway*.45;
+      if(f.y-f.r>H+18){flakes[i]=makeFlake(false);continue;}
+      ctx.save();ctx.globalAlpha=f.a;ctx.translate(x,f.y);
+      if(f.big)ctx.rotate(f.rot);
+      var d=f.r*2.6;ctx.drawImage(f.spr,-d/2,-d/2,d,d);
+      ctx.restore();
+    }
+    raf=requestAnimationFrame(frame);
+  }
+  var rt;window.addEventListener('resize',function(){clearTimeout(rt);rt=setTimeout(resize,180);},{passive:true});
+  document.addEventListener('visibilitychange',function(){
+    if(document.hidden){running=false;cancelAnimationFrame(raf);}
+    else if(!running){running=true;last=performance.now();raf=requestAnimationFrame(frame);}
+  });
+  resize();last=performance.now();raf=requestAnimationFrame(frame);
+})();
+</script>
+
+</body></html>
 
