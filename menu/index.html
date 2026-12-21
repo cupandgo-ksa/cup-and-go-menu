@@ -1727,29 +1727,29 @@ html,body{overscroll-behavior-y:auto}
 .preview-rating .rating-average{color:rgba(255,255,255,.88)!important;font-size:12px!important}
 </style>
 
-<!-- Cup and Go winter hat worn on the A of "and" (Arabic: on أ of أند); original logo restored -->
+<!-- Cup and Go winter hat worn on the G of "Go" (Arabic: on ج of جو); original logo restored -->
 <style id="cng-name-hat">
-.cng-hat-a{position:relative;display:inline-block}
-.cng-hat-a>img,.cng-hat-png{position:absolute;pointer-events:none;z-index:6;filter:drop-shadow(0 2px 2px rgba(0,0,0,.35))}
-.cng-hat-a>img{width:1.38em;max-width:none;left:50%;bottom:.58em;transform:translateX(-46%) rotate(-7deg);transform-origin:50% 100%}
-.cng-hat-a.cng-hat-ar>img{width:1.25em;bottom:.58em;transform:translateX(-50%) rotate(-7deg)}
+.cng-hat-g{position:relative;display:inline-block}
+.cng-hat-g>img,.cng-hat-png{position:absolute;pointer-events:none;z-index:6;filter:drop-shadow(0 2px 2px rgba(0,0,0,.35))}
+.cng-hat-g>img{width:1.22em;max-width:none;left:50%;bottom:.68em;transform:translateX(-47%) rotate(9deg);transform-origin:50% 100%}
+.cng-hat-g.cng-hat-ar>img{width:1.15em;left:auto;right:-.24em;bottom:.62em;transform:rotate(9deg)}
 #brandWordmark{position:relative}
-#brandWordmark img.cng-hat-png{width:25px!important;height:auto!important;max-width:25px!important;max-height:none!important;left:calc(45% - 12px);top:5px;transform:rotate(-7deg);transform-origin:50% 100%}
+#brandWordmark img.cng-hat-png{width:24px!important;height:auto!important;max-width:24px!important;max-height:none!important;left:calc(79% - 11px);top:-3px;transform:rotate(9deg);transform-origin:50% 100%}
 #shopName{overflow:visible}
 .header,.brand,.brand-copy{overflow:visible!important}
 </style>
 <script id="cng-name-hat-js">(()=>{
 var HAT="https://res.cloudinary.com/zrqabfjb/image/upload/w_160,f_auto,q_auto/v1797871389/uutjwt6jgvvlsimpqvyu.png";
 function wrap(el){
- if(!el||el.querySelector('.cng-hat-a,.cng-hat-png'))return;
+ if(!el||el.querySelector('.cng-hat-g,.cng-hat-png'))return;
  var img=el.querySelector('img');
  if(img){var h=document.createElement('img');h.className='cng-hat-png';h.src=HAT;h.alt='';h.setAttribute('aria-hidden','true');el.appendChild(h);return;}
  var t=el.textContent||'';
- var m=t.match(/^(.*?\bCup\s+)([Aa])(nd\b.*)$/)||t.match(/^(.*?كوب\s+)(أ)(ند.*)$/);
+ var m=t.match(/^(.*?\bCup\s+[Aa]nd\s+)(G)(o\b.*)$/)||t.match(/^(.*?كوب\s+أند\s+)(جو)(.*)$/);
  if(!m)return;
  el.textContent='';
  el.appendChild(document.createTextNode(m[1]));
- var s=document.createElement('span');s.className='cng-hat-a'+(m[2]==='أ'?' cng-hat-ar':'');s.textContent=m[2];
+ var s=document.createElement('span');s.className='cng-hat-g'+(m[2]==='جو'?' cng-hat-ar':'');s.textContent=m[2];
  var h=document.createElement('img');h.src=HAT;h.alt='';h.setAttribute('aria-hidden','true');s.appendChild(h);
  el.appendChild(s);el.appendChild(document.createTextNode(m[3]));
 }
