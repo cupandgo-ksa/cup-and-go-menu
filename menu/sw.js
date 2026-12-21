@@ -8,8 +8,8 @@
    NEVER intercepts Firebase, wa.me, Cloudinary or any other origin — the menu
    still reads products/settings from Firebase exactly as before.
    NOTE: the repo-root sw.js also caches images for the site; this menu SW wins
-   for /menu/ pages (more specific scope) and uses its own cache cng-menu-v14-snow. */
-const CNG_MENU_CACHE = 'cng-menu-v14-snow';
+   for /menu/ pages (more specific scope) and uses its own cache cng-menu-v15-winter-logo. */
+const CNG_MENU_CACHE = 'cng-menu-v15-winter-logo';
 const CNG_MENU_SHELL = ['./', './index.html'];
 
 self.addEventListener('install', function (e) {
