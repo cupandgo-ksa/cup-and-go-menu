@@ -378,7 +378,7 @@
 // Menu intro gate (2026-12-03): the intro is hidden by default (CSS). This
 // runs before the page paints, so on a fresh visit the intro shows from the
 // first paint, and on a refresh it is never painted at all — no flash of it.
-try{if(!sessionStorage.getItem('cng.menu.intro.seen.session.v1'))document.documentElement.classList.add('cng-menu-intro-active')}catch(e){document.documentElement.classList.add('cng-menu-intro-active')}
+try{document.documentElement.classList.add('cng-menu-intro-active')}catch(e){}
 </script>
 </head>
 <body>
