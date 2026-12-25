@@ -632,6 +632,40 @@ document.addEventListener('wheel',function(e){if(document.documentElement.classL
 </style>
 <section id="cngThinAd" class="cng-thin-ad" aria-label="Offer"><div class="cng-thin-ad-shine"></div><button type="button" class="cng-thin-ad-slide on" data-ad="shop"><img class="cng-thin-ad-logo cng-thin-ad-logo-main" src="./icon-512.png" alt="Cup and Go"><span class="cng-thin-ad-txt"><span class="cng-thin-ad-welcome">أهلاً وسهلاً</span></span><span class="cng-thin-ad-cta"></span></button><button type="button" class="cng-thin-ad-slide" data-ad="cold"><span class="cng-thin-ad-frame"><img class="cng-thin-ad-photo" src="https://res.cloudinary.com/zrqabfjb/image/upload/c_crop,x_0.14,y_0.20,w_0.78,h_0.37/w_296,f_auto,q_auto/v1796703747/p13rfjtxhakk99k7r3nm.jpg" alt=""></span><span class="cng-thin-ad-txt"></span><span class="cng-thin-ad-cta"></span></button><button type="button" class="cng-thin-ad-slide" data-ad="free"><img class="cng-thin-ad-logo cng-thin-ad-logo-main" src="./icon-512.png" alt="Cup and Go"><span class="cng-thin-ad-txt"></span><span class="cng-thin-ad-cta"></span></button><button type="button" class="cng-thin-ad-slide" data-ad="hotcoffee"><span class="cng-thin-ad-frame"><img class="cng-thin-ad-photo" src="https://res.cloudinary.com/zrqabfjb/image/upload/c_crop,x_0.125,y_0.33,w_0.78,h_0.37/w_296,f_auto,q_auto/v1796677665/m7jaodrue6hejmu48vuo.jpg" alt=""></span><span class="cng-thin-ad-txt"></span><span class="cng-thin-ad-cta"></span></button><button type="button" class="cng-thin-ad-slide" data-ad="charge"><img class="cng-thin-ad-logo cng-thin-ad-logo-main" src="./icon-512.png" alt="Cup and Go"><span class="cng-thin-ad-txt"></span><span class="cng-thin-ad-cta"></span></button><button type="button" class="cng-thin-ad-slide" data-ad="gift"><img class="cng-thin-ad-logo cng-thin-ad-logo-main" src="./icon-512.png" alt="Cup and Go"><span class="cng-thin-ad-txt"></span><span class="cng-thin-ad-cta"></span></button><button type="button" class="cng-thin-ad-slide" data-ad="pickup"><img class="cng-thin-ad-logo cng-thin-ad-logo-main" src="./icon-512.png" alt="Cup and Go"><span class="cng-thin-ad-txt"></span><span class="cng-thin-ad-cta"></span></button></section>
         
+
+        <!-- v233 live tracking strip (Mohammed approved 2026-12-25): thin round
+             pill under header/thin ad, sticky while home scrolls underneath.
+             Driven by the existing tracking render() state; tap opens the
+             inside tracking modal. Hidden unless an order is active. -->
+        <style id="cng-track-strip-css">
+        #cngTrackStrip{position:sticky;top:calc(98px + env(safe-area-inset-top));z-index:900;display:none;align-items:center;gap:10px;margin:8px 14px 4px;padding:7px 14px 7px 8px;background:#fff;border:1px solid #e4e7ec;border-radius:999px;box-shadow:0 8px 24px rgba(17,24,39,.10);cursor:pointer;-webkit-tap-highlight-color:transparent}
+        #cngTrackStrip.on{display:flex}
+        #cngTrackStrip .cts-logo{flex:0 0 42px;width:42px;height:42px;border-radius:50%;object-fit:cover;border:2.5px solid #e5c158;background:#fff}
+        #cngTrackStrip .cts-mid{flex:1 1 auto;min-width:0}
+        #cngTrackStrip .cts-msg{font-size:13px;font-weight:900;color:#151b29;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:opacity .35s ease}
+        #cngTrackStrip .cts-msg.cts-fading{opacity:0}
+        #cngTrackStrip .cts-sub{display:flex;align-items:center;gap:6px;margin-top:2px;font-size:11px;font-weight:800;color:#ff3b30;white-space:nowrap}
+        #cngTrackStrip .cts-dot{flex:0 0 9px;width:9px;height:9px;border-radius:50%;background:#ff3b30;box-shadow:0 0 0 3px rgba(255,59,48,.22);animation:cngDotPulseRed 1.8s ease-out infinite}
+        #cngTrackStrip .cts-steps{flex:0 0 auto;display:flex;align-items:center}
+        #cngTrackStrip .cts-line{width:18px;height:3px;border-radius:2px;background:#edf0f4}
+        #cngTrackStrip .cts-line.done{background:#ff3b30}
+        #cngTrackStrip .cts-num{position:relative;width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:900;border:1.5px solid #aeb4bd;color:#8e959f;background:#fff;line-height:1}
+        #cngTrackStrip .cts-num.done{color:#ff3b30;border-color:#ff3b30}
+        #cngTrackStrip .cts-num.active{color:#fff;border-color:#ff3b30;background:#ff3b30}
+        html.lang-ar #cngTrackStrip{flex-direction:row-reverse;text-align:right}
+        @media(max-width:360px){#cngTrackStrip{gap:8px;margin-inline:10px;padding-inline-end:10px}#cngTrackStrip .cts-logo{flex-basis:38px;width:38px;height:38px}#cngTrackStrip .cts-msg{font-size:12px}#cngTrackStrip .cts-line{width:12px}}
+        @media(prefers-reduced-motion:reduce){#cngTrackStrip .cts-dot{animation:none}}
+        </style>
+        <div id="cngTrackStrip" role="button" tabindex="0" aria-label="Tracking" onclick="if(typeof cngOpenTrackModal==='function')cngOpenTrackModal()">
+            <img class="cts-logo" src="./cag-badge-circle.png" alt="Cup and Go" decoding="async">
+            <div class="cts-mid">
+                <div class="cts-msg" id="cngTrackStripMsg"></div>
+                <div class="cts-sub"><span class="cts-dot"></span><span id="cngTrackStripSub"></span></div>
+            </div>
+            <div class="cts-steps" aria-hidden="true">
+                <span class="cts-num" id="ctsNum1">1</span><span class="cts-line" id="ctsLine1"></span><span class="cts-num" id="ctsNum2">2</span><span class="cts-line" id="ctsLine2"></span><span class="cts-num" id="ctsNum3">3</span>
+            </div>
+        </div>
         <section id="cngOffersRow" class="cng-offers-row" hidden>
             <div class="cng-offers-head"><h3 id="cngOffersTitle">Weekly Offers</h3></div>
             <div class="cng-offers-scroll" id="cngOffersScroll"></div>
@@ -5875,9 +5909,76 @@ if(cngReceivedAsked(o))return;
       /* ETA expiry must reveal the WhatsApp button with no reload,
          in preparing as well as on the way. */
       if(curState==='new'||curState==='preparing'||curState==='ready'||curState==='ontheway') updateWaActions();
+      if(curState==='new'||curState==='preparing'||curState==='ready'||curState==='ontheway') _setT($('cngTrackStripSub'),stripSubText());
     },1000);
   }
   function stopTick(){ if(tickTimer){ clearInterval(tickTimer); tickTimer=null; } }
+
+  /* ===== v233 live tracking strip (home, under header) =====
+     Same state/order/ETA as the tracking box above — no second listener.
+     Messages rotate fade-in-place only (no sliding), stage-matched:
+     never "driver coming" before ready/on-the-way. */
+  var STRIP_MSGS={
+    new:{ar:['وصل طلبك إلى المتجر','المتجر يراجع طلبك الآن','شكراً لانتظارك'],en:['Order received','Shop is checking your order','Thank you for waiting']},
+    preparing:{ar:['جاري تحضير طلبك','يُحضَّر طازجاً من أجلك','شكراً لانتظارك'],en:['Preparing your order','Freshly made for you','Please wait a little']},
+    ready:{ar:['طلبك جاهز','سيخرج السائق قريباً','طلبك قادم إليك'],en:['Your order is ready','Driver will leave soon','Your order is coming']},
+    ontheway:{ar:['السائق في الطريق إليك','طلبك قادم إليك','سيتصل بك السائق عند وصوله'],en:['Driver is coming','Your order is on the way','Driver will call when he arrives']}
+  };
+  var stripTimer=null,stripFadeTimer=null,stripIndex=0,stripState='',stripLang='';
+  function stripTimeLeftMin(){
+    var cap=etaWaitMin(curOrder);
+    if(curState==='ready')return cap;
+    var anchor=(curState==='ontheway')
+      ?Number((curOrder&&(curOrder.statusAt||curOrder.sentAt))||0)
+      :Number((curOrder&&(curOrder.timestamp||curOrder.id))||0);
+    if(!anchor)return cap;
+    return Math.max(0,Math.ceil(cap-(Date.now()-anchor)/60000));
+  }
+  function stripSubText(){
+    var m=stripTimeLeftMin();
+    return isAr()?('مباشر · باقي '+m+' دقيقة'):('Live · '+m+' min left');
+  }
+  function stopStrip(){
+    if(stripTimer){clearInterval(stripTimer);stripTimer=null;}
+    if(stripFadeTimer){clearTimeout(stripFadeTimer);stripFadeTimer=null;}
+    stripState='';
+    var el=$('cngTrackStrip'); if(el)el.classList.remove('on');
+  }
+  function renderStrip(){
+    var el=$('cngTrackStrip'); if(!el)return;
+    if(curState!=='new'&&curState!=='preparing'&&curState!=='ready'&&curState!=='ontheway'){stopStrip();return;}
+    el.classList.add('on');
+    el.setAttribute('aria-label',isAr()?'تتبع الطلب':'Track order');
+    _setT($('cngTrackStripSub'),stripSubText());
+    var stage=curState==='new'?1:curState==='ontheway'?3:2;
+    for(var i=1;i<=3;i++){
+      var n=$('ctsNum'+i); if(!n)continue;
+      var cls='cts-num'+(i<stage?' done':i===stage?' active':'');
+      if(n.className!==cls)n.className=cls;
+      _setT(n,i<stage?'✓':String(i));
+    }
+    var l1=$('ctsLine1'),l2=$('ctsLine2');
+    if(l1)l1.className='cts-line'+(stage>1?' done':'');
+    if(l2)l2.className='cts-line'+(stage>2?' done':'');
+    var lang=isAr()?'ar':'en';
+    if(stripState===curState&&stripLang===lang&&stripTimer)return;
+    if(stripTimer){clearInterval(stripTimer);stripTimer=null;}
+    if(stripFadeTimer){clearTimeout(stripFadeTimer);stripFadeTimer=null;}
+    stripState=curState;stripLang=lang;stripIndex=0;
+    var msg=$('cngTrackStripMsg');
+    if(msg){msg.classList.remove('cts-fading');_setT(msg,(STRIP_MSGS[curState]||{})[lang][0]);}
+    stripTimer=setInterval(function(){
+      var m2=$('cngTrackStripMsg'); if(!m2)return;
+      m2.classList.add('cts-fading');
+      stripFadeTimer=setTimeout(function(){
+        var lines=(STRIP_MSGS[stripState]||{})[isAr()?'ar':'en'];
+        if(!lines)return;
+        stripIndex=(stripIndex+1)%lines.length;
+        m2.textContent=lines[stripIndex];
+        m2.classList.remove('cts-fading');
+      },350);
+    },3000);
+  }
   function render(){
     var lang=isAr()?'ar':'en';
     if(lang!==lastLang){ lastLang=lang; stopRotation(); }
@@ -5891,7 +5992,7 @@ if(cngReceivedAsked(o))return;
       _setD(section,'none'); _setD(frameEl,'none');
       _setD(actionsEl,'none');
       _setD(openBtn,'none');
-      stopRotation(); stopTick(); stopActivity();
+      stopRotation(); stopTick(); stopActivity(); stopStrip();
       try{ var _m=$('cngTrackModal'); if(_m&&(_m.style.display==='flex'||_m.classList.contains('open'))&&typeof window.closeModal==='function') window.closeModal('cngTrackModal'); }catch(e){}
       return;
     }
@@ -5942,7 +6043,7 @@ if(cngReceivedAsked(o))return;
         +' · #'+(window.cngOrderCode?window.cngOrderCode(order.id):String(order.id)));
       updateWaActions(); /* rejected: WhatsApp contact shows at once */
       _setD($('cngTrackDriver'),'none');
-      stopRotation(); stopTick(); stopActivity();
+      stopRotation(); stopTick(); stopActivity(); stopStrip();
       return;
     }
     if(state==='new'||state==='preparing'||state==='ready'){
@@ -5961,6 +6062,7 @@ if(cngReceivedAsked(o))return;
       stopRotation();
       startActivity(state);
       updateTimerAndBike();
+      renderStrip();
       startTick(); /* tick reveals WhatsApp at ETA expiry, no reload */
       return;
     }
@@ -5978,6 +6080,7 @@ if(cngReceivedAsked(o))return;
     renderSteps(state);
     renderDriver();
     updateTimerAndBike();
+    renderStrip();
     startTick();
   }
 
