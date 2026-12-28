@@ -2236,8 +2236,8 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
                 catsToRender.forEach(cat => { 
                     let catProds = menuProducts.filter(p => customerProductCategory(p) === cat); 
                     if(catProds.length > 0) { 
-                        hasAnyItems = true; let dispName = getCatTranslation(cat);
-                        grid.innerHTML += `<div class="cat-heading">${dispName}</div>`; renderProductsToGrid(catProds, grid); 
+                        hasAnyItems = true;
+                        renderProductsToGrid(catProds, grid); 
                     } 
                 });
                 if(!hasAnyItems) grid.innerHTML = `<p style="color:var(--muted);grid-column:span 2;text-align:center;">${isArabic?'لا توجد أصناف.':'No items found.'}</p>`;
@@ -4021,7 +4021,7 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
     if(!items.length){if(!window.cngProductsLoaded){grid.innerHTML='';return;}grid.innerHTML=`<p style="color:#8b93a1;grid-column:1/-1;text-align:center;padding:28px 8px;">${isArabic?'لا توجد أصناف مطابقة':'No matching items found.'}</p>`;return;}
     if(activeCategory==='All Items'&&menuFilter==='all'&&!q){
       const cats=getCustomerMenuCategories(items);
-      cats.forEach(cat=>{const list=items.filter(p=>customerProductCategory(p)===cat);if(!list.length)return;grid.insertAdjacentHTML('beforeend',`<div class="cat-heading">${esc(getCatTranslation(cat))}</div>`);productCards(list,grid);});
+      cats.forEach(cat=>{const list=items.filter(p=>customerProductCategory(p)===cat);if(!list.length)return;productCards(list,grid);});
     }else productCards(items,grid);
     try{renderHomeRecs();}catch(e){}
   }
@@ -9344,10 +9344,10 @@ div.header .nav-icon-btn,div.header .lang-btn,div.header .header-icon-btn{-webki
 /* realistic round top buttons: back arrow one side, share opposite, same line */
 #cngProductDetailsModal .cng-side-topbtn{display:flex!important;align-items:center!important;justify-content:center!important;position:sticky!important;top:14px!important;z-index:40!important;width:44px!important;height:44px!important;border-radius:50%!important;background:linear-gradient(180deg,#ffffff,#f6ecec)!important;color:#3d1520!important;box-shadow:0 6px 18px rgba(61,21,32,.30),inset 0 1px 0 #fff,inset 0 -1px 2px rgba(61,21,32,.14)!important;font-size:0!important;padding:0!important;border:1px solid rgba(61,21,32,.10)!important;cursor:pointer!important;-webkit-tap-highlight-color:transparent;transition:transform .16s ease,box-shadow .16s ease!important}
 #cngProductDetailsModal .cng-side-topbtn:active{transform:scale(.90)!important;box-shadow:0 3px 10px rgba(61,21,32,.30),inset 0 2px 5px rgba(61,21,32,.18)!important}
-#cngProductDetailsModal .cng-feature-close.cng-side-back{float:left!important;margin:14px 0 -58px 14px!important}
-#cngProductDetailsModal .cng-side-share{float:right!important;margin:14px 14px -58px 0!important}
-[dir="ltr"] #cngProductDetailsModal .cng-feature-close.cng-side-back{float:right!important;margin:14px 14px -58px 0!important}
-[dir="ltr"] #cngProductDetailsModal .cng-side-share{float:left!important;margin:14px 0 -58px 14px!important}
+#cngProductDetailsModal .cng-feature-close.cng-side-back{float:right!important;margin:14px 14px -58px 0!important}
+#cngProductDetailsModal .cng-side-share{float:left!important;margin:14px 0 -58px 14px!important}
+[dir="ltr"] #cngProductDetailsModal .cng-feature-close.cng-side-back{float:left!important;margin:14px 0 -58px 14px!important}
+[dir="ltr"] #cngProductDetailsModal .cng-side-share{float:right!important;margin:14px 14px -58px 0!important}
 #cngProductDetailsModal .cng-side-topbtn svg{width:23px!important;height:23px!important;flex:none!important;display:block;filter:drop-shadow(0 1px 0 rgba(255,255,255,.8))}
 .cng-side-reviews-head{font-size:16px;font-weight:950;color:#2b141b;margin:18px 0 2px}
 </style>
@@ -9359,16 +9359,17 @@ div.header .nav-icon-btn,div.header .lang-btn,div.header .header-icon-btn{-webki
    var m=modal();if(!m)return;
    var btn=m.querySelector('.cng-feature-close');
    var rtl=document.documentElement.dir!=='ltr';
-   if(btn&&!btn.classList.contains('cng-side-back')){
+   if(btn){
      btn.classList.add('cng-side-back','cng-side-topbtn');
-     btn.setAttribute('aria-label','Back');
+     btn.setAttribute('aria-label',rtl?'رجوع':'Back');
      /* realistic back arrow: shaft + head, points back (right in RTL, left in LTR) */
      btn.innerHTML=rtl
        ?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15"/><path d="M13.5 5.5L20 12l-6.5 6.5"/></svg>'
        :'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H5"/><path d="M10.5 5.5L4 12l6.5 6.5"/></svg>';
    }
    /* share button opposite the back arrow, same line */
-   if(btn&&!m.querySelector('.cng-side-share')){
+   var exSh=m.querySelector('.cng-side-share');if(exSh)exSh.setAttribute('aria-label',rtl?'مشاركة':'Share');
+   if(btn&&!exSh){
      var sh=document.createElement('button');
      sh.type='button';sh.className='cng-side-share cng-side-topbtn';
      sh.setAttribute('aria-label',rtl?'مشاركة':'Share');
@@ -9390,7 +9391,7 @@ div.header .nav-icon-btn,div.header .lang-btn,div.header .header-icon-btn{-webki
    if(rev&&rev.textContent.trim()){
      var h=m.querySelector('.cng-side-reviews-head');
      if(!h){h=document.createElement('div');h.className='cng-side-reviews-head';
-       h.textContent=(document.documentElement.dir==='rtl')?'التعليقات':'Reviews';}
+       }h.textContent=(document.documentElement.dir==='rtl')?'التعليقات':'Reviews';
      var anchor=document.getElementById('cngFlavourBox')||m.querySelector('.cng-detail-qtyrow');
      if(anchor&&anchor.parentNode){anchor.parentNode.insertBefore(h,anchor);anchor.parentNode.insertBefore(rev,anchor);}
    }
