@@ -8343,7 +8343,8 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
       if(!uid||typeof cngCustomerRawDb==='undefined')throw new Error('no-uid');
       function read(path){
         return cngCustomerRawDb.ref(path).once('value')
-          .then(function(snap){return snap?snap.val():null;}).catch(function(){return null;});
+          .then(function(snap){return snap?snap.val():null;})
+          .catch(function(){return {__readError:true};});
       }
       return Promise.all([read('/memberLinks/'+uid),Promise.resolve(null)])
         .then(function(vals){
@@ -8364,6 +8365,16 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
             }catch(e){}
           }
           return autoP.then(function(auto){
+            if(link&&link.__readError)link=null;
+            /* New number = zero: a saved phone with no matching
+               per-phone record must not keep the old number's badge.
+               Only on a successful read (never on offline error). */
+            if(key&&auto===null&&link&&String(link.autoKey||'')!==key){
+              /* Rules keep links undeletable; suppress locally so the
+                 new number shows zero. Saving the old number again
+                 re-links from its per-phone record. */
+              applyMemberLink(null);return;
+            }
             if(auto&&typeof auto==='object'&&auto.linkedUid&&String(auto.linkedUid)!==uid){
               var base=Math.max(0,parseInt(auto.completedBase,10)||0);
               var curBase=link?Math.max(0,parseInt(link.completedBase,10)||0):-1;

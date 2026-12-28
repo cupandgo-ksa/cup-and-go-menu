@@ -2260,6 +2260,8 @@
           .then(function () {
             if (to === 'completed' && OO.releaseDeliverySlot)
               OO.releaseDeliverySlot(live.transport, o, to);
+            if (to === 'completed' && window.__memberAutoSyncNow)
+              window.__memberAutoSyncNow();
             if (ooPopupKey === o.key) ooPopupKey = null;
             msg(to === 'on_the_way'
               ? ooT('On the way — customer sees it live',
@@ -7062,7 +7064,38 @@
     Object.keys(out).forEach(function(k){delete out[k]._last;});
     return out;
   }
-  window.__memberRestoreTest = { normPhone: normPhone, normName: normName, autoKey: autoKey, computeAutoIndex: computeAutoIndex };
+
+  /* Never regress: once a per-phone record exists, a later sync that
+     can no longer see the phone on old orders (24h strip) must not
+     lower completedBase/claimed or drop history. Union by order id. */
+  function mergeExisting(idx, existing){
+    if(!existing||typeof existing!=='object')return idx;
+    Object.keys(existing).forEach(function(k){
+      var e=existing[k];if(!e||typeof e!=='object'||!e.linkedUid)return;
+      var ph=normPhone(e.phone);if(!ph||k!==ph+'_phone')return;
+      var cur=idx[k];
+      if(!cur){idx[k]={linkedUid:e.linkedUid,completedBase:Math.max(0,parseInt(e.completedBase,10)||0),
+        claimedCycles:Math.max(0,parseInt(e.claimedCycles,10)||0),phone:ph,
+        updatedAt:Math.max(0,parseInt(e.updatedAt,10)||0),
+        history:Array.isArray(e.history)?e.history.slice(0,20):[]};return;}
+      if(String(cur.linkedUid)===String(e.linkedUid)){
+        cur.completedBase=Math.max(cur.completedBase,parseInt(e.completedBase,10)||0);
+        cur.claimedCycles=Math.max(cur.claimedCycles,parseInt(e.claimedCycles,10)||0);
+        var seen={},merged=[];
+        (cur.history||[]).concat(Array.isArray(e.history)?e.history:[]).forEach(function(h){
+          if(!h)return;var id=String(h.id!=null?h.id:h.timestamp);
+          if(seen[id])return;seen[id]=1;merged.push(h);});
+        merged.sort(function(a,b){return (parseFloat(b.timestamp)||0)-(parseFloat(a.timestamp)||0);});
+        cur.history=merged.slice(0,20);
+      }else if((parseInt(e.completedBase,10)||0)>cur.completedBase){
+        idx[k]={linkedUid:e.linkedUid,completedBase:parseInt(e.completedBase,10)||0,
+          claimedCycles:Math.max(0,parseInt(e.claimedCycles,10)||0),phone:ph,
+          updatedAt:Date.now(),history:Array.isArray(e.history)?e.history.slice(0,20):[]};
+      }
+    });
+    return idx;
+  }
+  window.__memberRestoreTest = { normPhone: normPhone, normName: normName, autoKey: autoKey, computeAutoIndex: computeAutoIndex, mergeExisting: mergeExisting };
 
   function inject() {
     if (document.getElementById('memberRestoreBox')) return;
@@ -7098,9 +7131,9 @@
       listEl.innerHTML = '<p style="font-weight:800;color:#7a6a6e">' + esc(t('Syncing…', 'جارٍ المزامنة…')) + '</p>';
       ensure().then(function () {
         var tr = transport(); if (!tr) throw new Error('no-transport');
-        return Promise.all([tr._get('customerOrders'),tr._get('customerOrderHistory'),tr._get('memberLinks'),tr._get('memberGiftClaims')])
+        return Promise.all([tr._get('customerOrders'),tr._get('customerOrderHistory'),tr._get('memberLinks'),tr._get('memberGiftClaims'),tr._get('memberAuto')])
         .then(function(r){
-          var idx=computeAutoIndex({orders:r[0],history:r[1],links:r[2],claims:r[3]});
+          var idx=mergeExisting(computeAutoIndex({orders:r[0],history:r[1],links:r[2],claims:r[3]}),r[4]);
           var n=Object.keys(idx).length;
           if(!n)return 0;
           return tr._db('PATCH','memberAuto',idx).then(function(res){if(!res||!res.ok)throw new Error('denied');return n;});
@@ -7117,24 +7150,32 @@
   
   /* Background auto-sync: every login / coming online, no need to open
      Member & Gift. Throttled, silent, never blocks selling. */
-  var _bgSyncAt=0,_bgSyncBusy=false;
+  var _bgSyncAt=0,_bgSyncBusy=false,_bgSyncQueued=false;
   function backgroundSync(force){
-    if(_bgSyncBusy)return;
-    if(document.body&&document.body.classList.contains('role-employee'))return;
+    if(_bgSyncBusy){if(force)_bgSyncQueued=true;return;}
     var now=Date.now();if(!force&&now-_bgSyncAt<60000)return;
     var tr=transport();if(!tr)return;
     _bgSyncBusy=true;_bgSyncAt=now;
     ensure().then(function(){
       var t2=transport();if(!t2)throw new Error('no-transport');
-      return Promise.all([t2._get('customerOrders'),t2._get('customerOrderHistory'),t2._get('memberLinks'),t2._get('memberGiftClaims')])
+      return Promise.all([t2._get('customerOrders'),t2._get('customerOrderHistory'),t2._get('memberLinks'),t2._get('memberGiftClaims'),t2._get('memberAuto')])
       .then(function(r){
-        var idx=computeAutoIndex({orders:r[0],history:r[1],links:r[2],claims:r[3]});
+        var idx=mergeExisting(computeAutoIndex({orders:r[0],history:r[1],links:r[2],claims:r[3]}),r[4]);
         if(!Object.keys(idx).length)return;
         return t2._db('PATCH','memberAuto',idx);
       });
-    }).catch(function(){}).then(function(){_bgSyncBusy=false;});
+    }).catch(function(){
+      /* Completion sync must not be lost to one network blip. */
+      if(force)setTimeout(function(){backgroundSync(true);},8000);
+    }).then(function(){_bgSyncBusy=false;
+      if(_bgSyncQueued){_bgSyncQueued=false;backgroundSync(true);}});
   }
   window.__memberAutoSync=backgroundSync;
+  /* Called the moment an order completes (pickup Collected on
+     computer, Delivered on driver mobile) so the per-phone record
+     is saved at completion, before any phone-strip, even if no
+     Admin ever opens the app afterwards. */
+  window.__memberAutoSyncNow=function(){backgroundSync(true);};
   setTimeout(function(){backgroundSync(true);},3000);
   setTimeout(function(){backgroundSync(true);},15000);
   try{window.addEventListener('online',function(){backgroundSync(true);});}catch(e){}
