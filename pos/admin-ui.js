@@ -7038,6 +7038,17 @@
     orders.forEach(function(o){if(!o.ownerUid)return;var ph=normPhone(o.customerPhone),key=autoKey(o.customerName,ph);if(!key)return;
       var g=groups[key+'|'+o.ownerUid]||(groups[key+'|'+o.ownerUid]={key:key,uid:o.ownerUid,phone:ph,orders:[],completed:0,last:0});
       g.orders.push(o);if(isDone(o))g.completed++;g.last=Math.max(g.last,parseFloat(o.timestamp)||0);});
+
+    /* Fallback seeds: even if Customers list / old order phone was
+       overwritten or stripped, gift claims + prior links carry
+       phone+ownerUid, so phone-only restore still finds them. */
+    Object.keys(claims).forEach(function(c){var cl=claims[c];if(!cl||!cl.ownerUid)return;var ph=normPhone(cl.customerPhone),key=autoKey('',ph);if(!key)return;
+      var g=groups[key+'|'+cl.ownerUid]||(groups[key+'|'+cl.ownerUid]={key:key,uid:cl.ownerUid,phone:ph,orders:[],completed:0,last:0});
+      g.completed=Math.max(g.completed,parseInt(cl.target,10)||0);g.last=Math.max(g.last,parseFloat(cl.claimedAt)||0);});
+    Object.keys(links).forEach(function(u){var li=links[u];if(!li||!li.linkedUid)return;var ph=normPhone(li.phone),key=autoKey('',ph);if(!key)return;
+      var g=groups[key+'|'+li.linkedUid]||(groups[key+'|'+li.linkedUid]={key:key,uid:li.linkedUid,phone:ph,orders:[],completed:0,last:0});
+      g.completed=Math.max(g.completed,parseInt(li.completedBase,10)||0);
+      if(Array.isArray(li.history)&&!g.orders.length)g.orders=li.history.slice();});
     var out={};
     Object.keys(groups).forEach(function(k){var g=groups[k],link=links[g.uid]||{};
       g.total=g.completed+Math.max(0,parseInt(link.completedBase,10)||0);
