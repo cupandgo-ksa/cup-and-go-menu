@@ -293,6 +293,74 @@
     var s = normStatus(o && o.status);
     return s === 'new' || s === 'preparing' || s === 'ready';
   }
+  /* Running-delivery limit (Mohammed 2026-12-28): at most
+     maxRunningDeliveryOrders home-delivery orders running at
+     once (default 2, 0 = no limit, clamp 0-20); pickup never
+     counts and is never paused. Customers claim a slot by
+     transaction on publicSettings/deliveryRunningCount (they
+     cannot read other orders); POS decrements that counter on
+     every terminal transition and the shop computer reconciles
+     it to the true running count, so drift self-heals and
+     delivery can never lock forever. Counter writes here are
+     ETag CAS over the REST transport (_db), floor 0, retry on
+     412, and NEVER throw: selling/delivering never waits or
+     fails because of this counter. */
+  var DELIVERY_COUNTER_PATH = 'publicSettings/deliveryRunningCount';
+  function clampMaxRunningDeliveryOrders(v) {
+    if (v === undefined || v === null || v === '') return 2;
+    var n = Math.floor(Number(v));
+    if (!isFinite(n)) return 2;
+    return Math.min(20, Math.max(0, n));
+  }
+  function isRunningDelivery(o) {
+    return !!o && String(o.fulfillment || 'delivery').toLowerCase() !== 'pickup' &&
+      isOpen(o) && !o.cloudGone && !o.staleFinished;
+  }
+  function runningDeliveryCount(orders) {
+    return (orders || []).filter(isRunningDelivery).length;
+  }
+  /* ETag CAS set of the counter to target(counter), or no write
+     when target returns null (already right / floor). */
+  function deliveryCounterCas(db, target, tries) {
+    if (!db || !db._db) return Promise.resolve(false);
+    tries = tries == null ? 5 : tries;
+    return db._db('GET', DELIVERY_COUNTER_PATH, undefined, { etag: true })
+      .then(function (cur) {
+        var now = Math.max(0, Math.floor(Number(cur && cur.data) || 0));
+        var next = target(now);
+        if (next === null || next === undefined || next === now)
+          return true;
+        return db._db('PUT', DELIVERY_COUNTER_PATH, next,
+          { ifMatch: (cur && cur.etag) || 'null_etag' })
+          .then(function (r) {
+            if (r && r.ok) return true;
+            if (r && r.status === 412 && tries > 0)
+              return deliveryCounterCas(db, target, tries - 1);
+            return false;
+          });
+      }).catch(function () { return false; });
+  }
+  /* Terminal transition of a running DELIVERY order (delivered,
+     rejected, auto-cancel, blocked, cleared) releases its slot.
+     Pickup / non-terminal / already-finished: no-op. Call only
+     AFTER the status write succeeded. */
+  function releaseDeliverySlot(db, o, to) {
+    var dest = normStatus(to);
+    if (!isRunningDelivery(o) ||
+        (dest !== 'completed' && dest !== 'cancelled'))
+      return Promise.resolve(false);
+    return deliveryCounterCas(db, function (now) {
+      return now > 0 ? now - 1 : null;
+    });
+  }
+  /* Absolute reconcile to the true running-delivery count.
+     Caller debounces (computer: after load / order change) so a
+     just-claimed slot whose order write is still travelling is
+     not erased before the order itself lands. */
+  function reconcileDeliveryCounter(db, orders) {
+    var truth = runningDeliveryCount(orders);
+    return deliveryCounterCas(db, function () { return truth; });
+  }
   function shortId(o) {
     var id = String((o && (o.id || o.timestamp)) || '');
     return id.length > 6 ? id.slice(-6) : id;
@@ -845,6 +913,12 @@
     canTransition: canTransition, allowedActions: allowedActions,
     driverVisible: driverVisible, driverPopupOrder: driverPopupOrder,
     isOpen: isOpen, shortId: shortId,
+    clampMaxRunningDeliveryOrders: clampMaxRunningDeliveryOrders,
+    isRunningDelivery: isRunningDelivery,
+    runningDeliveryCount: runningDeliveryCount,
+    releaseDeliverySlot: releaseDeliverySlot,
+    reconcileDeliveryCounter: reconcileDeliveryCounter,
+    DELIVERY_COUNTER_PATH: DELIVERY_COUNTER_PATH,
     isOnTheWay: isOnTheWay, displayStatus: displayStatus,
     normalize: normalize, cashDue: cashDue, buildSale: buildSale,
     dayKey: dayKey, aggregate: aggregate, filterRange: filterRange,

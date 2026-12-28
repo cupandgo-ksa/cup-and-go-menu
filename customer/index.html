@@ -1837,7 +1837,7 @@ const db={ref:cngCustomerRef};
         // Admin notification listener starts after its state variable/function are initialized.
 
         /* Privacy (2026-12-19): read ONLY public children of /publicSettings, never the whole node (blockedCustomers/driverControl must stay hidden). Assembles the same settings object the old whole-node listener gave; first call waits for every child so defaults never flicker. */
-function cngPublicSettingsOn(db,cb,err){var F=['onlineDeliveryOn','onlineDeliveryMessage','onlineDeliveryMessageAr','onlineDeliveryMessageEn','driverName','driverWhatsApp','shopWhatsApp','openingHours','fridayPrayerBreak','deliveryScheduleOn','deliveryHours','deliveryRadiusKm','deliveryExtraKm','offerFreeDelivery','offerFreeThreshold','offerDeliveryCharge','offerDiscount','offerDiscountThreshold','offerDiscountPercent','memberLevels','memberGift','headlineOn','headlineAr','headlineEn','waitTime','location','itemOff','shopName','shopNameAr','shopLogo','ownerPhone','categories','categoryImages','promoBanners','offerPosterImage','currency','openTime','closeTime','introAd','brandImageUrl','headerNameImage','logoTextUrl','shopNameImage','wordmarkUrl'],o={},seen={},n=0;F.forEach(function(k){db.ref('/publicSettings/'+k).on('value',function(s){var v=s.val();if(v===null)delete o[k];else o[k]=v;if(!seen[k]){seen[k]=1;n++;if(n<F.length)return;}cb({val:function(){return Object.assign({},o);}});},function(e){if(!seen[k]){seen[k]=1;n++;if(n>=F.length)cb({val:function(){return Object.assign({},o);}});}});});}
+function cngPublicSettingsOn(db,cb,err){var F=['onlineDeliveryOn','onlineDeliveryMessage','onlineDeliveryMessageAr','onlineDeliveryMessageEn','driverName','driverWhatsApp','shopWhatsApp','openingHours','fridayPrayerBreak','deliveryScheduleOn','deliveryHours','deliveryRadiusKm','deliveryExtraKm','maxRunningDeliveryOrders','deliveryRunningCount','offerFreeDelivery','offerFreeThreshold','offerDeliveryCharge','offerDiscount','offerDiscountThreshold','offerDiscountPercent','memberLevels','memberGift','headlineOn','headlineAr','headlineEn','waitTime','location','itemOff','shopName','shopNameAr','shopLogo','ownerPhone','categories','categoryImages','promoBanners','offerPosterImage','currency','openTime','closeTime','introAd','brandImageUrl','headerNameImage','logoTextUrl','shopNameImage','wordmarkUrl'],o={},seen={},n=0;F.forEach(function(k){db.ref('/publicSettings/'+k).on('value',function(s){var v=s.val();if(v===null)delete o[k];else o[k]=v;if(!seen[k]){seen[k]=1;n++;if(n<F.length)return;}cb({val:function(){return Object.assign({},o);}});},function(e){if(!seen[k]){seen[k]=1;n++;if(n>=F.length)cb({val:function(){return Object.assign({},o);}});}});});}
 cngPublicSettingsOn(db, snap => {
             let s = snap.val();
             window.__latestCustomerSettings = s || {};
@@ -2415,6 +2415,79 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
             try{b.innerHTML=cngIcon('receipt')+' '+dict[isArabic?'ar':'en'].confirm;}catch(e){b.textContent=isArabic?'اطلب الآن':'Order Now';}
             try{if(typeof window.cngApplyDeliveryHours==='function')window.cngApplyDeliveryHours();}catch(e){}
         };
+        /* Delivery order limit (Mohammed 2026-12-28): at most
+           maxRunningDeliveryOrders home-delivery orders running at once
+           (default 2, 0 = no limit, clamp 0-20); pickup never counts and
+           is never paused. Customers cannot read other orders, so the slot
+           is claimed atomically on the public counter
+           publicSettings/deliveryRunningCount: transaction increments only
+           while count < limit, otherwise it aborts and the busy popup
+           shows (no order written, cart kept). Fail-open: a counter error
+           or a claim that cannot settle within 3s lets the order through
+           as before — selling never stops because of this feature. The
+           counter is decremented on terminal transitions (POS/driver, and
+           the customer backup auto-cancel below) and reconciled by the
+           shop computer, so a missed decrement self-heals. */
+        window.cngMaxRunningDeliveryOrders=function(){
+            var n=NaN;try{n=Number((window.__latestCustomerSettings||{}).maxRunningDeliveryOrders);}catch(e){}
+            if(!isFinite(n))return 2;
+            return Math.max(0,Math.min(20,Math.floor(n)));
+        };
+        window.cngClaimDeliverySlot=async function(){
+            var limit=window.cngMaxRunningDeliveryOrders();
+            if(!(limit>0))return {claimed:false,limit:0};
+            try{
+                var res=await Promise.race([
+                    cngCustomerRawDb.ref('/publicSettings/deliveryRunningCount').transaction(function(cur){
+                        var n=Number(cur);if(!isFinite(n)||n<0)n=0;n=Math.floor(n);
+                        if(n>=limit)return; /* abort: delivery busy */
+                        return n+1;
+                    }),
+                    new Promise(function(r){setTimeout(function(){r('__cngClaimTimeout');},3000);})
+                ]);
+                if(res==='__cngClaimTimeout')return {claimed:false,limit:limit,error:true};
+                if(res&&res.committed)return {claimed:true,limit:limit};
+                return {claimed:false,limit:limit,busy:true};
+            }catch(e){return {claimed:false,limit:limit,error:true};}
+        };
+        window.cngReleaseDeliverySlot=function(){
+            try{
+                var p=cngCustomerRawDb.ref('/publicSettings/deliveryRunningCount').transaction(function(cur){
+                    var n=Number(cur);if(!isFinite(n)||n<=0)return; /* abort: already 0 */
+                    return Math.floor(n)-1;
+                });
+                if(p&&p.catch)p.catch(function(){});
+                return p;
+            }catch(e){}
+        };
+        /* Busy popup: approved sample wording, reusing the delivery-off
+           modal (same scooter art / glass maroon button); badge and the
+           sleeping marks are hidden in this mode and restored by
+           cngShowDeliveryOffPopup. Pickup button switches checkout to
+           pickup (cngDelOffChoosePickup), cart kept; OK/close just closes. */
+        window.cngShowDeliveryBusyPopup=function(){
+            var ar=(typeof isArabic!=='undefined')?isArabic:true;
+            function set(id,t){var e=document.getElementById(id);if(e)e.textContent=t;}
+            var badge=document.getElementById('cngDelOffBadge');
+            if(badge){badge.textContent='';badge.style.display='none';}
+            var zzz=document.querySelector('#cngDeliveryOffModal .cng-deloff-zzz');
+            if(zzz)zzz.style.display='none';
+            set('cngDelOffTitle',ar?'المتجر مشغول قليلاً الآن':'The shop is a little busy right now');
+            var box=document.getElementById('cngDelOffLines');
+            if(box){
+                box.innerHTML='';
+                var d=document.createElement('p');
+                d.className='cng-deloff-line';
+                d.style.animationDelay='0.15s';
+                d.textContent=ar?'لدينا طلبات توصيل قيد التنفيذ الآن. بمجرد انتهاء أحد الطلبات الحالية، سيتم قبول طلبكم. شكراً لانتظاركم.':'We have delivery orders in progress now. As soon as one current order finishes, your order will be accepted. Thank you for waiting.';
+                box.appendChild(d);
+            }
+            var pk=document.getElementById('cngDelOffPickup');
+            if(pk){pk.textContent=ar?'الاستلام من المتجر متاح الآن.':'Pickup from the shop is available now.';pk.style.animationDelay='0.45s';}
+            set('cngDelOffPickupBtn',ar?'استلام من المتجر':'Pickup from shop');
+            set('cngDelOffOkBtn',ar?'حسناً':'OK');
+            if(typeof window.openModal==='function')window.openModal('cngDeliveryOffModal');
+        };
         window.placeOrder = async function() {
             if(window.cngCheckoutBusy)return;window.cngCheckoutBusy=true;
             window.cngLastOrderSaved=false;
@@ -2441,6 +2514,7 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
               if(typeof window.cngShowDeliveryOffPopup==='function')window.cngShowDeliveryOffPopup();
               else await appDialog(window.cngOnlineClosedMessage(),{icon:cngIcon('warn')});return;
             }
+            let _cngSlotClaimed=false;
             try {
             let isManual = document.getElementById('manualProfileView').style.display !== 'none'; let name, phone;
             if(isManual) { name = document.getElementById('custName').value.trim(); phone = document.getElementById('custPhone').value.trim(); if(!name || !phone) { await appDialog(isArabic ? "الاسم ورقم الجوال مطلوبان!" : "Name and Phone required!", {icon:cngIcon('warn')}); return; } try{localStorage.setItem('cng_name', name); localStorage.setItem('cng_phone', phone);}catch(e){} const tp=document.getElementById('trackPhone'); if(tp) tp.value = phone; listenForReadyNotification(); listenForCompletedNotification(); } else { name = localStorage.getItem('cng_name') || (isArabic?'ضيف':'Guest'); phone = localStorage.getItem('cng_phone'); }
@@ -2550,6 +2624,13 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
             // still fails the order waits in the local outbox and is retried
             // later — it is never silently lost.
             let saved=false;
+            /* Delivery-limit slot claim (delivery only; pickup untouched):
+               busy = abort, popup, no order written, cart kept. */
+            if(deliveryDetails.fulfillment==='delivery'){
+              const _cngClaim=await window.cngClaimDeliverySlot();
+              if(_cngClaim&&_cngClaim.busy){window.cngShowDeliveryBusyPopup();return;}
+              _cngSlotClaimed=!!(_cngClaim&&_cngClaim.claimed);
+            }
             const _cngOrderCollection=await window.cngRouteOrderToShop(orderData);
             try{await cngCustomerRawDb.ref(_cngOrderCollection+'/'+cngCustomerOrderKey(orderData)).set(orderData);saved=true;}catch(e){saved=false;}
             if(!saved){
@@ -2563,6 +2644,7 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
               delete orderData.memberLevel;delete orderData.completedOrders;
               try{await cngCustomerRawDb.ref(_cngOrderCollection+'/'+cngCustomerOrderKey(orderData)).set(orderData);saved=true;}catch(e3){saved=false;}
             }
+            if(!saved&&_cngSlotClaimed){_cngSlotClaimed=false;window.cngReleaseDeliverySlot();}
             if(!saved){try{cngQueueOrderOutbox(orderData);}catch(_){}}
             window.cngLastOrderSaved=saved;
             let _cngSavedAt=saved?Date.now():0;
@@ -2628,6 +2710,7 @@ if(!menuProducts.length&&!window.cngProductsLoaded){grid.innerHTML=Array.from({l
             if(!saved&&typeof window.cngOpenWhatsAppOrder==='function') window.cngOpenWhatsAppOrder(orderData);
             if(!saved) showToast(isArabic?'تم إرسال طلبك عبر واتساب. تعذّر حفظ نسخة في سجل المتجر الآن، وستُحفظ فور عودة الاتصال.':'Your order was sent via WhatsApp. It could not be saved to the shop record yet — it will be saved as soon as the connection returns.');
             } catch(e){
+              if(_cngSlotClaimed&&!window.cngLastOrderSaved){_cngSlotClaimed=false;window.cngReleaseDeliverySlot();}
               if(!window.cngLastOrderSaved)showToast(isArabic?'تعذّر إرسال الطلب. حاول مرة أخرى.':'Could not send your order. Please try again.');
             } finally {window.cngCheckoutBusy=false;if(!window.cngOrderPopupPending)window.cngResetOrderButton();}
         }
@@ -2878,6 +2961,12 @@ var diff = targetTime - Date.now();
                     cngCustomerRawDb.ref(cngOrderCollectionPath(o)+'/'+key).update({
                         status:'cancelled', cancelledAt:now, statusAt:now,
                         handledBy:'Auto|reject:shop_busy', sentToDriver:false
+                    }).then(function(){
+                        /* Delivery-limit counter: this delivery order left
+                           the running set, so free its slot (pickup never
+                           counted). Floor/abort at 0 in the helper. */
+                        if(String(o.fulfillment||'delivery')!=='pickup'&&typeof window.cngReleaseDeliverySlot==='function')
+                          window.cngReleaseDeliverySlot();
                     }).catch(function(){});
                 });
             }catch(e){}
@@ -4636,6 +4725,9 @@ async function cngShortenUrl(u){
     var ar=(typeof isArabic!=='undefined')?isArabic:true;
     function set(id,t){var e=document.getElementById(id);if(e)e.textContent=t;}
     set('cngDelOffBadge',tr('Delivery paused for a short time','التوصيل متوقف مؤقتاً'));
+    var _bdg=document.getElementById('cngDelOffBadge');if(_bdg)_bdg.style.display='';
+    var _zzz=document.querySelector('#cngDeliveryOffModal .cng-deloff-zzz');if(_zzz)_zzz.style.display='';
+    var _pk0=document.getElementById('cngDelOffPickup');if(_pk0)_pk0.style.animationDelay='';
     set('cngDelOffTitle',tr('Sorry, dear customer 🙏','نعتذر منك عزيزنا العميل 🙏'));
     var lines=ar?[
       'التوصيل غير متاح مؤقتاً في الوقت الحالي.',

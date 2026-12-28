@@ -2247,6 +2247,8 @@
         ooBusy[o.key] = 1; b.disabled = true;
         ooPatch(o, patch, o.status)
           .then(function () {
+            if (to === 'completed' && OO.releaseDeliverySlot)
+              OO.releaseDeliverySlot(live.transport, o, to);
             if (ooPopupKey === o.key) ooPopupKey = null;
             msg(to === 'on_the_way'
               ? ooT('On the way — customer sees it live',
@@ -3320,6 +3322,10 @@
       deliveryHours: { from: dcTime(dh.from, '13:00'),
         to: dcTime(dh.to, '01:00') },
       deliveryExtraKm: Math.min(50, Math.max(0, dcNum(ps.deliveryExtraKm, 0))),
+      maxRunningDeliveryOrders: (OO && OO.clampMaxRunningDeliveryOrders)
+        ? OO.clampMaxRunningDeliveryOrders(ps.maxRunningDeliveryOrders) : 2,
+      deliveryRunningCount: Math.max(0,
+        Math.floor(dcNum(ps.deliveryRunningCount, 0))),
       offerFreeDelivery: ps.offerFreeDelivery !== false,
       offerFreeThreshold: dcNum(ps.offerFreeThreshold, 50),
       offerDeliveryCharge: dcNum(ps.offerDeliveryCharge, 5),
@@ -3649,6 +3655,26 @@
             'نطاق توصيل إضافي خارج المحمدية (كم) — 0 = المحمدية فقط'), 'dcRadius',
           d.deliveryExtraKm, 'number',
           'inputmode="decimal" step="0.5" min="0" max="50"') +
+        field(ooT('Max running delivery orders — 0 = no limit',
+            'الحد الأقصى لطلبات التوصيل الجارية — 0 = بلا حد'), 'dcMaxRunning',
+          d.maxRunningDeliveryOrders, 'number',
+          'inputmode="numeric" step="1" min="0" max="20"') +
+        '<p data-no-i18n style="margin:2px 0 10px;font-weight:900;font-size:13px;' +
+        'border-radius:999px;padding:7px 13px;display:inline-block;' +
+        (d.maxRunningDeliveryOrders > 0 &&
+          d.deliveryRunningCount >= d.maxRunningDeliveryOrders
+          ? 'background:#fdf1f1;color:#8c2b2b'
+          : 'background:#e9f7ee;color:#15803d') + '">' +
+        esc(d.maxRunningDeliveryOrders > 0
+          ? ooT('Delivery ' + d.deliveryRunningCount + '/' +
+              d.maxRunningDeliveryOrders +
+              (d.deliveryRunningCount >= d.maxRunningDeliveryOrders
+                ? ' — new delivery paused' : ' — open'),
+              'التوصيل ' + d.deliveryRunningCount + '/' +
+              d.maxRunningDeliveryOrders +
+              (d.deliveryRunningCount >= d.maxRunningDeliveryOrders
+                ? ' — التوصيل الجديد متوقف مؤقتاً' : ' — مفتوح'))
+          : ooT('Delivery — no limit', 'التوصيل — بلا حد')) + '</p>' +
         dcSaveBtn();
       document.getElementById('dcSave').onclick = function () {
         var btn = this;
@@ -3657,6 +3683,8 @@
         var onlineMsgAr = val('dcOnlineMsgAr').trim().slice(0, 300);
         var onlineMsg = onlineMsgEn || onlineMsgAr;
         var extraKm = Math.min(50, Math.max(0, num('dcRadius') || 0));
+        var maxRunning = (OO && OO.clampMaxRunningDeliveryOrders)
+          ? OO.clampMaxRunningDeliveryOrders(val('dcMaxRunning')) : 2;
         var map = { onlineDeliveryOn: onlineOn,
           onlineDeliveryMessage: onlineMsg,
           onlineDeliveryMessageEn: onlineMsgEn,
@@ -3664,7 +3692,8 @@
           deliveryScheduleOn: dcChecked('dcSchedOn'),
           deliveryHours: { from: dcTime(val('dcDelFrom'), '13:00'),
             to: dcTime(val('dcDelTo'), '01:00') },
-          deliveryExtraKm: extraKm };
+          deliveryExtraKm: extraKm,
+          maxRunningDeliveryOrders: maxRunning };
         function save() {
           return dcWrite(btn, function () {
             return dcPatchRoot(map).then(function () {
@@ -3680,6 +3709,8 @@
               }
               var r = document.getElementById('dcRadius');
               if (r) r.value = extraKm;
+              var mr = document.getElementById('dcMaxRunning');
+              if (mr) mr.value = maxRunning;
             });
           });
         }
