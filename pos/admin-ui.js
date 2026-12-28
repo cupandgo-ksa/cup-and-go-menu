@@ -7042,13 +7042,12 @@
     });
   }
   /* Pure computation, unit-tested outside the page. data:
-     {requests, orders, history, links, giftBy, claims, levels, gift} */
+     {requests, orders, history, links, claims, levels, gift} */
   function computeRows(data) {
     var th = thresholds(data.levels);
     var target = data.gift ? data.gift.target : 10;
     var orders = mergeOrders(data.orders, data.history);
     var links = data.links || {};
-    var giftBy = data.giftBy || {};
     var claims = data.claims || {};
     var reqs = data.requests || {};
     var rows = [];
@@ -7080,7 +7079,12 @@
         var link = links[cand] || {};
         g.base = Math.max(0, parseInt(link.completedBase, 10) || 0);
         g.oldCompleted = g.completed + g.base;
-        g.claimed = Object.keys(giftBy[cand] || {}).length +
+        /* Claimed cycles from claims (staff-readable whole node).
+           memberGiftByCustomer has no staff root .read in Rules 34,
+           so reading it whole denied the entire list load. */
+        g.claimed = Object.keys(claims).filter(function (k) {
+            return claims[k] && claims[k].ownerUid === cand;
+          }).length +
           Math.max(0, parseInt(link.claimedCycles, 10) || 0);
         g.unused = Object.keys(claims).filter(function (k) {
           return k.indexOf(cand + '_') === 0 && claims[k] &&
@@ -7210,14 +7214,13 @@
           tr._get('customerOrders'),
           tr._get('customerOrderHistory'),
           tr._get('memberLinks'),
-          tr._get('memberGiftByCustomer'),
           tr._get('memberGiftClaims'),
           tr._get('publicSettings/memberLevels').catch(function () { return null; }),
           tr._get('publicSettings/memberGift').catch(function () { return null; })
         ]);
       }).then(function (r) {
         var rows = computeRows({ requests: r[0], orders: r[1], history: r[2],
-          links: r[3], giftBy: r[4], claims: r[5], levels: r[6], gift: r[7] });
+          links: r[3], claims: r[4], levels: r[5], gift: r[6] });
         rowsByUid = {};
         rows.forEach(function (row) { rowsByUid[row.uid] = row; });
         listEl.innerHTML = rows.length ? rows.map(rowHtml).join('')
