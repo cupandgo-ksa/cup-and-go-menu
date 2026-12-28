@@ -7103,6 +7103,32 @@
     box.querySelector('#memberRestoreRefresh').onclick = load;
     load();
   }
+  
+  /* Background auto-sync: every login / coming online, no need to open
+     Member & Gift. Throttled, silent, never blocks selling. */
+  var _bgSyncAt=0,_bgSyncBusy=false;
+  function backgroundSync(force){
+    if(_bgSyncBusy)return;
+    if(document.body&&document.body.classList.contains('role-employee'))return;
+    var now=Date.now();if(!force&&now-_bgSyncAt<60000)return;
+    var tr=transport();if(!tr)return;
+    _bgSyncBusy=true;_bgSyncAt=now;
+    ensure().then(function(){
+      var t2=transport();if(!t2)throw new Error('no-transport');
+      return Promise.all([t2._get('customerOrders'),t2._get('customerOrderHistory'),t2._get('memberLinks'),t2._get('memberGiftClaims')])
+      .then(function(r){
+        var idx=computeAutoIndex({orders:r[0],history:r[1],links:r[2],claims:r[3]});
+        if(!Object.keys(idx).length)return;
+        return t2._db('PATCH','memberAuto',idx);
+      });
+    }).catch(function(){}).then(function(){_bgSyncBusy=false;});
+  }
+  window.__memberAutoSync=backgroundSync;
+  setTimeout(function(){backgroundSync(true);},3000);
+  setTimeout(function(){backgroundSync(true);},15000);
+  try{window.addEventListener('online',function(){backgroundSync(true);});}catch(e){}
+  try{document.addEventListener('visibilitychange',function(){if(!document.hidden)backgroundSync(false);});}catch(e){}
+  setInterval(function(){backgroundSync(false);},300000);
   setInterval(inject, 1500);
   inject();
 })();
