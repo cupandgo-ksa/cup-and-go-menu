@@ -3466,7 +3466,7 @@ var diff = targetTime - Date.now();
     const ni=document.getElementById('profileNameInput'),pi=document.getElementById('profilePhoneInput'); if(ni)ni.value=n;if(pi)pi.value=p;renderCustomerAvatar();
   };
   window.toggleProfileEdit=function(show){const a=document.getElementById('profileSavedState'),b=document.getElementById('profileEditState');if(a)a.style.display=show?'none':'grid';if(b)b.style.display=show?'grid':'none';if(show)renderCustomerProfile();};
-  window.saveCustomerProfile=function(){const n=(document.getElementById('profileNameInput')?.value||'').trim(),p=(document.getElementById('profilePhoneInput')?.value||'').trim();if(!n||!p){appDialog(isArabic?'الاسم ورقم الجوال مطلوبان':'Name and mobile number are required',{icon:cngIcon('warn')});return;}localStorage.setItem('cng_name',n);localStorage.setItem('cng_phone',p);const tp=document.getElementById('trackPhone');if(tp)tp.value=p;renderCustomerProfile();toggleProfileEdit(false);listenForReadyNotification();listenForCompletedNotification();showToast(isArabic?'تم حفظ الملف الشخصي':'Profile saved');};
+  window.saveCustomerProfile=function(){const n=(document.getElementById('profileNameInput')?.value||'').trim(),p=(document.getElementById('profilePhoneInput')?.value||'').trim();if(!n||!p){appDialog(isArabic?'الاسم ورقم الجوال مطلوبان':'Name and mobile number are required',{icon:cngIcon('warn')});return;}localStorage.setItem('cng_name',n);localStorage.setItem('cng_phone',p);const tp=document.getElementById('trackPhone');if(tp)tp.value=p;renderCustomerProfile();toggleProfileEdit(false);listenForReadyNotification();listenForCompletedNotification();showToast(isArabic?'تم حفظ الملف الشخصي':'Profile saved');if(window.cngAutoRestoreRefresh)window.cngAutoRestoreRefresh();};
   function polishTranslations(){
     v5Text('navMenu','Menu','القائمة');v5Text('navAbout','Profile','الملف');v5Text('checkoutPrivacyNote','Your mobile details are removed from shop records after the order is completed or cancelled.','يتم حذف رقم الجوال من سجلات المتجر بعد اكتمال الطلب أو إلغائه.');v5Text('cartTotalLabel','TOTAL AMOUNT','المبلغ الإجمالي');
     v5Text('profileEyebrow','CUSTOMER PROFILE','ملف العميل');v5Text('cngSocialTitle','Find us here','تابعنا هنا');v5Text('cngSocialSub','Follow us for offers — and tag us in your order photos!','تابعنا لعروضنا — وشاركنا صور طلبك!');v5Text('profileDetailsTitle','Your details','بياناتك');v5Text('profileDetailsSub','Saved for faster checkout & order tracking','محفوظة للدفع السريع وتتبع الطلب');v5Text('profileEditBtn','Edit','تعديل');v5Text('lblEditProfile','Edit','تعديل');v5Text('profileNameLabel','Name','الاسم');v5Text('profilePhoneLabel','Mobile','الجوال');v5Text('profileCancelBtn','Cancel','إلغاء');v5Text('profileSaveBtn','Save profile','حفظ الملف');v5Text('profileTrackBtn','Tracking','تتبع');v5Text('profileWhatsappBtn','WhatsApp Help','مساعدة واتساب');v5Text('profileHistoryBtn','History','سجل الطلبات');v5Text('profileFavouritesBtn','Favourites','المفضلة');v5Text('lblOrderHistory','Order History','سجل الطلبات');v5Text('profileAboutTitle','About Cup And Go','عن كوب آند جو');v5Text('devBadge','Developed by Mohammed Ashik','تطوير محمد أشيك');v5Text('cngCustomerFooter','© Cup And Go · Saudi Arabia','© كوب أند جو · المملكة العربية السعودية');v5Text('btnReadyOk','Got it!','حسناً!');v5Text('btnReadyHistory','View History','سجل الطلبات');try{if(window.cngSyncIntroLang)window.cngSyncIntroLang();}catch(e){}var _st=document.getElementById('menuIntroStory');if(_st)_st.dir=isArabic?'rtl':'ltr';var _stt=document.getElementById('menuIntroStoryTitle');if(_stt)_stt.textContent=isArabic?'القهوة تبدأ من بذرة صغيرة.':'Coffee starts with a small seed.';var _stl=document.getElementById('menuIntroStoryLine');if(_stl)_stl.textContent=isArabic?'ثم تتحول إلى كوب · نرافقك في كل وقت.':'Then it is made into a cup · Accompanying you all the time.';var _sto=document.getElementById('menuIntroOrigin');if(_sto)_sto.textContent=isArabic?'من كوب أند جو · منذ ٢٠٢٥ · المملكة العربية السعودية':'From Cup And Go · Since 2025 · Saudi Arabia.';var _sdv=document.getElementById('menuIntroDeveloper');if(_sdv)_sdv.textContent=isArabic?'تطوير Mohammed Ashik':'Developed by Mohammed Ashik';try{updateGreeting(new Date().getHours());}catch(e){}
@@ -8267,30 +8267,10 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
     member=document.createElement('section');member.id='cngMemberCard';member.className='cng-member-card cng-member-normal';
     hero.parentNode.insertBefore(member,hero.nextSibling);
   }
-  /* Member restore card: inside account Edit only, not on the
-     front profile. Hidden
-     until the link/request state is known (no flash for linked
-     members) and hidden for good once a link is approved. */
-  var restoreCard=document.getElementById('cngRestoreCard');
-  var editState=document.getElementById('profileEditState');
-  if(editState&&!restoreCard){
-    restoreCard=document.createElement('button');restoreCard.type='button';
-    restoreCard.id='cngRestoreCard';restoreCard.className='cng-restore-card';
-    restoreCard.style.display='none';
-    var _rIco=document.createElement('span');_rIco.className='cng-restore-ico';_rIco.textContent='↺';
-    var _rCopy=document.createElement('span');_rCopy.className='cng-restore-copy';
-    var _rTitle=document.createElement('span');_rTitle.className='cng-restore-title';_rTitle.id='cngRestoreTitle';
-    var _rSub=document.createElement('span');_rSub.className='cng-restore-sub';_rSub.id='cngRestoreSub';
-    _rCopy.appendChild(_rTitle);_rCopy.appendChild(_rSub);
-    var _rChev=document.createElement('span');_rChev.className='cng-restore-chev';_rChev.id='cngRestoreChev';
-    restoreCard.appendChild(_rIco);restoreCard.appendChild(_rCopy);restoreCard.appendChild(_rChev);
-    editState.appendChild(restoreCard);
-    restoreCard.addEventListener('click',function(){window.cngOpenRestorePopup();});
-  }
   var completedCount=null,ownCompletedCount=null,lastOrdersForCount=null;
-  /* Approved restore link (/memberLinks/{uid}) + own request state. */
-  var memberLink=null,restoreRequest=null,memberRestoreLoaded=false;
-  var memberRestorePromise=null,memberRestoreListenerUid='',restorePopLang=null;
+  /* Auto restore link (/memberLinks/{uid}) by exact name+mobile. */
+  var memberLink=null,memberRestoreLoaded=false;
+  var memberRestorePromise=null,memberRestoreListenerUid='';
   function completedBase(){
     return memberLink?Math.max(0,parseInt(memberLink.completedBase,10)||0):0;
   }
@@ -8352,32 +8332,8 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
     else if(/^9665\d{8}$/.test(d))d='0'+d.slice(3);
     return /^05\d{8}$/.test(d)?d:'';
   }
-  function renderRestoreCard(){
-    if(!restoreCard)return;
-    if(!memberOn()||!memberRestoreLoaded||memberLink){restoreCard.style.display='none';return;}
-    var pending=!!(restoreRequest&&String(restoreRequest.status||'')==='pending');
-    var rejected=!!(restoreRequest&&String(restoreRequest.status||'')==='rejected');
-    restoreCard.style.display='';
-    restoreCard.disabled=pending;
-    var title=document.getElementById('cngRestoreTitle');
-    var sub=document.getElementById('cngRestoreSub');
-    var chev=document.getElementById('cngRestoreChev');
-    if(title)title.textContent=pending?(ar()?'تم إرسال الطلب':'Request sent')
-      :(ar()?'استعادة عضويتي':'Restore my membership');
-    if(sub)sub.textContent=pending
-      ?(ar()?'سنراجع طلبك ونستعيد عضويتك.':'We will check your request and restore your membership.')
-      :rejected?(ar()?'اضغط للإرسال مرة أخرى.':'Tap to send your request again.')
-      :(ar()?'غيّرت جوالك؟ استعد طلباتك ومستوى عضويتك.':'Changed your phone? Bring back your orders and member level.');
-    if(chev)chev.textContent=pending?'✓':(ar()?'‹':'›');
-    var pop=document.getElementById('cngRestorePop');
-    if(pop&&pop.classList.contains('show')&&restorePopLang!==null&&restorePopLang!==ar()){
-      var nEl=document.getElementById('cngRestoreName'),pEl=document.getElementById('cngRestorePhone');
-      var nv=nEl?nEl.value:'',pv=pEl?pEl.value:'';
-      window.cngOpenRestorePopup();
-      var n2=document.getElementById('cngRestoreName'),p2=document.getElementById('cngRestorePhone');
-      if(n2)n2.value=nv;if(p2)p2.value=pv;
-    }
-  }
+  function normMemberName(v){return String(v==null?'':v).normalize('NFKD').replace(/[\u0300-\u036f\u064b-\u0652\u0640]/g,'').replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim().replace(/\s+/g,' ');}
+  function memberAutoKey(name,phone){var n=normMemberName(name),ph=normRestorePhone(phone);if(!n||!ph)return'';var h1=5381,h2=52711;for(var i=0;i<n.length;i++){var c=n.charCodeAt(i);h1=((h1<<5)+h1+c)>>>0;h2=((h2<<5)-h2+c)>>>0;}return ph+'_'+h1.toString(16).padStart(8,'0')+h2.toString(16).padStart(8,'0');}
   function ensureMemberRestore(force){
     if(memberRestorePromise)return memberRestorePromise;
     if(memberRestoreLoaded&&!force)return Promise.resolve();
@@ -8389,11 +8345,13 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
         return cngCustomerRawDb.ref(path).once('value')
           .then(function(snap){return snap?snap.val():null;}).catch(function(){return null;});
       }
-      return Promise.all([read('/memberLinks/'+uid),read('/memberRestoreRequests/'+uid)])
+      return Promise.all([read('/memberLinks/'+uid),Promise.resolve(null)])
         .then(function(vals){
           memberRestoreLoaded=true;
-          restoreRequest=(vals[1]&&typeof vals[1]==='object')?vals[1]:null;
-          applyMemberLink(vals[0]);
+          var link=(vals[0]&&typeof vals[0]==='object')?vals[0]:null;
+          var _nm='',_ph='';try{_nm=localStorage.getItem('cng_name')||'';_ph=localStorage.getItem('cng_phone')||'';}catch(e){}
+          var key=memberAutoKey(_nm,_ph);
+          var autoP=key?read('/memberAuto/'+key):Promise.resolve(null);
           /* Live follow-up: approval/rejection while the app stays open. */
           if(memberRestoreListenerUid!==uid){
             memberRestoreListenerUid=uid;
@@ -8403,108 +8361,28 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
                 var v=snap?snap.val():null;
                 if(JSON.stringify(v||null)!==JSON.stringify(memberLink||null))applyMemberLink(v);
               },function(){});
-              cngCustomerRawDb.ref('/memberRestoreRequests/'+uid).on('value',function(snap){
-                try{if(String(cngCustomerUid||'')!==uid)return;}catch(e){return;}
-                var v=snap?snap.val():null;
-                restoreRequest=(v&&typeof v==='object')?v:null;renderRestoreCard();
-              },function(){});
             }catch(e){}
           }
+          return autoP.then(function(auto){
+            if(auto&&typeof auto==='object'&&auto.linkedUid&&String(auto.linkedUid)!==uid){
+              var base=Math.max(0,parseInt(auto.completedBase,10)||0);
+              var curBase=link?Math.max(0,parseInt(link.completedBase,10)||0):-1;
+              if(!link||String(link.autoKey||'')!==key||base>curBase){
+                var nl={linkedUid:String(auto.linkedUid),completedBase:base,claimedCycles:Math.max(0,parseInt(auto.claimedCycles,10)||0),history:Array.isArray(auto.history)?auto.history:[],approvedAt:Date.now(),phone:normRestorePhone(_ph),autoKey:key};
+                return cngCustomerRawDb.ref('/memberLinks/'+uid).set(nl).then(function(){applyMemberLink(nl);}).catch(function(){applyMemberLink(link);});
+              }
+            }
+            applyMemberLink(link);
+          });
         });
     }).catch(function(){
       /* Offline / rules not ready: still show the card so the customer
          can try; sending surfaces its own generic error. */
-      memberRestoreLoaded=true;renderRestoreCard();
+      memberRestoreLoaded=true;
     }).then(function(){memberRestorePromise=null;});
     return memberRestorePromise;
   }
-  window.cngCloseRestorePopup=function(){
-    var pop=document.getElementById('cngRestorePop');
-    if(pop)pop.classList.remove('show');
-    try{document.documentElement.style.overflow='';document.body.style.overflow='';}catch(e){}
-  };
-  window.cngOpenRestorePopup=function(){
-    if(memberLink)return;
-    if(restoreRequest&&String(restoreRequest.status||'')==='pending')return;
-    var pop=document.getElementById('cngRestorePop');
-    if(!pop){
-      pop=document.createElement('div');pop.id='cngRestorePop';pop.className='cng-restore-pop';
-      document.body.appendChild(pop);
-      pop.addEventListener('click',function(e){if(e.target===pop)window.cngCloseRestorePopup();});
-    }
-    pop.innerHTML='';
-    var sheet=document.createElement('div');sheet.className='cng-restore-sheet';
-    sheet.setAttribute('role','dialog');sheet.setAttribute('aria-modal','true');
-    var title=document.createElement('div');title.className='cng-restore-sheet-title';
-    title.textContent=ar()?'استعادة عضويتي':'Restore my membership';
-    var msg=document.createElement('div');msg.className='cng-restore-sheet-msg';
-    msg.textContent=ar()
-      ?'أدخل الاسم ورقم الجوال الذي استخدمته من قبل، وسنراجع طلبك.'
-      :'Enter the name and mobile number you used before, and we will check your request.';
-    var nameLabel=document.createElement('label');nameLabel.className='cng-restore-label';
-    nameLabel.textContent=ar()?'الاسم':'Name';
-    var nameInput=document.createElement('input');nameInput.className='cng-restore-input';
-    nameInput.id='cngRestoreName';nameInput.type='text';nameInput.autocomplete='name';
-    try{nameInput.value=localStorage.getItem('cng_name')||'';}catch(e){}
-    var phoneLabel=document.createElement('label');phoneLabel.className='cng-restore-label';
-    phoneLabel.textContent=ar()?'رقم الجوال':'Mobile number';
-    var phoneInput=document.createElement('input');phoneInput.className='cng-restore-input';
-    phoneInput.id='cngRestorePhone';phoneInput.type='tel';phoneInput.inputMode='tel';
-    phoneInput.autocomplete='tel';phoneInput.placeholder='05xxxxxxxx';
-    try{phoneInput.value=localStorage.getItem('cng_phone')||'';}catch(e){}
-    var sendBtn=document.createElement('button');sendBtn.type='button';
-    sendBtn.className='cng-restore-send';sendBtn.id='cngRestoreSend';
-    sendBtn.textContent=ar()?'إرسال الطلب':'Send request';
-    sendBtn.addEventListener('click',function(){
-      window.cngSendRestoreRequest(nameInput,phoneInput,sendBtn);
-    });
-    var cancelBtn=document.createElement('button');cancelBtn.type='button';
-    cancelBtn.className='cng-restore-cancel';
-    cancelBtn.textContent=ar()?'إلغاء':'Cancel';
-    cancelBtn.addEventListener('click',function(){window.cngCloseRestorePopup();});
-    sheet.appendChild(title);sheet.appendChild(msg);
-    sheet.appendChild(nameLabel);sheet.appendChild(nameInput);
-    sheet.appendChild(phoneLabel);sheet.appendChild(phoneInput);
-    sheet.appendChild(sendBtn);sheet.appendChild(cancelBtn);
-    pop.appendChild(sheet);
-    restorePopLang=ar();
-    pop.classList.add('show');
-    try{document.documentElement.style.overflow='hidden';document.body.style.overflow='hidden';}catch(e){}
-    try{
-      if(!nameInput.value)nameInput.focus();
-      else if(!phoneInput.value)phoneInput.focus();
-    }catch(e){}
-  };
-  window.cngSendRestoreRequest=function(nameInput,phoneInput,sendBtn){
-    var name=String((nameInput&&nameInput.value)||'').trim().slice(0,100);
-    var phone=normRestorePhone(phoneInput&&phoneInput.value);
-    /* Format-only feedback: typing/sending reveals nothing about
-       whether any membership exists for the number. */
-    if(!name||!phone){
-      if(typeof showToast==='function')showToast(ar()
-        ?'يرجى إدخال الاسم ورقم جوال صحيح (05xxxxxxxx)'
-        :'Please enter your name and a valid mobile number (05xxxxxxxx)');
-      return;
-    }
-    if(sendBtn){sendBtn.disabled=true;sendBtn.textContent=ar()?'جارٍ الإرسال…':'Sending…';}
-    var ready=(window.cngEnsureGuestReady?window.cngEnsureGuestReady():Promise.resolve(null));
-    Promise.resolve(ready).then(function(){
-      var uid='';try{uid=String(cngCustomerUid||'');}catch(e){}
-      if(!uid||typeof cngCustomerRawDb==='undefined')throw new Error('no-uid');
-      var now=Date.now();
-      var req={uid:uid,name:name,phone:phone,status:'pending',createdAt:now};
-      return cngCustomerRawDb.ref('/memberRestoreRequests/'+uid).set(req).then(function(){return req;});
-    }).then(function(req){
-      memberRestoreLoaded=true;restoreRequest=req;
-      window.cngCloseRestorePopup();renderRestoreCard();
-      if(typeof showToast==='function')showToast(ar()?'تم إرسال الطلب':'Request sent');
-    }).catch(function(){
-      if(sendBtn){sendBtn.disabled=false;sendBtn.textContent=ar()?'إرسال الطلب':'Send request';}
-      if(typeof showToast==='function')showToast(ar()
-        ?'تعذر إرسال الطلب — تحقق من الإنترنت وحاول مجدداً'
-        :'Could not send your request — check internet and try again');
-    });
-  };
+  window.cngAutoRestoreRefresh=function(){return ensureMemberRestore(true).then(function(){return loadGiftClaims();});};
   function favCount(){try{return (JSON.parse(localStorage.getItem('cng_favourites')||'[]')||[]).length;}catch(e){return 0;}}
   function memberOn(){
     var m=(window.__latestCustomerSettings||{}).memberLevels;
@@ -8607,7 +8485,6 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
     });
   };
   function renderMember(){
-    renderRestoreCard();
     if(!member)return;
     if(!memberOn()){member.style.display='none';if(member.innerHTML)member.innerHTML='';return;}
     member.style.display='';

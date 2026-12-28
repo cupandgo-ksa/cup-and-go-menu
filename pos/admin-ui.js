@@ -6926,14 +6926,10 @@
   inject();
 })();
 
-/* Member restore approve (2026-12-28): Admin Member & Gift only.
-   Pending /memberRestoreRequests/{uid} from customers who changed
-   phone/account. Staff matches the old membership by normalized
-   phone across customerOrders + customerOrderHistory (grouped by
-   ownerUid, requester excluded), then Approve writes
-   /memberLinks/{requesterUid} and marks the request approved.
-   Needs Rules 34 (memberRestoreRequests / memberLinks) published
-   before it can load or save live. Never shown on cashier redeem. */
+/* Auto membership restore (2026-12-28): Admin Member & Gift only.
+   Syncs /memberAuto index grouped by exact normalized name+phone.
+   Customer saving same name+mobile auto-returns badge/gift/history.
+   No request, no approve. Needs Rules 35 published. */
 (function () {
   'use strict';
   function ar() { return document.documentElement.lang === 'ar'; }
@@ -6949,12 +6945,6 @@
     if (L && L.ensureStaffSession) return L.ensureStaffSession().catch(function () { return false; });
     return Promise.resolve(true);
   }
-  function fmtDate(ms) {
-    if (!ms) return '';
-    try { return new Date(ms).toLocaleString(ar() ? 'ar-SA' : 'en-GB',
-      { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }); }
-    catch (e) { return ''; }
-  }
   /* Saudi mobile -> 05xxxxxxxx, else ''. Handles +966 / 966 / 00966,
      bare 5xxxxxxxx, spaces, and Arabic-Indic digits. */
   function normPhone(v) {
@@ -6967,6 +6957,8 @@
     else if (s.length === 9 && s.charAt(0) === '5') s = '0' + s;
     return /^05[0-9]{8}$/.test(s) ? s : '';
   }
+  function normName(v){return String(v==null?'':v).normalize('NFKD').replace(/[\u0300-\u036f\u064b-\u0652\u0640]/g,'').replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim().replace(/\s+/g,' ');}
+  function autoKey(name,phone){var n=normName(name),ph=normPhone(phone);if(!n||!ph)return'';var h1=5381,h2=52711;for(var i=0;i<n.length;i++){var c=n.charCodeAt(i);h1=((h1<<5)+h1+c)>>>0;h2=((h2<<5)-h2+c)>>>0;}return ph+'_'+('0000000'+h1.toString(16)).slice(-8)+('0000000'+h2.toString(16)).slice(-8);}
   var DONE = { delivered: 1, collected: 1, completed: 1, received: 1 };
   function isDone(o) {
     return !!(o && DONE[String(o.status || '').toLowerCase()]);
@@ -7041,81 +7033,25 @@
       var o = byKey[k]; o._key = k; return o;
     });
   }
-  /* Pure computation, unit-tested outside the page. data:
-     {requests, orders, history, links, claims, levels, gift} */
-  function computeRows(data) {
-    var th = thresholds(data.levels);
-    var target = data.gift ? data.gift.target : 10;
-    var orders = mergeOrders(data.orders, data.history);
-    var links = data.links || {};
-    var claims = data.claims || {};
-    var reqs = data.requests || {};
-    var rows = [];
-    Object.keys(reqs).forEach(function (uid) {
-      var r = reqs[uid];
-      if (!r || typeof r !== 'object' || r.status !== 'pending') return;
-      var phone = normPhone(r.phone);
-      /* Requester's own completed count now (+ earlier restore base). */
-      var nowCount = orders.filter(function (o) {
-        return o.ownerUid === uid && isDone(o);
-      }).length;
-      var ownLink = links[uid] || null;
-      if (ownLink) nowCount += Math.max(0, parseInt(ownLink.completedBase, 10) || 0);
-      /* Old candidates: same phone, different account. */
-      var groups = {};
-      if (phone) orders.forEach(function (o) {
-        if (!o.ownerUid || o.ownerUid === uid) return;
-        if (normPhone(o.customerPhone) !== phone) return;
-        var g = groups[o.ownerUid] ||
-          (groups[o.ownerUid] = { uid: o.ownerUid, orders: [], completed: 0, name: '', last: 0 });
-        g.orders.push(o);
-        if (isDone(o)) g.completed++;
-        var ts = parseFloat(o.timestamp) || 0;
-        if (ts >= g.last) { g.last = ts; if (o.customerName) g.name = String(o.customerName); }
-      });
-      var best = null;
-      Object.keys(groups).forEach(function (cand) {
-        var g = groups[cand];
-        var link = links[cand] || {};
-        g.base = Math.max(0, parseInt(link.completedBase, 10) || 0);
-        g.oldCompleted = g.completed + g.base;
-        /* Claimed cycles from claims (staff-readable whole node).
-           memberGiftByCustomer has no staff root .read in Rules 34,
-           so reading it whole denied the entire list load. */
-        g.claimed = Object.keys(claims).filter(function (k) {
-            return claims[k] && claims[k].ownerUid === cand;
-          }).length +
-          Math.max(0, parseInt(link.claimedCycles, 10) || 0);
-        g.unused = Object.keys(claims).filter(function (k) {
-          return k.indexOf(cand + '_') === 0 && claims[k] &&
-            claims[k].status === 'unused';
-        }).map(function (k) { return claims[k].code || ''; })
-          .filter(Boolean);
-        g.giftReady = Math.max(0, giftEarned(g.oldCompleted, th, target) - g.claimed);
-        if (!best || g.oldCompleted > best.oldCompleted ||
-            (g.oldCompleted === best.oldCompleted && g.last > best.last))
-          best = g;
-      });
-      if (best && best.oldCompleted <= 0) best = null;
-      if (best) {
-        best.level = levelName(best.oldCompleted, th);
-        best.history = best.orders.slice()
-          .sort(function (a, b) {
-            return (parseFloat(b.timestamp) || 0) - (parseFloat(a.timestamp) || 0);
-          }).slice(0, 20)
-          .map(function (o) { return sanitizeOrder(o._key, o); });
-      }
-      rows.push({
-        uid: uid, name: String(r.name || ''), phone: phone,
-        phoneEnding: phone ? phone.slice(-4) : '',
-        createdAt: parseFloat(r.createdAt) || 0,
-        nowCount: nowCount, alreadyLinked: !!ownLink, old: best
-      });
+  function computeAutoIndex(data){
+    var orders=mergeOrders(data.orders,data.history),links=data.links||{},claims=data.claims||{},groups={};
+    orders.forEach(function(o){if(!o.ownerUid)return;var ph=normPhone(o.customerPhone),key=autoKey(o.customerName,ph);if(!key)return;
+      var g=groups[key+'|'+o.ownerUid]||(groups[key+'|'+o.ownerUid]={key:key,uid:o.ownerUid,phone:ph,orders:[],completed:0,last:0});
+      g.orders.push(o);if(isDone(o))g.completed++;g.last=Math.max(g.last,parseFloat(o.timestamp)||0);});
+    var out={};
+    Object.keys(groups).forEach(function(k){var g=groups[k],link=links[g.uid]||{};
+      g.total=g.completed+Math.max(0,parseInt(link.completedBase,10)||0);
+      if(g.total<=0)return;
+      g.claimed=Object.keys(claims).filter(function(c){return claims[c]&&claims[c].ownerUid===g.uid;}).length+Math.max(0,parseInt(link.claimedCycles,10)||0);
+      var prev=out[g.key];
+      if(!prev||g.total>prev.completedBase||(g.total===prev.completedBase&&g.last>prev._last)){
+        out[g.key]={linkedUid:g.uid,completedBase:g.total,claimedCycles:g.claimed,phone:g.phone,updatedAt:Date.now(),
+          history:g.orders.slice().sort(function(a,b){return (parseFloat(b.timestamp)||0)-(parseFloat(a.timestamp)||0);}).slice(0,20).map(function(o){return sanitizeOrder(o._key,o);}),_last:g.last};}
     });
-    rows.sort(function (a, b) { return a.createdAt - b.createdAt; });
-    return rows;
+    Object.keys(out).forEach(function(k){delete out[k]._last;});
+    return out;
   }
-  window.__memberRestoreTest = { normPhone: normPhone, computeRows: computeRows };
+  window.__memberRestoreTest = { normPhone: normPhone, normName: normName, autoKey: autoKey, computeAutoIndex: computeAutoIndex };
 
   function inject() {
     if (document.getElementById('memberRestoreBox')) return;
@@ -7135,161 +7071,33 @@
       'border-radius:16px;background:#fffdf7';
     box.innerHTML =
       '<h2 style="margin:0 0 4px;font-size:16px;color:#5d1220">↩ ' +
-        esc(t('Restore Member Requests', 'طلبات استعادة العضوية')) + '</h2>' +
+        esc(t('Auto Membership Restore', 'استعادة العضوية تلقائياً')) + '</h2>' +
       '<p style="margin:0 0 12px;font-size:12.5px;color:#7a6a6e;font-weight:600">' +
-        esc(t('Customer changed phone or account — check the old membership by phone, then approve.',
-              'غيّر العميل هاتفه أو حسابه — تحقق من العضوية القديمة برقم الهاتف ثم وافق.')) + '</p>' +
+        esc(t('Same name + same mobile returns badge, gift and history automatically. This syncs the member list.',
+              'نفس الاسم ونفس رقم الجوال يعيد المستوى والهدية والسجل تلقائياً.')) + '</p>' +
       '<div id="memberRestoreList"></div>' +
       '<button type="button" id="memberRestoreRefresh" style="margin-top:10px;padding:10px 18px;' +
         'border:1.5px solid #8c1730;border-radius:12px;background:#fff;color:#8c1730;' +
         'font-size:13.5px;font-weight:900;font-family:inherit;cursor:pointer">' +
-        esc(t('Refresh', 'تحديث')) + '</button>';
+        esc(t('Sync now', 'مزامنة الآن')) + '</button>';
     host.appendChild(box);
     var listEl = box.querySelector('#memberRestoreList');
-    var rowsByUid = {};
 
-    function ordersWord(n) { return n + ' ' + t('orders', 'طلبات'); }
-    function rowHtml(row) {
-      var old = row.old;
-      var giftLine = '';
-      if (old) {
-        var parts = [];
-        if (old.giftReady > 0)
-          parts.push(old.giftReady + ' ' + t('ready to claim', 'جاهزة للاستلام'));
-        if (old.unused.length)
-          parts.push(old.unused.length + ' ' +
-            t(old.unused.length === 1 ? 'code waiting' : 'codes waiting',
-              'رمز بانتظار الاستلام') +
-            ' (<span dir="ltr">' + esc(old.unused.join(', ')) + '</span>)');
-        giftLine = '<div style="font-size:13.5px;font-weight:800;color:#0a7a55">🎁 ' +
-          esc(t('Gift ready', 'الهدية الجاهزة')) + ': ' +
-          (parts.length ? parts.join(' · ') : esc(t('none', 'لا شيء'))) + '</div>';
-      }
-      return '<div style="padding:12px;margin-bottom:10px;border:1.5px solid #e7d8dc;' +
-        'border-radius:14px;background:#fff">' +
-        '<div style="font-size:15px;font-weight:950;color:#3a1a22">' +
-          esc(row.name || t('Customer', 'عميل')) +
-          (row.phoneEnding
-            ? ' · <span style="color:#7a6a6e;font-size:13px">' +
-              esc(t('Phone ending', 'نهاية رقم الهاتف')) +
-              ' <span dir="ltr">•••' + esc(row.phoneEnding) + '</span></span>' : '') +
-        '</div>' +
-        '<div style="font-size:12.5px;color:#7a6a6e;font-weight:700">' +
-          esc(t('Requested', 'طُلب')) + ': ' + esc(fmtDate(row.createdAt)) +
-          ' · ' + esc(t('Now on new account', 'الآن في الحساب الجديد')) + ': ' +
-          esc(ordersWord(row.nowCount)) + '</div>' +
-        (row.alreadyLinked
-          ? '<div style="font-size:12.5px;color:#a5761a;font-weight:800">' +
-            esc(t('Already restored before — approving again updates it.',
-                  'تمت الاستعادة من قبل — الموافقة مجدداً تحدّثها.')) + '</div>' : '') +
-        (old
-          ? '<div style="margin-top:8px;font-size:14px;font-weight:800;color:#3a1a22">' +
-              esc(t('Old membership', 'العضوية القديمة')) + ': ' +
-              esc(old.name || t('Customer', 'عميل')) + ' · ' + esc(old.level) +
-              ' · ' + esc(ordersWord(old.oldCompleted)) + '</div>' + giftLine
-          : '<div style="margin-top:8px;font-size:14px;font-weight:800;color:#8c2b2b">' +
-              esc(t('No old membership found for this phone.',
-                    'لم يتم العثور على عضوية قديمة لهذا الرقم.')) + '</div>') +
-        '<div style="display:flex;gap:8px;margin-top:12px">' +
-        '<button type="button" data-restore-approve="' + esc(row.uid) + '"' +
-          (old ? '' : ' disabled') +
-          ' style="flex:1;padding:12px;border:0;border-radius:12px;' +
-          (old ? 'background:linear-gradient(145deg,#25d366,#128c4b);cursor:pointer'
-               : 'background:#cbb9be;cursor:not-allowed') +
-          ';color:#fff;font-size:14.5px;font-weight:950;font-family:inherit">' +
-          esc(t('Approve', 'موافقة')) + '</button>' +
-        '<button type="button" data-restore-reject="' + esc(row.uid) + '"' +
-          ' style="flex:1;padding:12px;border:1.5px solid #8c1730;border-radius:12px;' +
-          'background:#fff;color:#8c1730;font-size:14.5px;font-weight:950;' +
-          'font-family:inherit;cursor:pointer">' +
-          esc(t('Reject', 'رفض')) + '</button></div></div>';
-    }
     function load() {
-      listEl.innerHTML = '<p style="font-weight:800;color:#7a6a6e">' +
-        esc(t('Loading…', 'جارٍ التحميل…')) + '</p>';
+      listEl.innerHTML = '<p style="font-weight:800;color:#7a6a6e">' + esc(t('Syncing…', 'جارٍ المزامنة…')) + '</p>';
       ensure().then(function () {
         var tr = transport(); if (!tr) throw new Error('no-transport');
-        return Promise.all([
-          tr._get('memberRestoreRequests'),
-          tr._get('customerOrders'),
-          tr._get('customerOrderHistory'),
-          tr._get('memberLinks'),
-          tr._get('memberGiftClaims'),
-          tr._get('publicSettings/memberLevels').catch(function () { return null; }),
-          tr._get('publicSettings/memberGift').catch(function () { return null; })
-        ]);
-      }).then(function (r) {
-        var rows = computeRows({ requests: r[0], orders: r[1], history: r[2],
-          links: r[3], claims: r[4], levels: r[5], gift: r[6] });
-        rowsByUid = {};
-        rows.forEach(function (row) { rowsByUid[row.uid] = row; });
-        listEl.innerHTML = rows.length ? rows.map(rowHtml).join('')
-          : '<p style="color:#7a6a6e;font-weight:700;font-size:13.5px">' +
-            esc(t('No pending requests.', 'لا توجد طلبات معلّقة.')) + '</p>';
-        bind();
-      }).catch(function () {
-        listEl.innerHTML = '<p style="color:#8c2b2b;font-weight:800;font-size:13.5px">' +
-          esc(t('Could not load — check internet and try again.',
-                'تعذر التحميل — تحقق من الإنترنت وحاول مجدداً.')) + '</p>';
-      });
-    }
-    function saveError() {
-      window.alert(t('Could not save — check internet and try again.',
-                     'تعذر الحفظ — تحقق من الإنترنت وحاول مجدداً.'));
-      load();
-    }
-    function bind() {
-      listEl.querySelectorAll('[data-restore-approve]').forEach(function (b) {
-        b.onclick = function () {
-          var row = rowsByUid[b.getAttribute('data-restore-approve')];
-          if (!row || !row.old) return;
-          if (!window.confirm(t(
-              'Approve restore for ' + (row.name || 'this customer') +
-                '? Old ' + row.old.oldCompleted +
-                ' orders will move to the new account.',
-              'الموافقة على استعادة عضوية ' + (row.name || 'هذا العميل') +
-                '؟ ستنتقل طلباته القديمة (' + row.old.oldCompleted +
-                ') إلى الحساب الجديد.'))) return;
-          b.disabled = true;
-          b.textContent = t('Saving…', 'جارٍ الحفظ…');
-          ensure().then(function () {
-            var tr = transport(); if (!tr) throw new Error('no-transport');
-            return tr._db('PUT', 'memberLinks/' + row.uid, {
-              linkedUid: row.old.uid,
-              completedBase: row.old.oldCompleted,
-              claimedCycles: row.old.claimed,
-              history: row.old.history,
-              approvedAt: Date.now(),
-              phone: row.phone
-            }).then(function (r) {
-              if (!r || !r.ok) throw new Error('denied');
-              return tr._db('PATCH', 'memberRestoreRequests/' + row.uid,
-                { status: 'approved' });
-            });
-          }).then(function (r) {
-            if (!r || !r.ok) throw new Error('denied');
-            load();
-          }).catch(saveError);
-        };
-      });
-      listEl.querySelectorAll('[data-restore-reject]').forEach(function (b) {
-        b.onclick = function () {
-          var row = rowsByUid[b.getAttribute('data-restore-reject')];
-          if (!row) return;
-          if (!window.confirm(t(
-              'Reject restore request from ' + (row.name || 'this customer') + '?',
-              'رفض طلب الاستعادة من ' + (row.name || 'هذا العميل') + '؟'))) return;
-          b.disabled = true;
-          b.textContent = t('Saving…', 'جارٍ الحفظ…');
-          ensure().then(function () {
-            var tr = transport(); if (!tr) throw new Error('no-transport');
-            return tr._db('PATCH', 'memberRestoreRequests/' + row.uid,
-              { status: 'rejected' });
-          }).then(function (r) {
-            if (!r || !r.ok) throw new Error('denied');
-            load();
-          }).catch(saveError);
-        };
+        return Promise.all([tr._get('customerOrders'),tr._get('customerOrderHistory'),tr._get('memberLinks'),tr._get('memberGiftClaims')])
+        .then(function(r){
+          var idx=computeAutoIndex({orders:r[0],history:r[1],links:r[2],claims:r[3]});
+          var n=Object.keys(idx).length;
+          if(!n)return 0;
+          return tr._db('PATCH','memberAuto',idx).then(function(res){if(!res||!res.ok)throw new Error('denied');return n;});
+        });
+      }).then(function(n){
+        listEl.innerHTML='<p style="color:#0a7a55;font-weight:900;font-size:13.5px">✓ '+esc(t('Auto restore ready','الاستعادة التلقائية جاهزة'))+' · '+n+' '+esc(t('members','عضو'))+'</p>';
+      }).catch(function(){
+        listEl.innerHTML='<p style="color:#8c2b2b;font-weight:800;font-size:13.5px">'+esc(t('Could not sync — check internet and try again.','تعذرت المزامنة — تحقق من الإنترنت وحاول مجدداً.'))+'</p>';
       });
     }
     box.querySelector('#memberRestoreRefresh').onclick = load;
