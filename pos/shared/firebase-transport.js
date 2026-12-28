@@ -690,6 +690,16 @@
         vat: order.vat, vatRate: order.vatRate, cashPart: order.cashPart,
         cardPart: order.cardPart, received: order.received, change: order.change,
         cashNote: !!order.cashNote, showBalance: !!order.showBalance, note: order.note || '',
+        /* Manual WhatsApp delivery: all three or none (legacy
+           orders omit them and stay valid under Rules 33). */
+        channel: (order.channel != null || order.deliveryCharge != null ||
+          order.deliveryFree != null) ? 'WhatsApp/Manual' : undefined,
+        deliveryCharge: (order.channel != null ||
+          order.deliveryCharge != null || order.deliveryFree != null)
+          ? Number(order.deliveryCharge || 0) : undefined,
+        deliveryFree: (order.channel != null ||
+          order.deliveryCharge != null || order.deliveryFree != null)
+          ? !!order.deliveryFree : undefined,
         createdOffline: !!order.createdOffline,
         verifierVersion: this._wireVerifierVersion(id.verifierVersion),
         ts: order.ts, date: order.date, status: 'queued',
@@ -1039,7 +1049,17 @@
         date: /^\d{4}-\d{2}-\d{2}$/.test(String(sale.date || ''))
           ? String(sale.date) : undefined,
         mode: sale.mode ? String(sale.mode).slice(0, 20) : undefined,
-        source: String(sale.source || '').slice(0, 40) });
+        source: String(sale.source || '').slice(0, 40),
+        /* Charge split travels to phone history/reprint (online
+           charge too); FREE manual delivery sends charge 0 +
+           deliveryFree true + channel. Legacy sales omit all. */
+        deliveryCharge: sale.deliveryCharge != null
+          ? num(sale.deliveryCharge) : undefined,
+        deliveryFree: sale.deliveryFree != null
+          ? !!sale.deliveryFree : undefined,
+        channel: (sale.channel === 'WhatsApp/Manual' ||
+          sale.source === 'WhatsApp/Manual')
+          ? 'WhatsApp/Manual' : undefined });
       const r = await this._db('PUT', P.receipts + '/' + invoice, wire);
       if (!r.ok) throw new Error('publishReceipt failed ' + r.status);
       return wire;

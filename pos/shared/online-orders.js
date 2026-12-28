@@ -62,12 +62,16 @@
      an accepted order must go through Credit Note instead. */
   var TEST_CLEAR_REASON = { code: 'test_clear',
     en: 'Test order cleared', ar: 'تم مسح طلب تجريبي' };
+  var CUSTOMER_EXTRA_CANCEL_REASON = { code: 'customer_cancelled_extra_time',
+    en: 'Customer cancelled — extra time', ar: 'ألغى العميل — وقت إضافي' };
   var BLOCKED_REASON = { code: 'blocked',
     en: 'This number was blocked from delivery because the previous order was cancelled. Pickup from the shop is still available.',
     ar: 'تم حظر هذا الرقم من التوصيل لأنك ألغيت طلبك في المرة السابقة. يمكنك الطلب للاستلام من المتجر.' };
   function rejectReasonLabel(code, lang) {
     if (code === 'blocked')
       return lang === 'ar' ? BLOCKED_REASON.ar : BLOCKED_REASON.en;
+    if (code === 'customer_cancelled_extra_time')
+      return lang === 'ar' ? CUSTOMER_EXTRA_CANCEL_REASON.ar : CUSTOMER_EXTRA_CANCEL_REASON.en;
     if (code === 'test_clear')
       return lang === 'ar' ? TEST_CLEAR_REASON.ar : TEST_CLEAR_REASON.en;
     var r = REJECT_REASONS.find(function (x) { return x.code === code; });
@@ -646,18 +650,28 @@
      notes (negative totals) net in their own channel. */
   function dayBreakdown(sales) {
     var r = { shop: 0, deliveryItems: 0, deliveryCharge: 0, pickup: 0,
-      deliveryTotal: 0, cash: 0, card: 0, total: 0, invoices: 0,
+      deliveryTotal: 0, cash: 0, card: 0, other: 0, total: 0, invoices: 0,
       shopInvoices: 0, deliveryInvoices: 0 };
     (sales || []).forEach(function (s) {
       if (!s) return;
       var total = round2(s.total || 0);
-      var charge = round2(s.deliveryCharge || 0);
+      /* Credit-note charge nets negative however it was stored. */
+      var charge = s.type === 'credit-note'
+        ? -Math.abs(round2(s.deliveryCharge || 0))
+        : round2(s.deliveryCharge || 0);
       r.invoices++; r.total = round2(r.total + total);
-      if (s.payment === 'Split') {
-        r.cash = round2(r.cash + (s.cashPart || 0));
-        r.card = round2(r.card + (s.cardPart || 0));
+      /* Tender from parts whenever booked (Split, online, new
+         manual WhatsApp delivery). Legacy manual Delivery 0/0 =
+         Other everywhere, never cash (tender unknown). Plain
+         Cash/Card shop sales without parts keep their side. */
+      var cashPart = round2(s.cashPart || 0);
+      var cardPart = round2(s.cardPart || 0);
+      if (cashPart || cardPart) {
+        r.cash = round2(r.cash + cashPart);
+        r.card = round2(r.card + cardPart);
       } else if (s.payment === 'Card') r.card = round2(r.card + total);
-      else r.cash = round2(r.cash + total);
+      else if (s.payment === 'Cash') r.cash = round2(r.cash + total);
+      else r.other = round2(r.other + total);
       if (s.mode === 'delivery' || s.payment === 'Delivery') {
         r.deliveryInvoices++;
         r.deliveryCharge = round2(r.deliveryCharge + charge);
@@ -690,6 +704,7 @@
     if (to === 'cancelled') {
       p.cancelledAt = now;
       var rc = (reasonCode === 'blocked' || reasonCode === 'test_clear' ||
+        reasonCode === 'customer_cancelled_extra_time' ||
         REJECT_REASONS.some(
         function (x) { return x.code === reasonCode; }))
         ? reasonCode : 'other';

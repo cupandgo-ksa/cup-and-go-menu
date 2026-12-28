@@ -81,11 +81,55 @@
     const rand = Math.random().toString(36).slice(2, 10);
     return [deviceId || 'mobile', now || Date.now(), counter, rand].join('-');
   }
+  /* Manual (WhatsApp) delivery, 2026-12-28: payment stays 'Delivery',
+     mode stays 'delivery'; the wire adds channel:'WhatsApp/Manual',
+     deliveryCharge + deliveryFree, and cashPart/cardPart carry the
+     chosen Cash/Card tender for the WHOLE collect total
+     (items + charge). Legacy manual delivery (no channel/charge
+     fields, parts 0/0, total = items) stays valid and unchanged;
+     reports count it as Other, never cash. Charge mirrors the
+     customer app / admin offer settings (publicSettings
+     offerDeliveryCharge / offerFreeThreshold / offerFreeDelivery,
+     defaults 5 / 50 / on): FREE only when freeOn && items >=
+     threshold, otherwise the admin charge (tap-to-edit override is
+     just a different deliveryCharge passed in). */
+  const MANUAL_CHANNEL = 'WhatsApp/Manual';
+  function manualDeliveryQuote(itemsTotal, offer) {
+    offer = offer || {};
+    const items = round2(itemsTotal);
+    const rawCharge = offer.offerDeliveryCharge != null
+      ? offer.offerDeliveryCharge : offer.charge;
+    const rawThreshold = offer.offerFreeThreshold != null
+      ? offer.offerFreeThreshold : offer.freeThreshold;
+    const rawFreeOn = offer.offerFreeDelivery != null
+      ? offer.offerFreeDelivery : offer.freeOn;
+    const charge = rawCharge == null || !isFinite(Number(rawCharge)) ||
+      Number(rawCharge) < 0 ? 5 : round2(rawCharge);
+    const threshold = rawThreshold == null ||
+      !isFinite(Number(rawThreshold)) || Number(rawThreshold) < 0
+      ? 50 : round2(rawThreshold);
+    const freeOn = rawFreeOn == null ? true : !!rawFreeOn;
+    const deliveryFree = freeOn && items >= threshold;
+    const deliveryCharge = deliveryFree ? 0 : charge;
+    return { itemsTotal: items, deliveryCharge, deliveryFree,
+      charge, threshold, freeOn, total: round2(items + deliveryCharge) };
+  }
   function paymentParts(payment, total, cashPart, cardPart) {
     total = round2(total);
     if (payment === 'Cash') return { cashPart: total, cardPart: 0 };
     if (payment === 'Card') return { cashPart: 0, cardPart: total };
-    if (payment === 'Delivery') return { cashPart: 0, cardPart: 0 };
+    if (payment === 'Delivery') {
+      /* No tender named = legacy manual delivery, parts 0/0.
+         A named tender must cover the whole collect total on the
+         chosen side (Cash or Card, never split). */
+      if (cashPart == null && cardPart == null)
+        return { cashPart: 0, cardPart: 0 };
+      const cash = round2(cashPart || 0), card = round2(cardPart || 0);
+      if (cash < 0 || card < 0 || round2(cash + card) !== total ||
+          (cash > 0 && card > 0))
+        throw new Error('Delivery cash/card part must equal total on one side');
+      return { cashPart: cash, cardPart: card };
+    }
     if (payment === 'Split') {
       const hasCash = cashPart != null && cashPart !== '' && Number(cashPart) > 0;
       const hasCard = cardPart != null && cardPart !== '' && Number(cardPart) > 0;
@@ -118,7 +162,49 @@
     const fail = error => ({ ok: false, error });
     if (!(total > 0)) return fail('empty-cart');
     if (action === 'Print') return { ok: true, payment: 'Cash', paid: false, cashPart: 0, cardPart: 0, received: 0, change: 0, cashNote: false, showBalance: false };
-    if (action === 'Delivery') return { ok: true, payment: 'Delivery', paid: true, cashPart: 0, cardPart: 0, received: total, change: 0, cashNote: false, showBalance: false };
+    if (action === 'Delivery') {
+      /* Legacy call (no manual fields): exactly the old result.
+         Manual call: input.total is the ITEMS total; pass
+         deliveryCharge/deliveryFree (or offer settings to quote
+         from) + deliveryPay:'Cash'|'Card' (or explicit
+         cashPart/cardPart for the collect total). */
+      const manual = input.channel != null ||
+        input.deliveryCharge != null || input.deliveryFree != null ||
+        input.deliveryPay != null || input.offer != null ||
+        input.cashPart != null || input.cardPart != null;
+      if (!manual) return { ok: true, payment: 'Delivery', paid: true, cashPart: 0, cardPart: 0, received: total, change: 0, cashNote: false, showBalance: false };
+      const itemsTotal = round2(input.itemsTotal != null
+        ? input.itemsTotal : total);
+      let deliveryCharge, deliveryFree;
+      if (input.deliveryCharge != null || input.deliveryFree != null) {
+        deliveryFree = !!input.deliveryFree;
+        deliveryCharge = deliveryFree ? 0
+          : round2(Math.max(0, Number(input.deliveryCharge) || 0));
+      } else {
+        const q = manualDeliveryQuote(itemsTotal, input.offer);
+        deliveryCharge = q.deliveryCharge;
+        deliveryFree = q.deliveryFree;
+      }
+      const collect = round2(itemsTotal + deliveryCharge);
+      let parts;
+      if (input.deliveryPay === 'Cash' || input.deliveryPay === 'Card')
+        parts = input.deliveryPay === 'Cash'
+          ? { cashPart: collect, cardPart: 0 }
+          : { cashPart: 0, cardPart: collect };
+      else {
+        try { parts = paymentParts('Delivery', collect,
+          input.cashPart, input.cardPart); }
+        catch (e) { return fail('delivery-pay-required'); }
+        if (!parts.cashPart && !parts.cardPart)
+          return fail('delivery-pay-required');
+      }
+      return { ok: true, payment: 'Delivery', paid: true,
+        channel: MANUAL_CHANNEL, deliveryCharge, deliveryFree,
+        itemsTotal, total: collect,
+        cashPart: parts.cashPart, cardPart: parts.cardPart,
+        received: collect, change: 0, cashNote: false,
+        showBalance: false };
+    }
     if (action === 'Split') {
       let parts;
       try { parts = paymentParts('Split', total, input.cashPart, input.cardPart); }
@@ -170,14 +256,43 @@
     if (!items.length) throw new Error('Order has no items');
     const gross = round2(items.reduce((a, i) => a + i.price * i.qty, 0));
     const discount = Math.min(gross, Math.max(0, round2(input.discount || 0)));
-    const total = round2(gross - discount);
-    const vatRate = input.vatRate == null ? 15 : Number(input.vatRate);
-    const vat = round2(total - total / (1 + vatRate / 100));
     const payment = input.payment || 'Cash';
     const paid = input.paid !== false;
+    /* Manual delivery only when the caller names it (channel /
+       charge / free / tender / offer); a plain Delivery order is
+       the legacy shape, byte-for-byte fields as before. */
+    const manual = paid && payment === 'Delivery' &&
+      (input.channel != null || input.deliveryCharge != null ||
+       input.deliveryFree != null || input.deliveryPay != null ||
+       input.offer != null || input.cashPart != null ||
+       input.cardPart != null);
+    let deliveryCharge = 0, deliveryFree = false;
+    if (manual) {
+      if (input.deliveryCharge != null || input.deliveryFree != null) {
+        deliveryFree = !!input.deliveryFree;
+        deliveryCharge = deliveryFree ? 0
+          : round2(Math.max(0, Number(input.deliveryCharge) || 0));
+      } else {
+        const q = manualDeliveryQuote(round2(gross - discount),
+          input.offer);
+        deliveryCharge = q.deliveryCharge;
+        deliveryFree = q.deliveryFree;
+      }
+    }
+    const total = round2(gross - discount + deliveryCharge);
+    const vatRate = input.vatRate == null ? 15 : Number(input.vatRate);
+    const vat = round2(total - total / (1 + vatRate / 100));
     // Split both ways: staff may enter cash part first OR card part first.
-    const parts = paid ? paymentParts(payment, total, input.cashPart, input.cardPart)
-      : { cashPart: 0, cardPart: 0 };
+    let parts;
+    if (!paid) parts = { cashPart: 0, cardPart: 0 };
+    else if (manual &&
+        (input.deliveryPay === 'Cash' || input.deliveryPay === 'Card'))
+      parts = input.deliveryPay === 'Cash'
+        ? { cashPart: total, cardPart: 0 }
+        : { cashPart: 0, cardPart: total };
+    else parts = paymentParts(payment, total, input.cashPart, input.cardPart);
+    if (manual && !parts.cashPart && !parts.cardPart)
+      throw new Error('Manual delivery needs Cash or Card');
     let received = 0, change = 0;
     if (paid && payment === 'Cash') {
       received = round2(input.received == null ? total : input.received);
@@ -192,7 +307,7 @@
     const cashNote = !!(input.cashNote && payment === 'Cash' && paid);
     const showBalance = computeShowBalance({ paid, payment, cashNote, received, total, cashPart: parts.cashPart });
     const now = input.ts || Date.now();
-    return {
+    const order = {
       schema: 1,
       idempotencyKey: input.idempotencyKey || makeIdempotencyKey(input.deviceId, now),
       deviceId: input.deviceId || 'mobile-prototype',
@@ -207,8 +322,19 @@
       date: input.date || new Date(now).toISOString().slice(0, 10),
       status: 'queued', attempts: 0, invoice: null
     };
+    if (manual) {
+      order.channel = MANUAL_CHANNEL;
+      order.deliveryCharge = deliveryCharge;
+      order.deliveryFree = deliveryFree;
+    }
+    return order;
   }
-  function sourceLabel(order) { return order.source === 'window' ? 'Mobile Window' : 'Mobile Outside'; }
+  function sourceLabel(order) {
+    if (order && (order.channel === MANUAL_CHANNEL ||
+        order.source === MANUAL_CHANNEL)) return MANUAL_CHANNEL;
+    return order && order.source === 'window'
+      ? 'Mobile Window' : 'Mobile Outside';
+  }
   /* Exact computer POS receipt (app.html receiptHTML): same structure, wording,
      payment lines, QR and English format. Mobile source stays internal metadata
      only and is never printed. Unpaid slip uses the same template with only the
@@ -367,7 +493,24 @@
       + (custName
       ? '<div style="text-align:center;font-size:11px;letter-spacing:3px;margin-top:2px">CUSTOMER \u0627\u0644\u0639\u0645\u064a\u0644</div>'
         + '<div style="text-align:center;font-size:' + custFs + 'px;font-weight:900;line-height:1.2;overflow-wrap:anywhere">' + esc(custName) + '</div>' : ''));
-    const payLabel = (isDelivery && !isOnline) ? 'DELIVERY' : String(s.payment || 'Cash').toUpperCase();
+    /* New manual (WhatsApp) delivery carries channel/charge/free +
+       a Cash/Card tender; legacy manual delivery has none of these
+       and must render exactly as before (SHOP pill, DELIVERY PAID,
+       no charge line). */
+    const isManualDelivery = !isOnline && s.payment === 'Delivery' &&
+      (s.channel === MANUAL_CHANNEL || s.source === MANUAL_CHANNEL ||
+       s.deliveryCharge != null || s.deliveryFree != null);
+    const manualTender = isManualDelivery && round2(s.cashPart || 0) > 0
+      ? 'CASH' : isManualDelivery && round2(s.cardPart || 0) > 0
+      ? 'CARD' : '';
+    const payLabel = manualTender || ((isDelivery && !isOnline)
+      ? 'DELIVERY' : String(s.payment || 'Cash').toUpperCase());
+    const chargeLineShop = !isManualDelivery ? ''
+      : round2(s.deliveryCharge || 0)
+      ? '<div style="display:flex;justify-content:space-between;font-size:13px;line-height:1.6;padding:1px"><span>Delivery Charge <span dir="rtl">رسوم التوصيل</span></span><span>' + money(s.deliveryCharge) + '</span></div>'
+      : s.deliveryFree
+      ? '<div style="display:flex;justify-content:space-between;font-size:13px;line-height:1.6;padding:1px"><span><b>Delivery Charge FREE</b> <span dir="rtl">رسوم التوصيل مجاناً</span></span><span><b>0.00</b></span></div>'
+      : '';
     const paid = order.paid !== false && s.paid !== false;
     /* Approved rows: typed cash above total, cash note, or split tendered
        above the cash part. Exact cash / card / delivery / unpaid: none.
@@ -422,7 +565,7 @@
         + (s.ticketNo ? meta('Ticket No', '<b>' + esc(s.ticketNo) + '</b>', 'رقم التذكرة') : '')
         + meta('Invoice Date', fmt(d), 'تاريخ الفاتورة')
         + meta('Cashier', esc(s.cashier || ''), 'أمين الصندوق')
-        + '<div style="text-align:center;margin:3px 0 1px"><span style="display:inline-block;border:1.5px solid #000;border-radius:999px;padding:1px 14px;font-size:11px;font-weight:900;letter-spacing:3px;line-height:1.45">SHOP <span dir="rtl" style="letter-spacing:0">محل</span></span></div>'
+        + '<div style="text-align:center;margin:3px 0 1px"><span style="display:inline-block;border:1.5px solid #000;border-radius:999px;padding:1px 14px;font-size:11px;font-weight:900;letter-spacing:3px;line-height:1.45">' + (isManualDelivery ? 'DELIVERY <span dir="rtl" style="letter-spacing:0">توصيل</span>' : 'SHOP <span dir="rtl" style="letter-spacing:0">محل</span>') + '</span></div>'
         + '<table style="width:100%;border-collapse:collapse;table-layout:fixed;margin-top:5px"><colgroup><col style="width:52%"><col style="width:16%"><col style="width:11%"><col style="width:21%"></colgroup><tr>'
         + '<th style="' + box + ';background:#eee;text-align:center;font-size:11px;white-space:nowrap;overflow:hidden;padding:2px 1px">Name<span dir="rtl" style="display:block;font-size:9px;line-height:1.3">اسم</span></th>'
         + '<th style="' + box + ';background:#eee;text-align:center;font-size:11px;white-space:nowrap;overflow:hidden;padding:2px 1px">Price<span dir="rtl" style="display:block;font-size:9px;line-height:1.3">سعر</span></th>'
@@ -430,6 +573,7 @@
         + '<th style="' + box + ';background:#eee;text-align:center;font-size:11px;white-space:nowrap;overflow:hidden;padding:2px 1px">Amount<span dir="rtl" style="display:block;font-size:9px;line-height:1.3">المبلغ</span></th></tr>'
         + shopRows + '</table>'
         + (s.discount ? '<div class="r"><span>Discount الخصم</span><span>-' + money(Math.abs(s.discount)) + '</span></div>' : '')
+        + chargeLineShop
         + '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:4px;padding:1px"><span style="line-height:1.3"><span style="display:block;font-size:12.5px">Total Taxable Amount</span><span dir="rtl" style="display:block;text-align:left;font-size:12px">إجمالي المبلغ الخاضع للضريبة</span></span><span style="font-size:13px;white-space:nowrap">' + money(taxableAmt) + '</span></div>'
         + (taxMode ? '<div style="display:flex;justify-content:space-between;font-size:13px"><span>VAT ' + vatRate + '% <span dir="rtl">ضريبة القيمة المضافة</span></span><span>' + money(dispVat) + '</span></div>' : '')
         + '<div style="background:#eee;border-top:2px solid #000;border-bottom:2px solid #000;border-radius:6px;padding:5px 9px;margin:5px 0">'
@@ -498,7 +642,8 @@
         + '<th style="' + box + ';background:#eee;text-align:center;font-size:11px;white-space:nowrap;overflow:hidden;padding:2px 1px">Amount<span dir="rtl" style="display:block;font-size:9px;line-height:1.3">المبلغ</span></th></tr>'
         + onlineRows + '</table>'
         + (s.discount ? totalRow('Discount', 'الخصم', '-' + money(Math.abs(s.discount))) : '')
-        + (s.deliveryCharge ? totalRow('Delivery Charge', 'رسوم التوصيل', money(s.deliveryCharge)) : '')
+        + (s.deliveryCharge ? totalRow('Delivery Charge', 'رسوم التوصيل', money(s.deliveryCharge))
+          : s.deliveryFree ? totalRow('Delivery Charge FREE', 'رسوم التوصيل مجاناً', '0.00', true) : '')
         + totalRow('Total Taxable Amount', 'إجمالي المبلغ الخاضع للضريبة', money(taxMode ? dispTotal / vatDiv : dispTotal))
         + (taxMode ? totalRow('VAT ' + vatRate + '%', 'ضريبة القيمة المضافة', money(dispVat)) : '')
         + '<div style="background:#eee;border:1.5px solid #000;border-radius:6px;padding:5px 9px;margin:5px 0"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-weight:900"><span style="line-height:1.3"><span style="display:block;font-size:12.5px;white-space:nowrap">Total Amount Due</span><span dir="rtl" style="display:block;text-align:left;font-size:11.5px">إجمالي المبلغ المستحق</span></span><span style="font-size:17px;white-space:nowrap">SAR ' + money(dispTotal) + '</span></div></div>'
@@ -539,7 +684,8 @@
         ? '<table class="ritems" style="width:100%;table-layout:fixed;border-collapse:collapse"><colgroup><col style="width:12%"><col style="width:63%"><col style="width:25%"></colgroup><tr><th style="text-align:left">Qty</th><th style="text-align:left">Items</th><th style="text-align:right;white-space:nowrap;padding-right:2px">Price (SAR)</th></tr>'
         : '<table class="ritems"><tr><th>Name الاسم</th><th>Price السعر</th><th>Qty الكمية</th><th>Amount المبلغ</th></tr>') + rows + '</table>'
       + (s.discount ? '<div class="r"><span>Discount الخصم</span><span>-' + money(Math.abs(s.discount)) + '</span></div>' : '')
-      + (s.deliveryCharge ? '<div class="r"><span>Delivery Charge رسوم التوصيل</span><span>' + money(s.deliveryCharge) + '</span></div>' : '')
+      + (s.deliveryCharge ? '<div class="r"><span>Delivery Charge رسوم التوصيل</span><span>' + money(s.deliveryCharge) + '</span></div>'
+        : s.deliveryFree ? '<div class="r"><span><b>Delivery Charge FREE رسوم التوصيل مجاناً</b></span><span><b>0.00</b></span></div>' : '')
       + (cleanReceipt
         ? '<div class="r"><span>Total Taxable Amount إجمالي المبلغ الخاضع للضريبة</span><span>' + money(taxMode ? dispTotal / vatDiv : dispTotal) + '</span></div>'
           + (taxMode ? '<div class="r"><span>VAT ' + vatRate + '% ضريبة القيمة المضافة</span><span>' + money(dispVat) + '</span></div>' : '')
@@ -706,6 +852,11 @@
           source: sourceLabel(order), sourceCode: order.source, idempotencyKey: order.idempotencyKey,
           deviceId: order.deviceId
         };
+        if (order.channel === MANUAL_CHANNEL) {
+          sale.channel = MANUAL_CHANNEL;
+          sale.deliveryCharge = round2(order.deliveryCharge || 0);
+          sale.deliveryFree = !!order.deliveryFree;
+        }
         order.invoice = sale.invoice;
         this.sales.push(sale);
       }
@@ -761,5 +912,5 @@
       return results;
     }
   }
-  return { round2, money, esc, FLAVORS, SWEET_CHOICES, optionGroupFor, validSelection, splitOptionName, encodeOptionName, paymentParts, resolvePaymentAction, computeShowBalance, createOrder, receiptHTML, SHOP_LOGO, zatcaQR, zatcaQRPayload, vatPeriodReport, sourceLabel, ADMIN_SECTORS, EMPLOYEE_SECTORS, isStockCashier, sectorsForUser, resolvePinLogin, canAccess, adminActionGuard, MockOnlineQueue, ComputerReceiver, MobileOutbox };
+  return { round2, money, esc, FLAVORS, SWEET_CHOICES, optionGroupFor, validSelection, splitOptionName, encodeOptionName, MANUAL_CHANNEL, manualDeliveryQuote, paymentParts, resolvePaymentAction, computeShowBalance, createOrder, receiptHTML, SHOP_LOGO, zatcaQR, zatcaQRPayload, vatPeriodReport, sourceLabel, ADMIN_SECTORS, EMPLOYEE_SECTORS, isStockCashier, sectorsForUser, resolvePinLogin, canAccess, adminActionGuard, MockOnlineQueue, ComputerReceiver, MobileOutbox };
 });

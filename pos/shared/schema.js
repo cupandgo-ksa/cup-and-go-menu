@@ -131,6 +131,10 @@
     'awaiting_computer_confirm', 'confirmed', 'rejected'];
   const PAYMENTS = ['Cash', 'Card', 'Split', 'Delivery'];
   const SOURCES = ['outside', 'window'];
+  /* Manual WhatsApp delivery rides source outside/window plus
+     channel:'WhatsApp/Manual' (never source:'WhatsApp/Manual'
+     on the wire; the master sale copies it to source). */
+  const MANUAL_CHANNEL = 'WhatsApp/Manual';
 
   /* Admin command types mobile Admin may send. The computer applies each
      once (idempotency key) to its master data, then republishes catalog. */
@@ -187,7 +191,34 @@
     gross = round2(gross);
     const discount = round2(o.discount || 0);
     if (discount < 0 || discount > gross) e.push('discount');
-    const total = round2(gross - discount);
+    /* Manual delivery fields: all three travel together or none
+       (legacy order). Charge is inside the VAT-inclusive total:
+       total = gross - discount + deliveryCharge. */
+    const hasChannel = o.channel != null;
+    const hasCharge = o.deliveryCharge != null;
+    const hasFree = o.deliveryFree != null;
+    const manual = hasChannel || hasCharge || hasFree;
+    let charge = 0;
+    if (hasCharge) {
+      if (typeof o.deliveryCharge !== 'number' ||
+          !isFinite(o.deliveryCharge) || o.deliveryCharge < 0 ||
+          o.deliveryCharge > 10000 ||
+          round2(o.deliveryCharge) !== o.deliveryCharge)
+        e.push('deliveryCharge');
+      else charge = o.deliveryCharge;
+    }
+    if (hasFree && typeof o.deliveryFree !== 'boolean')
+      e.push('deliveryFree');
+    if (manual) {
+      if (o.channel !== MANUAL_CHANNEL) e.push('channel');
+      if (!hasCharge || !hasFree) e.push('delivery-fields-incomplete');
+      if (o.payment !== 'Delivery') e.push('deliveryCharge-payment');
+      if (o.mode !== 'delivery') e.push('deliveryCharge-mode');
+      if (o.deliveryFree === true && charge !== 0)
+        e.push('deliveryFree-charge');
+      if (!o.paid) e.push('deliveryCharge-unpaid');
+    }
+    const total = round2(gross - discount + (manual ? charge : 0));
     if (round2(o.gross) !== gross) e.push('gross-mismatch');
     if (round2(o.total) !== total) e.push('total-mismatch');
     const vatRate = o.vatRate == null ? 15 : Number(o.vatRate);
@@ -198,7 +229,17 @@
       if (o.payment === 'Cash' && (cash !== total || card !== 0)) e.push('cash-parts');
       if (o.payment === 'Card' && (card !== total || cash !== 0)) e.push('card-parts');
       if (o.payment === 'Split' && !(cash > 0 && cash < total && round2(cash + card) === total)) e.push('split-parts');
-      if (o.payment === 'Delivery' && (cash !== 0 || card !== 0)) e.push('delivery-parts');
+      if (o.payment === 'Delivery') {
+        /* New manual: whole collect total on the chosen Cash/Card
+           side. Legacy: 0/0 (reports count it Other). Anything
+           else (split, partial, over) is tampered. */
+        const legacyParts = cash === 0 && card === 0;
+        const tenderParts = round2(cash + card) === total &&
+          (cash === 0 || card === 0) && cash >= 0 && card >= 0;
+        if (manual ? !tenderParts : !(legacyParts || tenderParts))
+          e.push('delivery-parts');
+        if (round2(o.received) !== total) e.push('received-mismatch');
+      }
       if (o.payment === 'Cash' && round2(o.received) < total) e.push('received-less-than-total');
       if (o.payment === 'Cash' && round2(o.change) !== round2(round2(o.received) - total)) e.push('change-mismatch');
       if (o.payment === 'Split' && round2(o.received) < cash) e.push('received-less-than-cash-part');
@@ -272,7 +313,7 @@
   }
 
   return { SCHEMA, PATHS, LEGACY_PATHS, pathsFor, MAIN_SHOP_ID,
-    normalizeShopId, currentShopId, nsPath, WIRE_COMMAND_TYPE, INTERNAL_COMMAND_TYPE, ORDER_STATUS, COMMAND_STATUS, PAYMENTS, SOURCES,
+    normalizeShopId, currentShopId, nsPath, WIRE_COMMAND_TYPE, INTERNAL_COMMAND_TYPE, ORDER_STATUS, COMMAND_STATUS, PAYMENTS, SOURCES, MANUAL_CHANNEL,
     COMMAND_TYPES, DESTRUCTIVE, HARDWARE, STAFF_COMMANDS, staffCommandAllowed, round2, validateOrder,
     makeCommand, validateCommand, validateCatalog };
 });

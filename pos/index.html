@@ -88,6 +88,17 @@ select,input{width:100%;border:1.5px solid #e2ccd2;background:#fff;border-radius
 .splitBar .sc{background:linear-gradient(90deg,#1d9a5f,#0d5c37)}.splitBar .sk{background:linear-gradient(90deg,#1c63d8,#0d3d8f)}
 .readyLine{min-height:22px;text-align:center;font-weight:900;font-size:13.5px;color:#0d5c37;margin:8px 0 2px;white-space:nowrap;overflow:hidden}
 .readyLine.err{color:#8f1d14}
+/* Manual delivery page (same full-page pattern as Split Pay):
+   items, auto charge/FREE tap-to-edit, collect total, Cash/Card. */
+.delivRow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 0;font-weight:800;color:#4a2430}
+.delivRow b{font-size:16px;color:#4a0d1b;white-space:nowrap}
+.delivChargeWrap{display:flex;align-items:center;gap:8px}
+.delivChargeWrap input{width:104px;height:46px;text-align:center;font-size:18px;font-weight:900;border-radius:13px;padding:0 8px}
+.delivFree{display:none;background:#e7f6ee;border:1.5px solid #16834f;color:#0d5c37;border-radius:999px;padding:5px 13px;font-weight:900;font-size:14px;white-space:nowrap}
+.delivFree.on{display:inline-block}
+.delivHint{text-align:center;color:#7a6870;font-size:12.5px;font-weight:700;margin:2px 0 4px;line-height:1.45}
+.payBtn.sel{outline:3px solid #c9a227;outline-offset:2px}
+.payBtn.dim{opacity:.5}
 .noteBox{background:#fff8e6;border:1px solid #ecd28a;color:#6b5200;border-radius:14px;padding:11px 12px;font-size:13px;line-height:1.45;margin:12px 0}
 .timeline{margin:18px 0}.step{display:flex;gap:12px;position:relative;padding-bottom:22px}.step:before{content:"";position:absolute;inset-inline-start:16px;top:36px;bottom:0;width:2px;background:#ead6dc}.step:last-child:before{display:none}.step .ic{width:34px;height:34px;border-radius:50%;background:#f3e4e8;color:#9a7b84;display:grid;place-items:center;z-index:1;flex:0 0 auto}.step.done .ic{background:#16834f;color:#fff}.step.active .ic{background:#c9a227;color:#fff;animation:pulse 1s infinite}.step.fail .ic{background:#b42318;color:#fff}@keyframes pulse{50%{transform:scale(1.08)}}.step b{display:block}.step small{color:#7a6870}
 .receiptWrap{background:#fff;border:1px solid #ead6dc;border-radius:18px;padding:14px;overflow:auto;box-shadow:0 8px 22px rgba(58,13,21,.08)}
@@ -490,6 +501,27 @@ body.demo #posIntro .pos-intro-name,body.demo #posIntro .pos-system-name,body.de
  </div>
 </section>
 
+<section class="screen" id="deliveryScreen">
+ <div class="pageHead"><button class="backBtn" id="deliveryBack" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h1 data-i18n="delivery">Delivery</h1></div>
+ <div class="pageCard">
+  <div id="deliveryLines"></div>
+  <div class="delivRow"><span data-i18n="itemsTotal">Items total</span><b id="deliveryItemsTotal">SAR 0.00</b></div>
+  <div class="delivRow"><span data-i18n="deliveryCharge">Delivery charge</span>
+   <span class="delivChargeWrap"><span class="delivFree" id="deliveryFreeBadge" data-i18n="free">FREE</span><input id="deliveryChargeIn" inputmode="decimal" placeholder="0.00" aria-label="Delivery charge"></span>
+  </div>
+  <p class="delivHint" id="deliveryHint"></p>
+  <div class="splitTotal"><small data-i18n="totalCollect">Total to collect</small><b id="deliveryCollect">SAR 0.00</b></div>
+  <div class="payBig" style="margin-top:12px">
+   <button class="payBtn cash" id="deliveryCashBtn"><svg viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.8"/><path d="M6 9.5h.01M18 14.5h.01"/></svg><span class="pl"><b data-i18n="cash">Cash</b></span></button>
+   <button class="payBtn card" id="deliveryCardBtn"><svg viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M2.5 9.5h19M6 15h4"/></svg><span class="pl"><b data-i18n="card">Card</b></span></button>
+  </div>
+  <div class="readyLine" id="deliveryReady"></div>
+  <button class="primary" id="deliveryConfirmBtn" style="min-height:58px;font-size:17px" disabled>
+   <span data-i18n="confirm">CONFIRM</span>
+  </button>
+ </div>
+</section>
+
 <section class="screen" id="sectorScreen">
  <div class="pageHead"><button class="backBtn" id="sectorBack" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h1 id="sectorTitle">Sector</h1></div>
  <div class="pageCard"><p class="muted" id="sectorDesc"></p><div id="sectorBody"></div></div>
@@ -544,8 +576,8 @@ let lang=(function(){try{return localStorage.getItem('cng_pos_lang')==='ar'?'ar'
 let currentUser={name:'Ashiq',role:'employee',sectors:Q.EMPLOYEE_SECTORS.slice()};
 let queue=new Q.MockOnlineQueue(), receiver=new Q.ComputerReceiver({seq:34341}), outbox=new Q.MobileOutbox(), currentOrder=null;
 const T={
- en:{stepSending:'Mobile → online queue',stepReceived:'Saved once in master report',stepPrinted:'Staff can start work',stepSaved:'Auto-print off',mobilePos:'Mobile POS',shopOnline:'Shop computer online',shopWaiting:'Waiting for shop computer',heldAdmin:'Received — printing inside',rejected:'Order rejected',heldHelp:'Received by the shop computer. It will book and print inside automatically — no Admin permission needed.',rejectedHelp:'The shop computer rejected this order. Please check with Admin.',prototype:'Prototype sample',enterPassword:'Enter Password',pairTitle:'Pair This Phone',pairHelp:'First time only. On the shop computer open Admin > Mobile > Generate pairing code, then enter the 8-digit code here.',pairBtn:'Pair Phone',pairWaiting:'Waiting for approval on the shop computer… Tap Approve there.',pairCancel:'Cancel',pairPinNote:'After pairing, log in with the same Admin / employee PIN as the shop computer.',pairBadCode:'Enter the 8-digit code from the shop computer.',pairRejected:'Pairing was rejected on the shop computer. Generate a new code and try again.',pairTimeout:'No approval yet. The code may be wrong or expired — generate a new code on the shop computer and try again.',pairFailed:'Pairing failed. Check internet on both devices, generate a new code, and try again.',pairDone:'Paired. Now enter your PIN.',wrongPin:'Wrong password — try again',logout:'Logout',closeApp:'Close',adminFull:'Admin • Full access',employeeOnly:'Employee • Sale, Stock & Delivery',sectorSample:'Sample sector — live version syncs with the shop computer.',outside:'Outside',window:'Shop window',printStatus:'Print status',retry:'Retry',newOrder:'New order',demoControls:'Prototype test controls',receiptPreview:'Receipt printed inside',tapPayment:'Tap for payment',payment:'Payment',subtotal:'Subtotal',total:'Total',paidState:'Payment state',paid:'Paid',unpaidSlip:'Unpaid order slip',method:'Payment method',cash:'Cash',card:'Card',split:'Split',delivery:'Delivery',clear:'Clear',cashReceived:'Cash received',cashPart:'Cash part',printInside:'Print inside shop',items:'items',all:'All Items',exact:'Exact',closeNote:'Close closes the app in the live version.',change:'Change',cardRest:'Card rest',cashNote:'Collect cash first. The same computer receipt prints inside. The cash drawer will not open.',cardNote:'Take payment on the card machine first. The same computer receipt prints inside.',splitNote:'Collect the cash part and take the card part on the card machine, then print inside.',deliveryNote:'Delivery order will print inside and enter the Delivery report.',unpaidNote:'This prints a work slip inside only. It will not enter the sales report until payment is completed.',sending:'Sending to shop…',received:'Received by shop',printed:'Printed inside',savedNoPrint:'✓ Saved in shop — auto-print off',savedNoPrintHelp:'The sale is saved in the shop computer. Auto-print is off, so nothing printed inside. Tap Reprint inside to print this receipt.',failed:'Print failed — retry',queued:'Waiting for internet',waiting:'Waiting…',noInternet:'No internet — will retry automatically',sendingHelp:'Keep this screen open. The shop computer saves the sale once and prints the receipt.',printedHelp:'Staff inside can start work from the printed receipt.',failedHelp:'The sale is saved once in the shop computer. Retry prints the same invoice; it does not create another sale.',queuedHelp:'The order stays safely in this phone and will send when internet returns.',cardPart:'Card part',print:'Print',payPrint:'Pay',payHint:'Cash / Card payment, then choose Print or No Thanks. Print = unpaid slip only.',splitPay:'Split Pay',cardAmount:'Card amount',cashTendered:'Cash tendered',payPrintInside:'Pay',splitHint:'Enter card amount and cash received — balance comes automatically.',reprint:'Reprint inside',tapToPay:'Tap Cash or Card to pay',exactCash:'Exact cash — tap Cash',cardFull:'Full card — tap Card',cashPlusCard:'Cash {c} + Card {k} — tap Card',cardPlusCash:'Card {k} + Cash {c} — tap Cash',errCashLess:'Cash is less than total — tap Card for the rest',errCashCovers:'Cash covers the total — tap Cash',errCardLess:'Card part is less than total — tap Cash for the rest',errCardCovers:'Card covers the total — tap Card',errSplit:'Cash + Card must equal the total',errTendered:'Cash tendered is less than the cash part',splitReady:'Card {k} + Cash {c}',enterSplit:'Enter card amount, then cash received',chooseFlavor:'Choose 1 flavor',chooseTwo:'Choose any 2',selectedOf:'{n} of {m} selected',addToCart:'Add',paymentSuccessful:'Payment successful',slipReady:'Order slip ready',receiptReady:'Receipt ready',yourReceipt:'Your receipt',noThanks:'No Thanks',noThanksNote:'No Thanks = no print only · sale stays saved',checkingPrint:'Checking print status…',sentToShop:'Sent to shop',savedNoPrintChoice:'Saved — no print',sendingBtn:'Sending…',sentBtn:'✓ Sent',printedBtn:'✓ Printed',failedBtn:'✗ Failed — tap again',noNetBtn:'✗ No internet',dismiss:'Clear',dismissConfirm:'Tap again to clear',clearedBtn:'✓ Cleared',retrying:'Retrying — will send automatically'},
- ar:{stepSending:'الجوال ← قائمة الانتظار',stepReceived:'حُفظ مرة واحدة في التقرير الرئيسي',stepPrinted:'يمكن للموظفين بدء العمل',stepSaved:'الطباعة التلقائية متوقفة',mobilePos:'نقطة بيع متنقلة',shopOnline:'كمبيوتر المحل متصل',shopWaiting:'بانتظار كمبيوتر المحل',heldAdmin:'تم الاستلام — يطبع بالداخل',rejected:'رُفض الطلب',heldHelp:'استلمه كمبيوتر المحل. سيحجز ويطبع بالداخل تلقائياً — بدون إذن المدير.',rejectedHelp:'رفض كمبيوتر المحل هذا الطلب. يرجى مراجعة المدير.',prototype:'نموذج تجريبي',enterPassword:'أدخل كلمة المرور',pairTitle:'اربط هذا الهاتف',pairHelp:'مرة واحدة فقط. في كمبيوتر المحل افتح المدير > الجوال > إنشاء رمز الربط، ثم أدخل الرمز المكوّن من 8 أرقام هنا.',pairBtn:'اربط الهاتف',pairWaiting:'بانتظار الموافقة على كمبيوتر المحل… اضغط موافقة هناك.',pairCancel:'إلغاء',pairPinNote:'بعد الربط، سجّل الدخول بنفس الرقم السري للمدير / الموظف كما في كمبيوتر المحل.',pairBadCode:'أدخل الرمز المكوّن من 8 أرقام من كمبيوتر المحل.',pairRejected:'رُفض الربط على كمبيوتر المحل. أنشئ رمزاً جديداً وحاول مجدداً.',pairTimeout:'لا موافقة بعد. قد يكون الرمز خاطئاً أو منتهياً — أنشئ رمزاً جديداً على كمبيوتر المحل وحاول مجدداً.',pairFailed:'فشل الربط. تحقق من الإنترنت على الجهازين، أنشئ رمزاً جديداً، وحاول مجدداً.',pairDone:'تم الربط. الآن أدخل الرقم السري.',wrongPin:'كلمة مرور خاطئة',logout:'تسجيل الخروج',closeApp:'إغلاق',adminFull:'مدير • صلاحية كاملة',employeeOnly:'موظف • بيع ومخزون وتوصيل',sectorSample:'قسم نموذجي — النسخة الحقيقية تتزامن مع كمبيوتر المحل.',outside:'خارج المحل',window:'نافذة المحل',printStatus:'حالة الطباعة',retry:'إعادة المحاولة',newOrder:'طلب جديد',demoControls:'أدوات اختبار النموذج',receiptPreview:'الإيصال المطبوع بالداخل',tapPayment:'اضغط للدفع',payment:'الدفع',subtotal:'المجموع الفرعي',total:'المجموع',paidState:'حالة الدفع',paid:'مدفوع',unpaidSlip:'طلب غير مدفوع',method:'طريقة الدفع',cash:'نقداً',card:'بطاقة',split:'تقسيم',delivery:'توصيل',clear:'مسح',cashReceived:'النقد المستلم',cashPart:'الجزء النقدي',printInside:'اطبع داخل المحل',items:'أصناف',all:'كل الأصناف',exact:'بالضبط',closeNote:'زر الإغلاق يغلق التطبيق في النسخة الحقيقية.',change:'الباقي',cardRest:'باقي البطاقة',cashNote:'استلم النقد أولاً. سيطبع نفس إيصال الكمبيوتر بالداخل، ولن يفتح درج النقد.',cardNote:'استلم الدفع بجهاز البطاقة أولاً. سيطبع نفس إيصال الكمبيوتر بالداخل.',splitNote:'استلم الجزء النقدي وجزء البطاقة بجهاز البطاقة ثم اطبع بالداخل.',deliveryNote:'سيطبع طلب التوصيل بالداخل ويدخل تقرير التوصيل.',unpaidNote:'هذا يطبع ورقة عمل بالداخل فقط، ولن يدخل تقرير المبيعات حتى يكتمل الدفع.',sending:'جارٍ الإرسال إلى المحل…',received:'استلمه المحل',printed:'طُبع بالداخل',savedNoPrint:'✓ حُفظ في المحل — الطباعة التلقائية متوقفة',savedNoPrintHelp:'حُفظ البيع في كمبيوتر المحل. الطباعة التلقائية متوقفة، فلم يُطبع شيء بالداخل. اضغط إعادة طباعة بالداخل لطباعة هذا الإيصال.',failed:'فشلت الطباعة — حاول مجدداً',queued:'بانتظار الإنترنت',waiting:'جارٍ الانتظار…',noInternet:'لا يوجد إنترنت — ستتم إعادة المحاولة تلقائياً',sendingHelp:'اترك هذه الشاشة مفتوحة. كمبيوتر المحل يحفظ البيع مرة واحدة ويطبع الإيصال.',printedHelp:'يمكن للموظف بالداخل بدء العمل من الإيصال المطبوع.',failedHelp:'البيع محفوظ مرة واحدة في كمبيوتر المحل. إعادة المحاولة تطبع نفس الفاتورة ولا تنشئ بيعاً آخر.',queuedHelp:'يبقى الطلب محفوظاً في هذا الهاتف وسيرسل عند عودة الإنترنت.',cardPart:'جزء البطاقة',print:'طباعة',payPrint:'ادفع',payHint:'ادفع نقداً / بطاقة، ثم اختر طباعة أو لا شكراً. طباعة = طلب غير مدفوع فقط.',splitPay:'دفع مقسم',cardAmount:'مبلغ البطاقة',cashTendered:'النقد المعطى',payPrintInside:'ادفع',splitHint:'أدخل مبلغ البطاقة والنقد المستلم — الباقي يأتي تلقائياً.',reprint:'إعادة طباعة بالداخل',tapToPay:'اضغط نقداً أو بطاقة للدفع',exactCash:'نقد بالضبط — اضغط نقداً',cardFull:'بطاقة كاملة — اضغط بطاقة',cashPlusCard:'نقداً {c} + بطاقة {k} — اضغط بطاقة',cardPlusCash:'بطاقة {k} + نقداً {c} — اضغط نقداً',errCashLess:'النقد أقل من المجموع — اضغط بطاقة للباقي',errCashCovers:'النقد يغطي المجموع — اضغط نقداً',errCardLess:'جزء البطاقة أقل من المجموع — اضغط نقداً للباقي',errCardCovers:'البطاقة تغطي المجموع — اضغط بطاقة',errSplit:'النقد + البطاقة يجب أن يساوي المجموع',errTendered:'النقد المعطى أقل من الجزء النقدي',splitReady:'بطاقة {k} + نقداً {c}',enterSplit:'أدخل مبلغ البطاقة ثم النقد المستلم',chooseFlavor:'اختر نكهة واحدة',chooseTwo:'اختر اثنين',selectedOf:'تم اختيار {n} من {m}',addToCart:'أضف',paymentSuccessful:'تم الدفع بنجاح',slipReady:'ورقة الطلب جاهزة',receiptReady:'الإيصال جاهز',yourReceipt:'الإيصال',noThanks:'لا شكراً',noThanksNote:'لا شكراً = بدون طباعة فقط · البيع محفوظ',checkingPrint:'جارٍ التحقق من الطباعة…',sentToShop:'أُرسل إلى المحل',savedNoPrintChoice:'حُفظ — بدون طباعة',sendingBtn:'جارٍ الإرسال…',sentBtn:'✓ أُرسل',printedBtn:'✓ طُبع',failedBtn:'✗ فشل — اضغط مجدداً',noNetBtn:'✗ لا يوجد إنترنت',dismiss:'مسح',dismissConfirm:'اضغط مجدداً للمسح',clearedBtn:'✓ تم المسح',retrying:'جارٍ إعادة المحاولة — سيُرسل تلقائياً'}
+ en:{stepSending:'Mobile → online queue',stepReceived:'Saved once in master report',stepPrinted:'Staff can start work',stepSaved:'Auto-print off',mobilePos:'Mobile POS',shopOnline:'Shop computer online',shopWaiting:'Waiting for shop computer',heldAdmin:'Received — printing inside',rejected:'Order rejected',heldHelp:'Received by the shop computer. It will book and print inside automatically — no Admin permission needed.',rejectedHelp:'The shop computer rejected this order. Please check with Admin.',prototype:'Prototype sample',enterPassword:'Enter Password',pairTitle:'Pair This Phone',pairHelp:'First time only. On the shop computer open Admin > Mobile > Generate pairing code, then enter the 8-digit code here.',pairBtn:'Pair Phone',pairWaiting:'Waiting for approval on the shop computer… Tap Approve there.',pairCancel:'Cancel',pairPinNote:'After pairing, log in with the same Admin / employee PIN as the shop computer.',pairBadCode:'Enter the 8-digit code from the shop computer.',pairRejected:'Pairing was rejected on the shop computer. Generate a new code and try again.',pairTimeout:'No approval yet. The code may be wrong or expired — generate a new code on the shop computer and try again.',pairFailed:'Pairing failed. Check internet on both devices, generate a new code, and try again.',pairDone:'Paired. Now enter your PIN.',wrongPin:'Wrong password — try again',logout:'Logout',closeApp:'Close',adminFull:'Admin • Full access',employeeOnly:'Employee • Sale, Stock & Delivery',sectorSample:'Sample sector — live version syncs with the shop computer.',outside:'Outside',window:'Shop window',printStatus:'Print status',retry:'Retry',newOrder:'New order',demoControls:'Prototype test controls',receiptPreview:'Receipt printed inside',tapPayment:'Tap for payment',payment:'Payment',subtotal:'Subtotal',total:'Total',paidState:'Payment state',paid:'Paid',unpaidSlip:'Unpaid order slip',method:'Payment method',cash:'Cash',card:'Card',split:'Split',delivery:'Delivery',clear:'Clear',cashReceived:'Cash received',cashPart:'Cash part',printInside:'Print inside shop',items:'items',all:'All Items',exact:'Exact',closeNote:'Close closes the app in the live version.',change:'Change',cardRest:'Card rest',cashNote:'Collect cash first. The same computer receipt prints inside. The cash drawer will not open.',cardNote:'Take payment on the card machine first. The same computer receipt prints inside.',splitNote:'Collect the cash part and take the card part on the card machine, then print inside.',deliveryNote:'Delivery order will print inside and enter the Delivery report.',unpaidNote:'This prints a work slip inside only. It will not enter the sales report until payment is completed.',sending:'Sending to shop…',received:'Received by shop',printed:'Printed inside',savedNoPrint:'✓ Saved in shop — auto-print off',savedNoPrintHelp:'The sale is saved in the shop computer. Auto-print is off, so nothing printed inside. Tap Reprint inside to print this receipt.',failed:'Print failed — retry',queued:'Waiting for internet',waiting:'Waiting…',noInternet:'No internet — will retry automatically',sendingHelp:'Keep this screen open. The shop computer saves the sale once and prints the receipt.',printedHelp:'Staff inside can start work from the printed receipt.',failedHelp:'The sale is saved once in the shop computer. Retry prints the same invoice; it does not create another sale.',queuedHelp:'The order stays safely in this phone and will send when internet returns.',cardPart:'Card part',print:'Print',payPrint:'Pay',payHint:'Cash / Card payment, then choose Print or No Thanks. Print = unpaid slip only.',splitPay:'Split Pay',cardAmount:'Card amount',cashTendered:'Cash tendered',payPrintInside:'Pay',splitHint:'Enter card amount and cash received — balance comes automatically.',reprint:'Reprint inside',tapToPay:'Tap Cash or Card to pay',exactCash:'Exact cash — tap Cash',cardFull:'Full card — tap Card',cashPlusCard:'Cash {c} + Card {k} — tap Card',cardPlusCash:'Card {k} + Cash {c} — tap Cash',errCashLess:'Cash is less than total — tap Card for the rest',errCashCovers:'Cash covers the total — tap Cash',errCardLess:'Card part is less than total — tap Cash for the rest',errCardCovers:'Card covers the total — tap Card',errSplit:'Cash + Card must equal the total',errTendered:'Cash tendered is less than the cash part',splitReady:'Card {k} + Cash {c}',enterSplit:'Enter card amount, then cash received',chooseFlavor:'Choose 1 flavor',chooseTwo:'Choose any 2',selectedOf:'{n} of {m} selected',addToCart:'Add',paymentSuccessful:'Payment successful',slipReady:'Order slip ready',receiptReady:'Receipt ready',yourReceipt:'Your receipt',noThanks:'No Thanks',noThanksNote:'No Thanks = no print only · sale stays saved',checkingPrint:'Checking print status…',sentToShop:'Sent to shop',savedNoPrintChoice:'Saved — no print',sendingBtn:'Sending…',sentBtn:'✓ Sent',printedBtn:'✓ Printed',failedBtn:'✗ Failed — tap again',noNetBtn:'✗ No internet',dismiss:'Clear',dismissConfirm:'Tap again to clear',clearedBtn:'✓ Cleared',retrying:'Retrying — will send automatically',itemsTotal:'Items total',deliveryCharge:'Delivery charge',free:'FREE',totalCollect:'Total to collect',confirm:'CONFIRM',tapChargeEdit:'Tap the charge to edit',freeOnItems:'Free delivery on items {n} SAR or more',itemsFreeNote:'Items {n} SAR or more — delivery FREE',chooseCashCard:'Choose Cash or Card',errDeliveryCharge:'Check the delivery charge'},
+ ar:{stepSending:'الجوال ← قائمة الانتظار',stepReceived:'حُفظ مرة واحدة في التقرير الرئيسي',stepPrinted:'يمكن للموظفين بدء العمل',stepSaved:'الطباعة التلقائية متوقفة',mobilePos:'نقطة بيع متنقلة',shopOnline:'كمبيوتر المحل متصل',shopWaiting:'بانتظار كمبيوتر المحل',heldAdmin:'تم الاستلام — يطبع بالداخل',rejected:'رُفض الطلب',heldHelp:'استلمه كمبيوتر المحل. سيحجز ويطبع بالداخل تلقائياً — بدون إذن المدير.',rejectedHelp:'رفض كمبيوتر المحل هذا الطلب. يرجى مراجعة المدير.',prototype:'نموذج تجريبي',enterPassword:'أدخل كلمة المرور',pairTitle:'اربط هذا الهاتف',pairHelp:'مرة واحدة فقط. في كمبيوتر المحل افتح المدير > الجوال > إنشاء رمز الربط، ثم أدخل الرمز المكوّن من 8 أرقام هنا.',pairBtn:'اربط الهاتف',pairWaiting:'بانتظار الموافقة على كمبيوتر المحل… اضغط موافقة هناك.',pairCancel:'إلغاء',pairPinNote:'بعد الربط، سجّل الدخول بنفس الرقم السري للمدير / الموظف كما في كمبيوتر المحل.',pairBadCode:'أدخل الرمز المكوّن من 8 أرقام من كمبيوتر المحل.',pairRejected:'رُفض الربط على كمبيوتر المحل. أنشئ رمزاً جديداً وحاول مجدداً.',pairTimeout:'لا موافقة بعد. قد يكون الرمز خاطئاً أو منتهياً — أنشئ رمزاً جديداً على كمبيوتر المحل وحاول مجدداً.',pairFailed:'فشل الربط. تحقق من الإنترنت على الجهازين، أنشئ رمزاً جديداً، وحاول مجدداً.',pairDone:'تم الربط. الآن أدخل الرقم السري.',wrongPin:'كلمة مرور خاطئة',logout:'تسجيل الخروج',closeApp:'إغلاق',adminFull:'مدير • صلاحية كاملة',employeeOnly:'موظف • بيع ومخزون وتوصيل',sectorSample:'قسم نموذجي — النسخة الحقيقية تتزامن مع كمبيوتر المحل.',outside:'خارج المحل',window:'نافذة المحل',printStatus:'حالة الطباعة',retry:'إعادة المحاولة',newOrder:'طلب جديد',demoControls:'أدوات اختبار النموذج',receiptPreview:'الإيصال المطبوع بالداخل',tapPayment:'اضغط للدفع',payment:'الدفع',subtotal:'المجموع الفرعي',total:'المجموع',paidState:'حالة الدفع',paid:'مدفوع',unpaidSlip:'طلب غير مدفوع',method:'طريقة الدفع',cash:'نقداً',card:'بطاقة',split:'تقسيم',delivery:'توصيل',clear:'مسح',cashReceived:'النقد المستلم',cashPart:'الجزء النقدي',printInside:'اطبع داخل المحل',items:'أصناف',all:'كل الأصناف',exact:'بالضبط',closeNote:'زر الإغلاق يغلق التطبيق في النسخة الحقيقية.',change:'الباقي',cardRest:'باقي البطاقة',cashNote:'استلم النقد أولاً. سيطبع نفس إيصال الكمبيوتر بالداخل، ولن يفتح درج النقد.',cardNote:'استلم الدفع بجهاز البطاقة أولاً. سيطبع نفس إيصال الكمبيوتر بالداخل.',splitNote:'استلم الجزء النقدي وجزء البطاقة بجهاز البطاقة ثم اطبع بالداخل.',deliveryNote:'سيطبع طلب التوصيل بالداخل ويدخل تقرير التوصيل.',unpaidNote:'هذا يطبع ورقة عمل بالداخل فقط، ولن يدخل تقرير المبيعات حتى يكتمل الدفع.',sending:'جارٍ الإرسال إلى المحل…',received:'استلمه المحل',printed:'طُبع بالداخل',savedNoPrint:'✓ حُفظ في المحل — الطباعة التلقائية متوقفة',savedNoPrintHelp:'حُفظ البيع في كمبيوتر المحل. الطباعة التلقائية متوقفة، فلم يُطبع شيء بالداخل. اضغط إعادة طباعة بالداخل لطباعة هذا الإيصال.',failed:'فشلت الطباعة — حاول مجدداً',queued:'بانتظار الإنترنت',waiting:'جارٍ الانتظار…',noInternet:'لا يوجد إنترنت — ستتم إعادة المحاولة تلقائياً',sendingHelp:'اترك هذه الشاشة مفتوحة. كمبيوتر المحل يحفظ البيع مرة واحدة ويطبع الإيصال.',printedHelp:'يمكن للموظف بالداخل بدء العمل من الإيصال المطبوع.',failedHelp:'البيع محفوظ مرة واحدة في كمبيوتر المحل. إعادة المحاولة تطبع نفس الفاتورة ولا تنشئ بيعاً آخر.',queuedHelp:'يبقى الطلب محفوظاً في هذا الهاتف وسيرسل عند عودة الإنترنت.',cardPart:'جزء البطاقة',print:'طباعة',payPrint:'ادفع',payHint:'ادفع نقداً / بطاقة، ثم اختر طباعة أو لا شكراً. طباعة = طلب غير مدفوع فقط.',splitPay:'دفع مقسم',cardAmount:'مبلغ البطاقة',cashTendered:'النقد المعطى',payPrintInside:'ادفع',splitHint:'أدخل مبلغ البطاقة والنقد المستلم — الباقي يأتي تلقائياً.',reprint:'إعادة طباعة بالداخل',tapToPay:'اضغط نقداً أو بطاقة للدفع',exactCash:'نقد بالضبط — اضغط نقداً',cardFull:'بطاقة كاملة — اضغط بطاقة',cashPlusCard:'نقداً {c} + بطاقة {k} — اضغط بطاقة',cardPlusCash:'بطاقة {k} + نقداً {c} — اضغط نقداً',errCashLess:'النقد أقل من المجموع — اضغط بطاقة للباقي',errCashCovers:'النقد يغطي المجموع — اضغط نقداً',errCardLess:'جزء البطاقة أقل من المجموع — اضغط نقداً للباقي',errCardCovers:'البطاقة تغطي المجموع — اضغط بطاقة',errSplit:'النقد + البطاقة يجب أن يساوي المجموع',errTendered:'النقد المعطى أقل من الجزء النقدي',splitReady:'بطاقة {k} + نقداً {c}',enterSplit:'أدخل مبلغ البطاقة ثم النقد المستلم',chooseFlavor:'اختر نكهة واحدة',chooseTwo:'اختر اثنين',selectedOf:'تم اختيار {n} من {m}',addToCart:'أضف',paymentSuccessful:'تم الدفع بنجاح',slipReady:'ورقة الطلب جاهزة',receiptReady:'الإيصال جاهز',yourReceipt:'الإيصال',noThanks:'لا شكراً',noThanksNote:'لا شكراً = بدون طباعة فقط · البيع محفوظ',checkingPrint:'جارٍ التحقق من الطباعة…',sentToShop:'أُرسل إلى المحل',savedNoPrintChoice:'حُفظ — بدون طباعة',sendingBtn:'جارٍ الإرسال…',sentBtn:'✓ أُرسل',printedBtn:'✓ طُبع',failedBtn:'✗ فشل — اضغط مجدداً',noNetBtn:'✗ لا يوجد إنترنت',dismiss:'مسح',dismissConfirm:'اضغط مجدداً للمسح',clearedBtn:'✓ تم المسح',retrying:'جارٍ إعادة المحاولة — سيُرسل تلقائياً',itemsTotal:'مجموع الأصناف',deliveryCharge:'رسوم التوصيل',free:'مجاناً',totalCollect:'المجموع للتحصيل',confirm:'تأكيد',tapChargeEdit:'اضغط على الرسوم للتعديل',freeOnItems:'توصيل مجاني للأصناف {n} ريال أو أكثر',itemsFreeNote:'الأصناف {n} ريال أو أكثر — التوصيل مجاناً',chooseCashCard:'اختر نقداً أو بطاقة',errDeliveryCharge:'تحقق من رسوم التوصيل'}
 };
 const catAr={'All Items':'كل الأصناف',Coffee:'قهوة',Sweet:'حلويات','Coffee Box':'بوكس قهوة','Cold Drinks':'مشروبات باردة','Sweet Box':'بوكس حلويات','Special Offer':'عرض خاص'};
 function t(k){return T[lang][k]||k}
@@ -566,6 +598,7 @@ function applyLang(){
  if(window.CNG_LIVE&&CNG_LIVE.refreshHeaderLang)CNG_LIVE.refreshHeaderLang();if(window.CNG_LIVE&&CNG_LIVE.refreshHeaderStatus)CNG_LIVE.refreshHeaderStatus();
  if(window.CNG_ADMIN&&CNG_ADMIN.refreshLang)CNG_ADMIN.refreshLang();
  if(typeof renderQueued==='function')renderQueued();
+ if(typeof renderDelivery==='function'&&$('deliveryScreen'))renderDelivery();
  const rp=$('rcPopTitle');if(rp)rp.textContent=currentOrder&&currentOrder.paid===false?t('slipReady'):t('paymentSuccessful');
  if(currentOrder&&typeof updateReceiptAnimStatus==='function')updateReceiptAnimStatus(currentOrder.status);
  if(optProduct&&$('optBack').classList.contains('on')){$('optSub').textContent=t(optGroup.need===1?'chooseFlavor':'chooseTwo');renderOptions()}
@@ -804,6 +837,7 @@ function renderCart(){
  const optSub=i=>i.options&&i.options.length?`<span class="optSub">↳ ${i.options.join(' + ')}</span>`:'';
  $('cartLines').innerHTML=items.length?items.map(i=>`<div class="line"><img src="${i.img}" loading="lazy" decoding="async"><div class="grow"><b>${i.name}</b>${optSub(i)}</div><span class="amt">${(i.price*i.qty).toFixed(2)}</span><div class="stepper"><button data-dec="${i.key}">−</button><b>${i.qty}</b><button data-inc="${i.key}">+</button></div></div>`).join(''):`<p class="muted">${t('items')}: 0</p>`;
  $('splitLines').innerHTML=items.map(i=>`<div class="line"><img src="${i.img}"><div class="grow"><b>${i.name}</b>${optSub(i)}</div><span class="amt">${(i.price*i.qty).toFixed(2)}</span></div>`).join('');
+ $('deliveryLines').innerHTML=$('splitLines').innerHTML;
  syncAutoFields();updatePreview();syncSplit();updateSplit();
 }
 $('cartLines').onclick=e=>{
@@ -972,6 +1006,16 @@ let receiptTimers=[],printSentFor=null,receiptSubmitting=false;
 function rcLater(fn,ms){receiptTimers.push(setTimeout(fn,ms))}
 function rcClearTimers(){receiptTimers.forEach(clearTimeout);receiptTimers=[]}
 function escHtml(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+/* Collect total shown on the paper/popup: order total (items +
+   delivery charge). The max() only guards an order whose total
+   somehow excludes a present charge — never double-counts. */
+function orderDisplayTotal(o){
+ if(!o)return 0;
+ const chg=Number(o.deliveryCharge)||0;
+ const items=(o.items||[]).reduce((a,i)=>a+(Number(i.price)||0)*(Number(i.qty)||0),0);
+ const expect=chg?Q.round2(items-(Number(o.discount)||0)+chg):0;
+ return Math.max(Q.round2(Number(o.total)||0),expect);
+}
 function buildReceiptPaper(){
  const o=currentOrder;if(!o)return;
  const inv=o.invoice?(' · Invoice #'+o.invoice):'';
@@ -979,25 +1023,35 @@ function buildReceiptPaper(){
   {day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit',hour12:true});
  let rows=(o.items||[]).map(i=>'<div class="row"><span>'+escHtml(i.name)+' <small>×'+i.qty+
   '</small></span><span>'+(i.price*i.qty).toFixed(2)+'</span></div>').join('');
+ /* Manual/online delivery charge row; legacy delivery orders
+    (no deliveryCharge/deliveryFree fields) render as before. */
+ if(o.deliveryFree||o.deliveryCharge!=null){
+  const chg=Number(o.deliveryCharge)||0;
+  rows+='<div class="row"><span>Delivery Charge</span><span>'+
+   (chg>0?chg.toFixed(2):'FREE')+'</span></div>';
+ }
  let pay='';
  if(o.paid===false)pay='<div class="row"><span>NOT PAID</span><span>WORK SLIP</span></div>';
  else{
   pay='<div class="row"><span>'+escHtml(String(o.payment||'Cash').toUpperCase())+'</span><span>PAID</span></div>';
-  if(o.cashPart&&o.cardPart)pay='<div class="row"><span>CASH</span><span>'+o.cashPart.toFixed(2)+
-   '</span></div><div class="row"><span>CARD</span><span>'+o.cardPart.toFixed(2)+'</span></div>';
+  if(o.cashPart&&o.cardPart)pay='<div class="row"><span>CASH</span><span>'+Number(o.cashPart).toFixed(2)+
+   '</span></div><div class="row"><span>CARD</span><span>'+Number(o.cardPart).toFixed(2)+'</span></div>';
+  else if(o.payment==='Delivery'&&(o.cashPart||o.cardPart))
+   pay+='<div class="row"><span>'+(o.cashPart?'CASH':'CARD')+'</span><span>'+
+    Number(o.cashPart||o.cardPart).toFixed(2)+'</span></div>';
   if(o.received&&o.change>0)pay+='<div class="row"><span>Cash</span><span>'+o.received.toFixed(2)+
    '</span></div><div class="row"><span>Change</span><span>'+o.change.toFixed(2)+'</span></div>';
  }
  $('rcPaper').innerHTML='<div class="shop">CUP AND GO</div><div class="sub">Al Muhammadiyah, Hafar Al-Batin'+
   inv+'<br>'+escHtml(when)+'</div><hr>'+rows+'<hr><div class="row grand"><span>TOTAL</span><span>'+
-  o.total.toFixed(2)+' SAR</span></div>'+pay+'<div class="thanks">THANK YOU</div>'+
+  orderDisplayTotal(o).toFixed(2)+' SAR</span></div>'+pay+'<div class="thanks">THANK YOU</div>'+
   '<div class="rcStamp" id="rcStamp">'+(o.paid===false?'NOT PAID':'PAID')+'</div>';
 }
 function showReceiptAnimation(){
  rcClearTimers();printSentFor=null;rcPaperSig='';
  buildReceiptPaper();
  $('rcPopTitle').textContent=currentOrder&&currentOrder.paid===false?t('slipReady'):t('paymentSuccessful');
- $('rcPopTotal').textContent=currentOrder?currentOrder.total.toFixed(2)+' SAR':'';
+ $('rcPopTotal').textContent=currentOrder?orderDisplayTotal(currentOrder).toFixed(2)+' SAR':'';
  $('rcBody').classList.remove('on');
  $('rcStatus').classList.remove('on');$('rcNewBtn').style.display='none';$('rcWaitNoBtn').style.display='none';
  const st=$('rcStamp');if(st)st.classList.remove('on');
@@ -1042,7 +1096,9 @@ function buildReceiptPaperKeepStamp(){
     arrives). Rebuilding on every status poll restarted the paper
     animation — that was the not-smooth jump. */
  const o=currentOrder;if(!o)return;
- const sig=[o.idempotencyKey,o.invoice||'',o.total,o.paid].join('|');
+ const sig=[o.idempotencyKey,o.invoice||'',o.total,o.paid,
+  o.deliveryCharge==null?'':o.deliveryCharge,o.deliveryFree?1:0,
+  o.cashPart||0,o.cardPart||0].join('|');
  if(sig===rcPaperSig&&$('rcPaper').innerHTML){
   if(o.status==='printed_inside'){const st=$('rcStamp');
    if(st)st.classList.add('on');}
@@ -1077,6 +1133,7 @@ function sendPrintInside(){
 }
 function clearSaleToNewOrder(){
  rcClearTimers();receiptSubmitting=false;$('rcPopBack').classList.remove('on');
+ if(typeof resetDeliveryState==='function')resetDeliveryState();
  cart={};currentOrder=null;cashNote=false;entryMode='cash';splitEntry='cash';cardManual=false;cashManual=false;cardManual=false;cashManual=false;
  ['received','cardPartIn','splitCash','splitCard'].forEach(id=>$(id).value='');hideSplitCard();
  renderProducts();renderCart();show('saleScreen');$('cartBar').style.display='flex';
@@ -1120,24 +1177,40 @@ function submitOrder(res){
   payment:res.payment,paid:res.paid,cashNote:res.cashNote,
   items:cartItems(),received:res.received,cashPart:res.cashPart,cardPart:res.cardPart
  };
+ /* Manual delivery (WhatsApp/Manual): charge/FREE + channel ride
+    to createOrder/submit; parts already carry the collect total
+    on the chosen Cash/Card side. Other payments unchanged. */
+ if(res.payment==='Delivery'&&res.deliveryCharge!=null){
+  input.deliveryCharge=res.deliveryCharge;
+  input.deliveryFree=!!res.deliveryFree;
+  input.channel=res.channel||'WhatsApp/Manual';
+  if(res.deliveryPay)input.deliveryPay=res.deliveryPay;
+ }
  try{
   if(window.CNG_LIVE&&CNG_LIVE.submitOrder)currentOrder=CNG_LIVE.submitOrder(input);
   else{currentOrder=Q.createOrder(Object.assign({deviceId:'mobile-prototype'},input));outbox.enqueue(currentOrder)}
- }catch(err){updatePreview('split-invalid');return}
+ }catch(err){
+  if($('deliveryScreen').classList.contains('on'))renderDelivery('charge');
+  else updatePreview('split-invalid');
+  return false;
+ }
  if(!currentOrder.printChoice)currentOrder.printChoice='pending';
  showReceiptPreview();showReceiptAnimation();
  if(window.CNG_LIVE&&CNG_LIVE.submitOrder){renderStatus('sending');CNG_LIVE.flushCurrent(currentOrder)}
+ return true;
 }
 function finalize(action){
  if(receiptSubmitting)return;
+ if(action==='Delivery'){openDelivery();return}
  const res=Q.resolvePaymentAction({action,total:cartTotal(),cashEntered:amt('received'),
   cardEntered:amt('cardPartIn'),entry:entryMode,cashNote});
  if(!res.ok){updatePreview(res.error);return}
- receiptSubmitting=true;toastM(action==='Print'?(lang==='ar'?'جارٍ الطباعة…':'Printing…'):(lang==='ar'?'جارٍ الإرسال…':'Sending…'));submitOrder(res);
+ receiptSubmitting=true;toastM(action==='Print'?(lang==='ar'?'جارٍ الطباعة…':'Printing…'):(lang==='ar'?'جارٍ الإرسال…':'Sending…'));
+ if(!submitOrder(res))receiptSubmitting=false;
 }
 $('cashBtn').onclick=()=>finalize('Cash');
 $('cardBtn').onclick=()=>finalize('Card');
-$('deliveryBtn').onclick=()=>finalize('Delivery');
+$('deliveryBtn').onclick=()=>openDelivery();
 $('printBtn').onclick=()=>finalize('Print');
 // Split full page: synced cash/card fields + optional cash tendered/change.
 function syncSplit(){
@@ -1178,7 +1251,118 @@ $('splitPayBtn').onclick=()=>{
   cashPart:k>0?Q.round2(total-k):undefined,cardPart:k||undefined,
   cashTendered:c||undefined});
  if(!res.ok){updateSplit(res.error);return}
- if(receiptSubmitting)return;receiptSubmitting=true;toastM(lang==='ar'?'جارٍ الإرسال…':'Sending…');submitOrder(res);
+ if(receiptSubmitting)return;receiptSubmitting=true;toastM(lang==='ar'?'جارٍ الإرسال…':'Sending…');
+ if(!submitOrder(res))receiptSubmitting=false;
+};
+/* Manual delivery full page (WhatsApp/Manual, same pattern as
+   Split Pay — never a popup): items, auto charge from the Admin
+   offer setting (items < threshold) or FREE (free-delivery on and
+   items >= threshold), tap-to-edit override, collect total,
+   Cash/Card choice, CONFIRM. Print/No Thanks after CONFIRM is
+   the unchanged receipt flow. */
+let deliv={settings:{charge:5,freeThreshold:50,freeDelivery:true},
+ charge:5,edited:false,pay:null,openSeq:0};
+function offerSettingsLocal(){
+ const d={charge:5,freeThreshold:50,freeDelivery:true};
+ let s=null;
+ try{s=(window.CNG_LIVE&&CNG_LIVE.offerSettings)?CNG_LIVE.offerSettings():null}catch(e){}
+ if(!s||typeof s!=='object')return d;
+ const num=(v,f,max)=>{const n=Number(v);return isFinite(n)&&n>=0&&n<=max?Q.round2(n):f};
+ return{charge:num(s.charge,d.charge,10000),
+  freeThreshold:num(s.freeThreshold,d.freeThreshold,100000),
+  freeDelivery:s.freeDelivery!==false};
+}
+function delivFreeCond(){
+ return !!deliv.settings.freeDelivery&&
+  Q.round2(cartTotal())>=deliv.settings.freeThreshold;
+}
+function delivAutoCharge(){return delivFreeCond()?0:deliv.settings.charge}
+function delivChargeValue(){
+ const raw=String($('deliveryChargeIn').value).trim();
+ if(raw==='')return null;
+ const n=Number(raw);
+ return isFinite(n)&&n>=0&&n<=10000?Q.round2(n):null;
+}
+function delivNum(n){return Number.isInteger(n)?String(n):Q.round2(n).toFixed(2)}
+function renderDelivery(errCode){
+ if(!$('deliveryScreen'))return;
+ const items=Q.round2(cartTotal());
+ const charge=delivChargeValue();
+ $('deliveryItemsTotal').textContent=fmt(items);
+ if(!deliv.edited&&document.activeElement!==$('deliveryChargeIn'))
+  $('deliveryChargeIn').value=deliv.charge.toFixed(2);
+ $('deliveryFreeBadge').classList.toggle('on',charge===0);
+ const thr=delivNum(deliv.settings.freeThreshold);
+ $('deliveryHint').textContent=
+  delivFreeCond()&&charge===0?fill('itemsFreeNote',{n:thr})
+  :deliv.settings.freeDelivery
+   ?fill('freeOnItems',{n:thr})+' · '+t('tapChargeEdit')
+   :t('tapChargeEdit');
+ $('deliveryCollect').textContent=fmt(items+(charge||0));
+ $('deliveryCashBtn').classList.toggle('sel',deliv.pay==='Cash');
+ $('deliveryCashBtn').classList.toggle('dim',!!deliv.pay&&deliv.pay!=='Cash');
+ $('deliveryCardBtn').classList.toggle('sel',deliv.pay==='Card');
+ $('deliveryCardBtn').classList.toggle('dim',!!deliv.pay&&deliv.pay!=='Card');
+ const line=$('deliveryReady');line.className='readyLine';line.style.color='';
+ if(errCode){line.classList.add('err');line.textContent=t('errDeliveryCharge')}
+ else if(!deliv.pay){line.style.color='#7a6870';line.textContent=t('chooseCashCard')}
+ else line.textContent='';
+ $('deliveryConfirmBtn').disabled=
+  !deliv.pay||charge===null||!(items>0)||receiptSubmitting;
+}
+function openDelivery(){
+ if(receiptSubmitting)return;
+ if(!(cartTotal()>0)){updatePreview('split-invalid');return}
+ deliv.settings=offerSettingsLocal();
+ deliv.edited=false;deliv.pay=null;
+ deliv.charge=delivAutoCharge();
+ const seq=++deliv.openSeq;
+ renderCart();
+ $('deliveryChargeIn').value=deliv.charge.toFixed(2);
+ renderDelivery();
+ show('deliveryScreen');$('cartBar').style.display='none';
+ /* Fresh Admin setting in the background — the page is already
+    open on last-known/default and selling never waits on it.
+    Applies only while this page is still open untouched. */
+ if(window.CNG_LIVE&&CNG_LIVE.refreshOfferSettings){
+  CNG_LIVE.refreshOfferSettings().then(s=>{
+   if(seq!==deliv.openSeq||deliv.edited||receiptSubmitting)return;
+   if(!$('deliveryScreen').classList.contains('on'))return;
+   deliv.settings=offerSettingsLocal();
+   deliv.charge=delivAutoCharge();
+   $('deliveryChargeIn').value=deliv.charge.toFixed(2);
+   renderDelivery();
+  }).catch(()=>{});
+ }
+}
+function resetDeliveryState(){
+ deliv.edited=false;deliv.pay=null;deliv.openSeq++;
+ const inp=$('deliveryChargeIn');if(inp)inp.value='';
+}
+$('deliveryBack').onclick=()=>show('paymentScreen');
+$('deliveryChargeIn').oninput=()=>{deliv.edited=true;renderDelivery()};
+$('deliveryChargeIn').onfocus=e=>{try{e.target.select()}catch(err){}};
+$('deliveryCashBtn').onclick=()=>{deliv.pay='Cash';renderDelivery()};
+$('deliveryCardBtn').onclick=()=>{deliv.pay='Card';renderDelivery()};
+$('deliveryConfirmBtn').onclick=()=>{
+ if(receiptSubmitting)return;
+ const items=Q.round2(cartTotal());
+ const charge=delivChargeValue();
+ if(!(items>0)||charge===null||!deliv.pay){renderDelivery('charge');return}
+ const collect=Q.round2(items+charge);
+ /* deliveryFree only for the auto-FREE rule (free on, items at
+    or over threshold) with the charge still 0 — an override
+    charge, or free-delivery off in Admin, is not FREE. */
+ const res={ok:true,payment:'Delivery',paid:true,
+  deliveryCharge:charge,
+  deliveryFree:delivFreeCond()&&charge===0,
+  channel:'WhatsApp/Manual',deliveryPay:deliv.pay,
+  cashPart:deliv.pay==='Cash'?collect:0,
+  cardPart:deliv.pay==='Card'?collect:0,
+  received:collect,change:0,cashNote:false,showBalance:false};
+ receiptSubmitting=true;renderDelivery();
+ toastM(lang==='ar'?'جارٍ الإرسال…':'Sending…');
+ if(!submitOrder(res)){receiptSubmitting=false;renderDelivery('charge')}
 };
 function statusModel(status){
  const steps=[
@@ -1247,7 +1431,7 @@ $('reprintBtn').onclick=()=>{
  const r=receiver.reprint(currentOrder.idempotencyKey);
  $('receiptPreview').innerHTML=r.receiptHTML;renderStatus(currentOrder.status);
 };
-$('clearBtn').onclick=()=>{cart={};cashNote=false;entryMode='cash';splitEntry='cash';cardManual=false;cashManual=false;receiptSubmitting=false;['received','cardPartIn','splitCash','splitCard'].forEach(id=>$(id).value='');hideSplitCard();renderProducts();renderCart();show('saleScreen');$('cartBar').style.display='flex';toastM(t('clearedBtn'))};
+$('clearBtn').onclick=()=>{resetDeliveryState();cart={};cashNote=false;entryMode='cash';splitEntry='cash';cardManual=false;cashManual=false;receiptSubmitting=false;['received','cardPartIn','splitCash','splitCard'].forEach(id=>$(id).value='');hideSplitCard();renderProducts();renderCart();show('saleScreen');$('cartBar').style.display='flex';toastM(t('clearedBtn'))};
 $('newOrderBtn').onclick=clearSaleToNewOrder;
 if($('netToggle'))$('netToggle').onclick=e=>{queue.online=!queue.online;e.target.textContent='Internet: '+(queue.online?'ON':'OFF');e.target.classList.toggle('off',!queue.online)};
 if($('printerToggle'))$('printerToggle').onclick=e=>{receiver.printerOnline=!receiver.printerOnline;e.target.textContent='Printer: '+(receiver.printerOnline?'ON':'OFF');e.target.classList.toggle('off',!receiver.printerOnline)};
@@ -1280,6 +1464,7 @@ if(demoScreen&&demoScreen!=='login'&&demoScreen!=='pair'){
    optSel=demoScreen==='flavor'?['Strawberry']:['Caramel Brownie','Marshmallow'];renderOptions()}}
  else if(demoScreen==='payment'){entryMode='cash';cashNote=true;$('received').value='50';show('paymentScreen');$('cartBar').style.display='none'}
  else if(demoScreen==='split'){splitEntry='cash';$('splitCard').value='10';$('splitCash').value='20';show('splitScreen');$('cartBar').style.display='none'}
+ else if(demoScreen==='delivery'){openDelivery()}
  else if(demoScreen==='receipt'){
   currentOrder=Q.createOrder({idempotencyKey:'demo-receipt-1',cashier:'Ashiq',source:'outside',payment:'Cash',received:50,cashNote:true,items:cartItems()});
   currentOrder.status='received_by_shop';currentOrder.invoice=32241;showReceiptAnimation();

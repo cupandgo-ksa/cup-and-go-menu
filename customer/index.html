@@ -562,6 +562,15 @@ document.addEventListener('wheel',function(e){if(document.documentElement.classL
             <button style="background:#00E676; color:#000; padding:12px 30px; border:none; border-radius:12px; font-weight:900; font-size:15px; width:100%; cursor:pointer; box-shadow: 0 5px 15px rgba(0,230,118,0.4);" id="btnReadyOk" onclick="closeReadyPopup()">Got it!</button>
             <button style="display:none;background:#00E676; color:#000; padding:12px 30px; border:none; border-radius:12px; font-weight:900; font-size:15px; width:100%; cursor:pointer; box-shadow: 0 5px 15px rgba(0,230,118,0.4);" id="btnReadyHistory" onclick="cngReadyViewHistory()">View History</button>
             <button style="display:none;background:rgba(255,255,255,.72); color:#783344; padding:9px 18px; border:1.5px solid rgba(201,162,75,.75); border-radius:999px; font-weight:900; font-size:13px; cursor:pointer; margin-top:10px;" id="btnReadyRate" onclick="cngReadyRate()">★ Rate</button>
+            <button style="display:none;background:linear-gradient(135deg,#a34a5e,#783344); color:#fff; padding:14px 30px; border:none; border-radius:14px; font-weight:900; font-size:16px; width:100%; cursor:pointer; margin-top:4px; box-shadow:0 8px 20px rgba(120,51,68,.35);" id="btnExtraWait" onclick="closeReadyPopup()">I'll wait</button>
+            <button style="display:none;background:none; color:rgba(255,255,255,.85); padding:10px 18px; border:none; font-weight:700; font-size:13px; cursor:pointer; margin-top:6px; text-decoration:underline; font-family:inherit;" id="btnExtraCancel" onclick="cngExtraCancelAsk()">Cancel my order</button>
+            <div id="extraCancelConfirm" style="display:none;margin-top:10px;">
+              <p id="extraCancelConfirmTxt" style="color:#fff;font-weight:800;font-size:14px;margin:0 0 10px;">Cancel this order?</p>
+              <div style="display:flex;gap:10px;">
+                <button style="flex:1;background:#fff;color:#783344;padding:11px 8px;border:none;border-radius:12px;font-weight:900;font-size:14px;cursor:pointer;font-family:inherit;" id="btnExtraCancelNo" onclick="cngExtraCancelBack()">No, I'll wait</button>
+                <button style="flex:1;background:rgba(255,255,255,.16);color:#fff;padding:11px 8px;border:1.5px solid rgba(255,255,255,.6);border-radius:12px;font-weight:900;font-size:14px;cursor:pointer;font-family:inherit;" id="btnExtraCancelYes" onclick="cngExtraCancelConfirm()">Yes, cancel</button>
+              </div>
+            </div>
         </div>
     </div>
 
@@ -3015,6 +3024,7 @@ var diff = targetTime - Date.now();
               shop_busy:['Sorry, the shop is busy right now. Your order was cancelled.','عذراً، المحل مشغول الآن. تم إلغاء طلبك.'],
               delivery_area:['Delivery area not covered','منطقة التوصيل غير مشمولة'],
               other:['Other reason','سبب آخر'],
+              customer_cancelled_extra_time:['You cancelled this order. Thank you, order again anytime ❤️','لقد ألغيت هذا الطلب. شكراً لك، اطلب في أي وقت ❤️'],
               blocked:['This number was blocked from delivery because you cancelled your previous order. You can still order for pickup from the shop','تم حظر هذا الرقم من التوصيل لأنك ألغيت طلبك في المرة السابقة. يمكنك الطلب للاستلام من المتجر']};
             var code=String((o&&o.rejectReason)||'')||
               ((String((o&&o.handledBy)||'').match(/\|reject:([a-z_]+)$/)||[])[1]||'');
@@ -3149,6 +3159,9 @@ var diff = targetTime - Date.now();
               var _x=Math.max(0,Math.min(60,Math.floor(Number(o.extraMinutes)||0)));
               var _base=15;try{_base=Math.max(1,parseInt(adminWaitTimeMin)||15);}catch(e){}
               var _tot=_base+_x, _pick=String(o.fulfillment||'').toLowerCase()==='pickup';
+              if(_x>=10)return isArabic
+                ?['المتجر مشغول قليلاً الآن','عذراً، لدينا طلبات كثيرة الآن. نحتاج وقتاً إضافياً لتجهيز طلبكم. +'+_x+' دقائق — '+(_pick?('سيكون طلبك جاهزاً للاستلام خلال حوالي '+_tot+' دقيقة.'):('سيصل طلبك خلال حوالي '+_tot+' دقيقة.'))+' شكراً لانتظاركم ❤️','تم تحديث وقت طلبك #'+id+' — حوالي '+_tot+' دقيقة.']
+                :['The shop is a little busy right now','Sorry, we have many orders now. We need a little extra time for your order. +'+_x+' minutes — '+(_pick?('ready to collect in about '+_tot+' minutes.'):('arriving in about '+_tot+' minutes.'))+' Thank you for waiting ❤️','Your order #'+id+' time was updated — about '+_tot+' minutes.'];
               return isArabic
                 ?['نحتاج وقتاً إضافياً قليلاً ⏰','عذراً، لدينا طلبات كثيرة الآن. أضفنا '+_x+' دقيقة — '+(_pick?('سيكون طلبك جاهزاً للاستلام خلال حوالي '+_tot+' دقيقة.'):('سيصل طلبك خلال حوالي '+_tot+' دقيقة.'))+' شكراً لصبرك ❤️','تم تحديث وقت طلبك #'+id+' — حوالي '+_tot+' دقيقة.']
                 :['A little more time ⏰','Sorry, we have many orders now. We added '+_x+' minutes — '+(_pick?('your order will be ready to collect in about '+_tot+' minutes.'):('your order will arrive in about '+_tot+' minutes.'))+' Thank you for your patience ❤️','Your order #'+id+' time was updated — about '+_tot+' minutes.'];
@@ -3175,7 +3188,17 @@ var diff = targetTime - Date.now();
             var rate=document.getElementById('btnReadyRate');
             if(rate){_d(rate,terminal?'':'none');_t(rate,isArabic?'★ قيّم':'★ Rate');}
             var trk=document.getElementById('btnReadyTrack');
-            if(trk){_d(trk,kind==='extraTime'?'':'none');_t(trk,isArabic?'تتبع الطلب':'Track order');}
+            var _extraX=Math.max(0,Math.min(60,Math.floor(Number(o.extraMinutes)||0)));
+            var _canCancel=kind==='extraTime'&&_extraX>=10&&!o.sentToDriver&&['new','preparing','ready'].indexOf(String(o.status||'new').toLowerCase())!==-1;
+            if(trk){_d(trk,(kind==='extraTime'&&!_canCancel)?'':'none');_t(trk,isArabic?'تتبع الطلب':'Track order');}
+            if(ok&&_canCancel)_d(ok,'none');
+            var _w=document.getElementById('btnExtraWait'),_c=document.getElementById('btnExtraCancel'),_cf=document.getElementById('extraCancelConfirm');
+            if(_w){_d(_w,_canCancel?'':'none');_t(_w,isArabic?'سأنتظر':"I'll wait");}
+            if(_c){_d(_c,_canCancel?'':'none');_t(_c,isArabic?'إلغاء الطلب':'Cancel my order');}
+            if(_cf&&!_canCancel)_d(_cf,'none');
+            _t(document.getElementById('extraCancelConfirmTxt'),isArabic?'إلغاء هذا الطلب؟':'Cancel this order?');
+            _t(document.getElementById('btnExtraCancelNo'),isArabic?'لا، سأنتظر':"No, I'll wait");
+            _t(document.getElementById('btnExtraCancelYes'),isArabic?'نعم، إلغاء':'Yes, cancel');
             var codeWrap=document.getElementById('readyOrderCodeWrap');
             if(codeWrap){
                 if(kind==='pickupReady'){
@@ -3262,7 +3285,7 @@ var diff = targetTime - Date.now();
             var extra=Math.max(0,Math.min(60,Math.floor(Number(o.extraMinutes)||0)));
             if(extra<=0)return false;
             var st=String(o.status||'new').toLowerCase();
-            if(['completed','cancelled','canceled','rejected','ready'].indexOf(st)!==-1)return false;
+            if(['completed','cancelled','canceled','rejected'].indexOf(st)!==-1)return false;
             if(o.receivedByCustomer||o.sentToDriver)return false;
             var ts=Number(o.timestamp||o.id||0);
             if(!ts||Date.now()-ts>2*3600*1000)return false;
@@ -3270,7 +3293,7 @@ var diff = targetTime - Date.now();
             try{list=JSON.parse(localStorage.getItem('cng_extra_notified')||'[]');if(!Array.isArray(list))list=[];}catch(e){list=[];}
             var open=window.__cngStatusPopup, pop=document.getElementById('readyPopup');
             var openSame=!!(open&&pop&&pop.classList.contains('show')&&String(open.orderId)===String(o.id)&&open.kind==='extraTime');
-            if(openSame){open.order=o;return true;}
+            if(openSame){open.order=o;cngRenderStatusPopup(o,'extraTime');return true;}
             if(list.includes(key))return false;
             list.push(key);
             try{localStorage.setItem('cng_extra_notified',JSON.stringify(list.slice(-60)));}catch(e){}
@@ -3288,6 +3311,41 @@ var diff = targetTime - Date.now();
             window.__cngStatusPopup=null;
         }
         window.closeReadyPopup = closeReadyPopup;
+        window.cngExtraCancelAsk=function(){
+            var cf=document.getElementById('extraCancelConfirm'),c=document.getElementById('btnExtraCancel');
+            if(cf)cf.style.display=''; if(c)c.style.display='none';
+        };
+        window.cngExtraCancelBack=function(){
+            var cf=document.getElementById('extraCancelConfirm'),c=document.getElementById('btnExtraCancel');
+            if(cf)cf.style.display='none'; if(c)c.style.display='';
+        };
+        var cngExtraCancelling=false;
+        window.cngExtraCancelConfirm=async function(){
+            if(cngExtraCancelling)return;
+            var cur=window.__cngStatusPopup,o=cur&&cur.order;
+            if(!o||o.id==null)return;
+            if(o.sentToDriver||Math.floor(Number(o.extraMinutes)||0)<10){closeReadyPopup();return;}
+            cngExtraCancelling=true;
+            var yes=document.getElementById('btnExtraCancelYes');
+            if(yes){yes.disabled=true;yes.textContent=isArabic?'...جارٍ الإلغاء':'Cancelling...';}
+            try{
+                await cngCustomerReady;
+                var key=(o.ownerUid||cngCustomerUid)+'_'+String(o.id),now=Date.now();
+                await cngCustomerRawDb.ref(cngOrderCollectionPath(o)+'/'+key).update({
+                    status:'cancelled',cancelledAt:now,statusAt:now,
+                    handledBy:'Customer|reject:customer_cancelled_extra_time',sentToDriver:false
+                });
+                if(String(o.fulfillment||'delivery')!=='pickup'&&typeof window.cngReleaseDeliverySlot==='function')
+                    window.cngReleaseDeliverySlot();
+                closeReadyPopup();
+                try{showToast(isArabic?'تم إلغاء طلبك. شكراً لك، نراك قريباً ❤️':'Your order was cancelled. Thank you, see you soon ❤️');}catch(e){}
+                try{addNotification(isArabic?'تم إلغاء طلبك #'+o.id:'Your order #'+o.id+' was cancelled');}catch(e){}
+                try{fetchOrderHistory();}catch(e){}
+            }catch(e){
+                if(yes){yes.disabled=false;yes.textContent=isArabic?'نعم، إلغاء':'Yes, cancel';}
+                try{showToast(isArabic?'تعذر إلغاء الطلب الآن. حاول مرة أخرى.':'Could not cancel right now. Please try again.');}catch(_e){}
+            }finally{cngExtraCancelling=false;}
+        };
         window.cngReadyTrack=function(){
             closeReadyPopup();
             try{if(typeof window.cngTrackRefresh==='function')window.cngTrackRefresh();}catch(e){}

@@ -662,21 +662,32 @@
 
   /* ---------- reports from phone history (+ adapter when wired) ---------- */
   function paidOrders() { return live.history().filter(function (o) { return o.paid !== false; }); }
+  /* Delivery = manual WhatsApp (payment 'Delivery') AND online
+     delivery (payment Cash/Card, mode 'delivery') merged — the
+     row split must use mode too or online delivery lands in Shop. */
+  function isDeliveryOrder(o) {
+    return !!o && (o.payment === 'Delivery' || o.mode === 'delivery');
+  }
   function summarize(orders) {
     var s = { orders: orders.filter(function (o) {
         return o.type !== 'credit-note';
-      }).length, total: 0, cash: 0, card: 0, delivery: 0, vat: 0 };
+      }).length, total: 0, cash: 0, card: 0, other: 0, delivery: 0, vat: 0 };
     orders.forEach(function (o) {
       var isCredit = o.type === 'credit-note';
       var total = isCredit ? -Math.abs(o.total || 0) : (o.total || 0);
       var vat = isCredit ? -Math.abs(o.vat || 0) : (o.vat || 0);
       s.total += total; s.vat += vat;
-      if (o.payment === 'Delivery') s.delivery += total;
+      if (isDeliveryOrder(o)) s.delivery += total;
       var c = o.cashPart || 0, k = o.cardPart || 0;
       if (isCredit && !c && !k) {
         if (o.payment === 'Card') k = total;
-        else if (o.payment !== 'Delivery') c = total;
+        else if (!isDeliveryOrder(o)) c = total;
       }
+      /* Legacy manual delivery (parts 0/0, tender unknown) counts
+         as Other — never invented as Cash or Card. New manual
+         delivery carries parts = collect total on the chosen
+         side, so it lands in Cash/Card exactly. */
+      if (!c && !k) s.other += total;
       s.cash += c; s.card += k;
     });
     Object.keys(s).forEach(function (k) { if (k !== 'orders') s[k] = Q.round2(s[k]); });
@@ -745,7 +756,7 @@
                 bd: { shop: 0, deliveryItems: 0, deliveryCharge: 0, pickup: 0 } };
     var maps = { shop: { c: {}, i: {} }, delivery: { c: {}, i: {} } };
     (list || []).forEach(function (o) {
-      var isDel = o.payment === 'Delivery' || o.mode === 'delivery';
+      var isDel = isDeliveryOrder(o);
       var isCredit = o.type === 'credit-note';
       var total = isCredit ? -Math.abs(o.total || 0) : (o.total || 0);
       var c = o.cashPart || 0, k = o.cardPart || 0;
@@ -1496,8 +1507,8 @@
     (rows || []).forEach(function (r) {
       if (!r || !/^\d{4}/.test(String(r.label))) return; /* drop old Total */
       var key = String(r.label).slice(0, len);
-      var g = groups[key] || (groups[key] = { label: key, orders: 0, cash: 0, card: 0, delivery: 0, vat: 0, total: 0, items: [], closing: null });
-      ['orders', 'cash', 'card', 'delivery', 'vat', 'total'].forEach(function (k) { g[k] += r[k] || 0; });
+      var g = groups[key] || (groups[key] = { label: key, orders: 0, cash: 0, card: 0, other: 0, delivery: 0, vat: 0, total: 0, items: [], closing: null });
+      ['orders', 'cash', 'card', 'other', 'delivery', 'vat', 'total'].forEach(function (k) { g[k] += r[k] || 0; });
       g.items = mergeItemLists(g.items, r.items);
       g.closing = mergeClosing(g.closing, r.closing || closingFromRow(r));
     });
@@ -1505,13 +1516,13 @@
       return k >= from.slice(0, len) && k <= to.slice(0, len);
     }).map(function (k) {
       var g = groups[k];
-      ['cash', 'card', 'delivery', 'vat', 'total'].forEach(function (f) { g[f] = Q.round2(g[f]); });
+      ['cash', 'card', 'other', 'delivery', 'vat', 'total'].forEach(function (f) { g[f] = Q.round2(g[f]); });
       return g;
     });
     if (out.length) {
-      var tot = { label: t('total'), orders: 0, cash: 0, card: 0, delivery: 0, vat: 0, total: 0, items: [], closing: null };
-      out.forEach(function (g) { ['orders', 'cash', 'card', 'delivery', 'vat', 'total'].forEach(function (f) { tot[f] += g[f]; }); tot.items = mergeItemLists(tot.items, g.items); tot.closing = mergeClosing(tot.closing, g.closing); });
-      ['cash', 'card', 'delivery', 'vat', 'total'].forEach(function (f) { tot[f] = Q.round2(tot[f]); });
+      var tot = { label: t('total'), orders: 0, cash: 0, card: 0, other: 0, delivery: 0, vat: 0, total: 0, items: [], closing: null };
+      out.forEach(function (g) { ['orders', 'cash', 'card', 'other', 'delivery', 'vat', 'total'].forEach(function (f) { tot[f] += g[f]; }); tot.items = mergeItemLists(tot.items, g.items); tot.closing = mergeClosing(tot.closing, g.closing); });
+      ['cash', 'card', 'other', 'delivery', 'vat', 'total'].forEach(function (f) { tot[f] = Q.round2(tot[f]); });
       out.push(tot);
     }
     return out;
@@ -1547,8 +1558,8 @@
         if (kind === 'daily') {
           var when = val('admReportWhen') || today();
           var day = orders.filter(function (o) { return dateOf(o) === when; });
-          var shopDay = day.filter(function (o) { return o.payment !== 'Delivery'; });
-          var delDay = day.filter(function (o) { return o.payment === 'Delivery'; });
+          var shopDay = day.filter(function (o) { return !isDeliveryOrder(o); });
+          var delDay = day.filter(function (o) { return isDeliveryOrder(o); });
           draw([Object.assign({ label: 'Shop', items: itemsOfOrders(shopDay), closing: closingOfOrders(shopDay) }, summarize(shopDay)),
                 Object.assign({ label: 'Delivery', items: itemsOfOrders(delDay), closing: closingOfOrders(delDay) }, summarize(delDay)),
                 Object.assign({ label: 'Grand', items: itemsOfOrders(day), closing: closingOfOrders(day) }, summarize(day))]);
@@ -5817,8 +5828,8 @@
       var orders = paidOrders().filter(function (o) {
         return (o.date || new Date(o.ts).toISOString().slice(0, 10)) === today();
       });
-      var shop = orders.filter(function (o) { return o.payment !== 'Delivery'; });
-      var del = orders.filter(function (o) { return o.payment === 'Delivery'; });
+      var shop = orders.filter(function (o) { return !isDeliveryOrder(o); });
+      var del = orders.filter(function (o) { return isDeliveryOrder(o); });
       el.insertAdjacentHTML('beforeend',
         '<p class="muted">' + t('phoneOnly') + '</p>' +
         reportList([Object.assign({ label: 'Shop', closing: closingOfOrders(shop) }, summarize(shop)),

@@ -598,6 +598,72 @@
     return Object.keys(merged).length ? merged : undefined;
   }
 
+  /* Manual delivery charge offer (Admin Delivery Control setting):
+     publicSettings/offerDeliveryCharge (default 5),
+     offerFreeThreshold (50), offerFreeDelivery (on). The three
+     leaves are public-read, so the cashier sale screen can read
+     them without Admin. Cached on the phone (last known wins over
+     the defaults); a failed/absent read NEVER blocks selling —
+     the getter always answers synchronously and the refresh
+     always resolves. */
+  var OFFER_DEFAULTS = { charge: 5, freeThreshold: 50, freeDelivery: true };
+  function offerNum(v, fallback, max) {
+    if (v === null || v === undefined || v === '') return fallback;
+    var n = Number(v);
+    return isFinite(n) && n >= 0 && n <= max ? Math.round(n * 100) / 100
+      : fallback;
+  }
+  function normalizeOfferSettings(v, base) {
+    var out = Object.assign({}, OFFER_DEFAULTS, base || {});
+    if (!v || typeof v !== 'object') return out;
+    out.charge = offerNum(
+      v.charge !== undefined ? v.charge : v.offerDeliveryCharge,
+      out.charge, 10000);
+    out.freeThreshold = offerNum(
+      v.freeThreshold !== undefined ? v.freeThreshold
+        : v.offerFreeThreshold,
+      out.freeThreshold, 100000);
+    var free = v.freeDelivery !== undefined ? v.freeDelivery
+      : v.offerFreeDelivery;
+    if (free !== undefined && free !== null)
+      out.freeDelivery = !(free === false || free === 'false' ||
+        free === 0);
+    return out;
+  }
+  var offerSettingsCache = normalizeOfferSettings(
+    storage.load('cng_offer_settings_v1', null));
+  function offerSettings() {
+    return Object.assign({}, offerSettingsCache);
+  }
+  function refreshOfferSettings() {
+    if (!transport || !transport._get)
+      return Promise.resolve(offerSettings());
+    return Promise.all([
+      transport._get('publicSettings/offerDeliveryCharge')
+        .catch(function () { return null; }),
+      transport._get('publicSettings/offerFreeThreshold')
+        .catch(function () { return null; }),
+      transport._get('publicSettings/offerFreeDelivery')
+        .catch(function () { return null; })
+    ]).then(function (r) {
+      /* Only leaves that actually answered override the cache;
+         an unset leaf (null) keeps last known / default. */
+      var patch = {};
+      if (r[0] !== null && r[0] !== undefined)
+        patch.offerDeliveryCharge = r[0];
+      if (r[1] !== null && r[1] !== undefined)
+        patch.offerFreeThreshold = r[1];
+      if (r[2] !== null && r[2] !== undefined)
+        patch.offerFreeDelivery = r[2];
+      if (Object.keys(patch).length) {
+        offerSettingsCache = normalizeOfferSettings(
+          patch, offerSettingsCache);
+        storage.save('cng_offer_settings_v1', offerSettingsCache);
+      }
+      return offerSettings();
+    }).catch(function () { return offerSettings(); });
+  }
+
   /* Auto-print tick: ONE setting synced from the shop computer
      (catalog settings win; phone-local save is only a fallback before
      first sync). Default ON. When OFF, received_by_shop is FINAL —
@@ -2056,6 +2122,8 @@
     queueCommand: queueCommand, flushCommands: flushCommands, flushAll: flushAll,
     refreshCommands: refreshCommands, commandResult: commandResult,
     syncCatalog: syncCatalog, receiptSettings: receiptSettings,
+    offerSettings: offerSettings,
+    refreshOfferSettings: refreshOfferSettings,
     autoPrintOff: autoPrintOff, isFinalStatus: isFinalStatus,
     setPrintChoice: setPrintChoice,
     isOnline: isOnline, pair: pair, isPaired: function () { return client.isPaired(); }, checkUpdate: checkUpdate,

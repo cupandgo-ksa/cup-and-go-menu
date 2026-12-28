@@ -436,6 +436,14 @@
           source: Q.sourceLabel(order), sourceCode: order.source,
           idempotencyKey: key, deviceId: order.deviceId
         };
+        /* Manual WhatsApp delivery: master sale source is
+           'WhatsApp/Manual' (sourceLabel) and the charge split
+           travels with it; legacy sales keep their exact shape. */
+        if (order.channel === 'WhatsApp/Manual') {
+          sale.channel = 'WhatsApp/Manual';
+          sale.deliveryCharge = Schema.round2(order.deliveryCharge || 0);
+          sale.deliveryFree = !!order.deliveryFree;
+        }
         const sales = this.sales(); sales.push(sale);
         const stock = this.stock();
         order.items.forEach(i => { if (stock[i.id] != null) stock[i.id] = Math.max(0, stock[i.id] - i.qty); });
@@ -1029,7 +1037,14 @@
       });
       order.gross = Schema.round2(order.items.reduce((a, i) => a + i.price * i.qty, 0));
       order.discount = Math.min(order.gross, Math.max(0, Schema.round2(order.discount || 0)));
-      order.total = Schema.round2(order.gross - order.discount);
+      /* Manual delivery charge is kept as booked (override/free
+         included); only the items side is recomputed. */
+      const charge = order.channel === 'WhatsApp/Manual'
+        ? Schema.round2(Math.max(0, order.deliveryCharge || 0)) : 0;
+      if (order.channel === 'WhatsApp/Manual')
+        order.deliveryCharge = order.deliveryFree ? 0 : charge;
+      order.total = Schema.round2(order.gross - order.discount +
+        (order.deliveryFree ? 0 : charge));
       order.vatRate = this._masterVatRate();
       order.vat = Schema.round2(order.total - order.total / (1 + order.vatRate / 100));
       if (!order.paid) { order.cashPart = 0; order.cardPart = 0; return order; }
@@ -1042,7 +1057,22 @@
         order.cardPart = Schema.round2(order.total - order.cashPart);
         order.received = Math.max(order.cashPart, Schema.round2(order.received || 0));
         order.change = Schema.round2(order.received - order.cashPart);
-      } else { // Card / Delivery mirror the computer sale
+      } else if (order.payment === 'Delivery') {
+        /* Preserve the chosen Cash/Card side on the new collect
+           total; legacy manual delivery (0/0) stays 0/0 = Other,
+           never flipped to card. */
+        const cash = Schema.round2(order.cashPart || 0);
+        const card = Schema.round2(order.cardPart || 0);
+        if (cash > 0 && card > 0) {
+          order.cashPart = Math.min(order.total, cash);
+          order.cardPart = Schema.round2(order.total - order.cashPart);
+        } else if (cash > 0) {
+          order.cashPart = order.total; order.cardPart = 0;
+        } else if (card > 0) {
+          order.cashPart = 0; order.cardPart = order.total;
+        } else { order.cashPart = 0; order.cardPart = 0; }
+        order.received = order.total; order.change = 0;
+      } else { // Card mirrors the computer sale
         order.cashPart = 0; order.cardPart = order.total;
         order.received = order.total; order.change = 0;
       }
