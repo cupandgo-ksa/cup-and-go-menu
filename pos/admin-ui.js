@@ -6927,8 +6927,8 @@
 })();
 
 /* Auto membership restore (2026-12-28): Admin Member & Gift only.
-   Syncs /memberAuto index grouped by exact normalized name+phone.
-   Customer saving same name+mobile auto-returns badge/gift/history.
+   Syncs /memberAuto index grouped by phone number only.
+   Customer saving same mobile auto-returns badge/gift/history.
    No request, no approve. Needs Rules 35 published. */
 (function () {
   'use strict';
@@ -6958,7 +6958,7 @@
     return /^05[0-9]{8}$/.test(s) ? s : '';
   }
   function normName(v){return String(v==null?'':v).normalize('NFKD').replace(/[\u0300-\u036f\u064b-\u0652\u0640]/g,'').replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim().replace(/\s+/g,' ');}
-  function autoKey(name,phone){var n=normName(name),ph=normPhone(phone);if(!n||!ph)return'';var h1=5381,h2=52711;for(var i=0;i<n.length;i++){var c=n.charCodeAt(i);h1=((h1<<5)+h1+c)>>>0;h2=((h2<<5)-h2+c)>>>0;}return ph+'_'+('0000000'+h1.toString(16)).slice(-8)+('0000000'+h2.toString(16)).slice(-8);}
+  function autoKey(name,phone){var ph=normPhone(phone);return ph?ph+'_phone':'';}
   var DONE = { delivered: 1, collected: 1, completed: 1, received: 1 };
   function isDone(o) {
     return !!(o && DONE[String(o.status || '').toLowerCase()]);
@@ -7073,8 +7073,8 @@
       '<h2 style="margin:0 0 4px;font-size:16px;color:#5d1220">↩ ' +
         esc(t('Auto Membership Restore', 'استعادة العضوية تلقائياً')) + '</h2>' +
       '<p style="margin:0 0 12px;font-size:12.5px;color:#7a6a6e;font-weight:600">' +
-        esc(t('Same name + same mobile returns badge, gift and history automatically. This syncs the member list.',
-              'نفس الاسم ونفس رقم الجوال يعيد المستوى والهدية والسجل تلقائياً.')) + '</p>' +
+        esc(t('Same mobile number returns badge, gift and history automatically. This syncs the member list.',
+              'نفس رقم الجوال يعيد المستوى والهدية والسجل تلقائياً.')) + '</p>' +
       '<div id="memberRestoreList"></div>' +
       '<button type="button" id="memberRestoreRefresh" style="margin-top:10px;padding:10px 18px;' +
         'border:1.5px solid #8c1730;border-radius:12px;background:#fff;color:#8c1730;' +
