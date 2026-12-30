@@ -441,62 +441,31 @@ document.addEventListener('wheel',function(e){if(document.documentElement.classL
         <div class="cng-trk-head">
           <span class="cng-trk-live-dot"></span>
           <span class="cng-trk-live-text" id="cngTrackLive">مباشر</span>
-          <img class="cng-trk-cag" id="cngTrackCag" loading="lazy" decoding="async" src="./track-logo.svg" alt="CAG">
-          <div class="cng-trk-timer">
-            <div class="cng-trk-t" id="cngTrackTimer">00:00 / 15:00</div>
-            <div class="cng-trk-lbl" id="cngTrackTimerLbl">منذ الإرسال</div>
-          </div>
+          <span class="cng-trk-order"><span id="cngTrackOrderLbl">الطلب</span><span class="cng-trk-order-num" id="cngTrackOrderNum" dir="ltr">#------</span></span>
         </div>
         <div class="cng-trk-activity" id="cngTrackActivity" style="display:none"><span class="cng-trk-act-dot"></span><span class="cng-trk-act-text" id="cngTrackActivityText"></span></div>
         <div class="cng-rejected-art" id="cngRejectedArt" aria-hidden="true" style="display:none"><span class="cng-rej-cross" aria-hidden="true"><svg viewBox="0 0 96 96"><circle cx="48" cy="48" r="34" fill="rgba(225,29,72,.10)" stroke="#e11d48" stroke-width="5"/><path d="M34 34l28 28M62 34L34 62" fill="none" stroke="#e11d48" stroke-width="8" stroke-linecap="round"/></svg></span><span class="cng-rej-spark s1">✦</span><span class="cng-rej-spark s2">✦</span><svg viewBox="0 0 96 96" role="img"><defs><radialGradient id="cngRejFace" cx=".35" cy=".28" r=".85"><stop offset="0" stop-color="#fff7c2"/><stop offset=".55" stop-color="#ffd84d"/><stop offset="1" stop-color="#f2b705"/></radialGradient><linearGradient id="cngRejRing" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e8c766"/><stop offset=".5" stop-color="#a34a5e"/><stop offset="1" stop-color="#783344"/></linearGradient></defs><g class="cng-rej-head"><circle cx="46" cy="52" r="32" fill="url(#cngRejFace)" stroke="url(#cngRejRing)" stroke-width="3.5"/><ellipse cx="34" cy="34" rx="14" ry="7" fill="rgba(255,255,255,.55)" transform="rotate(-18 34 34)"/><path d="M25 43q7-6 13-2M54 41q6-4 13 2" fill="none" stroke="#7a4b00" stroke-width="3.4" stroke-linecap="round"/><g class="cng-rej-eyes"><ellipse cx="34" cy="51" rx="4.2" ry="6" fill="#4a2c00"/><ellipse cx="59" cy="51" rx="4.2" ry="6" fill="#4a2c00"/><circle cx="35.5" cy="48.5" r="1.4" fill="#fff"/><circle cx="60.5" cy="48.5" r="1.4" fill="#fff"/></g><ellipse cx="27" cy="63" rx="6" ry="3.6" fill="rgba(244,114,182,.38)"/><ellipse cx="66" cy="63" rx="6" ry="3.6" fill="rgba(244,114,182,.38)"/><path class="cng-rej-mouth" d="M35 74q11-10 22 0" fill="none" stroke="#7a4b00" stroke-width="4" stroke-linecap="round"/></g><path class="cng-rej-tear" d="M22 55c4 6 6 9 6 12a6 6 0 1 1-12 0c0-3 2-6 6-12Z" fill="#38bdf8" stroke="#0284c7" stroke-width="1.2"/><g class="cng-rej-x"><circle cx="76" cy="24" r="14" fill="#e11d48" stroke="#fff" stroke-width="3"/><path d="M70 18l12 12M82 18L70 30" stroke="#fff" stroke-width="4" stroke-linecap="round"/></g></svg></div>
         <div class="cng-trk-title" id="cngTrackTitle">طلبك في الطريق</div>
+        <div class="cng-trk-done-tick" id="cngTrackDoneTick" style="display:none" aria-hidden="true"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="28" fill="rgba(22,163,74,.12)" stroke="#16a34a" stroke-width="4"/><path d="M20 33.5l8.5 8.5L45 24" fill="none" stroke="#16a34a" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
         <div class="cng-trk-sub" id="cngTrackSub">قادم إليك مباشرة من كوب أند جو</div>
-        <div class="cng-trk-driver" id="cngTrackDriver" style="display:none">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-          <span id="cngTrackDriverLbl">السائق:</span>&nbsp;<b id="cngTrackDriverName"></b>
-          <a class="cng-trk-driver-phone" dir="ltr" id="cngTrackDriverPhoneWrap" href="#" aria-label="Call driver"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg><span id="cngTrackDriverPhone"></span></a>
+        <div class="cng-trk-timebox" id="cngTrackTimeBox">
+          <span class="cng-trk-time-lbl" id="cngTrackTimerLbl">وقت التحضير</span>
+          <span class="cng-trk-time-main"><span class="cng-trk-t" id="cngTrackTimer" dir="ltr">15:00</span><span class="cng-trk-time-total" id="cngTrackTimerTotal" dir="ltr">/ 15:00</span></span>
+          <span class="cng-trk-time-dist" id="cngTrackDistance"></span>
         </div>
         <div class="cng-trk-map" id="cngTrackMap">
-          <svg class="cng-trk-map-svg" viewBox="0 0 330 120" preserveAspectRatio="none" aria-hidden="true">
-            <defs>
-              <radialGradient id="haloGrad" cx="50%" cy="50%" r="50%">
-                <stop offset="0%" stop-color="#ffffff" stop-opacity="0.55"/>
-                <stop offset="55%" stop-color="#ffffff" stop-opacity="0.18"/>
-                <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
-              </radialGradient>
-              <filter id="fGlow" x="-60%" y="-60%" width="220%" height="220%">
-                <feGaussianBlur stdDeviation="2.2" result="b"/>
-                <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
-              </filter>
-              <clipPath id="glowClip"><circle id="glowClipCircle" cx="275" cy="78" r="32"/></clipPath>
-            </defs>
-            
-            <rect x="55" y="65" width="220" height="26" rx="0" fill="#33383f" stroke="rgba(255,255,255,0.28)" stroke-width="1"/>
-            
-            <path id="cngTrackRoute" class="road-dash" d="M275 78 L55 78" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-dasharray="10 8" stroke-linecap="round"/>
-            
-            <circle id="cngTrackHalo" cx="275" cy="78" r="34" fill="url(#haloGrad)"/>
-            
-            <g clip-path="url(#glowClip)">
-              <path class="road-dash" d="M275 78 L55 78" fill="none" stroke="#ffffff" stroke-width="5" stroke-dasharray="10 8" stroke-linecap="round" filter="url(#fGlow)" opacity="0.95"/>
-            </g>
-            
-            <g aria-hidden="true">
-              <rect x="163.5" y="36" width="3" height="29" fill="#374151"/>
-              <rect x="158" y="14" width="14" height="22" rx="3" fill="#1f2937" stroke="rgba(255,255,255,0.45)" stroke-width="0.8"/>
-              <circle cx="165" cy="19" r="5" fill="#ef4444" opacity="0.30"/>
-              <circle cx="165" cy="19" r="2.8" fill="#ef4444"/>
-              <circle cx="165" cy="26" r="2.8" fill="#92400e"/>
-              <circle cx="165" cy="33" r="5" fill="#22c55e" opacity="0.30"/>
-              <circle cx="165" cy="33" r="2.8" fill="#22c55e"/>
-            </g>
-            <rect x="230" y="97" width="90" height="16" rx="8" fill="rgba(255,255,255,.95)" stroke="rgba(201,162,39,.7)" stroke-width="1"/><text x="275" y="108.5" text-anchor="middle" font-size="10" font-weight="800" fill="#3d0f1c" id="cngTrackPinShop">المتجر</text>
-            <rect x="16" y="97" width="78" height="16" rx="8" fill="rgba(255,255,255,.95)" stroke="rgba(201,162,39,.7)" stroke-width="1"/><text x="55" y="108.5" text-anchor="middle" font-size="10" font-weight="800" fill="#3d0f1c" id="cngTrackPinHome">منزلك</text>
-          </svg>
-          
-          <div class="cng-trk-pin" style="left:16.67%"><div class="cng-trk-pin-body"><img class="cng-trk-pin-img" src="https://res.cloudinary.com/zrqabfjb/image/upload/v1796684041/jppot2wnqhhprbpcgctx.jpg" alt="Home"></div></div>
-          <div class="cng-trk-pin" style="left:83.33%"><div class="cng-trk-pin-body"><img class="cng-trk-pin-img" src="https://res.cloudinary.com/zrqabfjb/image/upload/v1796684041/pp9v3at2ohwoggnpcxcj.jpg" alt="Cup and Go"></div></div>
-          <div class="cng-trk-bike" id="cngTrackBike"><span class="cng-trk-bob"><img class="cng-trk-scooter" loading="lazy" decoding="async" src="./track-scooter.svg" alt="Scooter" width="48" height="44"></span></div>
+          <div class="cng-trk-tiles" id="cngTrackTiles" aria-hidden="true"></div>
+          <svg class="cng-trk-route-svg" id="cngTrackRouteSvg" aria-hidden="true"><path id="cngTrackRouteCasing" fill="none" stroke="rgba(255,255,255,.92)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><path id="cngTrackRoute" fill="none" stroke="#a34a5e" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <div class="cng-trk-shopmark" id="cngTrackShopMark" aria-hidden="true"><img src="./icon-512.png" alt=""></div>
+          <div class="cng-trk-custpin" id="cngTrackCustPin" aria-hidden="true"><svg viewBox="0 0 24 32"><path d="M12 31S3 20.6 3 12a9 9 0 1 1 18 0c0 8.6-9 19-9 19z" fill="#c0392b" stroke="#fff" stroke-width="1.8"/><circle cx="12" cy="12" r="3.6" fill="#fff"/></svg></div>
+          <div class="cng-trk-bike" id="cngTrackBike" aria-hidden="true"><span class="cng-trk-rider" id="cngTrackRider"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M25 30l-7 8 2 6" fill="none" stroke="#263238" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M27 31l6 5-1 7" fill="none" stroke="#37474f" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M19 17q7-3 11 3l-2 12H19q-3-8 0-15z" fill="#783344"/><path d="M20 17q6-2 9 2l-1 5H20z" fill="#a34a5e"/><path d="M27 20l9 6" fill="none" stroke="#783344" stroke-width="5" stroke-linecap="round"/><circle cx="37.5" cy="27" r="2.6" fill="#c98a5e"/><path d="M13 15a10 10 0 1 1 20 0l0 2H13z" fill="#e8b64c" stroke="#fff" stroke-width="1.6"/><path d="M23 7q10 1 10 9H23z" fill="#263238"/><path d="M13 15h20" stroke="#b98a1e" stroke-width="2"/></svg></span></div>
+          <a class="cng-trk-attrib" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>
+        </div>
+        <div class="cng-trk-driver" id="cngTrackDriver" style="display:none">
+          <span class="cng-trk-driver-logo"><img id="cngTrackDriverLogo" src="./icon-512.png" alt="Cup and Go"></span>
+          <span class="cng-trk-driver-txt"><span class="cng-trk-driver-title" id="cngTrackDriverLbl">سائق كوب أند جو</span><b id="cngTrackDriverName"></b></span>
+          <a class="cng-trk-iconbtn cng-trk-call" id="cngTrackDriverPhoneWrap" href="#" aria-label="Call driver"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg></a>
+          <a class="cng-trk-iconbtn cng-trk-help" id="cngTrackHelpWrap" href="#" aria-label="Call shop"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 13a8 8 0 0 1 16 0"/><rect x="2.5" y="13" width="4" height="6" rx="2"/><rect x="17.5" y="13" width="4" height="6" rx="2"/><path d="M20 19a3 3 0 0 1-3 3h-3"/></svg></a>
         </div>
         <div class="cng-trk-reassure" id="cngTrackReassureRow">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
@@ -623,6 +592,66 @@ document.addEventListener('wheel',function(e){if(document.documentElement.classL
 
     
     <style id="cng-live-track-css">#cngTrackSection{padding:0}.cng-trk-frame{background:linear-gradient(160deg,rgba(255,255,255,.78) 0%,rgba(255,255,255,.62) 60%,rgba(250,244,240,.72) 100%);-webkit-backdrop-filter:blur(14px) saturate(1.2);backdrop-filter:blur(14px) saturate(1.2);border:1.5px solid rgba(255,255,255,.9);border-radius:16px;padding:16px 16px 14px;color:#5e2836;box-shadow:0 12px 30px rgba(120,51,68,.16),inset 0 1px 0 rgba(255,255,255,.95);position:relative;overflow:hidden}.cng-trk-frame::before{content:"";position:absolute;inset:0;background:radial-gradient(120px 60px at 85% 0%,rgba(232,182,76,.30),transparent 70%);pointer-events:none}.cng-trk-head{display:flex;align-items:center;gap:8px;position:relative}.cng-trk-live-dot{width:10px;height:10px;border-radius:50%;background:#ef4444;flex:0 0 auto;position:relative}.cng-trk-live-dot::after{content:"";position:absolute;inset:-5px;border-radius:50%;border:2px solid #ef4444;animation:cngTrkPulseRing 1.6s ease-out infinite}@keyframes cngTrkPulseRing{0%{transform:scale(.5);opacity:.9}100%{transform:scale(1.5);opacity:0}}.cng-trk-live-text{font-size:12px;font-weight:800;letter-spacing:1px;color:#dc2626;white-space:nowrap}.cng-trk-cag{height:18px;width:auto;flex:0 0 auto;opacity:.92}.cng-trk-timer{margin-inline-start:auto;text-align:center;line-height:1.1;flex:0 0 auto}.cng-trk-t{font-size:20px;font-weight:900;color:#783344;font-variant-numeric:tabular-nums;letter-spacing:.5px;direction:ltr;unicode-bidi:isolate;white-space:nowrap}.cng-trk-lbl{font-size:10px;color:rgba(94,40,54,.75);white-space:nowrap}.cng-trk-title{font-size:20px;font-weight:900;margin-top:10px;position:relative;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cng-trk-activity{display:inline-flex;align-items:center;gap:7px;margin-top:9px;padding:5px 12px;border-radius:99px;background:linear-gradient(120deg,rgba(255,255,255,.85),rgba(255,240,214,.85),rgba(255,255,255,.85));background-size:200% 100%;border:1px solid rgba(201,162,39,.55);box-shadow:0 2px 10px rgba(120,51,68,.12);position:relative;max-width:100%;animation:cngTrkActShimmer 3.2s ease-in-out infinite}@keyframes cngTrkActShimmer{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}.cng-trk-act-dot{width:8px;height:8px;border-radius:50%;background:#16a866;flex:0 0 auto;animation:cngTrkActPulse 1.4s ease-in-out infinite}@keyframes cngTrkActPulse{0%,100%{transform:scale(1);box-shadow:0 0 0 0 rgba(22,168,102,.45)}50%{transform:scale(1.25);box-shadow:0 0 0 5px rgba(22,168,102,0)}}.cng-trk-act-text{font-size:12px;font-weight:800;color:#5e2836;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:opacity .35s ease,transform .35s ease}.cng-trk-act-text.cng-trk-fading{opacity:0;transform:translateY(5px)}@media (prefers-reduced-motion:reduce){.cng-trk-activity,.cng-trk-act-dot{animation:none!important}}.cng-trk-sub{font-size:13px;opacity:.92;margin-top:2px;position:relative;min-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:opacity .35s ease,transform .35s ease}.cng-trk-sub.cng-trk-fading{opacity:0;transform:translateY(4px)}.cng-trk-driver{display:flex;align-items:center;gap:6px;margin-top:10px;padding:8px 10px;border-radius:10px;background:rgba(120,51,68,.07);border:1px solid rgba(120,51,68,.15);color:#5e2836;font-size:12.5px;font-weight:800;position:relative;overflow:hidden}.cng-trk-driver>svg{width:14px;height:14px}#cngTrackDriverLbl{flex:0 0 auto;font-size:11px;font-weight:700;opacity:.75;white-space:nowrap}.cng-trk-driver svg{flex:0 0 auto;color:#b98a1e}.cng-trk-driver b{color:#b98a1e;min-width:0;flex:1 1 auto;white-space:normal;overflow:visible;overflow-wrap:anywhere;line-height:1.25}.cng-trk-driver-phone{margin-inline-start:auto;display:inline-flex;align-items:center;gap:3px;font-size:12px;letter-spacing:-.2px;font-weight:700;opacity:.85;direction:ltr;unicode-bidi:isolate;white-space:nowrap;flex:0 0 auto;color:inherit;text-decoration:none;cursor:pointer}.cng-trk-driver-phone svg{width:12px;height:12px}.cng-trk-map{position:relative;height:120px;margin-top:12px}.cng-trk-map-svg{position:absolute;inset:0;width:100%;height:100%;display:block}.cng-trk-map-svg text{font-family:inherit}.road-dash{animation:roadflow .8s linear infinite}@keyframes roadflow{to{stroke-dashoffset:-18}}.cng-trk-pin{position:absolute;top:45px;width:38px;height:38px;transform:translateX(-50%);z-index:3}.cng-trk-pin-body{position:absolute;inset:0;background:#e11d48;border:2px solid #fff;border-radius:50% 50% 50% 0;transform:rotate(-45deg);box-shadow:0 4px 12px rgba(60,20,30,.35);overflow:hidden}.cng-trk-pin-img{position:absolute;inset:4px;width:calc(100% - 8px);height:calc(100% - 8px);border-radius:50%;object-fit:cover;display:block;transform:rotate(45deg)}.cng-trk-bike{position:absolute;left:0;top:0;width:48px;color:#783344;transform:translate(-50%,-100%);transition:left .18s linear,top .18s linear}.cng-trk-bob{display:block;transform-origin:50% 92%}.cng-trk-scooter{width:48px;height:auto;display:block}.cng-trk-reassure{display:flex;align-items:center;gap:8px;margin-top:10px;padding-top:12px;border-top:1px solid rgba(120,51,68,.18);font-size:13px;font-weight:700;position:relative;white-space:nowrap;overflow:hidden}.cng-trk-reassure svg{flex:0 0 auto;color:#b98a1e}.cng-trk-reassure span{overflow:hidden;text-overflow:ellipsis;min-width:0}.cng-trk-steps{display:flex;margin-top:14px;padding:0 10px;position:relative}.cng-trk-steps::before{content:"";position:absolute;top:13px;left:20%;right:20%;border-top:2px solid rgba(120,51,68,.25)}.cng-trk-step{flex:1;text-align:center;position:relative;z-index:1;min-width:0}.cng-trk-dot{width:26px;height:26px;border-radius:50%;margin:0 auto 6px;display:flex;align-items:center;justify-content:center;background:rgba(120,51,68,.08);border:2px solid rgba(120,51,68,.3);color:#5e2836;font-size:13px;font-weight:900}.cng-trk-step.cng-trk-done .cng-trk-dot{background:#e8b64c;border-color:#e8b64c;color:#783344}.cng-trk-step.cng-trk-active .cng-trk-dot{background:#22c55e;border-color:#22c55e;color:#fff;animation:cngTrkStepPulse 1.6s ease-in-out infinite}@keyframes cngTrkStepPulse{0%,100%{box-shadow:0 0 0 0 rgba(34,197,94,.5);opacity:1}50%{box-shadow:0 0 0 9px rgba(34,197,94,.15);opacity:.8}}.cng-trk-s-label{font-size:11px;font-weight:800;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cng-trk-step.cng-trk-muted{opacity:.55}.cng-trk-frame.cng-trk-delivered .cng-trk-live-dot,.cng-trk-frame.cng-trk-delivered .cng-trk-live-text{display:none}.cng-trk-frame.cng-trk-delivered .cng-trk-reassure{display:none}html.cng-track-open,body.cng-track-open{overflow:hidden!important;overscroll-behavior:none!important}#cngTrackModal{overscroll-behavior:contain!important}#cngTrackModal .modal-box{width:min(400px,calc(100vw - 24px))!important;max-width:400px!important;height:auto!important;max-height:calc(100dvh - 24px)!important;padding:20px 14px 16px!important;overflow-y:auto!important;display:block!important;overscroll-behavior:contain!important;-webkit-overflow-scrolling:touch}#cngTrackModal .modal-box{position:relative!important}#cngTrackModal .cng-modal-close{position:absolute!important;top:12px!important;inset-inline-end:12px!important;width:32px!important;height:32px!important;border-radius:50%!important;border:1px solid #e5e7eb!important;background:#fff!important;color:#6b7280!important;font-size:15px!important;line-height:1!important;cursor:pointer!important;z-index:2!important;display:flex!important;align-items:center!important;justify-content:center!important}.cng-trk-actions{margin-top:12px}.cng-trk-prompt{font-size:12px;line-height:1.7;color:#5e2836;margin:0 0 10px;text-align:center;font-weight:600}.cng-trk-btnrow{display:flex;gap:8px}.cng-trk-btn{flex:1;min-height:44px;border:0;border-radius:12px;font-weight:800;font-size:14px;font-family:inherit;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;color:#fff;white-space:nowrap}.cng-trk-receipt{background:linear-gradient(135deg,#ff8a22,#ffad48);box-shadow:0 6px 16px rgba(255,138,34,.3)}.cng-trk-wa{background:#25d366;box-shadow:0 6px 16px rgba(37,211,102,.3)}.cng-trk-btn:disabled{opacity:.55;cursor:default}#cngTrackOpenBtn{margin-top:10px}</style>
+<style id="cng-live-driver-v243-css">
+/* v243 live driver tracking: one page, real OSM map, no tap shadow/box */
+#cngTrackModal,#cngTrackModal *,#cngTrackStrip{-webkit-tap-highlight-color:transparent!important}
+#cngTrackModal a:active,#cngTrackModal button:active{box-shadow:none!important}
+#cngTrackModal .cng-trk-iconbtn:active{background:none!important}
+#cngTrackModal a:focus-visible,#cngTrackModal button:focus-visible{outline:2px solid #c9a227;outline-offset:2px}
+#cngTrackModal.cng-trk-page-modal{padding:6px!important}
+#cngTrackModal .modal-box.cng-trk-page{width:min(460px,calc(100vw - 12px))!important;max-width:460px!important;height:min(820px,calc(100dvh - 12px))!important;max-height:calc(100dvh - 12px)!important;overflow:hidden!important;display:flex!important;flex-direction:column!important;padding:6px!important;flex:0 0 auto!important}
+#cngTrackModal .modal-box.cng-trk-page #cngTrackSection{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
+#cngTrackModal .modal-box.cng-trk-page .cng-trk-frame{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;background:#fff;border:1px solid #ece5e8;box-shadow:0 10px 28px rgba(120,51,68,.14);padding:12px 12px 10px}
+#cngTrackModal .modal-box.cng-trk-page .cng-trk-frame::before{display:none}
+#cngTrackModal .modal-box.cng-trk-page .cng-trk-activity,#cngTrackModal .modal-box.cng-trk-page .cng-trk-reassure{display:none!important}
+.cng-trk-head{height:32px;flex:0 0 32px;padding-inline-end:42px;box-sizing:border-box}
+.cng-trk-order{margin-inline-start:auto;display:inline-flex;align-items:baseline;gap:5px;white-space:nowrap;line-height:1}
+#cngTrackOrderLbl{font-size:11px;font-weight:800;color:#8a7a80}
+.cng-trk-order-num{font-size:12.5px;font-weight:900;color:#783344;font-variant-numeric:tabular-nums;background:none;border:none;box-shadow:none;padding:0}
+.cng-trk-title{height:30px;flex:0 0 30px;line-height:30px;margin-top:4px;font-size:clamp(19px,5.4vw,22px)}
+.cng-trk-sub{height:20px;flex:0 0 20px;line-height:20px;margin-top:0;font-size:clamp(11.5px,3.5vw,13.5px);color:#6b5a61;opacity:1}
+.cng-trk-done-tick{width:58px;height:58px;margin:8px auto 2px;flex:0 0 auto;animation:cngTrkTickPop .45s ease both}
+.cng-trk-done-tick svg{width:100%;height:100%;display:block}
+@keyframes cngTrkTickPop{0%{transform:scale(.6);opacity:0}70%{transform:scale(1.08)}100%{transform:scale(1);opacity:1}}
+.cng-trk-timebox{flex:0 0 54px;height:54px;box-sizing:border-box;margin-top:10px;display:flex;align-items:center;gap:10px;padding:0 14px;border-radius:14px;background:#fdf6f3;border:1px solid #f0e2dc;position:relative}
+.cng-trk-time-lbl{font-size:11.5px;font-weight:900;color:#8a5a68;white-space:nowrap;flex:0 0 auto}
+.cng-trk-time-main{margin-inline:auto;display:inline-flex;align-items:baseline;gap:5px;white-space:nowrap}
+.cng-trk-timebox .cng-trk-t{font-size:26px;line-height:1}
+.cng-trk-time-total{font-size:11px;font-weight:800;color:#a08a91;font-variant-numeric:tabular-nums}
+.cng-trk-time-dist{font-size:11.5px;font-weight:900;color:#783344;white-space:nowrap;flex:0 0 auto;min-width:44px;text-align:end;font-variant-numeric:tabular-nums}
+.cng-trk-map{position:relative;flex:1 1 auto;min-height:170px;height:auto;margin-top:10px;border-radius:18px;overflow:hidden;background:#e9eef1;border:1px solid #e3e7ea;isolation:isolate}
+.cng-trk-tiles{position:absolute;inset:0;overflow:hidden}
+.cng-trk-tiles img{position:absolute;width:256px;height:256px;max-width:none;pointer-events:none;user-select:none;-webkit-user-drag:none}
+.cng-trk-route-svg{position:absolute;inset:0;width:100%;height:100%;display:block;z-index:2;pointer-events:none}
+.cng-trk-shopmark{position:absolute;z-index:4;width:34px;height:34px;transform:translate(-50%,-92%);border-radius:50%;background:#fff;border:2px solid #e5c158;overflow:hidden;box-shadow:0 3px 10px rgba(60,30,40,.28);pointer-events:none}
+.cng-trk-shopmark img{width:100%;height:100%;object-fit:cover;display:block}
+.cng-trk-custpin{position:absolute;z-index:4;width:24px;height:32px;transform:translate(-50%,-96%);pointer-events:none;filter:drop-shadow(0 3px 4px rgba(60,20,30,.35))}
+.cng-trk-custpin svg{width:100%;height:100%;display:block}
+.cng-trk-bike{position:absolute;z-index:5;width:38px;height:38px;transform:translate(-50%,-88%);transition:left .95s linear,top .95s linear;pointer-events:none}
+.cng-trk-rider{display:block;width:100%;height:100%;transition:transform .3s ease;filter:drop-shadow(0 3px 4px rgba(60,20,30,.35))}
+.cng-trk-rider svg{width:100%;height:100%;display:block}
+.cng-trk-rider.flip{transform:scaleX(-1)}
+.cng-trk-attrib{position:absolute;z-index:6;bottom:2px;inset-inline-end:4px;font-size:8.5px;opacity:.88;font-weight:700;color:#5b6570;background:rgba(255,255,255,.78);padding:1px 5px;border-radius:5px;text-decoration:none;line-height:1.5}
+.cng-trk-driver{display:flex;align-items:center;gap:10px;margin-top:10px;padding:7px 8px 7px 12px;min-height:58px;box-sizing:border-box;border-radius:16px;background:#fff;border:1px solid #ece5e8;color:#3d0f1c;font-size:13px;position:relative;overflow:visible;flex:0 0 auto}
+html[dir="rtl"] .cng-trk-driver{padding:7px 12px 7px 8px}
+.cng-trk-driver-logo{flex:0 0 42px;width:42px;height:42px;border-radius:50%;background:#fff;border:2px solid #e5c158;overflow:hidden}
+.cng-trk-driver-logo img{width:100%;height:100%;object-fit:cover;display:block}
+.cng-trk-driver-txt{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;justify-content:center;line-height:1.25}
+.cng-trk-driver-title{font-size:13.5px;font-weight:900;color:#783344;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cng-trk-driver b{font-size:12.5px;font-weight:800;color:#7a6a70;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:16px;flex:none}
+.cng-trk-iconbtn{flex:0 0 44px;width:44px;height:44px;display:grid;place-items:center;background:none;border:none;box-shadow:none;text-decoration:none;cursor:pointer;padding:0}
+.cng-trk-iconbtn svg{width:24px;height:24px;display:block}
+.cng-trk-call{margin-inline-start:auto;color:#16a34a}
+.cng-trk-help{color:#b98a1e}
+.cng-trk-iconbtn.cng-trk-off{opacity:.3;pointer-events:none}
+.cng-trk-steps{flex:0 0 auto;margin-top:10px}
+.cng-trk-frame.cng-trk-rejected .cng-trk-timebox,.cng-trk-frame.cng-trk-rejected .cng-trk-done-tick{display:none!important}
+.cng-trk-frame.cng-trk-rejected .cng-trk-title,.cng-trk-frame.cng-trk-rejected .cng-trk-sub{height:auto;flex:none;line-height:1.45;white-space:normal;overflow:visible;text-overflow:clip}
+@media(max-height:640px){.cng-trk-map{min-height:140px}.cng-trk-steps{margin-top:7px}.cng-trk-driver{min-height:52px;margin-top:7px}.cng-trk-timebox{flex-basis:48px;height:48px;margin-top:7px}.cng-trk-map{margin-top:7px}}
+@media(prefers-reduced-motion:reduce){.cng-trk-bike{transition:none}.cng-trk-done-tick{animation:none}}
+.cng-trk-call svg{color:#16a34a}
+#cngTrackModal .modal-box:not(.cng-trk-page) .cng-trk-sub{white-space:normal;height:auto;min-height:20px;line-height:1.55;overflow:visible;text-overflow:clip}
+</style>
 
     
     <div id="tab-home" class="tab-content active notranslate" translate="no">
@@ -5692,7 +5721,7 @@ if(cngReceivedAsked(o))return;
       titleReady:'طلبك جاهز', subReady:'سيخرج السائق قريباً — طلبك قادم إليك',
       titlePreparing:'جاري تحضير طلبك', subPreparing:'سيتم إرسال السائق قريباً',
       titleOnWay:'طلبك في الطريق', titleDelivered:'تم التوصيل', subDelivered:'شكراً لك — بالعافية',
-      driverLbl:'السائق:', reassure:'سيتصل بك السائق عند وصوله',
+      driverLbl:'سائق كوب أند جو', reassure:'سيتصل بك السائق، يرجى الرد',
       step1:'تم الاستلام', step2:'في الطريق', step3:'تم التوصيل',
       pinShop:'المتجر', pinHome:'منزلك',
       prepTitle:'جاري تحضير طلبك', prepSub:'سيتم إرسال السائق قريباً', trackBtn:'تتبع', prompt:'إذا لم يصلك طلبك بعد، تواصل معنا على واتساب وسنعرف رقم طلبك مباشرة.', promptRejected:'تواصل معنا على واتساب وسنعرف رقم طلبك مباشرة.', waBtn:'واتساب' },
@@ -5701,7 +5730,7 @@ if(cngReceivedAsked(o))return;
       titleReady:'Your order is ready', subReady:'The driver will leave soon — your order is coming to you',
       titlePreparing:'Preparing your order', subPreparing:'Driver will be sent soon',
       titleOnWay:'Your order is coming', titleDelivered:'Delivered', subDelivered:'Thank you — enjoy!',
-      driverLbl:'Driver:', reassure:'Driver will call when he arrives',
+      driverLbl:'Cup and Go driver', reassure:'Driver will call — please answer',
       step1:'Received', step2:'On the way', step3:'Delivered',
       pinShop:'Shop', pinHome:'Your home',
       prepTitle:'Preparing your order', prepSub:'The driver will be sent soon', trackBtn:'Tracking', prompt:'If your order has not arrived yet, contact us on WhatsApp — your order number is included.', promptRejected:'Contact us on WhatsApp — your order number is included.', waBtn:'WhatsApp' }
@@ -5721,8 +5750,8 @@ if(cngReceivedAsked(o))return;
          en:['Shop accepted your order','Your order is being prepared','Freshly made for you']},
     ready:{ar:['جهّز المتجر طلبك','سيخرج السائق قريباً','طلبك جاهز ومغلّف'],
          en:['Shop marked your order ready','Driver will leave soon','Your order is packed and ready']},
-    ontheway:{ar:['السائق في الطريق إليك','طلبك قادم إليك','سيتصل بك السائق عند وصوله'],
-         en:['Driver is on the way to you','Your order is coming','Driver will call when he arrives']},
+    ontheway:{ar:['السائق في الطريق إليك','طلبك قادم إليك','سيتصل بك السائق، يرجى الرد'],
+         en:['Driver is on the way to you','Your order is coming','Driver will call — please answer']},
     delivered:{ar:['تم التوصيل — شكراً لك!'],en:['Delivered — thank you!']}
   };
   var actTimer=null, actFadeTimer=null, actIndex=0, actState='', actLang='';
@@ -5816,7 +5845,7 @@ if(cngReceivedAsked(o))return;
     if(active.length){
       var o=active[0];
       var _st=String(o.status||'new').toLowerCase();
-      return {order:o, state:o.sentToDriver?'ontheway':_st==='ready'?'ready':_st==='new'?'new':'preparing'};
+      return {order:o, state:(_st==='delivered'||_st==='arrived'||o.arrivedAt)?'delivered':o.sentToDriver?'ontheway':_st==='ready'?'ready':_st==='new'?'new':'preparing'};
     }
     /* Rejected with a reason: ONE-TIME popup only (Mohammed
        2026-12-16). It must never resurrect in tracking on re-entry:
@@ -5850,22 +5879,54 @@ if(cngReceivedAsked(o))return;
     return rej.length?rej[0]:null;
   }
 
-  /* ---------- rotating sub-texts (on the way only, ~2.5s each, one line) ---------- */
+  /* ---------- rotating sub-texts: one line, rebuilt each cycle so the
+     minutes / nearby line stay live; never cut (short lines + clamp) ---------- */
+  var trkNear=false, trkRemainM=null;
+  function minutesLeft(){
+    var cap=etaWaitMin(curOrder);
+    if(curState==='ready')return cap;
+    var anchor=(curState==='ontheway'||curState==='delivered')
+      ?Number((curOrder&&(curOrder.statusAt||curOrder.sentAt))||0)
+      :Number((curOrder&&(curOrder.timestamp||curOrder.id))||0);
+    if(!anchor)return cap;
+    return Math.max(0,Math.ceil(cap-(Date.now()-anchor)/60000));
+  }
+  function rotateLines(){
+    var ar=isAr(), m=minutesLeft();
+    var inMin=ar?(m<=1?'سيصل خلال حوالي دقيقة':'سيصل خلال حوالي '+m+' دقيقة')
+              :(m<=1?'Arriving in about 1 minute':'Arriving in about '+m+' minutes');
+    var call=ar?'سيتصل بك السائق، يرجى الرد':'Driver will call — please answer';
+    if(curState==='new')return ar?['وصل طلبك إلى المتجر','المتجر يراجع طلبك الآن','شكراً لانتظارك']
+                                 :['Your order reached the shop','Shop is checking your order','Thank you for waiting'];
+    if(curState==='ready')return ar?['طلبك جاهز ومغلّف','سيخرج السائق قريباً',call]
+                                   :['Your order is packed and ready','Driver will leave soon',call];
+    if(curState==='ontheway'){
+      if(trkNear)return ar?['السائق قريب منك الآن','سيصل خلال دقائق قليلة',call]
+                          :['Driver is nearby now','Arriving in a few minutes',call];
+      if(m<=0)return ar?['السائق قريب منك الآن','طلبك قادم إليك',call]
+                        :['Driver is almost there','Your order is coming',call];
+      return ar?['السائق في الطريق إليك',inMin,call,'قادم إليك من كوب أند جو']
+               :['Driver is on the way to you',inMin,call,'Coming from Cup and Go'];
+    }
+    return ar?['جاري تحضير طلبك الآن',inMin,'يُحضَّر طازجاً من أجلك','شكراً لانتظارك']
+             :['Preparing your order now',inMin,'Freshly made for you','Thank you for waiting'];
+  }
   function setRotSub(){
     var el=$('cngTrackSub'); if(!el) return;
-    el.textContent=ROTATE_SUBS[isAr()?'ar':'en'][rotIndex];
+    var lines=rotateLines();
+    el.textContent=lines[rotIndex%lines.length];
   }
   function startRotation(){
-    if(rotActive) return;
+    if(rotActive){ setRotSub(); return; }
     rotActive=true; rotIndex=0; setRotSub();
     rotTimer=setInterval(function(){
       var el=$('cngTrackSub'); if(el) el.classList.add('cng-trk-fading');
       rotFadeTimer=setTimeout(function(){
-        rotIndex=(rotIndex+1)%ROTATE_SUBS[isAr()?'ar':'en'].length;
+        rotIndex=(rotIndex+1)%Math.max(1,rotateLines().length);
         setRotSub();
         var el2=$('cngTrackSub'); if(el2) el2.classList.remove('cng-trk-fading');
       },350);
-    },ROTATE_MS);
+    },2800);
   }
   function stopRotation(){
     if(rotTimer){ clearInterval(rotTimer); rotTimer=null; }
@@ -5909,6 +5970,8 @@ if(cngReceivedAsked(o))return;
     var t=T();
     var set=function(id,v){ _setT($(id),v); };
     set('cngTrackLive',t.live);
+    set('cngTrackOrderLbl',isAr()?'الطلب':'Order');
+    set('cngTrackOrderNum',curOrder?('#'+(window.cngOrderCode?window.cngOrderCode(curOrder.id):String(curOrder.id))):'#------');
     set('cngTrackTimerLbl',curState==='ontheway'||curState==='delivered'?(isAr()?'وقت السائق':'Driver time'):curState==='ready'?(isAr()?'وقت السائق يبدأ عند خروجه':'Driver time starts when he leaves'):(isAr()?'وقت التحضير':'Preparing time'));
     set('cngTrackDriverLbl',t.driverLbl);
     set('cngTrackReassure',t.reassure);
@@ -5916,8 +5979,6 @@ if(cngReceivedAsked(o))return;
     set('cngTrackStep1Lbl',t.step1);
     set('cngTrackStep2Lbl',_pickLbl?(isAr()?'جاري التحضير':'Preparing'):t.step2);
     set('cngTrackStep3Lbl',_pickLbl?(isAr()?'الاستلام':'Collect'):t.step3);
-    set('cngTrackPinShop',t.pinShop);
-    set('cngTrackPinHome',t.pinHome);
     set('cngTrackPrompt',curState==='rejected'?t.promptRejected:t.prompt);
     set('cngTrackWaLbl',t.waBtn);
     set('cngTrackOpenBtn',t.trackBtn);
@@ -5962,6 +6023,19 @@ if(cngReceivedAsked(o))return;
      /publicSettings driverName + driverWhatsApp (website admin ->
      Delivery settings). Empty fields hide gracefully — never a fake
      number. */
+  function telHref(raw){
+    var dd=String(raw||'').replace(/[\u0660-\u0669]/g,function(x){return String('\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669'.indexOf(x));}).replace(/\D/g,'');
+    if(/^05\d{8}$/.test(dd))return 'tel:+966'+dd.slice(1);
+    if(/^9665\d{8}$/.test(dd))return 'tel:+'+dd;
+    return dd.length>=7?('tel:+'+dd):'';
+  }
+  function setIconLink(el,raw,label){
+    if(!el)return;
+    var href=telHref(raw);
+    if(href){ el.setAttribute('href',href); el.classList.remove('cng-trk-off'); el.removeAttribute('aria-disabled'); }
+    else{ el.removeAttribute('href'); el.classList.add('cng-trk-off'); el.setAttribute('aria-disabled','true'); }
+    el.setAttribute('aria-label',label);
+  }
   function renderDriver(){
     var s={}; try{ s=window.__latestCustomerSettings||{}; }catch(e){}
     var o=curOrder||{};
@@ -5969,19 +6043,13 @@ if(cngReceivedAsked(o))return;
     var phone=String(o.driverPhone||o.driverWhatsApp||s.driverWhatsApp||s.driverPhone||'').trim();
     var row=$('cngTrackDriver');
     if(!row) return;
-    if(!name&&!phone){ _setD(row,'none'); return; }
     _setD(row,'');
-    _setD($('cngTrackDriverLbl'),name?'':'none');
-    var n=$('cngTrackDriverName'); if(n){ _setT(n,name); _setD(n,name?'':'none'); }
-    var wrap=$('cngTrackDriverPhoneWrap');
-    if(wrap){
-      _setD(wrap,phone?'':'none');
-      var dd=phone.replace(/[\u0660-\u0669]/g,function(x){return String('\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669'.indexOf(x));}).replace(/\D/g,'');
-      var tel=/^05\d{8}$/.test(dd)?'+966'+dd.slice(1):(/^9665\d{8}$/.test(dd)?'+'+dd:(dd?'+'+dd:''));
-      if(tel) wrap.setAttribute('href','tel:'+tel); else wrap.removeAttribute('href');
-      wrap.setAttribute('aria-label',isAr()?'اتصال بالسائق':'Call driver');
-    }
-    _setT($('cngTrackDriverPhone'),fmtPhone(phone));
+    _setT($('cngTrackDriverLbl'),isAr()?'سائق كوب أند جو':'Cup and Go driver');
+    _setT($('cngTrackDriverName'),name);
+    var logo=$('cngTrackDriverLogo');
+    if(logo){ var src=String(s.shopLogo||'./icon-512.png'); if(logo.getAttribute('src')!==src)logo.setAttribute('src',src); }
+    setIconLink($('cngTrackDriverPhoneWrap'),phone,isAr()?'اتصال بالسائق':'Call driver');
+    setIconLink($('cngTrackHelpWrap'),String(s.shopWhatsApp||s.ownerPhone||''),isAr()?'اتصال بالمتجر':'Call shop');
   }
   function renderSteps(state){
     var map={
@@ -5998,64 +6066,264 @@ if(cngReceivedAsked(o))return;
       _setT(st.querySelector('.cng-trk-dot'),d[i-1]);
     }
   }
-  function positionBike(frac){
-    if(!bikeEl||!routeEl||!mapEl) return;
-    try{
-      /* Layout size, NOT getBoundingClientRect: the rect includes the
-         modal open scale animation, so measuring mid-animation parked the
-         bike slightly off the shop pin until the next render corrected it.
-         clientWidth/clientHeight are the untransformed layout size, so the
-         bike lands exactly on the pin from the first call. */
-      var w=mapEl.clientWidth, h=mapEl.clientHeight;
-      if(w<10||h<10) return;
-      var len=routeEl.getTotalLength();
-      var pt=routeEl.getPointAtLength(Math.max(0,Math.min(1,frac))*len);
-      var vbW=330, vbH=120;
-      try{ var svgEl=routeEl.ownerSVGElement||routeEl.closest('svg'); if(svgEl&&svgEl.viewBox&&svgEl.viewBox.baseVal){ vbW=svgEl.viewBox.baseVal.width||330; vbH=svgEl.viewBox.baseVal.height||120; } }catch(e){}
-      var _bl=((pt.x/vbW)*w)+'px',_bt=((pt.y/vbH)*h)+'px';
-      if(bikeEl.style.left!==_bl)bikeEl.style.left=_bl;
-      if(bikeEl.style.top!==_bt)bikeEl.style.top=_bt;
-      /* Animated road: the halo + glowing-dash clip travel with the bike. */
-      var _halo=document.getElementById('cngTrackHalo'), _clip=document.getElementById('glowClipCircle');
-      if(_halo&&_halo.getAttribute('cx')!==String(pt.x)) _halo.setAttribute('cx', pt.x);
-      if(_clip&&_clip.getAttribute('cx')!==String(pt.x)) _clip.setAttribute('cx', pt.x);
-    }catch(e){}
+  /* ===== v243 live driver map: own OSM tile math (no Leaflet/Google),
+     OSRM road route shop -> customer, real driverLoc when fresh and
+     route interpolation by elapsed/ETA when GPS is missing/stale so the
+     marker, texts and countdown never freeze. ===== */
+  var SHOP_LL={lat:28.3872335,lng:45.9717103};
+  var mapSt={key:'',dest:null,pts:null,cum:null,total:0,src:'',fetchKey:'',retryAt:0,
+             zoom:15,ox:0,oy:0,w:0,h:0,fitKey:'',tileKey:'',
+             lastRealFrac:-1,lastRealAt:0,lastRealPos:'',lastRealSeen:0};
+  function validLL(p){
+    if(!p)return false;
+    var la=Number(p.lat),ln=Number(p.lng);
+    return isFinite(la)&&isFinite(ln)&&Math.abs(la)<=90&&Math.abs(ln)<=180&&(la!==0||ln!==0);
+  }
+  function havM(a,b){
+    var R=6371000,dLa=(b.lat-a.lat)*Math.PI/180,dLn=(b.lng-a.lng)*Math.PI/180;
+    var s=Math.sin(dLa/2)*Math.sin(dLa/2)+Math.cos(a.lat*Math.PI/180)*Math.cos(b.lat*Math.PI/180)*Math.sin(dLn/2)*Math.sin(dLn/2);
+    return 2*R*Math.asin(Math.min(1,Math.sqrt(s)));
+  }
+  function buildRoute(pts){
+    mapSt.pts=pts; mapSt.cum=[0]; mapSt.total=0;
+    for(var i=1;i<pts.length;i++){ mapSt.total+=havM(pts[i-1],pts[i]); mapSt.cum.push(mapSt.total); }
+    mapSt.fitKey='';
+  }
+  function pointAlong(frac){
+    var pts=mapSt.pts;
+    if(!pts||!pts.length)return {lat:SHOP_LL.lat,lng:SHOP_LL.lng,dx:1};
+    if(pts.length===1||mapSt.total<=0)return {lat:pts[0].lat,lng:pts[0].lng,dx:1};
+    var d=Math.max(0,Math.min(1,frac))*mapSt.total,i=1;
+    while(i<mapSt.cum.length-1&&mapSt.cum[i]<d)i++;
+    var seg=mapSt.cum[i]-mapSt.cum[i-1],f=seg>0?(d-mapSt.cum[i-1])/seg:0;
+    var a=pts[i-1],b=pts[i];
+    return {lat:a.lat+(b.lat-a.lat)*f,lng:a.lng+(b.lng-a.lng)*f,dx:(b.lng-a.lng)||1};
+  }
+  function projectFrac(p){
+    var pts=mapSt.pts;
+    if(!pts||pts.length<2||mapSt.total<=0)return {frac:0,dist:havM(p,SHOP_LL)};
+    var kx=111320*Math.cos(p.lat*Math.PI/180),ky=110540,best={frac:0,dist:1e12};
+    for(var i=1;i<pts.length;i++){
+      var ax=(pts[i-1].lng-p.lng)*kx,ay=(pts[i-1].lat-p.lat)*ky;
+      var bx=(pts[i].lng-p.lng)*kx,by=(pts[i].lat-p.lat)*ky;
+      var vx=bx-ax,vy=by-ay,len2=vx*vx+vy*vy;
+      var f=len2>0?Math.max(0,Math.min(1,-(ax*vx+ay*vy)/len2)):0;
+      var qx=ax+vx*f,qy=ay+vy*f,dist=Math.sqrt(qx*qx+qy*qy);
+      if(dist<best.dist)best={frac:(mapSt.cum[i-1]+(mapSt.cum[i]-mapSt.cum[i-1])*f)/mapSt.total,dist:dist};
+    }
+    return best;
+  }
+  function ensureRoute(order){
+    var dest=order&&validLL(order.deliveryLocation)
+      ?{lat:Number(order.deliveryLocation.lat),lng:Number(order.deliveryLocation.lng)}:null;
+    var key=String(order?order.id:'')+'|'+(dest?dest.lat.toFixed(5)+','+dest.lng.toFixed(5):'nodest');
+    if(key!==mapSt.key){
+      mapSt.key=key; mapSt.dest=dest; mapSt.src=dest?'straight':'shop';
+      mapSt.fetchKey=''; mapSt.retryAt=0; mapSt.lastRealFrac=-1; mapSt.lastRealAt=0;
+      mapSt.lastRealPos=''; mapSt.lastRealSeen=0; trkNear=false; trkRemainM=null;
+      buildRoute(dest?[SHOP_LL,dest]:[SHOP_LL]);
+    }
+    if(!dest||mapSt.src==='osrm'||mapSt.fetchKey===key||Date.now()<mapSt.retryAt)return;
+    mapSt.fetchKey=key;
+    var url='https://router.project-osrm.org/route/v1/driving/'
+      +SHOP_LL.lng+','+SHOP_LL.lat+';'+dest.lng+','+dest.lat
+      +'?overview=full&geometries=geojson';
+    var ctrl=null,timer=null;
+    try{ if(typeof AbortController!=='undefined'){ ctrl=new AbortController();
+      timer=setTimeout(function(){try{ctrl.abort();}catch(e){}},8000); } }catch(e){}
+    fetch(url,ctrl?{signal:ctrl.signal}:undefined).then(function(r){
+      if(timer)clearTimeout(timer);
+      if(!r.ok)throw new Error('osrm '+r.status);
+      return r.json();
+    }).then(function(j){
+      if(mapSt.key!==key)return;
+      var coords=j&&j.routes&&j.routes[0]&&j.routes[0].geometry&&j.routes[0].geometry.coordinates;
+      if(!coords||coords.length<2)throw new Error('osrm empty');
+      var pts=coords.map(function(c){return {lat:Number(c[1]),lng:Number(c[0])};}).filter(validLL);
+      if(pts.length<2)throw new Error('osrm pts');
+      mapSt.src='osrm'; buildRoute(pts); updateTimerAndBike();
+    }).catch(function(){
+      if(timer)clearTimeout(timer);
+      if(mapSt.key===key){ mapSt.fetchKey=''; mapSt.retryAt=Date.now()+30000; }
+    });
+  }
+  function worldPx(lat,lng,z){
+    var scale=256*Math.pow(2,z);
+    var s=Math.max(-0.9999,Math.min(0.9999,Math.sin(lat*Math.PI/180)));
+    return {x:(lng+180)/360*scale,y:(0.5-Math.log((1+s)/(1-s))/(4*Math.PI))*scale};
+  }
+  function toXY(p){
+    var w=worldPx(p.lat,p.lng,mapSt.zoom);
+    return {x:w.x-mapSt.ox,y:w.y-mapSt.oy};
+  }
+  function fitMap(w,h,extraPt){
+    var pts=(mapSt.pts&&mapSt.pts.length)?mapSt.pts:[SHOP_LL];
+    var fitKey=mapSt.key+'|'+mapSt.src+'|'+pts.length+'|'+w+'x'+h;
+    if(fitKey===mapSt.fitKey&&mapSt.w===w&&mapSt.h===h){
+      if(!extraPt||!validLL(extraPt))return;
+      var _q=toXY(extraPt);
+      if(_q.x>30&&_q.x<w-30&&_q.y>30&&_q.y<h-30)return;
+      fitKey+='|drv'+extraPt.lat.toFixed(3)+','+extraPt.lng.toFixed(3);
+      if(fitKey===mapSt.fitKey)return;
+    }
+    mapSt.fitKey=fitKey; mapSt.w=w; mapSt.h=h;
+    var z=17,bounds=null;
+    for(;z>=12;z--){
+      var minX=1e18,minY=1e18,maxX=-1e18,maxY=-1e18;
+      var _all=(extraPt&&validLL(extraPt))?pts.concat([extraPt]):pts;
+      for(var i=0;i<_all.length;i++){
+        var p=worldPx(_all[i].lat,_all[i].lng,z);
+        if(p.x<minX)minX=p.x; if(p.x>maxX)maxX=p.x;
+        if(p.y<minY)minY=p.y; if(p.y>maxY)maxY=p.y;
+      }
+      bounds={minX:minX,minY:minY,maxX:maxX,maxY:maxY};
+      if((maxX-minX)<=Math.max(80,w-84)&&(maxY-minY)<=Math.max(80,h-104))break;
+    }
+    if(!mapSt.dest)z=Math.min(z,16);
+    mapSt.zoom=z;
+    mapSt.ox=(bounds.minX+bounds.maxX)/2-w/2;
+    mapSt.oy=(bounds.minY+bounds.maxY)/2-h/2;
+    renderTiles(w,h);
+    var d='';
+    for(var j=0;j<pts.length;j++){
+      var q=toXY(pts[j]);
+      d+=(j?'L':'M')+q.x.toFixed(1)+' '+q.y.toFixed(1);
+    }
+    var svg=$('cngTrackRouteSvg');
+    if(svg)svg.setAttribute('viewBox','0 0 '+w+' '+h);
+    var casing=$('cngTrackRouteCasing');
+    if(casing)casing.setAttribute('d',mapSt.dest?d:'');
+    if(routeEl)routeEl.setAttribute('d',mapSt.dest?d:'');
+  }
+  function renderTiles(w,h){
+    var box=$('cngTrackTiles'); if(!box)return;
+    var z=mapSt.zoom,n=Math.pow(2,z);
+    var x0=Math.floor(mapSt.ox/256),x1=Math.floor((mapSt.ox+w)/256);
+    var y0=Math.floor(mapSt.oy/256),y1=Math.floor((mapSt.oy+h)/256);
+    var key=z+'/'+x0+'-'+x1+'/'+y0+'-'+y1;
+    if(key===mapSt.tileKey)return;
+    mapSt.tileKey=key;
+    /* Standard OSM tiles (place/street labels included) are primary.
+       They are fetch-checked because a blocked tile still returns a
+       loadable 403 image; on any non-OK/network failure that tile
+       falls back to CARTO light_all (also labelled OSM data) so the
+       customer always sees a real labelled map, never a blank/blocked
+       tile. Nothing overlays the tiles except route + markers. */
+    var old=box.querySelectorAll('img[data-obj]');
+    for(var k=0;k<old.length;k++){ try{URL.revokeObjectURL(old[k].getAttribute('data-obj'));}catch(e){} }
+    box.innerHTML='';
+    for(var x=x0;x<=x1;x++)for(var y=y0;y<=y1;y++){
+      if(y<0||y>=n)continue;
+      var tx=((x%n)+n)%n;
+      var img=document.createElement('img');
+      img.alt=''; img.draggable=false;
+      img.style.left=(x*256-mapSt.ox)+'px';
+      img.style.top=(y*256-mapSt.oy)+'px';
+      box.appendChild(img);
+      (function(im,url,fb){
+        fetch(url,{referrerPolicy:'origin'}).then(function(r){
+          if(!r.ok)throw new Error('tile '+r.status);
+          return r.blob();
+        }).then(function(b){
+          var u=URL.createObjectURL(b);
+          im.setAttribute('data-obj',u); im.src=u;
+        }).catch(function(){ im.src=fb; });
+      })(img,'https://tile.openstreetmap.org/'+z+'/'+tx+'/'+y+'.png',
+             'https://basemaps.cartocdn.com/light_all/'+z+'/'+tx+'/'+y+'.png');
+    }
+  }
+  function placeMark(el,p){
+    if(!el)return;
+    var q=toXY(p);
+    var l=q.x.toFixed(1)+'px',tp=q.y.toFixed(1)+'px';
+    if(el.style.left!==l)el.style.left=l;
+    if(el.style.top!==tp)el.style.top=tp;
+  }
+  function countdownSec(totalSec,elapsedSec){
+    return Math.max(0,Math.min(totalSec,totalSec-Math.floor(Math.max(0,elapsedSec))));
+  }
+  function interpFrac(elapsedSec,totalSec,now){
+    var frac=Math.max(0,Math.min(0.97,totalSec>0?elapsedSec/totalSec:0));
+    if(mapSt.lastRealFrac>frac){
+      var creep=totalSec>0?((now-mapSt.lastRealAt)/1000/totalSec)*(1.2-mapSt.lastRealFrac):0;
+      frac=Math.min(0.97,mapSt.lastRealFrac+Math.max(0,creep));
+    }
+    return frac;
+  }
+  function driverPos(now,totalSec){
+    var dest=mapSt.dest;
+    if(curState==='delivered')
+      return {pos:dest||SHOP_LL,remainM:0,frac:1,real:false};
+    if(curState!=='ontheway')
+      return {pos:SHOP_LL,remainM:dest?mapSt.total:null,frac:0,real:false};
+    var anchor=Number((curOrder&&(curOrder.statusAt||curOrder.sentAt))||0)
+      ||Number((curOrder&&(curOrder.timestamp||curOrder.id))||0)||now;
+    var elapsedSec=Math.max(0,(now-anchor)/1000);
+    var loc=curOrder&&validLL(curOrder.driverLoc)?curOrder.driverLoc:null;
+    if(loc&&dest){
+      var at=Number(loc.at||0);
+      if(at>0&&at<1e12)at*=1000;
+      if(!at){
+        var posKey=Number(loc.lat).toFixed(6)+','+Number(loc.lng).toFixed(6);
+        if(posKey!==mapSt.lastRealPos){ mapSt.lastRealPos=posKey; mapSt.lastRealSeen=now; }
+        at=mapSt.lastRealSeen||now;
+      }
+      var age=now-at;
+      if(age<45000&&age>-60000){
+        var real={lat:Number(loc.lat),lng:Number(loc.lng)};
+        var proj=projectFrac(real);
+        mapSt.lastRealFrac=proj.frac; mapSt.lastRealAt=at;
+        if(proj.dist<=160)
+          return {pos:pointAlong(proj.frac),remainM:(1-proj.frac)*mapSt.total,frac:proj.frac,real:true};
+        return {pos:real,remainM:havM(real,dest),frac:proj.frac,real:true};
+      }
+    }
+    if(!dest)return {pos:SHOP_LL,remainM:null,frac:0,real:false};
+    var frac=interpFrac(elapsedSec,totalSec,now);
+    return {pos:pointAlong(frac),remainM:(1-frac)*mapSt.total,frac:frac,real:false};
+  }
+  function fmtDist(m){
+    if(m==null||!isFinite(m))return '';
+    if(m<1000)return (Math.max(0,Math.round(m/10)*10))+(isAr()?' م':' m');
+    return (m/1000).toFixed(1)+(isAr()?' كم':' km');
   }
   function updateTimerAndBike(){
-    if(curState==='new'||curState==='preparing'||curState==='ready'){
-      /* Mohammed 2026-12-16, ONE tracking box, two phases:
-         1) Preparing time counts from the order (e.g. 04:32 / 15:00),
-         2) Ready resets to driver time 00:00, counting once the
-            driver leaves (on the way). Bike parked until then. */
-      var timerEl=$('cngTrackTimer');
-      if(curState==='ready'){
-        _setT(timerEl,'00:00 / '+fmtClock(etaWaitMin(curOrder)*60));
-      }else{
-        var _ts=Number((curOrder&&(curOrder.timestamp||curOrder.id))||0);
-        var _el=_ts?Math.max(0,(Date.now()-_ts)/1000):0;
-        var _cap=etaWaitMin(curOrder)*60;
-        if(_el>_cap)_el=_cap;
-        _setT(timerEl,fmtClock(_el)+' / '+fmtClock(_cap));
-      }
-      positionBike(0);
-      return;
+    if(!curOrder||curState==='none'||curState==='rejected')return;
+    var now=Date.now(),totalSec=etaWaitMin(curOrder)*60,remainSec;
+    if(curState==='ready')remainSec=totalSec;
+    else if(curState==='delivered')remainSec=0;
+    else{
+      var anchor=(curState==='ontheway')
+        ?(Number(curOrder.statusAt||curOrder.sentAt||0)||Number(curOrder.timestamp||curOrder.id||0))
+        :Number(curOrder.timestamp||curOrder.id||0);
+      remainSec=anchor?countdownSec(totalSec,(now-anchor)/1000):totalSec;
     }
-    if(curState!=='ontheway'&&curState!=='delivered') return;
-    /* On-the-way anchor: POS writes statusAt=now when driver presses
-       On the way (Ready wrote readyAt/statusAt earlier, overwritten). */
-    var sentAt=Number((curOrder&&(curOrder.statusAt||curOrder.sentAt))||0);
-    var _etaMs=etaWaitMin(curOrder)*60000;
-    var elapsed=curState==='delivered'?_etaMs:(sentAt?Math.max(0,Date.now()-sentAt):0);
-    if(elapsed>_etaMs) elapsed=_etaMs;
-    var timerEl=$('cngTrackTimer');
-    _setT(timerEl,fmtClock(elapsed/1000)+' / '+fmtClock(_etaMs/1000));
-    positionBike(elapsed/_etaMs);
+    _setT($('cngTrackTimer'),fmtClock(remainSec));
+    _setT($('cngTrackTimerTotal'),'/ '+fmtClock(totalSec));
+    var _pick=String(curOrder.fulfillment||'').toLowerCase()==='pickup';
+    if(_pick){ _setT($('cngTrackDistance'),''); trkNear=false; trkRemainM=null; return; }
+    ensureRoute(curOrder);
+    var dp=driverPos(now,totalSec);
+    trkRemainM=dp.remainM;
+    _setT($('cngTrackDistance'),fmtDist(dp.remainM));
+    var near=curState==='ontheway'&&dp.remainM!=null&&dp.remainM<300;
+    if(near!==trkNear){ trkNear=near; if(rotActive)setRotSub(); }
+    if(!mapEl||mapEl.style.display==='none')return;
+    var w=mapEl.clientWidth,h=mapEl.clientHeight;
+    if(w<40||h<40)return;
+    fitMap(w,h,dp.pos);
+    placeMark($('cngTrackShopMark'),SHOP_LL);
+    var pin=$('cngTrackCustPin');
+    if(pin){ _setD(pin,mapSt.dest?'':'none'); if(mapSt.dest)placeMark(pin,mapSt.dest); }
+    placeMark(bikeEl,dp.pos);
+    var rider=$('cngTrackRider');
+    if(rider)rider.classList.toggle('flip',!!(dp.pos&&dp.pos.dx<0));
   }
   function startTick(){
     if(tickTimer) return;
     tickTimer=setInterval(function(){
-      if(curState==='ontheway'||curState==='new'||curState==='preparing'||curState==='ready') updateTimerAndBike();
-      if(curState==='ontheway'||curState==='delivered') renderDriver();
+      if(curState==='ontheway'||curState==='new'||curState==='preparing'||curState==='ready'||curState==='delivered') updateTimerAndBike();
+      if(curState!=='none'&&curState!=='rejected'&&String((curOrder&&curOrder.fulfillment)||'').toLowerCase()!=='pickup') renderDriver();
       /* ETA expiry must reveal the WhatsApp button with no reload,
          in preparing as well as on the way. */
       if(curState==='new'||curState==='preparing'||curState==='ready'||curState==='ontheway') updateWaActions();
@@ -6072,7 +6340,7 @@ if(cngReceivedAsked(o))return;
     new:{ar:['وصل طلبك إلى المتجر','المتجر يراجع طلبك الآن','شكراً لانتظارك'],en:['Order received','Shop is checking your order','Thank you for waiting']},
     preparing:{ar:['جاري تحضير طلبك','يُحضَّر طازجاً من أجلك','شكراً لانتظارك'],en:['Preparing your order','Freshly made for you','Please wait a little']},
     ready:{ar:['طلبك جاهز','سيخرج السائق قريباً','طلبك قادم إليك'],en:['Your order is ready','Driver will leave soon','Your order is coming']},
-    ontheway:{ar:['السائق في الطريق إليك','طلبك قادم إليك','سيتصل بك السائق عند وصوله'],en:['Driver is coming','Your order is on the way','Driver will call when he arrives']}
+    ontheway:{ar:['السائق في الطريق إليك','طلبك قادم إليك','سيتصل بك السائق، يرجى الرد'],en:['Driver is coming','Your order is on the way','Driver will call — please answer']}
   };
   var stripTimer=null,stripFadeTimer=null,stripIndex=0,stripState='',stripLang='';
   function stripTimeLeftMin(){
@@ -6138,6 +6406,12 @@ if(cngReceivedAsked(o))return;
     curState=state; curOrder=order;
     applyTexts();
     var openBtn=$('cngTrackOpenBtn');
+    var _box=document.querySelector('#cngTrackModal .modal-box');
+    var _isPick=!!(order&&String(order.fulfillment||'').toLowerCase()==='pickup');
+    var _isPage=state!=='none'&&state!=='rejected'&&!_isPick;
+    if(_box)_box.classList.toggle('cng-trk-page',_isPage);
+    var _tm=$('cngTrackModal'); if(_tm)_tm.classList.toggle('cng-trk-page-modal',_isPage);
+    _setD($('cngTrackDoneTick'),state==='delivered'?'':'none');
     if(state==='none'){
       _setD(section,'none'); _setD(frameEl,'none');
       _setD(actionsEl,'none');
@@ -6207,25 +6481,25 @@ if(cngReceivedAsked(o))return;
         ?(isAr()?('شكراً لصبرك — سيصل طلبك خلال حوالي '+etaWaitMin(order)+' دقيقة'):('Thank you for your patience — your order will arrive in about '+etaWaitMin(order)+' minutes'))
         :(state==='new'?t.subNew:state==='ready'?t.subReady:t.prepSub));
       updateWaActions(); /* no WhatsApp before the set ETA expires */
-      _setD($('cngTrackDriver'),'none');
+      if(_pick)_setD($('cngTrackDriver'),'none'); else renderDriver();
       renderSteps(state);
-      stopRotation();
-      startActivity(state);
+      if(_pick){ stopRotation(); startActivity(state); }
+      else{ stopActivity(); startRotation(); }
       updateTimerAndBike();
       renderStrip();
       startTick(); /* tick reveals WhatsApp at ETA expiry, no reload */
       return;
     }
     updateWaActions(); /* on the way: WhatsApp only after ETA expiry; delivered: never */
+    _setD(mapEl,'');
+    stopActivity();
     if(state==='ontheway'){
       _setT(titleEl,t.titleOnWay);
       startRotation();
-      startActivity('ontheway');
     }else{
       stopRotation();
-      startActivity('delivered');
       _setT(titleEl,t.titleDelivered);
-      _setT(subEl,t.subDelivered);
+      _setT(subEl,isAr()?'شكراً لك — بالعافية':'Thank you — enjoy!');
     }
     renderSteps(state);
     renderDriver();
@@ -6411,7 +6685,10 @@ if(cngReceivedAsked(o))return;
   }
   try{ var _wb2=$('cngTrackWaBtn'); if(_wb2) _wb2.onclick=function(){ trackMessageShop(); }; }catch(e){}
   /* read-only handle for probes / debugging */
-  window.cngTrackState=function(){ return {state:curState, orderId:curOrder?curOrder.id:null, sentAt:curOrder?curOrder.sentAt||null:null}; };
+  window.cngTrackState=function(){ return {state:curState, orderId:curOrder?curOrder.id:null, sentAt:curOrder?curOrder.sentAt||null:null, near:trkNear, remainM:trkRemainM}; };
+  window.__cngTrackTest={havM:havM,countdownSec:countdownSec,interpFrac:interpFrac,
+    pointAlong:pointAlong,projectFrac:projectFrac,buildRoute:buildRoute,
+    mapSt:mapSt,SHOP_LL:SHOP_LL,rotateLines:rotateLines};
 })();
 </script>
 

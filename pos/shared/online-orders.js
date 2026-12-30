@@ -293,6 +293,38 @@
   function displayStatus(o) {
     return isOnTheWay(o) ? 'on_the_way' : normStatus(o && o.status);
   }
+  /* Live driver tracking (2026-12-30): driver phone writes
+     driverLoc {lat,lng,at} on the order while on the way; customer
+     pin is deliveryLocation (normalized to location too). Pure
+     haversine + approx ETA at ~25 km/h for the shop computer card.
+     Returns null when either point is missing/invalid — callers
+     show nothing (never a fake ETA). */
+  function validLoc(v) {
+    if (!v || typeof v !== 'object') return null;
+    var lat = Number(v.lat), lng = Number(v.lng);
+    if (!isFinite(lat) || !isFinite(lng) ||
+        Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
+    return { lat: lat, lng: lng };
+  }
+  function haversineM(a, b) {
+    a = validLoc(a); b = validLoc(b);
+    if (!a || !b) return null;
+    var R = 6371000, rad = Math.PI / 180;
+    var dLat = (b.lat - a.lat) * rad, dLng = (b.lng - a.lng) * rad;
+    var h = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(a.lat * rad) * Math.cos(b.lat * rad) *
+      Math.sin(dLng / 2) * Math.sin(dLng / 2);
+    return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
+  }
+  function driverEta(o) {
+    if (!o) return null;
+    var distM = haversineM(o.driverLoc,
+      o.deliveryLocation || o.location);
+    if (distM == null) return null;
+    return { distM: distM, arrived: distM < 100,
+      etaMin: Math.max(1, Math.ceil((distM / 1000) / 25 * 60)),
+      at: Number(o.driverLoc && o.driverLoc.at) || 0 };
+  }
   function isOpen(o) {
     var s = normStatus(o && o.status);
     return s === 'new' || s === 'preparing' || s === 'ready';
@@ -405,8 +437,8 @@
     var total = raw.total != null ? round2(raw.total)
       : round2(subtotal - discount + deliveryCharge);
     var ts = Number(raw.timestamp || raw.id) || 0;
-    var loc = (raw.deliveryLocation && typeof raw.deliveryLocation === 'object')
-      ? raw.deliveryLocation : null;
+    var loc = validLoc(raw.deliveryLocation);
+    var dloc = validLoc(raw.driverLoc);
     return {
       key: String(key || ''),
       id: raw.id != null ? raw.id : ts,
@@ -424,8 +456,10 @@
         ? 'Card' : 'Cash',
       cashNote: str(raw.cashNote, 24),
       address: str(raw.deliveryAddress || raw.address, 300),
-      location: loc && isFinite(Number(loc.lat)) && isFinite(Number(loc.lng))
-        ? { lat: Number(loc.lat), lng: Number(loc.lng) } : null,
+      location: loc,
+      deliveryLocation: loc,
+      driverLoc: dloc ? { lat: dloc.lat, lng: dloc.lng,
+        at: Number(raw.driverLoc.at) || 0 } : null,
       housePhotoUrl: str(raw.housePhotoUrl, 500),
       invoice: raw.invoice != null ? Number(raw.invoice) : null,
       ticketNo: raw.ticketNo != null ? Number(raw.ticketNo) : null,
@@ -935,6 +969,7 @@
     reconcileDeliveryCounter: reconcileDeliveryCounter,
     DELIVERY_COUNTER_PATH: DELIVERY_COUNTER_PATH,
     isOnTheWay: isOnTheWay, displayStatus: displayStatus,
+    validLoc: validLoc, haversineM: haversineM, driverEta: driverEta,
     normalize: normalize, cashDue: cashDue, buildSale: buildSale,
     dayKey: dayKey, aggregate: aggregate, filterRange: filterRange,
     orderDay: orderDay, saleChannel: saleChannel,

@@ -1777,6 +1777,163 @@
     return best;
   }
   var ooCache = [], ooRaw = {}, ooBusy = {}, ooFilter = 'on_the_way';
+  /* Live driver tracking (2026-12-30): while THIS phone has an
+     on-the-way delivery order (max running limit is 2, one watch
+     serves both), share GPS as order.driverLoc {lat,lng,at} via
+     PATCH customerOrders/<key>, throttled to ~5s or a 15m move.
+     Permission denied / no GPS NEVER blocks the order: it still
+     goes on the way and the customer side interpolates. Sharing
+     stops when no on-the-way order remains (Delivered), and
+     resumes by itself if the app is reopened mid-delivery
+     (ooGeoSync runs on every order merge / alert render).
+     Only a logged-in employee (driver) phone shares — never the
+     Admin/owner phone that merely views the same orders. */
+  var ooGeo = { watchId: null, state: 'idle', keys: {},
+    lastWriteAt: 0, lastLoc: null, sentKeys: {} };
+  function ooGeoStatusText() {
+    if (ooGeo.state === 'sharing')
+      return ooT('Live location: sharing',
+        'الموقع المباشر: تتم المشاركة');
+    if (ooGeo.state === 'denied')
+      return ooT('Live location: permission off — order still on the way',
+        'الموقع المباشر: الإذن متوقف — الطلب في الطريق');
+    if (ooGeo.state === 'unavailable')
+      return ooT('Live location: not available — order still on the way',
+        'الموقع المباشر: غير متاح — الطلب في الطريق');
+    return ooT('Live location: waiting for GPS…',
+      'الموقع المباشر: بانتظار تحديد الموقع…');
+  }
+  function ooGeoPaint() {
+    var txt = ooGeoStatusText();
+    document.querySelectorAll('[data-oo-geo]').forEach(function (el) {
+      el.textContent = txt;
+    });
+  }
+  function ooGeoStatusHTML(o) {
+    if (!OO.isOnTheWay(o)) return '';
+    return '<div data-oo-geo="' + esc(o.key) + '" style="margin-top:8px;' +
+      'text-align:center;font-size:13px;font-weight:800;color:#065f43">' +
+      esc(ooGeoStatusText()) + '</div>';
+  }
+  function ooGeoDriverPhone() {
+    var u = ui.getUser();
+    if (!u || u.role !== 'employee') return false;
+    if (live.driverEnabled && !live.driverEnabled(u.name, u.role))
+      return false;
+    return true;
+  }
+  function ooGeoStopWatch() {
+    if (ooGeo.watchId != null && navigator.geolocation) {
+      try { navigator.geolocation.clearWatch(ooGeo.watchId); }
+      catch (e) {}
+    }
+    ooGeo.watchId = null;
+  }
+  function ooGeoWrite(loc) {
+    if (!live.transport || !live.transport._db) return;
+    var keys = Object.keys(ooGeo.keys);
+    if (!keys.length) return;
+    ooGeo.lastWriteAt = Date.now(); ooGeo.lastLoc = loc;
+    keys.forEach(function (k) { ooGeo.sentKeys[k] = 1; });
+    var ok = 0, done = 0;
+    keys.forEach(function (k) {
+      live.transport._db('PATCH', 'customerOrders/' + k,
+        { driverLoc: loc }).then(function (r) {
+          if (r && r.ok) ok++;
+        }).catch(function () {}).then(function () {
+          if (++done === keys.length && Object.keys(ooGeo.keys).length) {
+            /* GPS fine but write refused (offline/rules): say
+               waiting, keep watching, retry on the next fix. */
+            ooGeo.state = ok ? 'sharing' : 'waiting';
+            ooGeoPaint();
+          }
+        });
+    });
+  }
+  function ooGeoOnFix(pos) {
+    var c = pos && pos.coords;
+    if (!c || !isFinite(c.latitude) || !isFinite(c.longitude)) return;
+    if (!Object.keys(ooGeo.keys).length) { ooGeoSync(); return; }
+    ooGeo.state = 'sharing'; ooGeoPaint();
+    var loc = { lat: c.latitude, lng: c.longitude, at: Date.now() };
+    var moved = ooGeo.lastLoc && OO.haversineM
+      ? OO.haversineM(ooGeo.lastLoc, loc) : null;
+    var newKey = Object.keys(ooGeo.keys).some(function (k) {
+      return !ooGeo.sentKeys[k]; });
+    if (!newKey && ooGeo.lastLoc &&
+        Date.now() - ooGeo.lastWriteAt < 5000 &&
+        !(moved != null && moved >= 15)) return;
+    ooGeoWrite(loc);
+  }
+  function ooGeoOnError(err) {
+    if (err && err.code === 1) { /* permission denied */
+      ooGeo.state = 'denied'; ooGeoStopWatch();
+    } else if (ooGeo.state !== 'sharing') {
+      ooGeo.state = 'waiting'; /* no fix yet; watch keeps trying */
+    }
+    ooGeoPaint();
+  }
+  /* Reconcile sharing keys with the live order cache and start /
+     stop the single GPS watch. force=true only on the driver's
+     own On-the-way tap, so a denied permission is re-asked then,
+     not on every stream event. */
+  function ooGeoSync(force) {
+    if (!OO) return;
+    if (!ooGeoDriverPhone()) {
+      ooGeo.keys = {}; ooGeo.sentKeys = {};
+      ooGeoStopWatch();
+      if (ooGeo.state !== 'denied') ooGeo.state = 'idle';
+      return;
+    }
+    var onWay = {};
+    ooCache.forEach(function (o) {
+      if (o.fulfillment !== 'pickup' && OO.isOnTheWay(o))
+        onWay[o.key] = 1;
+    });
+    Object.keys(ooGeo.keys).forEach(function (k) {
+      if (!onWay[k] && !(ooGeo.keys[k] > Date.now())) {
+        delete ooGeo.keys[k]; delete ooGeo.sentKeys[k];
+      }
+    });
+    Object.keys(onWay).forEach(function (k) {
+      if (!ooGeo.keys[k]) ooGeo.keys[k] = 1;
+    });
+    if (!Object.keys(ooGeo.keys).length) {
+      ooGeoStopWatch(); ooGeo.state = 'idle';
+      ooGeo.lastLoc = null; ooGeo.lastWriteAt = 0;
+      ooGeoPaint(); return;
+    }
+    if (ooGeo.watchId != null) return;
+    if (ooGeo.state === 'denied' && !force) { ooGeoPaint(); return; }
+    if (!navigator.geolocation || !navigator.geolocation.watchPosition) {
+      ooGeo.state = 'unavailable'; ooGeoPaint(); return;
+    }
+    ooGeo.state = 'waiting'; ooGeoPaint();
+    try {
+      ooGeo.watchId = navigator.geolocation.watchPosition(
+        ooGeoOnFix, ooGeoOnError,
+        { enableHighAccuracy: true, maximumAge: 3000, timeout: 20000 });
+    } catch (e) {
+      ooGeo.watchId = null; ooGeo.state = 'unavailable'; ooGeoPaint();
+    }
+  }
+  /* Driver tapped On the way: start sharing NOW (permission
+     prompt in parallel with the status save — never blocks it).
+     Pending-until covers the gap before the cache shows the
+     order on the way; a failed save removes the key again. */
+  function ooGeoStartFor(key) {
+    ooGeo.keys[key] = Date.now() + 60000;
+    ooGeoSync(true);
+    /* Second on-the-way order while already sharing: send the
+       last known fix to it at once, don't wait for movement. */
+    if (ooGeo.watchId != null && ooGeo.lastLoc)
+      ooGeoWrite({ lat: ooGeo.lastLoc.lat, lng: ooGeo.lastLoc.lng,
+        at: Date.now() });
+  }
+  function ooGeoStopFor(key) {
+    delete ooGeo.keys[key]; delete ooGeo.sentKeys[key];
+    ooGeoSync();
+  }
   /* Ready seen/Later survive reopen (audit bug 15): reopening the
      app must not re-speak / re-pop a Ready order already seen or
      snoozed. Pruned to the newest 200 keys. */
@@ -1861,6 +2018,7 @@
       }
     });
     if (changed) ooRebuild();
+    ooGeoSync();
     return changed;
   }
   /* days=40 full report fetch; days=3 light safety check. Merges
@@ -2241,7 +2399,8 @@
       '<span style="font-weight:900;font-size:13px;background:#f7ecd2;color:#8a6a14;flex:1;min-width:0;' +
       'border-radius:10px;padding:5px 11px">' + ooPay(o) + '</span>' +
       '<b style="font-size:20px;flex:none;white-space:nowrap">SAR ' + o.total.toFixed(2) + '</b></div>' +
-      ooChangeBanner(o) + btns + '</div>';
+      ooChangeBanner(o) + btns +
+      (adminView ? '' : ooGeoStatusHTML(o)) + '</div>';
   }
   function ooBind(root, redraw) {
     root.querySelectorAll('[data-oo]').forEach(function (b) {
@@ -2255,9 +2414,13 @@
         var patch = to && OO.guardedStatusPatch(o, to, ooUserName(),
           null, null, 'mobile');
         if (!patch) { redraw(); return; }
+        /* GPS sharing starts with the tap, in parallel — the
+           status save below never waits for permission/GPS. */
+        if (to === 'on_the_way') ooGeoStartFor(o.key);
         ooBusy[o.key] = 1; b.disabled = true;
         ooPatch(o, patch, o.status)
           .then(function () {
+            if (to === 'completed') ooGeoStopFor(o.key);
             if (to === 'completed' && OO.releaseDeliverySlot)
               OO.releaseDeliverySlot(live.transport, o, to);
             if (to === 'completed' && window.__memberAutoSyncNow)
@@ -2270,6 +2433,7 @@
             return ooFetch();
           })
           .catch(function () {
+            if (to === 'on_the_way') ooGeoStopFor(o.key);
             msg(ooT('Could not save — check internet', 'تعذر الحفظ — تحقق من الإنترنت'), 'err');
           })
           .then(function () { delete ooBusy[o.key]; redraw(); });
@@ -3042,6 +3206,7 @@
     };
   }
   function ooAlertRender() {
+    ooGeoSync(); /* resume/stop GPS sharing with login state */
     var u = ui.getUser();
     /* Driver ON/OFF per cashier (Admin > Users on computer): OFF for
        this logged-in cashier = no driver popups/pill/voice at all.
