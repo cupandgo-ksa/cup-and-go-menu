@@ -455,11 +455,11 @@ document.addEventListener('wheel',function(e){if(document.documentElement.classL
         </div>
         <div class="cng-trk-map" id="cngTrackMap">
           <div class="cng-trk-tiles" id="cngTrackTiles" aria-hidden="true"></div>
-          <svg class="cng-trk-route-svg" id="cngTrackRouteSvg" aria-hidden="true"><path id="cngTrackRouteCasing" fill="none" stroke="rgba(255,255,255,.92)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><path id="cngTrackRoute" fill="none" stroke="#a34a5e" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <svg class="cng-trk-route-svg" id="cngTrackRouteSvg" aria-hidden="true"><path id="cngTrackRouteCasing" fill="none" stroke="rgba(255,255,255,.95)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><path id="cngTrackRoute" fill="none" stroke="#b3122e" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>
           <div class="cng-trk-shopmark" id="cngTrackShopMark" aria-hidden="true"><img src="./icon-512.png" alt=""></div>
           <div class="cng-trk-custpin" id="cngTrackCustPin" aria-hidden="true"><svg viewBox="0 0 24 32"><path d="M12 31S3 20.6 3 12a9 9 0 1 1 18 0c0 8.6-9 19-9 19z" fill="#c0392b" stroke="#fff" stroke-width="1.8"/><circle cx="12" cy="12" r="3.6" fill="#fff"/></svg></div>
-          <div class="cng-trk-bike" id="cngTrackBike" aria-hidden="true"><span class="cng-trk-rider" id="cngTrackRider"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M25 30l-7 8 2 6" fill="none" stroke="#263238" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M27 31l6 5-1 7" fill="none" stroke="#37474f" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M19 17q7-3 11 3l-2 12H19q-3-8 0-15z" fill="#783344"/><path d="M20 17q6-2 9 2l-1 5H20z" fill="#a34a5e"/><path d="M27 20l9 6" fill="none" stroke="#783344" stroke-width="5" stroke-linecap="round"/><circle cx="37.5" cy="27" r="2.6" fill="#c98a5e"/><path d="M13 15a10 10 0 1 1 20 0l0 2H13z" fill="#e8b64c" stroke="#fff" stroke-width="1.6"/><path d="M23 7q10 1 10 9H23z" fill="#263238"/><path d="M13 15h20" stroke="#b98a1e" stroke-width="2"/></svg></span></div>
-          <a class="cng-trk-attrib" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>
+          <div class="cng-trk-bike" id="cngTrackBike" aria-hidden="true"><span class="cng-trk-rider" id="cngTrackRider"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="29" fill="#fff" stroke="#e5c158" stroke-width="3"/><rect x="7" y="24" width="17" height="15" rx="3" fill="#783344"/><path d="M7 29h17" stroke="#e5c158" stroke-width="2.5"/><path d="M34 38l-8 9 3 7" fill="none" stroke="#263238" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M37 39l7 5-1 8" fill="none" stroke="#37474f" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M27 22q8-3 12 3l-2 14H27q-3-9 0-17z" fill="#a31636"/><path d="M36 25l10 6" fill="none" stroke="#a31636" stroke-width="5.5" stroke-linecap="round"/><circle cx="47.5" cy="32" r="3" fill="#c98a5e"/><path d="M21 20a11 11 0 1 1 22 0l0 2H21z" fill="#e8b64c" stroke="#fff" stroke-width="1.6"/><path d="M32 10q11 1 11 10H32z" fill="#263238"/><path d="M21 20h22" stroke="#b98a1e" stroke-width="2.2"/></svg></span></div>
+          <span class="cng-trk-attrib">© Esri</span>
         </div>
         <div class="cng-trk-driver" id="cngTrackDriver" style="display:none">
           <span class="cng-trk-driver-logo"><img id="cngTrackDriverLogo" src="./icon-512.png" alt="Cup and Go"></span>
@@ -627,7 +627,7 @@ document.addEventListener('wheel',function(e){if(document.documentElement.classL
 .cng-trk-shopmark img{width:100%;height:100%;object-fit:cover;display:block}
 .cng-trk-custpin{position:absolute;z-index:4;width:24px;height:32px;transform:translate(-50%,-96%);pointer-events:none;filter:drop-shadow(0 3px 4px rgba(60,20,30,.35))}
 .cng-trk-custpin svg{width:100%;height:100%;display:block}
-.cng-trk-bike{position:absolute;z-index:5;width:38px;height:38px;transform:translate(-50%,-88%);transition:left .95s linear,top .95s linear;pointer-events:none}
+.cng-trk-bike{position:absolute;z-index:5;width:52px;height:52px;transform:translate(-50%,-92%);transition:left .95s linear,top .95s linear;pointer-events:none}
 .cng-trk-rider{display:block;width:100%;height:100%;transition:transform .3s ease;filter:drop-shadow(0 3px 4px rgba(60,20,30,.35))}
 .cng-trk-rider svg{width:100%;height:100%;display:block}
 .cng-trk-rider.flip{transform:scaleX(-1)}
@@ -654,7 +654,15 @@ html[dir="rtl"] .cng-trk-driver{padding:7px 12px 7px 8px}
 </style>
 
     
-    <div id="tab-home" class="tab-content active notranslate" translate="no">
+    <style id="cng-track-fullpage-v244">
+/* v244: tracking is a separate FULL PAGE, not a popup
+   (Mohammed 2026-12-31). No dim/blur backdrop, no floating
+   card: edge-to-edge page, close returns to the app. */
+#cngTrackModal.cng-trk-page-modal{padding:0!important;background:#fff!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;align-items:stretch!important;justify-content:center!important}
+#cngTrackModal .modal-box.cng-trk-page{width:100vw!important;max-width:560px!important;height:100dvh!important;max-height:100dvh!important;border-radius:0!important;border:none!important;outline:none!important;box-shadow:none!important;background:#fff!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;padding:calc(6px + env(safe-area-inset-top)) 8px calc(8px + env(safe-area-inset-bottom))!important}
+#cngTrackModal .modal-box.cng-trk-page .cng-trk-frame{border:none!important;box-shadow:none!important;border-radius:0!important;background:#fff!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+</style>
+<div id="tab-home" class="tab-content active notranslate" translate="no">
 
         
         <div class="slider-container" id="sliderContainer">
@@ -6167,7 +6175,7 @@ if(cngReceivedAsked(o))return;
       if(fitKey===mapSt.fitKey)return;
     }
     mapSt.fitKey=fitKey; mapSt.w=w; mapSt.h=h;
-    var z=17,bounds=null;
+    var z=15,bounds=null;
     for(;z>=12;z--){
       var minX=1e18,minY=1e18,maxX=-1e18,maxY=-1e18;
       var _all=(extraPt&&validLL(extraPt))?pts.concat([extraPt]):pts;
@@ -6177,7 +6185,7 @@ if(cngReceivedAsked(o))return;
         if(p.y<minY)minY=p.y; if(p.y>maxY)maxY=p.y;
       }
       bounds={minX:minX,minY:minY,maxX:maxX,maxY:maxY};
-      if((maxX-minX)<=Math.max(80,w-84)&&(maxY-minY)<=Math.max(80,h-104))break;
+      if((maxX-minX)<=Math.max(80,w-110)&&(maxY-minY)<=Math.max(80,h-130))break;
     }
     if(!mapSt.dest)z=Math.min(z,16);
     mapSt.zoom=z;
@@ -6203,14 +6211,11 @@ if(cngReceivedAsked(o))return;
     var key=z+'/'+x0+'-'+x1+'/'+y0+'-'+y1;
     if(key===mapSt.tileKey)return;
     mapSt.tileKey=key;
-    /* Standard OSM tiles (place/street labels included) are primary.
-       They are fetch-checked because a blocked tile still returns a
-       loadable 403 image; on any non-OK/network failure that tile
-       falls back to CARTO light_all (also labelled OSM data) so the
-       customer always sees a real labelled map, never a blank/blocked
-       tile. Nothing overlays the tiles except route + markers. */
-    var old=box.querySelectorAll('img[data-obj]');
-    for(var k=0;k<old.length;k++){ try{URL.revokeObjectURL(old[k].getAttribute('data-obj'));}catch(e){} }
+    /* Proper coloured street map with road/place labels
+       (Mohammed 2026-12-31: grey label-less map rejected;
+       OSM standard tiles are blocked x-blocked, CARTO light
+       was the grey fallback). Esri World Street Map primary,
+       CARTO Voyager fallback per tile on error. */
     box.innerHTML='';
     for(var x=x0;x<=x1;x++)for(var y=y0;y<=y1;y++){
       if(y<0||y>=n)continue;
@@ -6219,17 +6224,14 @@ if(cngReceivedAsked(o))return;
       img.alt=''; img.draggable=false;
       img.style.left=(x*256-mapSt.ox)+'px';
       img.style.top=(y*256-mapSt.oy)+'px';
+      img.onerror=function(){ this.onerror=null;
+        this.src=this.getAttribute('data-fb'); };
+      img.setAttribute('data-fb',
+        'https://basemaps.cartocdn.com/rastertiles/voyager/'
+        +z+'/'+tx+'/'+y+'.png');
+      img.src='https://server.arcgisonline.com/ArcGIS/rest/services/'
+        +'World_Street_Map/MapServer/tile/'+z+'/'+y+'/'+tx;
       box.appendChild(img);
-      (function(im,url,fb){
-        fetch(url,{referrerPolicy:'origin'}).then(function(r){
-          if(!r.ok)throw new Error('tile '+r.status);
-          return r.blob();
-        }).then(function(b){
-          var u=URL.createObjectURL(b);
-          im.setAttribute('data-obj',u); im.src=u;
-        }).catch(function(){ im.src=fb; });
-      })(img,'https://tile.openstreetmap.org/'+z+'/'+tx+'/'+y+'.png',
-             'https://basemaps.cartocdn.com/light_all/'+z+'/'+tx+'/'+y+'.png');
     }
   }
   function placeMark(el,p){

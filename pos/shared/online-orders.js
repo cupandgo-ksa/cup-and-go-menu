@@ -123,6 +123,79 @@
       'padding:2px 9px;border-radius:999px;font-size:11px;font-weight:900;' +
       'line-height:1.5;' + tint + '">' + label + '</span>';
   }
+  /* New vs returning customer (Mohammed 2026-12-31, approved
+     sample): completedOrders is the customer app's snapshot of
+     orders completed BEFORE this one, so 0 = first order with
+     us, >0 = returning with that many previous orders. Banner
+     for computer popup + driver popup/card; one language only.
+     Call/Location button row shared by both popups. */
+  function customerKind(o) {
+    var prev = clampCompletedOrders(o && o.completedOrders);
+    return { isNew: prev === 0, previous: prev };
+  }
+  function customerKindBanner(o, ar) {
+    var k = customerKind(o);
+    if (k.isNew) return '<div data-customer-kind="new" style="' +
+      'margin:0 0 10px;background:#e9f7ee;border:2px solid #0a7a55;' +
+      'border-radius:14px;padding:10px 12px;text-align:center;' +
+      'color:#065f43;line-height:1.45">' +
+      '<div style="font-size:17px;font-weight:900">🆕 ' +
+      (ar ? 'عميل جديد' : 'NEW CUSTOMER') + '</div>' +
+      '<div style="font-size:13px;font-weight:800">' +
+      (ar ? 'أول طلب معنا — قدّموا أفضل خدمة'
+          : 'First order with us — give the best service') +
+      '</div></div>';
+    var lv = normMemberLevel(o && o.memberLevel);
+    var lvLabel = { premium: ar ? '👑 عضو مميز' : '👑 Premium Member',
+      gold: ar ? '🥇 عضو ذهبي' : '🥇 Gold Member',
+      silver: ar ? '🥈 عضو فضي' : '🥈 Silver Member' }[lv] || '';
+    return '<div data-customer-kind="returning" style="' +
+      'margin:0 0 10px;background:#fff3d6;border:2px solid #e3b94e;' +
+      'border-radius:14px;padding:10px 12px;text-align:center;' +
+      'color:#8a5a00;line-height:1.45">' +
+      '<div style="font-size:17px;font-weight:900">⭐ ' +
+      (ar ? 'عميل سابق' : 'RETURNING CUSTOMER') + '</div>' +
+      '<div style="font-size:15px;font-weight:900">' + k.previous + ' ' +
+      (ar ? 'طلب سابق' : (k.previous === 1
+        ? 'previous order' : 'previous orders')) +
+      (lvLabel ? ' • ' + lvLabel : '') + '</div></div>';
+  }
+  function callLocationButtons(o, ar) {
+    var btn = 'flex:1;display:flex;align-items:center;' +
+      'justify-content:center;gap:7px;padding:11px 8px;' +
+      'border-radius:13px;font-size:15px;font-weight:900;' +
+      'text-decoration:none;box-sizing:border-box;';
+    var out = '';
+    if (o && o.customerPhone) out += '<a href="tel:' +
+      String(o.customerPhone).replace(/[^0-9+]/g, '') + '" style="' +
+      btn + 'background:#e9f7ee;border:1.5px solid #0a7a55;' +
+      'color:#065f43">📞 ' + (ar ? 'اتصال' : 'Call') + '</a>';
+    if (o && o.location) out += '<a target="_blank" rel="noopener" ' +
+      'href="https://maps.google.com/?q=' + o.location.lat + ',' +
+      o.location.lng + '" style="' + btn +
+      'background:#fff3d6;border:1.5px solid #e3b94e;' +
+      'color:#8a5a00">📍 ' + (ar ? 'الموقع' : 'Location') + '</a>';
+    if (!out) return '';
+    return '<div style="display:flex;gap:8px;margin:0 0 10px">' +
+      out + '</div>';
+  }
+  /* Driver countdown (Mohammed 2026-12-31): promised minutes =
+     admin wait time (default 15) + extra minutes, from order
+     time. remainingMs <0 = late by that much. */
+  function driverCountdown(o, now, waitMinutes) {
+    var totalMin = Math.max(1, Math.floor(Number(waitMinutes) || 15)) +
+      Math.max(0, Math.min(60, Math.floor(Number(o && o.extraMinutes) || 0)));
+    var deadline = (Number(o && o.ts) || 0) + totalMin * 60000;
+    return { totalMin: totalMin, deadline: deadline,
+      remainingMs: deadline - (Number(now) || Date.now()) };
+  }
+  function countdownLabel(remainingMs) {
+    var late = remainingMs < 0;
+    var s = Math.floor(Math.abs(remainingMs) / 1000);
+    var mm = Math.floor(s / 60), ss = s % 60;
+    return (late ? '+' : '') + (mm < 10 ? '0' : '') + mm + ':' +
+      (ss < 10 ? '0' : '') + ss;
+  }
   /* Customer directory for the computer Customers list: name +
      number only (no receipts), one row per number, newest first.
      blocked = {phone05:{name,blocked:true,...}} map or null. */
@@ -275,8 +348,13 @@
      (Mobile Admin Online Report is a records view and still
      lists every order incl. pickup — View + Save, no controls.) */
   function driverVisible(o) {
+    /* Mohammed 2026-12-31: a delivery order sits on the driver
+       On-the-way page from the moment it arrives (new/preparing,
+       ready or not), stays through Ready and On the way, then
+       moves to Delivered history. Pickup/cancelled never here. */
     return !!(o && o.fulfillment !== 'pickup' &&
-      (o.status === 'ready' || o.status === 'completed'));
+      (o.status === 'new' || o.status === 'preparing' ||
+       o.status === 'ready' || o.status === 'completed'));
   }
   function driverPopupOrder(orders) {
     return (orders || []).filter(function (o) {
@@ -980,6 +1058,11 @@
     normPhone: normPhone, customerDirectory: customerDirectory,
     normMemberLevel: normMemberLevel, memberBadge: memberBadge,
     clampCompletedOrders: clampCompletedOrders,
+    customerKind: customerKind,
+    customerKindBanner: customerKindBanner,
+    callLocationButtons: callLocationButtons,
+    driverCountdown: driverCountdown,
+    countdownLabel: countdownLabel,
     isBlockedPhone: isBlockedPhone,
     isItemOff: isItemOff, itemOffCount: itemOffCount,
     itemAvailabilityRows: itemAvailabilityRows,

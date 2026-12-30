@@ -2334,7 +2334,7 @@
   ooNoteTrPaint(b.dataset.k);
   ooNoteTrLoad({key:b.dataset.k,customerNote:st.note},st.sel);
  });
-  function ooCard(o, adminView) {
+  function ooCard(o, adminView, hideCountdown) {
     var items = o.items.map(function (i) {
       return '<div class="admKV" style="display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid #f0dde2"><span style="flex:1;min-width:0"><b>' + i.qty + ' ×</b> ' + esc(i.name) +
         (i.options.length ? '<br><small>' + esc(i.options.join(' + ')) + '</small>' : '') +
@@ -2368,13 +2368,40 @@
        online order. No Accept/Reject/Ready/Collected here; those
        are shop-computer buttons. Pickup never reaches this card
        (driverVisible filter), Admin card has no buttons at all. */
-    if (!adminView && OO.driverVisible(o)) {
+    if (!adminView && OO.driverVisible(o) && o.status !== 'completed') {
+      /* Big ticking minutes-to-customer on every driver card
+         (Mohammed 2026-12-31): driver always knows his time
+         left, from arrival through On the way. Ticks in place
+         via ooCountdownTick, same as the Ready popup. */
+      var cd0 = OO.driverCountdown(o, Date.now(), 15);
+      var stLbl = OO.isOnTheWay(o)
+        ? ooT('On the way to customer', 'في الطريق إلى العميل')
+        : o.status === 'ready'
+          ? ooT('Ready — tap On the way when you leave',
+                'جاهز — اضغط في الطريق عند المغادرة')
+          : ooT('Shop is preparing — wait for Ready',
+                'المتجر يجهّز الطلب — انتظر الجاهزية');
+      btns = hideCountdown ? '' : '<div data-oo-countdown="' + cd0.deadline +
+        '" data-oo-total="' + (cd0.totalMin * 60000) +
+        '" style="margin-top:10px;text-align:center;background:#fdf6f3;' +
+        'border:1.5px solid rgba(201,162,75,.6);border-radius:14px;' +
+        'padding:8px 10px"><div data-oo-cd-label style="font-size:30px;' +
+        'font-weight:900;line-height:1.1;color:#065f43">' +
+        OO.countdownLabel(cd0.remainingMs) + '</div>' +
+        '<div style="height:7px;border-radius:999px;background:#f0dde2;' +
+        'overflow:hidden;margin-top:5px"><div data-oo-cd-bar style="' +
+        'height:100%;width:100%;border-radius:999px;background:#0a7a55;' +
+        'transition:width 1s linear"></div></div>' +
+        '<small style="color:#7a6a6e;font-weight:800">' +
+        ooT('minutes left to reach customer',
+            'الدقائق المتبقية للوصول إلى العميل') +
+        ' • ' + stLbl + '</small></div>';
       if (o.status === 'ready' && !o.sentToDriver)
-        btns = '<div class="admBtns one"><button class="admBtn" data-oo="ontheway" data-k="' +
+        btns += '<div class="admBtns one"><button class="admBtn" data-oo="ontheway" data-k="' +
           esc(o.key) + '" style="background:linear-gradient(135deg,#0a7a55,#065f43);color:#fff;border:0">' +
           ooT('On the way', 'في الطريق') + '</button></div>';
       else if (OO.isOnTheWay(o))
-        btns = '<div class="admBtns one"><button class="admBtn" data-oo="delivered" data-k="' +
+        btns += '<div class="admBtns one"><button class="admBtn" data-oo="delivered" data-k="' +
           esc(o.key) + '" style="background:linear-gradient(135deg,#0a7a55,#065f43);color:#fff;border:0">' +
           ooT('Delivered', 'تم التوصيل') + '</button></div>';
     }
@@ -2389,7 +2416,14 @@
       '<div style="font-size:12px;color:#7a6a6e;font-weight:700;margin:3px 0 6px">' +
       esc(new Date(o.ts).toLocaleString(ui.getLang() === 'ar' ? 'ar-SA' : 'en-GB',
         { day: '2-digit', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true })) +
-      '</div>' + items +
+      '</div>' +
+      /* New vs returning + Call/Location (Mohammed 2026-12-31,
+         approved sample): driver card + Ready popup (same card),
+         Admin card unchanged. */
+      (!adminView && OO.customerKindBanner
+        ? OO.customerKindBanner(o, ui.getLang() === 'ar') +
+          OO.callLocationButtons(o, ui.getLang() === 'ar') : '') +
+      items +
       (o.discount ? '<div class="admKV" style="display:flex;justify-content:space-between;gap:12px;padding:7px 0"><span style="flex:1;min-width:0">' + ooT('Discount', 'خصم') +
         '</span><b style="flex:none;white-space:nowrap">-' + o.discount.toFixed(2) + '</b></div>' : '') +
       (o.deliveryCharge ? '<div class="admKV" style="display:flex;justify-content:space-between;gap:12px;padding:7px 0"><span style="flex:1;min-width:0">' +
@@ -2575,7 +2609,10 @@
       var list = ooCache.filter(function (o) {
         if (!OO.driverVisible(o)) return false;
         if (ooFilter === 'all') return o.status === 'completed';
-        return (o.status === 'ready' && !o.sentToDriver) || OO.isOnTheWay(o);
+        /* Mohammed 2026-12-31: order is here from arrival,
+           Ready or not; Delivered moves it to history tab. */
+        return o.status === 'new' || o.status === 'preparing' ||
+          o.status === 'ready';
       });
       el.innerHTML = '<div class="admMsg" id="admMsg"></div>' +
         '<div style="' + ooCardStyle + 'display:flex;align-items:center;justify-content:space-between;gap:12px">' +
@@ -2605,7 +2642,7 @@
         : '<div style="display:grid;grid-template-columns:repeat(2,1fr);gap:7px;margin-bottom:12px">' +
         chips + '</div>' +
         (list.length ? list.map(function (o) { return ooCard(o, false); }).join('')
-          : '<p class="muted">' + ooT('Nothing here yet. A delivery order appears here from the shop.',
+          : '<p class="muted">' + ooT('Nothing here yet. A new delivery order appears here at once.',
               'لا شيء هنا بعد. يظهر طلب التوصيل هنا من المتجر.') + '</p>'));
       var ib = el.querySelector('#ooItemsBtn');
       if (ib) ib.onclick = function () {
@@ -3079,7 +3116,8 @@
   function ooPopupSignature(o) {
     return JSON.stringify([o.status, o.sentToDriver, o.items,
       o.customerName, o.customerPhone, o.address, o.customerNote,
-      o.housePhotoUrl, o.total, o.paymentMethod, o.rejectReason]);
+      o.housePhotoUrl, o.total, o.paymentMethod, o.rejectReason,
+      o.completedOrders, o.memberLevel, o.extraMinutes, o.location]);
   }
   function ooDriverPopup(o) {
     var old = document.getElementById('ooDriverPopup');
@@ -3098,14 +3136,31 @@
     back.style.cssText = 'position:fixed;inset:0;z-index:99998;display:flex;' +
       'align-items:center;justify-content:center;background:rgba(58,13,21,.45);' +
       'padding:16px;overflow:auto';
+    /* Driver countdown (Mohammed 2026-12-31): big time left at
+       the top so the driver knows his minutes; ticks every
+       second in place (ooCountdownTick), orange under 5 min,
+       red under 3, +late after zero. */
+    var cd = OO.driverCountdown(o, Date.now(), 15);
     back.innerHTML = '<div style="width:min(460px,96vw)">' +
       '<div style="' + ooCardStyle + 'margin:0 0 10px;text-align:center">' +
       '<b style="font-size:19px">' +
       ooT('Order for delivery', 'طلب للتوصيل') + '</b><br>' +
       '<small style="color:#7a6a6e;font-weight:700">' +
       ooT('Tap On the way when you leave with the order.',
-          'اضغط في الطريق عند مغادرتك بالطلب.') + '</small></div>' +
-      ooCard(o, false) +
+          'اضغط في الطريق عند مغادرتك بالطلب.') + '</small>' +
+      '<div data-oo-countdown="' + cd.deadline + '" data-oo-total="' +
+      (cd.totalMin * 60000) + '" style="margin-top:8px">' +
+      '<div data-oo-cd-label style="font-size:34px;font-weight:900;' +
+      'line-height:1.1;color:#065f43">' +
+      OO.countdownLabel(cd.remainingMs) + '</div>' +
+      '<div style="height:8px;border-radius:999px;background:#f0dde2;' +
+      'overflow:hidden;margin-top:6px"><div data-oo-cd-bar style="' +
+      'height:100%;width:100%;border-radius:999px;background:#0a7a55;' +
+      'transition:width 1s linear"></div></div>' +
+      '<small style="color:#7a6a6e;font-weight:800">' +
+      ooT('time left to deliver', 'الوقت المتبقي للتوصيل') +
+      '</small></div></div>' +
+      ooCard(o, false, true) +
       '<button type="button" class="admBtn" data-oo-later="1" ' +
       'style="display:block;width:100%">' + ooT('Later', 'لاحقاً') +
       '</button></div>';
@@ -3116,7 +3171,33 @@
       ooPopupKey = null; ooPopupSig = ''; back.remove();
     };
     ooBind(back, function () { ooDriverPopup(null); ooAlertRender(); });
+    ooCountdownTick();
   }
+  /* Ticks the driver countdown in place every second — text,
+     colour and bar only, never rebuilds the popup (no flicker,
+     buttons/scroll untouched). */
+  function ooCountdownTick() {
+    document.querySelectorAll('[data-oo-countdown]').forEach(
+      function (el) {
+        var deadline = Number(el.dataset.ooCountdown) || 0;
+        var total = Number(el.dataset.ooTotal) || 900000;
+        var rem = deadline - Date.now();
+        var label = el.querySelector('[data-oo-cd-label]');
+        var bar = el.querySelector('[data-oo-cd-bar]');
+        var color = rem < 180000 ? '#b3261e'
+          : rem < 300000 ? '#d97706' : '#065f43';
+        if (label) {
+          label.textContent = OO.countdownLabel(rem);
+          label.style.color = color;
+        }
+        if (bar) {
+          bar.style.width = Math.max(0, Math.min(100,
+            rem / total * 100)) + '%';
+          bar.style.background = color;
+        }
+      });
+  }
+  setInterval(ooCountdownTick, 1000);
 
   /* Early driver alert (Mohammed 2026-12-15 17:46): the moment a
      DELIVERY order arrives (New/Preparing, before computer Ready),
@@ -3188,7 +3269,10 @@
       '<small style="color:#7a6a6e;font-weight:700;display:block;margin-bottom:10px">' +
       ooT('The shop is making it now. When it is ready, you will get the On the way button.',
           'المتجر يجهّزه الآن. سيصلك زر في الطريق بعد قليل.') + '</small>' +
-      '<div style="text-align:start">' + items +
+      '<div style="text-align:start">' +
+      (OO.customerKindBanner
+        ? OO.customerKindBanner(o, ui.getLang() === 'ar') : '') +
+      items +
       (o.customerNote ? '<div style="margin-top:8px;font-size:15px">' +
         ooT('Note', 'ملاحظة') + ': <b>' + esc(o.customerNote) + '</b></div>' +
         ooNoteTrHTML(o) : '') + ooHousePhoto(o) + '</div>' +
