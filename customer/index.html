@@ -6288,6 +6288,37 @@ if(cngReceivedAsked(o))return;
       db.ref('/customerOrders').on('value', onFbSnap, function(){});
     }
   }catch(e){}
+  /* iPhone fix 2026-12-30 (Mohammed): on iOS Safari / home-screen app the
+     Firebase live connection can sleep (screen lock, app switch, network
+     change) and never wake, so preparing -> ready -> driver on-the-way
+     never arrived until a manual refresh. While an order is active, also
+     re-read the order every 10s and immediately on return to the app;
+     onFbSnap/render then switch preparing time to driver time by itself.
+     Polling stops when no order is active and pauses while hidden. */
+  var _pollBusy=false,_pollLast=0;
+  function pollOrders(force){
+    try{
+      if(_pollBusy)return;
+      if(curState!=='new'&&curState!=='preparing'&&curState!=='ready'&&curState!=='ontheway')return;
+      if(document.hidden&&!force)return;
+      var now=Date.now();
+      if(!force&&now-_pollLast<8000)return;
+      _pollLast=now;_pollBusy=true;
+      try{ if(typeof firebase!=='undefined'&&firebase.database)firebase.database().goOnline(); }catch(e){}
+      db.ref('/customerOrders').once('value').then(function(snap){
+        _pollBusy=false;onFbSnap(snap);
+        try{ if(typeof window.cngAnnounceOrderStatuses==='function')window.cngAnnounceOrderStatuses(fbOrders); }catch(e){}
+      }).catch(function(){_pollBusy=false;});
+    }catch(e){_pollBusy=false;}
+  }
+  setInterval(function(){pollOrders(false);},10000);
+  try{
+    document.addEventListener('visibilitychange',function(){if(!document.hidden){pollOrders(true);render();}});
+    window.addEventListener('pageshow',function(){pollOrders(true);render();});
+    window.addEventListener('online',function(){pollOrders(true);});
+    window.addEventListener('focus',function(){pollOrders(false);});
+  }catch(e){}
+  window.cngTrackPoll=pollOrders;
   render();
   /* language follows the app's existing setting (no separate toggle) */
   try{
