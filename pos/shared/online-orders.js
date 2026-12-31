@@ -191,15 +191,26 @@
     return '<div style="display:flex;gap:8px;margin:0 0 10px">' +
       out + '</div>';
   }
-  /* Driver countdown (Mohammed 2026-12-31): promised minutes =
-     admin wait time (default 15) + extra minutes, from order
-     time. remainingMs <0 = late by that much. */
+  /* Driver countdown (Mohammed 2026-12-31): the driver's own
+     15 minutes (+ extra minutes taken from the customer) start
+     ONLY when he taps On the way (sentToDriver + statusAt =
+     that tap). Before that there is NO driver countdown — the
+     preparing time is the shop's, not the driver's. Customer
+     promise = preparing (admin wait, default 15) + driver
+     15 + extra = 30 + extra by default.
+     remainingMs <0 = late by that much. */
   function driverCountdown(o, now, waitMinutes) {
     var totalMin = Math.max(1, Math.floor(Number(waitMinutes) || 15)) +
       Math.max(0, Math.min(60, Math.floor(Number(o && o.extraMinutes) || 0)));
-    var deadline = (Number(o && o.ts) || 0) + totalMin * 60000;
-    return { totalMin: totalMin, deadline: deadline,
-      remainingMs: deadline - (Number(now) || Date.now()) };
+    var startAt = (o && o.sentToDriver)
+      ? (Number(o.statusAt) || 0) : 0;
+    var started = startAt > 0;
+    var deadline = started ? startAt + totalMin * 60000 : 0;
+    return { totalMin: totalMin, started: started, startAt: startAt,
+      deadline: deadline,
+      remainingMs: started
+        ? deadline - (Number(now) || Date.now())
+        : totalMin * 60000 };
   }
   function countdownLabel(remainingMs) {
     var late = remainingMs < 0;

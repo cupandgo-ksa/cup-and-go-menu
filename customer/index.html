@@ -628,14 +628,14 @@ document.addEventListener('wheel',function(e){if(document.documentElement.classL
 .cng-trk-tiles{position:absolute;inset:0;overflow:hidden}
 .cng-trk-tiles img{position:absolute;width:256px;height:256px;max-width:none;pointer-events:none;user-select:none;-webkit-user-drag:none}
 .cng-trk-route-svg{position:absolute;inset:0;width:100%;height:100%;display:block;z-index:2;pointer-events:none}
-.cng-trk-shopmark{position:absolute;z-index:4;width:34px;height:34px;transform:translate(-50%,-92%);border-radius:50%;background:#fff;border:2px solid #e5c158;overflow:hidden;box-shadow:0 3px 10px rgba(60,30,40,.28);pointer-events:none}
+.cng-trk-shopmark{position:absolute;z-index:4;width:46px;height:46px;transform:translate(-50%,-92%);border-radius:50%;background:#fff;border:2px solid #e5c158;overflow:hidden;box-shadow:0 3px 10px rgba(60,30,40,.28);pointer-events:none}
 .cng-trk-shopmark img{width:100%;height:100%;object-fit:cover;display:block}
-.cng-trk-custpin{position:absolute;z-index:4;width:24px;height:32px;transform:translate(-50%,-96%);pointer-events:none;filter:drop-shadow(0 3px 4px rgba(60,20,30,.35))}
+.cng-trk-custpin{position:absolute;z-index:4;width:34px;height:45px;transform:translate(-50%,-96%);pointer-events:none;filter:drop-shadow(0 3px 4px rgba(60,20,30,.35))}
 .cng-trk-custpin svg{width:100%;height:100%;display:block}
 .cng-trk-bike{position:absolute;z-index:5;width:52px;height:52px;transform:translate(-50%,-92%);transition:left .95s linear,top .95s linear;pointer-events:none}
 .cng-trk-rider{display:block;width:100%;height:100%;transition:transform .3s ease;filter:drop-shadow(0 3px 4px rgba(60,20,30,.35))}
 .cng-trk-rider svg{width:100%;height:100%;display:block}
-.cng-trk-rider.flip{transform:scaleX(-1)}.cng-trk-bike{width:44px;height:50px;transform:translate(-50%,-100%)}.cng-trk-rider{position:absolute;left:50%;bottom:5px;width:38px;height:auto;margin-left:-19px;transition:transform .35s ease;filter:none}.cng-trk-driver-badge{display:block;animation:cngTrkDriverBob 1.6s ease-in-out infinite}.cng-trk-helmet-ring{display:block;width:38px;height:38px;border-radius:50%;overflow:hidden;background:radial-gradient(circle at 50% 32%,#fffdf9,#f7e8c8);box-shadow:0 0 0 2px #e7c877,0 0 0 3.5px #5b1220,0 8px 14px rgba(56,10,20,.4)}.cng-trk-helmet-ring img{width:38px;height:38px;display:block}.cng-trk-marker-tail{display:block;width:0;height:0;margin:-1px auto 0;border-left:5px solid transparent;border-right:5px solid transparent;border-top:8px solid #5b1220;filter:drop-shadow(0 3px 3px rgba(56,10,20,.35))}.cng-trk-driver-shadow{position:absolute;left:50%;bottom:0;width:30px;height:7px;margin-left:-15px;border-radius:50%;background:radial-gradient(ellipse at center,rgba(43,20,24,.42),rgba(43,20,24,0) 70%)}.cng-trk-driver-shadow::after{content:"";position:absolute;inset:-4px -7px;border-radius:50%;border:2.5px solid rgba(122,30,43,.55);animation:cngTrkDriverRing 1.8s ease-out infinite}@keyframes cngTrkDriverBob{0%,100%{transform:translateY(0)}50%{transform:translateY(-2px)}}@keyframes cngTrkDriverRing{0%{transform:scale(.6);opacity:1}100%{transform:scale(1.25);opacity:0}}@media (prefers-reduced-motion:reduce){.cng-trk-driver-badge,.cng-trk-driver-shadow::after{animation:none}}
+.cng-trk-rider.flip{transform:scaleX(-1)}.cng-trk-bike{width:36px;height:42px;transform:translate(-50%,-100%)}.cng-trk-rider{position:absolute;left:50%;bottom:5px;width:30px;height:auto;margin-left:-15px;transition:transform .35s ease;filter:none}.cng-trk-driver-badge{display:block;animation:cngTrkDriverBob 1.6s ease-in-out infinite}.cng-trk-helmet-ring{display:block;width:30px;height:30px;border-radius:50%;overflow:hidden;background:radial-gradient(circle at 50% 32%,#fffdf9,#f7e8c8);box-shadow:0 0 0 2px #e7c877,0 0 0 3.5px #5b1220,0 8px 14px rgba(56,10,20,.4)}.cng-trk-helmet-ring img{width:30px;height:30px;display:block}.cng-trk-marker-tail{display:block;width:0;height:0;margin:-1px auto 0;border-left:5px solid transparent;border-right:5px solid transparent;border-top:8px solid #5b1220;filter:drop-shadow(0 3px 3px rgba(56,10,20,.35))}.cng-trk-driver-shadow{position:absolute;left:50%;bottom:0;width:24px;height:6px;margin-left:-12px;border-radius:50%;background:radial-gradient(ellipse at center,rgba(43,20,24,.42),rgba(43,20,24,0) 70%)}.cng-trk-driver-shadow::after{content:"";position:absolute;inset:-4px -7px;border-radius:50%;border:2.5px solid rgba(122,30,43,.55);animation:cngTrkDriverRing 1.8s ease-out infinite}@keyframes cngTrkDriverBob{0%,100%{transform:translateY(0)}50%{transform:translateY(-2px)}}@keyframes cngTrkDriverRing{0%{transform:scale(.6);opacity:1}100%{transform:scale(1.25);opacity:0}}@media (prefers-reduced-motion:reduce){.cng-trk-driver-badge,.cng-trk-driver-shadow::after{animation:none}}
 .cng-trk-attrib{position:absolute;z-index:6;bottom:2px;inset-inline-end:4px;font-size:8.5px;opacity:.88;font-weight:700;color:#5b6570;background:rgba(255,255,255,.78);padding:1px 5px;border-radius:5px;text-decoration:none;line-height:1.5}
 .cng-trk-driver{display:flex;align-items:center;gap:10px;margin-top:10px;padding:7px 8px 7px 12px;min-height:58px;box-sizing:border-box;border-radius:16px;background:#fff;border:1px solid #ece5e8;color:#3d0f1c;font-size:13px;position:relative;overflow:visible;flex:0 0 auto}
 html[dir="rtl"] .cng-trk-driver{padding:7px 12px 7px 8px}
@@ -3200,7 +3200,8 @@ var diff = targetTime - Date.now();
             if(kind==='extraTime'){
               var _x=Math.max(0,Math.min(60,Math.floor(Number(o.extraMinutes)||0)));
               var _base=15;try{_base=Math.max(1,parseInt(adminWaitTimeMin)||15);}catch(e){}
-              var _tot=_base+_x, _pick=String(o.fulfillment||'').toLowerCase()==='pickup';
+              var _pick=String(o.fulfillment||'').toLowerCase()==='pickup';
+              var _tot=_pick?_base+_x:_base+15+_x;
               if(_x>=10)return isArabic
                 ?['المتجر مشغول قليلاً الآن','عذراً، لدينا طلبات كثيرة الآن. نحتاج وقتاً إضافياً لتجهيز طلبكم. +'+_x+' دقائق — '+(_pick?('سيكون طلبك جاهزاً للاستلام خلال حوالي '+_tot+' دقيقة.'):('سيصل طلبك خلال حوالي '+_tot+' دقيقة.'))+' شكراً لانتظاركم ❤️','تم تحديث وقت طلبك #'+id+' — حوالي '+_tot+' دقيقة.']
                 :['The shop is a little busy right now','Sorry, we have many orders now. We need a little extra time for your order. +'+_x+' minutes — '+(_pick?('ready to collect in about '+_tot+' minutes.'):('arriving in about '+_tot+' minutes.'))+' Thank you for waiting ❤️','Your order #'+id+' time was updated — about '+_tot+' minutes.'];
@@ -5091,7 +5092,8 @@ async function cngShortenUrl(u){
     (function(){
       function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
       function tr(en,ar){return (typeof isArabic!=='undefined'&&isArabic)?ar:en;}
-      function cngHistWaitMin(o){var _b=15;try{if(typeof adminWaitTimeMin!=='undefined'&&adminWaitTimeMin)_b=Math.max(1,parseInt(adminWaitTimeMin)||15);}catch(e){}var _x=o?Math.max(0,Math.min(60,Math.floor(Number(o.extraMinutes)||0))):0;return _b+_x;}
+      function cngHistWaitMin(o){var _b=15;try{if(typeof adminWaitTimeMin!=='undefined'&&adminWaitTimeMin)_b=Math.max(1,parseInt(adminWaitTimeMin)||15);}catch(e){}return _b;}
+function cngHistTotalMin(o){var _x=o?Math.max(0,Math.min(60,Math.floor(Number(o.extraMinutes)||0))):0;return String(o&&o.fulfillment||'').toLowerCase()==='pickup'?cngHistWaitMin(o)+_x:cngHistWaitMin(o)+15+_x;}
 function cngHistTimerState(o){
 var ts=Number(o.timestamp||o.id||0);if(!ts)return null;
 /* Driver tapped Received/Delivered before the 15 min ended: the
@@ -5107,7 +5109,7 @@ return {msg:tr('Please collect your order at the counter.','يرجى استلا�
    shop presses Ready it stops and disappears; the tracking/delivery
    timer only starts when the driver presses On the way. */
 if(String(o.fulfillment||'').toLowerCase()==='delivery'&&String(o.status||'').toLowerCase()==='ready'){
-var _exp=Date.now()>=ts+cngHistWaitMin(o)*60000;
+var _exp=o.sentToDriver&&Number(o.statusAt||0)?Date.now()>=Number(o.statusAt)+(15+Math.max(0,Math.min(60,Math.floor(Number(o.extraMinutes)||0))))*60000:Date.now()>=ts+cngHistTotalMin(o)*60000;
 if(o.sentToDriver)return {label:tr('Driver on the way','السائق في الطريق إليك'),msg:tr('Your order is coming to you. The driver will call when he arrives.','طلبك قادم إليك. سيتصل بك السائق عند وصوله.'),pct:100,clock:'',onTheWay:true,expired:_exp};
 return {label:tr('Order ready','طلبك جاهز'),msg:tr('Your order is ready — the driver will leave soon.','طلبك جاهز — سيخرج السائق قريباً.'),pct:100,clock:'',readyPhase:true,expired:_exp};
 }
@@ -5115,7 +5117,7 @@ return {label:tr('Order ready','طلبك جاهز'),msg:tr('Your order is ready 
         var isDel=String(o.fulfillment||'')==='delivery';
         var driver=isDel?tr(' The driver will call you when he arrives.',' سيتصل بك السائق عند وصوله.'):'';
         var msg;
-        if(remaining>5*60000)msg=(Number(o.extraMinutes)>0?tr('Time updated — we have many orders now. About '+cngHistWaitMin(o)+' minutes. Thank you for your patience ❤️','تم تحديث الوقت لأن لدينا طلبات كثيرة الآن. حوالي '+cngHistWaitMin(o)+' دقيقة. شكراً لصبرك ❤️'):tr('Please wait a little — about '+cngHistWaitMin(o)+' minutes.','فضلاً انتظر قليلاً — حوالي '+cngHistWaitMin(o)+' دقيقة.'))+driver;
+        if(remaining>5*60000)msg=(Number(o.extraMinutes)>0?tr('Time updated — we have many orders now. About '+cngHistTotalMin(o)+' minutes. Thank you for your patience ❤️','تم تحديث الوقت لأن لدينا طلبات كثيرة الآن. حوالي '+cngHistTotalMin(o)+' دقيقة. شكراً لصبرك ❤️'):tr('Please wait a little — about '+cngHistWaitMin(o)+' minutes.','فضلاً انتظر قليلاً — حوالي '+cngHistTotalMin(o)+' دقيقة.'))+driver;
         else if(remaining>0)msg=isDel?tr('Your order will reach you very soon.','طلبك سيصلك قريباً جداً.')+driver:tr('Your order will be ready very soon.','سيكون طلبك جاهزاً قريباً جداً.');
         else if(String(o.status||'new').toLowerCase()==='new')msg=tr('The shop has not confirmed your order yet — please contact the shop on WhatsApp.','لم يؤكد المتجر طلبك بعد — يرجى التواصل مع المتجر عبر واتساب.');
         else msg=isDel?tr('Your order should be ready — the shop will call you.','طلبك جاهز تقريباً — سيتصل بك المتجر.')+driver:tr('Your order should be ready — please check with the shop.','طلبك جاهز تقريباً — يرجى التواصل مع المتجر.');
@@ -5178,7 +5180,7 @@ return {label:tr('Order ready','طلبك جاهز'),msg:tr('Your order is ready 
 var CNG_CHECK_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="width:17px;height:17px;flex:0 0 auto"><path d="M4 12.5l5 5L20 6.5"/></svg>';
         var _pickR=String(o.fulfillment||'').toLowerCase()==='pickup';var t=document.getElementById('cngReceivedTitle');if(t)t.innerText=_pickR?tr('Sorry for the wait 🙏','نعتذر عن الانتظار 🙏'):tr('Sorry for the delay 🙏','نعتذر عن التأخير 🙏');
         var b=document.getElementById('cngReceivedBody');
-        if(b)b.innerHTML='<span class="cng-sorry-line l1">'+esc(tr('Your order is taking a little longer than '+cngHistWaitMin(o)+' minutes.','طلبك يستغرق وقتاً أطول قليلاً من '+cngHistWaitMin(o)+' دقيقة.'))+'</span>'
+        if(b)b.innerHTML='<span class="cng-sorry-line l1">'+esc(tr('Your order is taking a little longer than '+cngHistTotalMin(o)+' minutes.','طلبك يستغرق وقتاً أطول قليلاً من '+cngHistTotalMin(o)+' دقيقة.'))+'</span>'
           +'<span class="cng-sorry-line l2">'+esc(tr('Order #','رقم الطلب #'))+esc(short)+'</span>'
           +'<span class="cng-sorry-line l3">'+esc(tr('Please message us on WhatsApp — we will help you right away.','فضلاً راسلنا على واتساب — سنساعدك فوراً.'))+'</span>';
         var _ok=document.getElementById('cngReceivedOk');if(_ok)_ok.innerText=tr('OK','حسناً');
@@ -5258,7 +5260,7 @@ if(cngReceivedAsked(o))return;
           var boxes=area.querySelectorAll('.cng-live-timer');if(!boxes.length){if(window.__cngHistoryTimer){clearInterval(window.__cngHistoryTimer);window.__cngHistoryTimer=null;}return;}
           boxes.forEach(function(box){
             var ts=Number(box.getAttribute('data-cng-order-ts')||0);if(!ts)return;
-            var _k0=box.getAttribute('data-cng-order-key')||'';var _ord0=_k0?(window.cngOrderHistoryList||{})[_k0]:null;var st=cngHistTimerState({timestamp:ts,fulfillment:box.getAttribute('data-cng-fulfillment')||'delivery',status:_ord0?_ord0.status:'',sentToDriver:_ord0?_ord0.sentToDriver:false,receivedByCustomer:_ord0?_ord0.receivedByCustomer:false,extraMinutes:_ord0?_ord0.extraMinutes:0});if(!st)return;
+            var _k0=box.getAttribute('data-cng-order-key')||'';var _ord0=_k0?(window.cngOrderHistoryList||{})[_k0]:null;var st=cngHistTimerState({timestamp:ts,fulfillment:box.getAttribute('data-cng-fulfillment')||'delivery',status:_ord0?_ord0.status:'',sentToDriver:_ord0?_ord0.sentToDriver:false,statusAt:_ord0?_ord0.statusAt:0,receivedByCustomer:_ord0?_ord0.receivedByCustomer:false,extraMinutes:_ord0?_ord0.extraMinutes:0});if(!st)return;
             /* Received: NO timer in History either — remove the box now. */
             if(st.done){box.remove();return;}
             /* Pickup ready: swap countdown for the big counter code. */
@@ -5896,7 +5898,7 @@ if(cngReceivedAsked(o))return;
      minutes / nearby line stay live; never cut (short lines + clamp) ---------- */
   var trkNear=false, trkRemainM=null;
   function minutesLeft(){
-    var cap=etaWaitMin(curOrder);
+    var cap=(curState==='ontheway'||curState==='delivered'||curState==='ready')?driverWaitMin(curOrder):prepWaitMin(curOrder);
     if(curState==='ready')return cap;
     var anchor=(curState==='ontheway'||curState==='delivered')
       ?Number((curOrder&&(curOrder.statusAt||curOrder.sentAt))||0)
@@ -6007,17 +6009,30 @@ if(cngReceivedAsked(o))return;
      terminal, so the contact button shows at once for it. The 1s tick
      re-checks this, so the button appears at expiry with no reload,
      and opening the app after expiry shows it immediately. */
-  function etaWaitMin(o){
+  /* Timing (Mohammed 2026-12-31): preparing = admin wait
+     (default 15) from order time, then driver = 15 + extra
+     from his On-the-way tap. Total promise 30 + extra. */
+  function prepWaitMin(o){
     var w=0;
     try{ w=parseInt((window.__latestCustomerSettings||{}).waitTime)||0; }catch(e){}
     if(!w){ try{ if(typeof adminWaitTimeMin!=='undefined') w=parseInt(adminWaitTimeMin)||0; }catch(e){} }
+    return Math.max(1,w||15);
+  }
+  function driverWaitMin(o){
     var x=o?Math.max(0,Math.min(60,Math.floor(Number(o.extraMinutes)||0))):0;
-    return Math.max(1,w||15)+x;
+    return 15+x;
+  }
+  function etaWaitMin(o){
+    var pick=o&&String(o.fulfillment||'').toLowerCase()==='pickup';
+    var x=o?Math.max(0,Math.min(60,Math.floor(Number(o.extraMinutes)||0))):0;
+    return pick?prepWaitMin(o)+x:prepWaitMin(o)+driverWaitMin(o);
   }
   function etaExpired(o){
     if(!o) return false;
     var ts=Number(o.timestamp||o.id||0);
     if(!ts) return false;
+    if(o.sentToDriver&&Number(o.statusAt||o.sentAt||0))
+      return Date.now()>=Number(o.statusAt||o.sentAt)+driverWaitMin(o)*60000;
     return Date.now()>=ts+etaWaitMin(o)*60000;
   }
   function waContactVisible(){
@@ -6405,7 +6420,7 @@ if(cngReceivedAsked(o))return;
   }
   function updateTimerAndBike(){
     if(!curOrder||curState==='none'||curState==='rejected')return;
-    var now=Date.now(),totalSec=etaWaitMin(curOrder)*60,remainSec;
+    var now=Date.now(),totalSec=(curState==='ontheway'||curState==='delivered'||curState==='ready'?driverWaitMin(curOrder):prepWaitMin(curOrder))*60,remainSec;
     if(curState==='ready')remainSec=totalSec;
     else if(curState==='delivered')remainSec=0;
     else{
@@ -6461,7 +6476,7 @@ if(cngReceivedAsked(o))return;
   };
   var stripTimer=null,stripFadeTimer=null,stripIndex=0,stripState='',stripLang='';
   function stripTimeLeftMin(){
-    var cap=etaWaitMin(curOrder);
+    var cap=(curState==='ontheway'||curState==='ready')?driverWaitMin(curOrder):prepWaitMin(curOrder);
     if(curState==='ready')return cap;
     var anchor=(curState==='ontheway')
       ?Number((curOrder&&(curOrder.statusAt||curOrder.sentAt))||0)

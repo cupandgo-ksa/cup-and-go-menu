@@ -2372,10 +2372,10 @@
        are shop-computer buttons. Pickup never reaches this card
        (driverVisible filter), Admin card has no buttons at all. */
     if (!adminView && OO.driverVisible(o) && o.status !== 'completed') {
-      /* Big ticking minutes-to-customer on every driver card
-         (Mohammed 2026-12-31): driver always knows his time
-         left, from arrival through On the way. Ticks in place
-         via ooCountdownTick, same as the Ready popup. */
+      /* Driver minutes (Mohammed 2026-12-31): NO countdown
+         before On the way — preparing time is the shop's.
+         His 15 + extra starts only at his On-the-way tap;
+         before that only the status line shows. */
       var cd0 = OO.driverCountdown(o, Date.now(), 15);
       var stLbl = OO.isOnTheWay(o)
         ? ooT('On the way to customer', 'في الطريق إلى العميل')
@@ -2384,7 +2384,15 @@
                 'جاهز — اضغط في الطريق عند المغادرة')
           : ooT('Shop is preparing — wait for Ready',
                 'المتجر يجهّز الطلب — انتظر الجاهزية');
-      btns = hideCountdown ? '' : '<div data-oo-countdown="' + cd0.deadline +
+      btns = hideCountdown ? '' : !cd0.started
+        ? '<div style="margin-top:10px;text-align:center;background:#fdf6f3;' +
+          'border:1.5px solid rgba(201,162,75,.6);border-radius:14px;' +
+          'padding:9px 10px"><small style="color:#7a6a6e;font-weight:900;' +
+          'font-size:13px">' + stLbl + ' • ' +
+          ooT(cd0.totalMin + ' min starts when you tap On the way',
+              cd0.totalMin + ' دقيقة تبدأ عند الضغط على في الطريق') +
+          '</small></div>'
+        : '<div data-oo-countdown="' + cd0.deadline +
         '" data-oo-total="' + (cd0.totalMin * 60000) +
         '" style="margin-top:10px;text-align:center;background:#fdf6f3;' +
         'border:1.5px solid rgba(201,162,75,.6);border-radius:14px;' +
@@ -3140,10 +3148,9 @@
     back.style.cssText = 'position:fixed;inset:0;z-index:99998;display:flex;' +
       'align-items:center;justify-content:center;background:rgba(58,13,21,.45);' +
       'padding:16px;overflow:auto';
-    /* Driver countdown (Mohammed 2026-12-31): big time left at
-       the top so the driver knows his minutes; ticks every
-       second in place (ooCountdownTick), orange under 5 min,
-       red under 3, +late after zero. */
+    /* Ready popup (Mohammed 2026-12-31): NO ticking countdown
+       here — his 15 + extra starts only at the On-the-way tap.
+       Show the minutes he will get, static. */
     var cd = OO.driverCountdown(o, Date.now(), 15);
     back.innerHTML = '<div style="width:min(460px,96vw)">' +
       '<div style="' + ooCardStyle + 'margin:0 0 10px;text-align:center">' +
@@ -3152,17 +3159,13 @@
       '<small style="color:#7a6a6e;font-weight:700">' +
       ooT('Tap On the way when you leave with the order.',
           'اضغط في الطريق عند مغادرتك بالطلب.') + '</small>' +
-      '<div data-oo-countdown="' + cd.deadline + '" data-oo-total="' +
-      (cd.totalMin * 60000) + '" style="margin-top:8px">' +
-      '<div data-oo-cd-label style="font-size:34px;font-weight:900;' +
+      '<div style="margin-top:8px">' +
+      '<div style="font-size:34px;font-weight:900;' +
       'line-height:1.1;color:#065f43">' +
-      OO.countdownLabel(cd.remainingMs) + '</div>' +
-      '<div style="height:8px;border-radius:999px;background:#f0dde2;' +
-      'overflow:hidden;margin-top:6px"><div data-oo-cd-bar style="' +
-      'height:100%;width:100%;border-radius:999px;background:#0a7a55;' +
-      'transition:width 1s linear"></div></div>' +
+      OO.countdownLabel(cd.totalMin * 60000) + '</div>' +
       '<small style="color:#7a6a6e;font-weight:800">' +
-      ooT('time left to deliver', 'الوقت المتبقي للتوصيل') +
+      ooT('starts when you tap On the way',
+          'يبدأ عند الضغط على في الطريق') +
       '</small></div></div>' +
       ooCard(o, false, true) +
       '<button type="button" class="admBtn" data-oo-later="1" ' +

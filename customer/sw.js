@@ -79,7 +79,7 @@
 /* v158-slim (2026-12-18): page 1.47MB->0.99MB, gzip 602KB->257KB. Three inline base64 images (421KB) moved to cached webp files; CSS minified. Slow-net first paint. */
 /* Cache bumped v204-glass-light -> v205-multi-shop-routing (2026-12-18, staging: nearest-open-shop order routing; design/glass unchanged). */
 /* v243-live-driver-tracking: customer live driver map (OSM tiles + OSRM route, driverLoc/interpolation). */
-const CNG_SW_CACHE = 'cng-shell-v247-map-zoom';
+const CNG_SW_CACHE = 'cng-shell-v248-timing-icons';
 const CNG_IMG_CACHE = 'cng-img-v21n';
 const CNG_SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './icon-512-maskable.png', './cag-logo-circle.png', './cag-badge-circle.png', './assistant-character.png', './intro-name.svg', './track-logo.svg', './track-scooter.svg'];
 const CNG_STATIC = ['manifest.json', 'icon-192.png', 'icon-512.png', 'icon-512-maskable.png', 'assistant-character.png'];
