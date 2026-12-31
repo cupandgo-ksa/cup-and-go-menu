@@ -3515,14 +3515,65 @@ var diff = targetTime - Date.now();
     v5Text('profileEyebrow','CUSTOMER PROFILE','ملف العميل');v5Text('cngSocialTitle','Find us here','تابعنا هنا');v5Text('cngSocialSub','Follow us for offers — and tag us in your order photos!','تابعنا لعروضنا — وشاركنا صور طلبك!');v5Text('profileDetailsTitle','Your details','بياناتك');v5Text('profileDetailsSub','Saved for faster checkout & order tracking','محفوظة للدفع السريع وتتبع الطلب');v5Text('profileEditBtn','Edit','تعديل');v5Text('lblEditProfile','Edit','تعديل');v5Text('profileNameLabel','Name','الاسم');v5Text('profilePhoneLabel','Mobile','الجوال');v5Text('profileCancelBtn','Cancel','إلغاء');v5Text('profileSaveBtn','Save profile','حفظ الملف');v5Text('profileTrackBtn','Tracking','تتبع');v5Text('profileWhatsappBtn','WhatsApp Help','مساعدة واتساب');v5Text('profileHistoryBtn','History','سجل الطلبات');v5Text('profileFavouritesBtn','Favourites','المفضلة');v5Text('lblOrderHistory','Order History','سجل الطلبات');v5Text('profileAboutTitle','About Cup And Go','عن كوب آند جو');v5Text('devBadge','Developed by Mohammed Ashik','تطوير محمد أشيك');v5Text('cngCustomerFooter','© Cup And Go · Saudi Arabia','© كوب أند جو · المملكة العربية السعودية');v5Text('btnReadyOk','Got it!','حسناً!');v5Text('btnReadyHistory','View History','سجل الطلبات');try{if(window.cngSyncIntroLang)window.cngSyncIntroLang();}catch(e){}var _st=document.getElementById('menuIntroStory');if(_st)_st.dir=isArabic?'rtl':'ltr';var _stt=document.getElementById('menuIntroStoryTitle');if(_stt)_stt.textContent=isArabic?'القهوة تبدأ من بذرة صغيرة.':'Coffee starts with a small seed.';var _stl=document.getElementById('menuIntroStoryLine');if(_stl)_stl.textContent=isArabic?'ثم تتحول إلى كوب · نرافقك في كل وقت.':'Then it is made into a cup · Accompanying you all the time.';var _sto=document.getElementById('menuIntroOrigin');if(_sto)_sto.textContent=isArabic?'من كوب أند جو · منذ ٢٠٢٥ · المملكة العربية السعودية':'From Cup And Go · Since 2025 · Saudi Arabia.';var _sdv=document.getElementById('menuIntroDeveloper');if(_sdv)_sdv.textContent=isArabic?'تطوير Mohammed Ashik':'Developed by Mohammed Ashik';try{updateGreeting(new Date().getHours());}catch(e){}
     const ni=document.getElementById('profileNameInput'),pi=document.getElementById('profilePhoneInput');if(ni)ni.placeholder=isArabic?'الاسم':'Your name';if(pi)pi.placeholder=isArabic?'رقم الجوال':'Mobile number';
     const empty=document.querySelector('#notifArea>p');if(empty&&myNotifications.length===0)empty.textContent=isArabic?'لا توجد إشعارات حالياً':'No notifications yet';
+    try{var _nm=document.getElementById('notifModal');if(_nm&&(_nm.classList.contains('open')||_nm.style.display==='flex')&&typeof renderNotifs==='function')renderNotifs();}catch(e){}
     renderCustomerProfile();
   }
   const originalApply=applyTranslations;
   applyTranslations=function(){originalApply();polishTranslations();}; window.applyTranslations=applyTranslations;
   const originalSwitch=window.switchTab; if(originalSwitch){window.switchTab=function(tab,btn){originalSwitch(tab,btn);if(tab==='about')renderCustomerProfile();};}
-  /* Make notification renderer readable and bilingual. */
-  const oldRender=window.renderNotifs || renderNotifs;
-  renderNotifs=function(){let area=document.getElementById('notifArea');if(!area)return;if(myNotifications.length===0){area.innerHTML=`<div style="padding:28px 12px;text-align:center;color:#7d8595"><div style="font-size:28px;margin-bottom:8px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="cng-ico" width="28" height="28" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg></div><b style="display:block;color:#394150;margin-bottom:4px">${isArabic?'لا توجد إشعارات':'No notifications yet'}</b><small>${isArabic?'ستظهر عروض المتجر وتحديثات الطلب هنا':'Offers and order updates will appear here'}</small></div>`;return;}area.innerHTML='';myNotifications.forEach(n=>{area.innerHTML+=`<div style="padding:13px 4px;border-bottom:1px solid #eceef2"><div style="font-weight:750;color:#232a38;line-height:1.45">${n.text}</div><span style="font-size:9px;color:#949baa;margin-top:5px;display:block">${n.time}</span></div>`;n.read=true;});localStorage.setItem('cng_notifs',JSON.stringify(myNotifications));updateNotifBadge();};window.renderNotifs=renderNotifs;
+  /* Notifications: ONE language only (Mohammed 2026-12-31). Stored
+     notifications keep the language they were created in, so switching
+     to Arabic left old English order messages inside the Arabic panel.
+     Translate every known shop notification at RENDER time (stored text
+     untouched, so switching back to English works too). A custom
+     shop-typed reject message is shown exactly as written. */
+  function cngNotifReason(r,ar){
+    var pairs=[['Item unavailable','الصنف غير متوفر'],['Shop busy / closed','المحل مشغول / مغلق'],
+      ['Delivery area not covered','منطقة التوصيل غير مشمولة'],['Other reason','سبب آخر'],
+      ['Sorry, the shop is busy right now. Your order was cancelled.','عذراً، المحل مشغول الآن. تم إلغاء طلبك.'],
+      ['You cancelled this order. Thank you, order again anytime ❤️','لقد ألغيت هذا الطلب. شكراً لك، اطلب في أي وقت ❤️']];
+    for(var i=0;i<pairs.length;i++){if(r===pairs[i][0])return ar?pairs[i][1]:r;if(r===pairs[i][1])return ar?r:pairs[i][0];}
+    return r;
+  }
+  function cngNotifText(raw){
+    var t=String(raw||'').trim(),ar=!!isArabic,m;
+    var exact=[['Order placed successfully!','تم استلام الطلب!'],
+      ['Check out the new offers on the home page!','تفقّد العروض الجديدة في الصفحة الرئيسية!'],
+      ['Delivery is not available for this number, so the waiting order was not sent. You can still order for pickup from the shop.','التوصيل غير متاح لهذا الرقم، لذلك لم يتم إرسال الطلب المنتظر. يمكنك الطلب للاستلام من المتجر.'],
+      ['A waiting order was too old and was not sent. Please place a new order.','كان هناك طلب منتظر قديم جداً ولم يتم إرساله. يرجى إنشاء طلب جديد.']];
+    for(var i=0;i<exact.length;i++){if(t===exact[i][0])return ar?exact[i][1]:t;if(t===exact[i][1])return ar?t:exact[i][0];}
+    if(ar){
+      if(m=t.match(/^Order #(\S+) was delivered\. Thank you!$/))return 'تم توصيل طلبك #'+m[1]+'. شكراً لك!';
+      if(m=t.match(/^Order #(\S+) was collected\. Thank you!$/))return 'تم استلام طلبك #'+m[1]+'. شكراً لك!';
+      if(m=t.match(/^Order #(\S+) is ready for pickup!$/))return 'طلبك #'+m[1]+' جاهز للاستلام!';
+      if(m=t.match(/^Order #(\S+) is ready — the driver will leave soon\.$/))return 'طلبك #'+m[1]+' جاهز — سيخرج السائق قريباً.';
+      if(m=t.match(/^Order #(\S+) is on its way — the driver is coming\.$/))return 'طلبك #'+m[1]+' في الطريق — السائق قادم إليك.';
+      if(m=t.match(/^Sorry, the shop is busy right now\. Your order #(\S+) was cancelled\.$/))return 'عذراً، المحل مشغول الآن. تم إلغاء طلبك #'+m[1];
+      if(m=t.match(/^(?:Your order|Order) #(\S+) was rejected(?: — (.+))?$/))return 'تم رفض طلبك #'+m[1]+(m[2]?' — '+cngNotifReason(m[2],true):'');
+      if(m=t.match(/^Your order #(\S+) was cancelled(?: — Reason: (.+))?$/))return 'تم إلغاء طلبك #'+m[1]+(m[2]?' — السبب: '+cngNotifReason(m[2],true):'');
+      if(m=t.match(/^Your order #(\S+) time was updated — about (\d+) minutes\.$/))return 'تم تحديث وقت طلبك #'+m[1]+' — حوالي '+m[2]+' دقيقة.';
+    }else{
+      if(m=t.match(/^تم توصيل طلبك #(\S+)\. شكراً لك!$/))return 'Order #'+m[1]+' was delivered. Thank you!';
+      if(m=t.match(/^تم استلام طلبك #(\S+)\. شكراً لك!$/))return 'Order #'+m[1]+' was collected. Thank you!';
+      if(m=t.match(/^طلبك #(\S+) جاهز للاستلام!$/))return 'Order #'+m[1]+' is ready for pickup!';
+      if(m=t.match(/^طلبك #(\S+) جاهز — سيخرج السائق قريباً\.$/))return 'Order #'+m[1]+' is ready — the driver will leave soon.';
+      if(m=t.match(/^طلبك #(\S+) في الطريق — السائق قادم إليك\.$/))return 'Order #'+m[1]+' is on its way — the driver is coming.';
+      if(m=t.match(/^عذراً، المحل مشغول الآن\. تم إلغاء طلبك #(\S+)$/))return 'Sorry, the shop is busy right now. Your order #'+m[1]+' was cancelled.';
+      if(m=t.match(/^تم رفض طلبك #(\S+)(?: — (.+))?$/))return 'Your order #'+m[1]+' was rejected'+(m[2]?' — '+cngNotifReason(m[2],false):'');
+      if(m=t.match(/^تم إلغاء طلبك #(\S+)(?: — السبب: (.+))?$/))return 'Your order #'+m[1]+' was cancelled'+(m[2]?' — Reason: '+cngNotifReason(m[2],false):'');
+      if(m=t.match(/^تم تحديث وقت طلبك #(\S+) — حوالي (\d+) دقيقة\.$/))return 'Your order #'+m[1]+' time was updated — about '+m[2]+' minutes.';
+    }
+    return t;
+  }
+  function cngNotifTime(raw){
+    var t=String(raw||'');
+    if(isArabic)return t.replace(/\bAM\b/g,'ص').replace(/\bPM\b/g,'م')
+      .replace(/[0-9]/g,function(d){return '٠١٢٣٤٥٦٧٨٩'[+d];});
+    return t.replace(/[٠-٩]/g,function(d){return String('٠١٢٣٤٥٦٧٨٩'.indexOf(d));})
+      .replace(/(^|\s)ص(?=\s|$)/g,'$1AM').replace(/(^|\s)م(?=\s|$)/g,'$1PM');
+  }
+  window.cngNotifText=cngNotifText;window.cngNotifTime=cngNotifTime;
+  renderNotifs=function(){let area=document.getElementById('notifArea');if(!area)return;if(myNotifications.length===0){area.innerHTML=`<div style="padding:28px 12px;text-align:center;color:#7d8595"><div style="font-size:28px;margin-bottom:8px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="cng-ico" width="28" height="28" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg></div><b style="display:block;color:#394150;margin-bottom:4px">${isArabic?'لا توجد إشعارات':'No notifications yet'}</b><small>${isArabic?'ستظهر عروض المتجر وتحديثات الطلب هنا':'Offers and order updates will appear here'}</small></div>`;return;}area.innerHTML='';myNotifications.forEach(n=>{let row=document.createElement('div');row.style.cssText='padding:13px 4px;border-bottom:1px solid #eceef2';let body=document.createElement('div');body.style.cssText='font-weight:750;color:#232a38;line-height:1.45';body.textContent=cngNotifText(n.text);let when=document.createElement('span');when.style.cssText='font-size:9px;color:#949baa;margin-top:5px;display:block';when.textContent=cngNotifTime(n.time);row.appendChild(body);row.appendChild(when);area.appendChild(row);n.read=true;});localStorage.setItem('cng_notifs',JSON.stringify(myNotifications));updateNotifBadge();};window.renderNotifs=renderNotifs;
   /* Firebase shop name should always fit; English is default, Arabic only when selected. */
   db.ref('/publicSettings/shopName').on('value',snap=>{if(!isArabic){const name=snap.val()||'Cup And Go';const a=document.getElementById('shopName');if(a)a.textContent=name;}});
   setTimeout(()=>{applyTranslations();renderCustomerProfile();},50);
