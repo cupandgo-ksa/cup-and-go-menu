@@ -942,18 +942,30 @@
      customer's own phone sends the same cancel (needs the
      Firebase owner-cancel rule at 240000ms). */
   var AUTO_CANCEL_MS = 4 * 60 * 1000;
-  function acceptCountdown(o, now) {
+  /* Admin control (Mohammed 2026-12-31): publicSettings/
+     autoCancelMinutes, default 4, whole minutes 1-30. Read live
+     by computer + customer so one setting controls both; a
+     missing/invalid value is always the safe default 4. */
+  function clampAutoCancelMinutes(v) {
+    var n = Number(v);
+    if (!isFinite(n)) return 4;
+    return Math.max(1, Math.min(30, Math.round(n)));
+  }
+  function autoCancelMs(minutes) {
+    return clampAutoCancelMinutes(minutes) * 60 * 1000;
+  }
+  function acceptCountdown(o, now, minutes) {
     var ts = Number(o && (o.ts || o.timestamp || o.id)) || 0;
-    var deadline = ts ? ts + AUTO_CANCEL_MS : 0;
+    var deadline = ts ? ts + autoCancelMs(minutes) : 0;
     return { deadline: deadline,
       remainingMs: deadline ? deadline - (Number(now) || Date.now()) : 0 };
   }
-  function autoCancelPatch(o, now, by) {
+  function autoCancelPatch(o, now, by, minutes) {
     if (!o || normStatus(o.status) !== 'new') return null;
     if (o.acceptedAt || o.sentToDriver || o.staleFinished || o.cloudGone) return null;
     now = Number(now) || Date.now();
     var ts = Number(o.ts || o.timestamp || o.id) || 0;
-    if (!ts || now - ts < AUTO_CANCEL_MS) return null;
+    if (!ts || now - ts < autoCancelMs(minutes)) return null;
     var p = statusPatch(o, 'cancelled', 'Auto', now, 'shop_busy');
     p.sentToDriver = false;
     return p;
@@ -1146,6 +1158,8 @@
     orderRejectLabel: orderRejectLabel,
     AUTO_CANCEL_LABEL: AUTO_CANCEL_LABEL,
     parseHandledBy: parseHandledBy,
+    clampAutoCancelMinutes: clampAutoCancelMinutes,
+    autoCancelMs: autoCancelMs,
     acceptCountdown: acceptCountdown,
     sortReceipts: sortReceipts, dayBreakdown: dayBreakdown,
     statusPatch: statusPatch, guardedStatusPatch: guardedStatusPatch,

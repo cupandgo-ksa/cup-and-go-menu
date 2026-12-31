@@ -3618,6 +3618,8 @@
       headlineOn: ps.headlineOn !== false,
       headlineAr: ps.headlineAr || '', headlineEn: ps.headlineEn || '',
       waitTime: parseInt(ps.waitTime, 10) || 15,
+      autoCancelMinutes: (OO && OO.clampAutoCancelMinutes)
+        ? OO.clampAutoCancelMinutes(ps.autoCancelMinutes) : 4,
       location: ps.location || '',
       blockedCustomers: (ps.blockedCustomers &&
         typeof ps.blockedCustomers === 'object') ? ps.blockedCustomers : {}
@@ -4261,15 +4263,30 @@
         field(ooT('Wait time (minutes)', 'وقت الانتظار (دقائق)'),
           'dcWait', d.waitTime, 'number',
           'inputmode="numeric" min="1" max="180"') +
+        field(ooT('Auto-cancel if not accepted (minutes) — default 4',
+            'الإلغاء التلقائي إذا لم يُقبل (دقائق) — الافتراضي 4'),
+          'dcAutoCancel', d.autoCancelMinutes, 'number',
+          'inputmode="numeric" min="1" max="30" step="1"') +
+        '<p style="margin:2px 0 10px;color:#7a6a6e;font-weight:700;font-size:13px">' +
+        esc(ooT('If an online order is not Accepted within this time, it auto-cancels and the customer gets a polite sorry message. Applies to waiting orders too.',
+          'إذا لم يُقبل طلب إلكتروني خلال هذا الوقت، يُلغى تلقائياً ويصل العميل اعتذار لطيف. ينطبق على الطلبات المنتظرة أيضاً.')) +
+        '</p>' +
         field(ooT('Shop location', 'موقع المتجر'), 'dcLocation', d.location) +
         dcSaveBtn();
       document.getElementById('dcSave').onclick = function () {
         var wait = Math.min(180, Math.max(1,
           parseInt(val('dcWait'), 10) || 15));
+        var autoCancel = (OO && OO.clampAutoCancelMinutes)
+          ? OO.clampAutoCancelMinutes(val('dcAutoCancel')) : 4;
         dcWrite(this, function () {
-          return dcPatchRoot({ waitTime: wait, location: val('dcLocation') });
+          return dcPatchRoot({ waitTime: wait,
+            autoCancelMinutes: autoCancel,
+            location: val('dcLocation') });
         }).then(function (r) {
-          if (r && r.ok) document.getElementById('dcWait').value = wait;
+          if (r && r.ok) {
+            document.getElementById('dcWait').value = wait;
+            document.getElementById('dcAutoCancel').value = autoCancel;
+          }
         });
       };
     });

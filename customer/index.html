@@ -1888,7 +1888,7 @@ const db={ref:cngCustomerRef};
         // Admin notification listener starts after its state variable/function are initialized.
 
         /* Privacy (2026-12-19): read ONLY public children of /publicSettings, never the whole node (blockedCustomers/driverControl must stay hidden). Assembles the same settings object the old whole-node listener gave; first call waits for every child so defaults never flicker. */
-function cngPublicSettingsOn(db,cb,err){var F=['onlineDeliveryOn','onlineDeliveryMessage','onlineDeliveryMessageAr','onlineDeliveryMessageEn','driverName','driverWhatsApp','shopWhatsApp','openingHours','fridayPrayerBreak','deliveryScheduleOn','deliveryHours','deliveryRadiusKm','deliveryExtraKm','maxRunningDeliveryOrders','deliveryRunningCount','offerFreeDelivery','offerFreeThreshold','offerDeliveryCharge','offerDiscount','offerDiscountThreshold','offerDiscountPercent','memberLevels','memberGift','headlineOn','headlineAr','headlineEn','waitTime','location','itemOff','shopName','shopNameAr','shopLogo','ownerPhone','categories','categoryImages','promoBanners','offerPosterImage','currency','openTime','closeTime','introAd','brandImageUrl','headerNameImage','logoTextUrl','shopNameImage','wordmarkUrl'],o={},seen={},n=0;F.forEach(function(k){db.ref('/publicSettings/'+k).on('value',function(s){var v=s.val();if(v===null)delete o[k];else o[k]=v;if(!seen[k]){seen[k]=1;n++;if(n<F.length)return;}cb({val:function(){return Object.assign({},o);}});},function(e){if(!seen[k]){seen[k]=1;n++;if(n>=F.length)cb({val:function(){return Object.assign({},o);}});}});});}
+function cngPublicSettingsOn(db,cb,err){var F=['onlineDeliveryOn','onlineDeliveryMessage','onlineDeliveryMessageAr','onlineDeliveryMessageEn','driverName','driverWhatsApp','shopWhatsApp','openingHours','fridayPrayerBreak','deliveryScheduleOn','deliveryHours','deliveryRadiusKm','deliveryExtraKm','maxRunningDeliveryOrders','deliveryRunningCount','autoCancelMinutes','offerFreeDelivery','offerFreeThreshold','offerDeliveryCharge','offerDiscount','offerDiscountThreshold','offerDiscountPercent','memberLevels','memberGift','headlineOn','headlineAr','headlineEn','waitTime','location','itemOff','shopName','shopNameAr','shopLogo','ownerPhone','categories','categoryImages','promoBanners','offerPosterImage','currency','openTime','closeTime','introAd','brandImageUrl','headerNameImage','logoTextUrl','shopNameImage','wordmarkUrl'],o={},seen={},n=0;F.forEach(function(k){db.ref('/publicSettings/'+k).on('value',function(s){var v=s.val();if(v===null)delete o[k];else o[k]=v;if(!seen[k]){seen[k]=1;n++;if(n<F.length)return;}cb({val:function(){return Object.assign({},o);}});},function(e){if(!seen[k]){seen[k]=1;n++;if(n>=F.length)cb({val:function(){return Object.assign({},o);}});}});});}
 cngPublicSettingsOn(db, snap => {
             let s = snap.val();
             window.__latestCustomerSettings = s || {};
@@ -2997,6 +2997,16 @@ var diff = targetTime - Date.now();
            needed because no snapshot fires while the shop is
            offline; attempts are paced to once a minute per order. */
         var cngAutoCancelAttempt = {}, cngOwnLiveOrders = [];
+        /* Admin control (Mohammed 2026-12-31): minutes from
+           publicSettings/autoCancelMinutes, default 4, 1-30.
+           Same live setting the computer popup countdown uses. */
+        function cngAutoCancelMinutes(){
+            var n=NaN;
+            try{n=Number((window.__latestCustomerSettings||{}).autoCancelMinutes);}catch(e){}
+            if(!isFinite(n))return 4;
+            return Math.max(1,Math.min(30,Math.round(n)));
+        }
+        window.cngAutoCancelMinutes=cngAutoCancelMinutes;
         function cngCustomerAutoCancelCheck(){
             try{
                 if(!cngCustomerUid || typeof cngCustomerRawDb==='undefined') return;
@@ -3007,7 +3017,7 @@ var diff = targetTime - Date.now();
                     if(o.acceptedAt || o.sentToDriver) return;
                     if(String(o.ownerUid||cngCustomerUid) !== String(cngCustomerUid)) return;
                     var ts = Number(o.timestamp||o.id||0);
-                    if(!ts || now-ts < 4*60*1000) return;
+                    if(!ts || now-ts < cngAutoCancelMinutes()*60*1000) return;
                     var key = cngCustomerUid+'_'+String(o.id);
                     if(cngAutoCancelAttempt[key] && now-cngAutoCancelAttempt[key] < 20000) return;
                     cngAutoCancelAttempt[key] = now;
