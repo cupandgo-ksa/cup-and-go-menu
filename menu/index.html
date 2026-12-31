@@ -1843,6 +1843,144 @@ setTimeout(apply,600);setTimeout(apply,2000);
 })();
 </script>
 
+
+<!-- CNG New Year 2027 popup (Mohammed approved 2026-12-31): shows AFTER intro,
+     Jan 1-4 2027 Asia/Riyadh only, auto-off Jan 5. Customer welcome popup is
+     suppressed in this period. Light effects only (iPhone-safe). -->
+<style id="cng-ny2027-style">
+#cngNy2027{position:fixed;inset:0;z-index:9999990;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(20,3,8,.72);opacity:0;transition:opacity .35s ease}
+#cngNy2027.cng-ny-in{opacity:1}
+#cngNy2027 .cng-ny-card{position:relative;width:min(88vw,350px);max-height:92dvh;overflow:auto;text-align:center;border-radius:28px;padding:26px 22px 22px;color:#fff7e8;background:linear-gradient(165deg,#5c1226,#3a0a18 60%,#2a0611);border:1px solid rgba(229,193,88,.55);box-shadow:0 24px 70px rgba(0,0,0,.5);transform:translateY(16px) scale(.97);transition:transform .45s cubic-bezier(.22,1,.36,1)}
+#cngNy2027.cng-ny-in .cng-ny-card{transform:none}
+#cngNy2027 .cng-ny-x{position:absolute;top:10px;inset-inline-end:10px;width:34px;height:34px;border-radius:50%;border:1px solid rgba(229,193,88,.5);background:transparent;color:#f1d9a0;font-size:17px;line-height:1;cursor:pointer}
+#cngNy2027 .cng-ny-logo{width:76px;height:76px;border-radius:50%;object-fit:cover;border:2px solid rgba(229,193,88,.8);box-shadow:0 0 0 5px rgba(229,193,88,.12);background:#fff}
+#cngNy2027 .cng-ny-year{display:flex;justify-content:center;gap:10px;direction:ltr;margin:14px 0 4px;font-size:54px;font-weight:800;line-height:1;color:#e5c158;letter-spacing:0}
+#cngNy2027 .cng-ny-year span{display:inline-block;min-width:.62em}
+#cngNy2027 .cng-ny-flip{animation:cngNyFlip .7s cubic-bezier(.22,1,.36,1)}
+@keyframes cngNyFlip{0%{transform:translateY(0);opacity:1}45%{transform:translateY(-16px);opacity:0}55%{transform:translateY(16px);opacity:0}100%{transform:translateY(0);opacity:1}}
+#cngNy2027 .cng-ny-title{font-size:25px;font-weight:800;margin:8px 0 2px}
+#cngNy2027 .cng-ny-wish{font-size:17px;color:#f1d9a0;font-weight:700;margin:0 0 10px}
+#cngNy2027 .cng-ny-msg{font-size:14px;line-height:1.7;color:rgba(255,247,232,.88);margin:0 auto 18px;max-width:290px}
+#cngNy2027 .cng-ny-btn{display:block;width:100%;min-height:50px;border:0;border-radius:16px;background:linear-gradient(135deg,#f3d98b,#e5c158);color:#3a0a18;font-size:16px;font-weight:800;cursor:pointer}
+#cngNy2027 .cng-ny-dot{position:absolute;width:5px;height:5px;border-radius:50%;background:#e5c158;opacity:0;pointer-events:none;animation:cngNyDot 2.6s ease-out forwards}
+@keyframes cngNyDot{0%{transform:translate(0,0) scale(1);opacity:0}15%{opacity:.95}100%{transform:translate(var(--dx),var(--dy)) scale(.4);opacity:0}}
+@media (prefers-reduced-motion:reduce){#cngNy2027,#cngNy2027 .cng-ny-card{transition:none}#cngNy2027 .cng-ny-flip,#cngNy2027 .cng-ny-dot{animation:none}}
+</style>
+<script id="cng-ny2027-script">
+(function(){
+  try{
+    var PAGE='menu';
+    function riyadhDate(){
+      try{
+        var p=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Riyadh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+        return p; /* YYYY-MM-DD */
+      }catch(e){ return ''; }
+    }
+    var test=false; try{ test=/[?&]ny2027=1(?:&|$)/.test(location.search); }catch(e){}
+    var d=riyadhDate();
+    var active=test||(d>='2027-01-01'&&d<='2027-01-04');
+    if(!active) return;
+    /* Customer welcome popup OFF during this period (receipt/closed popups untouched) */
+    if(PAGE==='customer'){
+      try{
+        var _open=window.openModal;
+        if(typeof _open==='function'&&!window.__cngNyWelcomeOff){
+          window.__cngNyWelcomeOff=true;
+          window.openModal=function(id){ if(id==='welcomePromoModal') return; return _open.apply(this,arguments); };
+        }
+        var wm=document.getElementById('welcomePromoModal');
+        if(wm){ wm.classList.remove('open'); wm.style.display='none'; }
+      }catch(e){}
+    }
+    var seenKey='cng_ny2027_'+PAGE+'_'+d;
+    if(!test){ try{ if(localStorage.getItem(seenKey)) return; }catch(e){} }
+    function isAr(){ try{ return localStorage.getItem('cng_lang')!=='en'; }catch(e){ return true; } }
+    function introGone(){
+      if(PAGE==='customer'){
+        try{ if(window.__cngIntroHidden) return true; }catch(e){}
+        var s=document.getElementById('splash-screen');
+        if(!s) return true;
+        return s.style.display==='none'||s.classList.contains('hide');
+      }
+      var m=document.getElementById('menuIntro');
+      if(!m) return true;
+      return false; /* wait until intro element is removed, not merely fading */
+    }
+    var shown=false;
+    function show(){
+      if(shown) return; shown=true;
+      try{ localStorage.setItem(seenKey,'1'); }catch(e){}
+      var ar=isAr();
+      var wrap=document.createElement('div');
+      wrap.id='cngNy2027'; wrap.setAttribute('translate','no'); wrap.className='notranslate';
+      wrap.setAttribute('role','dialog'); wrap.setAttribute('aria-modal','true');
+      var digits=ar?['٢','٠','٢','٦']:['2','0','2','6'];
+      wrap.innerHTML='<div class="cng-ny-card" dir="'+(ar?'rtl':'ltr')+'">'
+        +'<button type="button" class="cng-ny-x" aria-label="Close">&times;</button>'
+        +'<img class="cng-ny-logo" src="../customer/cag-logo-circle.png" alt="Cup and Go">'
+        +'<div class="cng-ny-year" aria-hidden="true"><span>'+digits[0]+'</span><span>'+digits[1]+'</span><span>'+digits[2]+'</span><span class="cng-ny-last">'+digits[3]+'</span></div>'
+        +'<div class="cng-ny-title"></div><p class="cng-ny-wish"></p><p class="cng-ny-msg"></p>'
+        +'<button type="button" class="cng-ny-btn"></button></div>';
+      function paint(){
+        ar=isAr();
+        var card=wrap.querySelector('.cng-ny-card'); card.dir=ar?'rtl':'ltr';
+        var ds=ar?['٢','٠','٢']:['2','0','2'];
+        var spans=wrap.querySelectorAll('.cng-ny-year span');
+        spans[0].textContent=ds[0]; spans[1].textContent=ds[1]; spans[2].textContent=ds[2];
+        if(!wrap.__counted) spans[3].textContent=ar?'٦':'6'; else spans[3].textContent=ar?'٧':'7';
+        wrap.querySelector('.cng-ny-title').textContent=ar?'عام جديد سعيد':'Happy New Year';
+        wrap.querySelector('.cng-ny-wish').textContent=ar?'كل عام وأنتم بخير':'Wishing you a wonderful year';
+        wrap.querySelector('.cng-ny-msg').textContent=ar
+          ?'من أسرة Cup and Go، نتمنى لكم عاماً مليئاً بالخير والسعادة، ونشكركم على ثقتكم بنا.'
+          :'From the Cup and Go family, we wish you a year full of goodness and happiness. Thank you for your trust.';
+        wrap.querySelector('.cng-ny-btn').textContent=ar?'متابعة':'Continue';
+      }
+      paint();
+      document.body.appendChild(wrap);
+      requestAnimationFrame(function(){ wrap.classList.add('cng-ny-in'); });
+      /* counting 2026 -> 2027, text already visible (no blank) */
+      var last=wrap.querySelector('.cng-ny-last');
+      var reduced=false; try{ reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches; }catch(e){}
+      setTimeout(function(){
+        wrap.__counted=true;
+        if(reduced){ last.textContent=isAr()?'٧':'7'; return; }
+        last.classList.add('cng-ny-flip');
+        setTimeout(function(){ last.textContent=isAr()?'٧':'7'; },320);
+        /* light sparkles only, stop by themselves */
+        try{
+          var card=wrap.querySelector('.cng-ny-card');
+          for(var i=0;i<16;i++){
+            var dot=document.createElement('i'); dot.className='cng-ny-dot';
+            dot.style.left=(18+Math.random()*64)+'%'; dot.style.top=(16+Math.random()*30)+'%';
+            dot.style.setProperty('--dx',((Math.random()*90)-45)+'px');
+            dot.style.setProperty('--dy',(-30-Math.random()*70)+'px');
+            dot.style.animationDelay=(Math.random()*0.9)+'s';
+            card.appendChild(dot);
+            (function(el){ setTimeout(function(){ if(el.parentNode)el.parentNode.removeChild(el); },4200); })(dot);
+          }
+        }catch(e){}
+      },750);
+      function close(){
+        wrap.classList.remove('cng-ny-in');
+        setTimeout(function(){ if(wrap.parentNode)wrap.parentNode.removeChild(wrap); },380);
+        document.removeEventListener('click',onLang,true);
+      }
+      wrap.querySelector('.cng-ny-x').addEventListener('click',close);
+      wrap.querySelector('.cng-ny-btn').addEventListener('click',close);
+      wrap.addEventListener('click',function(e){ if(e.target===wrap) close(); });
+      function onLang(){ setTimeout(paint,60); }
+      document.addEventListener('click',onLang,true);
+    }
+    /* Show AFTER intro finishes, never inside it */
+    var started=Date.now();
+    (function waitIntro(){
+      if(introGone()){ setTimeout(show,700); return; }
+      if(Date.now()-started>20000){ return; } /* intro never lifted: do not cover it */
+      setTimeout(waitIntro,200);
+    })();
+  }catch(e){}
+})();
+</script>
 </body>
 </html>
 
