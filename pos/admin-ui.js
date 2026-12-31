@@ -2423,8 +2423,9 @@
       /* New vs returning + Call/Location (Mohammed 2026-12-31,
          approved sample): driver card + Ready popup (same card),
          Admin card unchanged. */
-      (!adminView && OO.customerKindBanner
-        ? OO.customerKindBanner(o, ui.getLang() === 'ar') +
+      (!adminView && OO.customerKindSmall
+        ? '<div style="margin:0 0 8px">' +
+          OO.customerKindSmall(o, ui.getLang() === 'ar') + '</div>' +
           OO.callLocationButtons(o, ui.getLang() === 'ar') : '') +
       items +
       (o.discount ? '<div class="admKV" style="display:flex;justify-content:space-between;gap:12px;padding:7px 0"><span style="flex:1;min-width:0">' + ooT('Discount', 'خصم') +
@@ -3273,8 +3274,9 @@
       ooT('The shop is making it now. When it is ready, you will get the On the way button.',
           'المتجر يجهّزه الآن. سيصلك زر في الطريق بعد قليل.') + '</small>' +
       '<div style="text-align:start">' +
-      (OO.customerKindBanner
-        ? OO.customerKindBanner(o, ui.getLang() === 'ar') : '') +
+      (OO.customerKindSmall
+        ? '<div style="margin-bottom:8px">' +
+          OO.customerKindSmall(o, ui.getLang() === 'ar') + '</div>' : '') +
       items +
       (o.customerNote ? '<div style="margin-top:8px;font-size:15px">' +
         ooT('Note', 'ملاحظة') + ': <b>' + esc(o.customerNote) + '</b></div>' +

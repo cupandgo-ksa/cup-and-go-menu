@@ -160,6 +160,18 @@
         ? 'previous order' : 'previous orders')) +
       (lvLabel ? ' • ' + lvLabel : '') + '</div></div>';
   }
+  /* Small one-line kind (Mohammed 2026-12-31): no big banner.
+     Member label stays once beside the customer name. */
+  function customerKindSmall(o, ar) {
+    var k = customerKind(o);
+    var txt = k.isNew
+      ? '🆕 ' + (ar ? 'عميل جديد — أول طلب' : 'New customer — first order')
+      : '⭐ ' + (ar ? 'عميل سابق' : 'Returning') + ' • ' + k.previous + ' ' +
+        (ar ? 'طلب سابق' : (k.previous === 1 ? 'previous order' : 'previous orders'));
+    return '<span data-customer-kind="' + (k.isNew ? 'new' : 'returning') +
+      '" style="font-size:12px;font-weight:900;color:' +
+      (k.isNew ? '#065f43' : '#8a5a00') + '">' + txt + '</span>';
+  }
   function callLocationButtons(o, ar) {
     var btn = 'flex:1;display:flex;align-items:center;' +
       'justify-content:center;gap:7px;padding:11px 8px;' +
@@ -1060,6 +1072,7 @@
     clampCompletedOrders: clampCompletedOrders,
     customerKind: customerKind,
     customerKindBanner: customerKindBanner,
+    customerKindSmall: customerKindSmall,
     callLocationButtons: callLocationButtons,
     driverCountdown: driverCountdown,
     countdownLabel: countdownLabel,
