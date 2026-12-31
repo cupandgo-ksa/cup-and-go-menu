@@ -43,6 +43,18 @@
       return (Math.round(n / 100) / 10).toString().replace(/\.0$/, '') + 'k';
     return n.toLocaleString('en-US');
   }
+  /* Analysis 'today' must never run ahead of the real calendar:
+     after day-close the business day rolls to tomorrow (e.g.
+     31 Dec closed -> 1 Jan) and the Daily graph jumped to the
+     new month day 1 with zero sales while it was still 31 Dec
+     (Mohammed 2026-12-31). Night shift keeps the earlier
+     business day; a future business day clamps to today. */
+  function clampToday(businessDay, calendarToday) {
+    const ok = function (d) { return /^\d{4}-\d{2}-\d{2}$/.test(d || ''); };
+    if (ok(businessDay) && ok(calendarToday))
+      return businessDay < calendarToday ? businessDay : calendarToday;
+    return ok(businessDay) ? businessDay : calendarToday;
+  }
   function blank() { return { total: 0, orders: 0, cash: 0, card: 0, qty: 0 }; }
   function addRow(map, key, row) {
     if (!key || !row) return;
@@ -177,6 +189,8 @@
   }
   const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul',
     'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const MONTHS_AR = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو',
+    'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
   function shiftDay(dateStr, delta) {
     const d = new Date(Date.parse(dateStr + 'T12:00:00') + delta * 86400000);
     return d.toISOString().slice(0, 10);
@@ -184,7 +198,7 @@
   /* Bars for a tab: [{key,label,total,current}] oldest -> newest,
      zero-filled so the chart always shows the full window and a
      new day/month/year rolls in by itself. */
-  function barsFor(tab, series, today) {
+  function barsFor(tab, series, today, lang) {
     series = series || emptySeries();
     const out = [];
     if (tab === 'monthly') {
@@ -196,7 +210,7 @@
       }
       keys.forEach(function (k, i) {
         out.push({ key: k,
-          label: MONTHS[+k.slice(5, 7) - 1],
+          label: (lang === 'ar' ? MONTHS_AR : MONTHS)[+k.slice(5, 7) - 1],
           total: (series.monthly[k] || blank()).total,
           current: i === keys.length - 1 });
       });
@@ -315,14 +329,14 @@
       ? opts.tab : 'daily';
     const targets = normalizeTargets(opts.targets);
     const day = series.daily[today] || blank();
-    const bars = barsFor(tab, series, today);
+    const bars = barsFor(tab, series, today, lang);
     const selected = opts.selected || null;
     const max = Math.max.apply(null,
       bars.map(function (b) { return b.total; }).concat([1]));
     const salesPct = pctOf(day.total, targets.sales);
     const txnPct = pctOf(day.orders, targets.txns);
     const dateLabel = new Date(Date.parse(today + 'T12:00:00'))
-      .toLocaleDateString(lang === 'ar' ? 'ar-SA' : 'en-GB',
+      .toLocaleDateString(lang === 'ar' ? 'ar-SA-u-ca-gregory-nu-latn' : 'en-GB',
         { day: 'numeric', month: 'short', year: 'numeric' });
     function card(lab, val, sar) {
       return '<div class="cnga-card"><div class="lab">' + esc(lab) +
@@ -414,7 +428,7 @@
     function sig(data) {
       const today = val(opts.today), series = data.series || emptySeries();
       const day = series.daily[today] || blank();
-      const bars = barsFor(tab, series, today);
+      const bars = barsFor(tab, series, today, val(opts.lang));
       const tg = normalizeTargets(data.targets);
       return [tab, today, val(opts.lang), opts.compact ? 1 : 0,
         selected || '', targetOpen ? 1 : 0,
@@ -530,7 +544,7 @@
       setTab: function (k) { tab = k; selected = null; scrollToTabStart = true; render();
         return Promise.resolve(); } };
   }
-  return { DEFAULT_TARGETS, r2, esc, fmt, fmtShort, emptySeries,
+  return { DEFAULT_TARGETS, r2, esc, fmt, fmtShort, clampToday, emptySeries,
     mergeSeries, fromSales, fromArchiveAgg, fromCompactArchive,
     fromReports, normalizeTargets, targetsFromSettings, pctOf,
     barsFor, html, mount };

@@ -4900,7 +4900,7 @@
       A.mount(host, {
         compact: true,
         refreshMs: 15000,
-        today: function () { return businessDay || riyadhToday(); },
+        today: function () { return A.clampToday(businessDay, riyadhToday()); },
         lang: function () { return ui.getLang(); },
         getData: function () {
           var src = (live.transport && live.transport.getReports)
@@ -4908,7 +4908,7 @@
           return Promise.resolve(src).then(function (r) {
             if (r && r.businessDay) businessDay = r.businessDay;
             return { series: A.fromReports(r, paidOrders(),
-                           (r && r.businessDay) || riyadhToday()),
+                           A.clampToday(r && r.businessDay, riyadhToday())),
                      targets: targetsNow() };
           }).catch(function () {
             return { series: A.fromSales(paidOrders(), riyadhToday()),
