@@ -2347,11 +2347,14 @@
       ':&nbsp;<b style="min-width:0;overflow:hidden;text-overflow:ellipsis;' +
       'white-space:nowrap;max-width:min(240px,58vw)">' +
       esc(o.customerName || '—') + '</b>' + ooMemberBadge(o) + '</span>' +
-      (o.customerPhone ? ' • <a href="tel:' + esc(o.customerPhone) +
+      /* Call/Location buttons above already carry phone+location
+         (Mohammed 2026-12-31): no duplicate under the name on the
+         driver card; Admin card (no buttons) keeps them. */
+      (adminView && o.customerPhone ? ' • <a href="tel:' + esc(o.customerPhone) +
         '" style="color:#0a7a55;font-weight:900;text-decoration:none">' +
         esc(o.customerPhone) + '</a>' : '') +
       (o.address ? '<br>' + esc(o.address) : '') +
-      (o.location ? ' • <a target="_blank" href="https://maps.google.com/?q=' +
+      (adminView && o.location ? ' • <a target="_blank" href="https://maps.google.com/?q=' +
         o.location.lat + ',' + o.location.lng +
         '" style="color:#0a7a55;font-weight:900;text-decoration:none">' +
         ooT('Location', 'الموقع') + '</a>' : '') +
