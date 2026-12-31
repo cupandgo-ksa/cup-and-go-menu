@@ -2171,9 +2171,12 @@
     sale.rejected = rejected;
     sale.status = rejected ? 'cancelled' : sale.status;
     sale.rejectReason = o.rejectReason || '';
-    sale.rejectReasonText = o.rejectReason
-      ? OO.rejectReasonLabel(o.rejectReason, 'en') + ' / ' +
-        OO.rejectReasonLabel(o.rejectReason, 'ar') : '';
+    sale.rejectReasonText = o.rejectText ? o.rejectText
+      : o.rejectReason
+      ? (OO.orderRejectLabel ? OO.orderRejectLabel(o, 'en')
+          : OO.rejectReasonLabel(o.rejectReason, 'en')) + ' / ' +
+        (OO.orderRejectLabel ? OO.orderRejectLabel(o, 'ar')
+          : OO.rejectReasonLabel(o.rejectReason, 'ar')) : '';
     sale.onlineOrderKey = o.key;
     sale.onlineOrderId = o.onlineOrderId || o.key;
     sale.customerName = o.customerName || '';
@@ -2187,8 +2190,9 @@
           '<div class="admMsg" id="admMsg"></div>' +
           (rejected ? '<p class="muted"><b>' +
             ooT('REJECTED', 'مرفوض') + '</b>' +
-            (o.rejectReason ? ' \u2022 ' + esc(OO.rejectReasonLabel(
-              o.rejectReason, ui.getLang())) : '') + '</p>' : '') +
+            (o.rejectReason ? ' \u2022 ' + esc(OO.orderRejectLabel
+              ? OO.orderRejectLabel(o, ui.getLang())
+              : OO.rejectReasonLabel(o.rejectReason, ui.getLang())) : '') + '</p>' : '') +
           '<div class="receiptWrap">' +
           Q.receiptHTML(order, sale, live.receiptSettings()) + '</div>' +
           '<div class="admBtns one"><button class="admBtn primary" ' +
@@ -2363,7 +2367,8 @@
       ooHousePhoto(o) +
       (o.invoice ? '<br>' + ooT('Invoice', 'فاتورة') + ' <b>#' + o.invoice + '</b>' : '') +
       (o.rejectReason ? '<br>' + ooT('Reject reason', 'سبب الرفض') + ': <b>' +
-        esc(OO.rejectReasonLabel(o.rejectReason, ui.getLang())) + '</b>' : '') +
+        esc(OO.orderRejectLabel ? OO.orderRejectLabel(o, ui.getLang())
+          : OO.rejectReasonLabel(o.rejectReason, ui.getLang())) + '</b>' : '') +
       '</div>';
     var btns = '';
     /* Driver card (Mohammed 2026-12-15 03:31): On the way, then

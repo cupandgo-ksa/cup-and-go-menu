@@ -78,6 +78,34 @@
     if (!r) return '';
     return lang === 'ar' ? r.ar : r.en;
   }
+  /* Report/history reason for one order (Mohammed 2026-12-31):
+     a shop-typed Other message shows exactly as written; an
+     auto-cancel (handledBy 'Auto', code shop_busy) reads
+     'Auto-cancelled — not accepted in time' in the report, so
+     it is never confused with a manual Shop-busy reject. The
+     customer still gets the polite sorry/shop-busy message. */
+  var AUTO_CANCEL_LABEL = {
+    en: 'Auto-cancelled — not accepted in time',
+    ar: 'أُلغي تلقائياً — لم يتم قبوله في الوقت' };
+  function orderRejectLabel(o, lang) {
+    if (!o) return '';
+    if (str(o.rejectText, 300)) return str(o.rejectText, 300);
+    var code = str(o.rejectReason, 40);
+    if (code === 'shop_busy' && str(o.handledBy, 80) === 'Auto')
+      return lang === 'ar' ? AUTO_CANCEL_LABEL.ar : AUTO_CANCEL_LABEL.en;
+    return rejectReasonLabel(code, lang);
+  }
+  /* Parse handledBy reject encoding:
+     "Name|reject:<code>" or "Name|reject:other|<typed text>".
+     handledBy is the only staff free-text field the live rules
+     allow (string <=80), so the typed message rides there. */
+  function parseHandledBy(raw) {
+    var h = String(raw || '');
+    var m = h.match(/^(.*?)\|reject:([a-z_]+)(?:\|([\s\S]*))?$/);
+    if (!m) return { by: h.slice(0, 80), code: '', text: '' };
+    return { by: m[1].slice(0, 80), code: m[2],
+      text: str(m[3] || '', 300) };
+  }
   /* Saudi mobile canonical form 05xxxxxxxx ('' when not valid).
      05.., 9665.., +9665.., 009665.. and Arabic-Indic digits all
      fold to the same key, so a blocked number cannot slip past
@@ -564,9 +592,11 @@
       housePhotoUrl: str(raw.housePhotoUrl, 500),
       invoice: raw.invoice != null ? Number(raw.invoice) : null,
       ticketNo: raw.ticketNo != null ? Number(raw.ticketNo) : null,
-      handledBy: str(raw.handledBy, 80).replace(/\|reject:[a-z_]+$/, ''),
+      handledBy: parseHandledBy(raw.handledBy).by,
       rejectReason: str(raw.rejectReason, 40) ||
-        ((String(raw.handledBy || '').match(/\|reject:([a-z_]+)$/) || [])[1] || ''),
+        parseHandledBy(raw.handledBy).code,
+      rejectText: str(raw.rejectText, 300) ||
+        parseHandledBy(raw.handledBy).text,
       acceptedAt: Number(raw.acceptedAt) || 0,
       readyAt: Number(raw.readyAt) || 0,
       completedAt: Number(raw.completedAt) || 0,
@@ -765,6 +795,8 @@
     built.rejected = rejected;
     built.status = normStatus(o.status);
     built.rejectReason = (o && o.rejectReason) || '';
+    built.rejectText = (o && o.rejectText) || '';
+    built.handledBy = (o && o.handledBy) || built.cashier || '';
     if (!built.paid) { built.showBalance = false; built.change = 0; }
     return built;
   }
@@ -823,7 +855,7 @@
     return r;
   }
   /* Status write payload for Firebase (partial update). */
-  function statusPatch(o, to, by, now, reasonCode) {
+  function statusPatch(o, to, by, now, reasonCode, rejectText) {
     now = Number(now) || Date.now();
     /* On the way: no status write (live rules allow only the known
        status transitions); sentToDriver/handledBy/statusAt are the
@@ -843,7 +875,14 @@
         REJECT_REASONS.some(
         function (x) { return x.code === reasonCode; }))
         ? reasonCode : 'other';
-      p.handledBy = (str(by, 55) || 'Cashier') + '|reject:' + rc;
+      var txt = rc === 'other' ? str(rejectText, 300) : '';
+      if (txt) {
+        /* Fit handledBy <=80 (live rules): name + code + text. */
+        var head = (str(by, 20) || 'Cashier') + '|reject:other|';
+        p.handledBy = head + txt.slice(0, Math.max(0, 80 - head.length));
+      } else {
+        p.handledBy = (str(by, 55) || 'Cashier') + '|reject:' + rc;
+      }
     }
     return p;
   }
@@ -890,27 +929,40 @@
     if (age > ACK_FRESH_MS || age < -5 * 60 * 1000) return null;
     return { handledBy: str(by, 80) || 'Cashier', statusAt: now };
   }
-  /* Auto-cancel (Mohammed 2026-12-17): an order still 'new'
-     (not Accepted/preparing) 15 minutes after placement is
-     cancelled as shop busy. Pure decision only; computer caller
-     CAS-patches expect 'new', so a just-Accepted order can never
-     be cancelled by a race. History stays, no sale/money booked. */
-  var AUTO_CANCEL_MS = 15 * 60 * 1000;
+  /* Auto-cancel (Mohammed 2026-12-17; 4 minutes 2026-12-31):
+     an order still 'new' (not Accepted) 4 minutes after
+     placement auto-cancels. The computer popup shows a small
+     Accept-within countdown; the customer gets the polite
+     sorry/shop-busy message (code shop_busy), while the report
+     reads 'Auto-cancelled — not accepted in time' via the
+     'Auto' handledBy prefix. Pure decision only; computer
+     caller CAS-patches expect 'new', so a just-Accepted order
+     can never be cancelled by a race. History stays, no
+     sale/money booked. When the shop software is closed, the
+     customer's own phone sends the same cancel (needs the
+     Firebase owner-cancel rule at 240000ms). */
+  var AUTO_CANCEL_MS = 4 * 60 * 1000;
+  function acceptCountdown(o, now) {
+    var ts = Number(o && (o.ts || o.timestamp || o.id)) || 0;
+    var deadline = ts ? ts + AUTO_CANCEL_MS : 0;
+    return { deadline: deadline,
+      remainingMs: deadline ? deadline - (Number(now) || Date.now()) : 0 };
+  }
   function autoCancelPatch(o, now, by) {
     if (!o || normStatus(o.status) !== 'new') return null;
     if (o.acceptedAt || o.sentToDriver || o.staleFinished || o.cloudGone) return null;
     now = Number(now) || Date.now();
     var ts = Number(o.ts || o.timestamp || o.id) || 0;
     if (!ts || now - ts < AUTO_CANCEL_MS) return null;
-    var p = statusPatch(o, 'cancelled', by, now, 'shop_busy');
+    var p = statusPatch(o, 'cancelled', 'Auto', now, 'shop_busy');
     p.sentToDriver = false;
     return p;
   }
-  function guardedStatusPatch(o, to, by, now, reasonCode, device) {
+  function guardedStatusPatch(o, to, by, now, reasonCode, device, rejectText) {
     if (!o || !canTransition(displayStatus(o), to, { device: device,
       fulfillment: o.fulfillment, sentToDriver: !!o.sentToDriver }))
       return null;
-    return statusPatch(o, to, by, now, reasonCode);
+    return statusPatch(o, to, by, now, reasonCode, rejectText);
   }
 
   /* Customer-note translation (Mohammed 2026-12-16): a Saudi
@@ -1091,6 +1143,10 @@
     isItemOff: isItemOff, itemOffCount: itemOffCount,
     itemAvailabilityRows: itemAvailabilityRows,
     rejectReasonLabel: rejectReasonLabel,
+    orderRejectLabel: orderRejectLabel,
+    AUTO_CANCEL_LABEL: AUTO_CANCEL_LABEL,
+    parseHandledBy: parseHandledBy,
+    acceptCountdown: acceptCountdown,
     sortReceipts: sortReceipts, dayBreakdown: dayBreakdown,
     statusPatch: statusPatch, guardedStatusPatch: guardedStatusPatch,
     ackPatch: ackPatch, ACK_FRESH_MS: ACK_FRESH_MS,

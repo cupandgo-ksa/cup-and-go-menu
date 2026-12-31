@@ -1649,8 +1649,8 @@ const db={ref:cngCustomerRef};
                                               :'تم توصيل طلبك. شكراً لك، ونتمنى لك يوماً سعيداً.';
             if(state==='cancelled'){
               var labels={item_unavailable:'الصنف غير متوفر',shop_busy:'المحل مشغول الآن وتم إلغاء طلبك',delivery_area:'منطقة التوصيل غير مشمولة',other:'سبب آخر',blocked:'تم حظر هذا الرقم من التوصيل لأنك ألغيت طلبك في المرة السابقة. يمكنك الطلب للاستلام من المتجر'};
-              var code=String(o.rejectReason||'')||((String(o.handledBy||'').match(/\|reject:([a-z_]+)$/)||[])[1]||'');
-              var r=labels[code]||'';
+              var code=String(o.rejectReason||'')||((String(o.handledBy||'').match(/\|reject:([a-z_]+)(?:\|[\s\S]*)?$/)||[])[1]||'');
+              var r=code==='other'?'':(labels[code]||'');
               return 'عذراً، تم رفض طلبك.'+(r?(' '+r+'.'):'');
             }
             return '';
@@ -2977,15 +2977,17 @@ var diff = targetTime - Date.now();
         let readyListenerStarted = false;
         let completedListenerStarted = false;
 
-        /* Customer-side 15-minute auto-cancel (Mohammed 2026-12-17):
+        /* Customer-side 4-minute auto-cancel (Mohammed 2026-12-31):
            the computer already cancels a still-'new' order after
-           15 minutes, but it cannot run while the shop internet is
-           down, so the customer waited with no answer. The
-           customer's own phone now sends the same shop_busy cancel
-           once its order is 15 minutes old and still 'new'.
+           4 minutes, but it cannot run while the shop software is
+           closed / internet is down, so the customer waited with
+           no answer. The customer's own phone now sends the same
+           shop_busy cancel once its order is 4 minutes old and
+           still 'new'. Customer sees only the polite sorry /
+           shop-busy message — no countdown on this side.
            Race vs Accept: this is ONE atomic multi-field update and
            Firebase Rules 20 only allow it while the stored order is
-           still 'new', unaccepted and at least 15 minutes old; the
+           still 'new', unaccepted and at least 4 minutes old; the
            staff Accept write likewise only works from 'new', so
            whichever lands first wins and the other is denied — an
            Accepted/preparing order can never be cancelled here.
@@ -3005,9 +3007,9 @@ var diff = targetTime - Date.now();
                     if(o.acceptedAt || o.sentToDriver) return;
                     if(String(o.ownerUid||cngCustomerUid) !== String(cngCustomerUid)) return;
                     var ts = Number(o.timestamp||o.id||0);
-                    if(!ts || now-ts < 15*60*1000) return;
+                    if(!ts || now-ts < 4*60*1000) return;
                     var key = cngCustomerUid+'_'+String(o.id);
-                    if(cngAutoCancelAttempt[key] && now-cngAutoCancelAttempt[key] < 60000) return;
+                    if(cngAutoCancelAttempt[key] && now-cngAutoCancelAttempt[key] < 20000) return;
                     cngAutoCancelAttempt[key] = now;
                     cngCustomerRawDb.ref(cngOrderCollectionPath(o)+'/'+key).update({
                         status:'cancelled', cancelledAt:now, statusAt:now,
@@ -3068,8 +3070,11 @@ var diff = targetTime - Date.now();
               other:['Other reason','سبب آخر'],
               customer_cancelled_extra_time:['You cancelled this order. Thank you, order again anytime ❤️','لقد ألغيت هذا الطلب. شكراً لك، اطلب في أي وقت ❤️'],
               blocked:['This number was blocked from delivery because you cancelled your previous order. You can still order for pickup from the shop','تم حظر هذا الرقم من التوصيل لأنك ألغيت طلبك في المرة السابقة. يمكنك الطلب للاستلام من المتجر']};
-            var code=String((o&&o.rejectReason)||'')||
-              ((String((o&&o.handledBy)||'').match(/\|reject:([a-z_]+)$/)||[])[1]||'');
+            var _m=String((o&&o.handledBy)||'').match(/\|reject:([a-z_]+)(?:\|([\s\S]*))?$/);
+            var code=String((o&&o.rejectReason)||'')||((_m||[])[1]||'');
+            /* Shop-typed Other message: shown exactly as written. */
+            var typed=String((o&&o.rejectText)||((_m||[])[2]||'')).trim();
+            if(code==='other'&&typed)return typed;
             var pair=labels[code]; if(!pair)return '';
             return isArabic?pair[1]:pair[0];
         }
@@ -3126,7 +3131,7 @@ var diff = targetTime - Date.now();
             try{if(window.__cngStatusPopup&&String(window.__cngStatusPopup.orderId)===String(o.id))closeReadyPopup();}catch(e){}
             try{if(typeof window.closeModal==='function')window.closeModal('orderSuccessModal');}catch(e){}
             var reason=cngRejectReason(o);
-            var _code=String(o.rejectReason||'')||((String(o.handledBy||'').match(/\|reject:([a-z_]+)$/)||[])[1]||'');
+            var _code=String(o.rejectReason||'')||((String(o.handledBy||'').match(/\|reject:([a-z_]+)(?:\|[\s\S]*)?$/)||[])[1]||'');
             var msg=_code==='shop_busy'
               ?(isArabic?('عذراً، المحل مشغول الآن. تم إلغاء طلبك #'+o.id)
                         :('Sorry, the shop is busy right now. Your order #'+o.id+' was cancelled.'))
@@ -6643,7 +6648,7 @@ if(cngReceivedAsked(o))return;
       }
       var _reason=(typeof window.cngRejectReason==='function')
         ?window.cngRejectReason(order):'';
-      var _rejCode=String(order.rejectReason||'')||((String(order.handledBy||'').match(/\|reject:([a-z_]+)$/)||[])[1]||'');
+      var _rejCode=String(order.rejectReason||'')||((String(order.handledBy||'').match(/\|reject:([a-z_]+)(?:\|[\s\S]*)?$/)||[])[1]||'');
       _setT(titleEl,_rejCode==='shop_busy'?(isAr()?'عذراً، المحل مشغول':'Sorry, the shop is busy'):(isAr()?'تم رفض طلبك':'Your order was rejected'));
       _setT(subEl,(_reason||
         (isAr()?'عذراً، لا يمكننا تنفيذ هذا الطلب':'Sorry, we cannot take this order'))
