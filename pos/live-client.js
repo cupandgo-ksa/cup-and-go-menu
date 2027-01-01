@@ -69,27 +69,51 @@
   /* Secure store: Android Keystore-backed bridge in the APK
      (CupGoApp.secureSave/secureLoad); localStorage fallback in a browser.
      Bundle staff credentials + Firebase refresh token live only here. */
+  /* Mirror keys (v1.0.193): bundle + device account also live under
+     a second key in the SAME store (native secure store in the APK,
+     same-origin localStorage in the PWA — no wider exposure), so one
+     evicted/lost key cannot unpair the phone. Load falls back to the
+     mirror and restores the primary; save writes both. */
+  var SECURE_MIRROR = {
+    cng_mobile_bundle: 'cng_mobile_bundle_mirror',
+    cng_mobile_device_account: 'cng_mobile_device_account_mirror'
+  };
+  function secureRawLoad(k) {
+    try {
+      if (window.CupGoApp && CupGoApp.secureLoad) {
+        var v = CupGoApp.secureLoad(k);
+        return v ? JSON.parse(v) : null;
+      }
+    } catch (e) {}
+    return storage.load(k, null);
+  }
+  function secureRawSave(k, v) {
+    try {
+      if (window.CupGoApp && CupGoApp.secureSave) {
+        CupGoApp.secureSave(k, JSON.stringify(v));
+        return true;
+      }
+    } catch (e) { lastStorageError = String((e && e.name) || e); }
+    /* Browser/PWA fallback is plain localStorage (no Keystore in a
+       browser — audit bug 27, uncertain severity): pairing + PIN
+       still gate the UI, and the APK keeps the secure bridge. */
+    return storage.save(k, v);
+  }
   var secureStore = {
     load: function (k) {
-      try {
-        if (window.CupGoApp && CupGoApp.secureLoad) {
-          var v = CupGoApp.secureLoad(k);
-          return v ? JSON.parse(v) : null;
-        }
-      } catch (e) {}
-      return storage.load(k, null);
+      var v = secureRawLoad(k);
+      if (v == null && SECURE_MIRROR[k]) {
+        var m = secureRawLoad(SECURE_MIRROR[k]);
+        if (m != null) { try { secureRawSave(k, m); } catch (e) {} return m; }
+      }
+      return v;
     },
     save: function (k, v) {
-      try {
-        if (window.CupGoApp && CupGoApp.secureSave) {
-          CupGoApp.secureSave(k, JSON.stringify(v));
-          return true;
-        }
-      } catch (e) { lastStorageError = String((e && e.name) || e); }
-      /* Browser/PWA fallback is plain localStorage (no Keystore in a
-         browser — audit bug 27, uncertain severity): pairing + PIN
-         still gate the UI, and the APK keeps the secure bridge. */
-      return storage.save(k, v);
+      var ok = secureRawSave(k, v);
+      if (ok !== false && SECURE_MIRROR[k]) {
+        try { secureRawSave(SECURE_MIRROR[k], v); } catch (e) {}
+      }
+      return ok;
     }
   };
   var transport;
@@ -112,6 +136,29 @@
       nativeFetch ? { fetchFn: nativeFetch } : {}));
   } else transport = new window.CNGPosTransport.MockTransport();
   var client = new window.CNGMobileClient.MobileClient({ storage: storage, transport: transport });
+  /* Self-heal pairing (v1.0.193, iPhone): pairing record lost but
+     bundle + device account survived -> rebuild it and go straight
+     to the PIN screen. Also restore a lost shop namespace key.
+     Fresh phone (no bundle/account) stays on the pair screen. */
+  function healPairing() {
+    try {
+      if (client.isPaired()) {
+        var rec = client.pairing();
+        var savedShop = null;
+        try { savedShop = localStorage.getItem('cng_shop_id'); } catch (e) {}
+        if (!savedShop && rec && rec.shopId) applyShopNamespace(rec.shopId);
+        return true;
+      }
+      var b = secureStore.load('cng_mobile_bundle');
+      var a = secureStore.load('cng_mobile_device_account');
+      if (client.healPairing && client.healPairing(b, a)) {
+        applyShopNamespace((b && b.shopId) || cfg.shopId);
+        return true;
+      }
+    } catch (e) {}
+    return client.isPaired();
+  }
+  healPairing();
   var Q = window.CNGMobileQueue;
 
   function sha256Hex(text) {
@@ -2221,7 +2268,7 @@
     refreshOfferSettings: refreshOfferSettings,
     autoPrintOff: autoPrintOff, isFinalStatus: isFinalStatus,
     setPrintChoice: setPrintChoice,
-    isOnline: isOnline, pair: pair, isPaired: function () { return client.isPaired(); }, checkUpdate: checkUpdate,
+    isOnline: isOnline, pair: pair, isPaired: function () { healPairing(); return client.isPaired(); }, checkUpdate: checkUpdate,
     installUpdate: installUpdate, saveTextFile: saveTextFile, savePdfFile: savePdfFile,
     refreshHeaderStatus: refreshHeaderStatus, refreshHeaderLang: refreshHeaderLang, sha256Hex: sha256Hex,
     secureStore: secureStore, bundle: bundle, verifiers: verifiers,

@@ -20,9 +20,24 @@
       if (!opts.storage || !opts.transport) throw new Error('storage + transport required');
       this.storage = opts.storage;
       this.transport = opts.transport;
-      this.deviceId = opts.deviceId || this._load('cng_mobile_device_id', null) ||
+      /* Self-heal identity (v1.0.193, iPhone pairing loss): if the
+         device-id key alone was evicted, restore the SAME id from
+         its mirror or the pairing record instead of minting a new
+         one that orphans the bundle/presence. Same for a lost
+         pairing record with a surviving mirror. */
+      const savedPairing = this._load('cng_mobile_pairing', null) ||
+        this._load('cng_mobile_pairing_mirror', null);
+      this.deviceId = opts.deviceId ||
+        this._load('cng_mobile_device_id', null) ||
+        this._load('cng_mobile_device_id_mirror', null) ||
+        (savedPairing && savedPairing.deviceId) ||
         ('phone-' + Math.random().toString(36).slice(2, 10));
       this.storage.save('cng_mobile_device_id', this.deviceId);
+      try { this.storage.save('cng_mobile_device_id_mirror', this.deviceId); } catch (e) {}
+      if (savedPairing && savedPairing.shopId && savedPairing.uid &&
+          !this._load('cng_mobile_pairing', null)) {
+        try { this.storage.save('cng_mobile_pairing', savedPairing); } catch (e) {}
+      }
       this.session = null;   // {role, name, sectors} after PIN login
     }
     _load(k, d) { const v = this.storage.load(k, d); return v == null ? d : v; }
@@ -82,7 +97,30 @@
     }
 
     /* ---- pairing (one-time, Admin setup; daily login is PIN only) ---- */
-    pairing() { return this._load('cng_mobile_pairing', null); }
+    pairing() {
+      const p = this._load('cng_mobile_pairing', null);
+      if (p && p.shopId && p.uid) return p;
+      const m = this._load('cng_mobile_pairing_mirror', null);
+      if (m && m.shopId && m.uid) {
+        try { this.storage.save('cng_mobile_pairing', m); } catch (e) {}
+        return m;
+      }
+      return p;
+    }
+    /* Reconstruct a lost pairing record from the surviving device
+       bundle (shopId) + device account (uid) — v1.0.193. Both must
+       be present; a fresh/unpaired phone stays unpaired. No secret
+       is created or logged: shopId+uid only, as savePairing stores. */
+    healPairing(bundle, account) {
+      if (this.isPaired()) return true;
+      const shopId = bundle && bundle.shopId;
+      const uid = account && account.uid;
+      if (!shopId || !uid) return false;
+      try {
+        this.savePairing({ shopId: shopId, uid: uid, approvedBy: 'Admin' });
+      } catch (e) { return false; }
+      return this.isPaired();
+    }
     savePairing(p) {  // {shopId, uid, pairedAt, approvedBy} — no PIN, no secret
       const rec = { deviceId: this.deviceId, shopId: p.shopId, uid: p.uid,
         pairedAt: p.pairedAt || Date.now(), approvedBy: p.approvedBy || 'Admin' };
@@ -91,6 +129,9 @@
       if (this.storage.save('cng_mobile_pairing', rec) === false ||
           !this.isPaired())
         throw new Error('storage-full');
+      /* Mirror in the same store (v1.0.193): one evicted key must
+         not unpair the phone. Best-effort, never blocks pairing. */
+      try { this.storage.save('cng_mobile_pairing_mirror', rec); } catch (e) {}
       return rec;
     }
     isPaired() { const p = this.pairing(); return !!(p && p.shopId && p.uid); }

@@ -63,8 +63,8 @@
     var text = document.createElement('span');
     text.style.flex = '1';
     text.textContent = ar
-      ? 'لتثبيت التطبيق: اضغط زر المشاركة ثم «إضافة إلى الشاشة الرئيسية».'
-      : 'Install: tap Share, then “Add to Home Screen”.';
+      ? 'لتثبيت التطبيق: اضغط زر المشاركة ثم «إضافة إلى الشاشة الرئيسية»، ثم افتح الأيقونة واربط الهاتف داخلها.'
+      : 'Install: tap Share, then “Add to Home Screen”, then open the icon and pair inside it.';
     var close = document.createElement('button');
     close.type = 'button';
     close.textContent = '✕';
