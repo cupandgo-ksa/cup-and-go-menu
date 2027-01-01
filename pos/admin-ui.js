@@ -4628,10 +4628,10 @@
          Drawer opens the status page directly; this renderer is the
          same list inside the sector page. */
       function draw() {
-        var list = live.queuedOrders ? live.queuedOrders() : [];
+        var list = live.visibleQueuedOrders ? live.visibleQueuedOrders() : [];
         el.innerHTML = list.length ? list.map(function (o) {
           return '<div class="admRow"><div class="admGrow"><b>' + money(o.total) +
-            ' · ' + esc(o.payment) + '</b><small>' + esc(statusLabel(o)) +
+            ' · ' + esc(o.payment) + '</b><small>' + esc(statusLabel(o)) + (o.cashier ? ' · ' + esc(o.cashier) : '') +
             '</small></div>' +
             '<button class="admBtn small" data-retry="' + esc(o.idempotencyKey) + '">' + t('retry') + '</button>' +
             '<button class="admBtn small" data-dismiss="' + esc(o.idempotencyKey) + '">' + t('dismiss') + '</button></div>';

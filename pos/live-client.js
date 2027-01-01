@@ -1157,10 +1157,32 @@
       })
       .sort(function (a, b) { return (b.ts || 0) - (a.ts || 0); });
   }
+  /* Per-cashier Print Status isolation (Mohammed 2027-01-01
+     23:55): a cashier sees / retries / clears ONLY their own
+     stuck entries — Ashiq's entry must never sit in Jewel's
+     list for Jewel to tap. Admin sees all (to clear stuck
+     entries). Background sync (queuedOrders/refresh/flush)
+     still processes EVERY cashier's orders, so isolation
+     never stops a sale reaching the shop. Entries with no
+     cashier stamp are Admin-only, never guessed to a cashier. */
+  function printEntryOwner(order) {
+    return String((order && (order.cashier || order.cashierName ||
+      order.handledBy)) || '').trim().toLowerCase();
+  }
+  function canSeePrintEntry(order) {
+    var sess = client.session || savedSession();
+    if (!sess) return false;
+    if (sess.role === 'admin') return true;
+    var me = String(sess.name || '').trim().toLowerCase();
+    return !!me && printEntryOwner(order) === me;
+  }
+  function visibleQueuedOrders() {
+    return queuedOrders().filter(canSeePrintEntry);
+  }
   function retryByKey(key) {
     var order = queuedOrders().find(function (o) { return o.idempotencyKey === key; })
       || history().find(function (o) { return o.idempotencyKey === key; });
-    if (!order) return Promise.resolve([]);
+    if (!order || !canSeePrintEntry(order)) return Promise.resolve([]);
     if (window.CNG_UI && window.CNG_UI.setCurrentOrder) window.CNG_UI.setCurrentOrder(order);
     return retry(order);
   }
@@ -1190,10 +1212,21 @@
     var order = queuedOrders().find(function (o) { return o.idempotencyKey === key; })
       || history().find(function (o) { return o.idempotencyKey === key; });
     if (!order) return Promise.resolve({ ok: true, cleared: true });
+    if (!canSeePrintEntry(order))
+      return Promise.resolve({ ok: false, reason: 'other-cashier' });
     var inOutbox = client.outbox().some(function (o) { return o.idempotencyKey === key; });
     var confirmed = !!order.invoice ||
       ['claimed','received_by_shop','held_for_admin','received_print_failed','printed_inside','rejected'].indexOf(order.status) > -1;
-    if (confirmed || !inOutbox || force) {
+    /* Stuck-clear safety: confirmed-in-shop entries clear the
+       phone tracking entry only — sale/invoice/report in the
+       shop are never touched. A sale NEVER confirmed in the
+       shop is never cleared away by a cashier (that would lose
+       the money from reports); Retry sends it with the same
+       key, no duplicate. Only Admin's explicit second tap
+       (force) may clear an unconfirmed entry. */
+    var sess = client.session || savedSession();
+    var adminForce = !!force && !!sess && sess.role === 'admin';
+    if (confirmed || !inOutbox || adminForce) {
       dismissEntry(order);
       return Promise.resolve({ ok: true, cleared: true });
     }
@@ -2175,7 +2208,8 @@
     config: cfg, loginWithPin: loginWithPin, verifyPin: verifyPin, refreshBundle: refreshBundle, ensureStaffSession: ensureStaffSession, ensureDriverSession: ensureDriverSession,
     onLogin: onLogin, onLogout: onLogout, savedSession: savedSession,
     submitOrder: submitOrder, flushCurrent: flushCurrent, retry: retry,
-    queuedOrders: queuedOrders, retryByKey: retryByKey, dismissByKey: dismissByKey, refreshStatuses: refreshStatuses,
+    queuedOrders: queuedOrders, visibleQueuedOrders: visibleQueuedOrders,
+    canSeePrintEntry: canSeePrintEntry, retryByKey: retryByKey, dismissByKey: dismissByKey, refreshStatuses: refreshStatuses,
     reprint: reprint, history: history, saveHistory: saveHistory,
     restoreHistory: restoreHistory,
     mergeRestoredHistory: mergeRestoredHistory,
