@@ -4502,10 +4502,12 @@
       el.insertAdjacentHTML('beforeend',
         field(t('search'), 'admReceiptSearch', '', 'search', 'placeholder="' + ooT('Order number', 'رقم الطلب') + '"') +
         '<div style="display:flex;gap:8px;align-items:stretch;margin-top:8px">' +
+        /* Global .primary{width:100%} squeezed the date box tiny
+           beside Search (live 2027-01-01): pin both widths here. */
         '<input id="admReceiptDate" type="date" value="' + receiptToday +
-        '" style="flex:1;min-width:0">' +
+        '" style="flex:1 1 auto;width:auto;min-width:0;height:50px">' +
         '<button class="admBtn primary" id="admReceiptDateSearch" data-no-i18n ' +
-        'style="min-width:110px">' + ooT('Search', 'بحث') + '</button></div>' +
+        'style="flex:0 0 110px;width:110px;min-width:110px">' + ooT('Search', 'بحث') + '</button></div>' +
         '<div id="admReceiptSync"></div><div id="admReceiptList"></div>');
       function draw(list) {
         /* Date serial order: newest date first, highest invoice first. */
@@ -4800,13 +4802,15 @@
           msg(ooT('Pick a date', 'اختر التاريخ'), 'err'); return;
         }
         dateSearchActive = true;
-        msg(ooT('Searching history…', 'جارٍ البحث في السجل…'), 'ok');
         /* Already-published rows show at once; the computer then
            publishes that day from its archive and we fetch again. */
         fetchDate(date);
         var cmd = send('archive.lookup',
           { kind: 'archive-lookup', date: date });
         if (!cmd) return;
+        /* After send(): its generic queued text must not replace
+           the Searching message. */
+        msg(ooT('Searching history…', 'جارٍ البحث في السجل…'), 'ok');
         pollArchive(cmd, function (state) {
           fetchDate(date).then(function (count) {
             if (count) {

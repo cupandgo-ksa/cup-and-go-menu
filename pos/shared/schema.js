@@ -127,6 +127,12 @@
   /* expense_add decodes back to expense.add; a credit note is told apart
      by payload.kind === 'credit-note', never by the wire type alone. */
   INTERNAL_COMMAND_TYPE['expense_add'] = 'expense.add';
+  /* stock_add decodes back to stock.add; archive lookup is told
+     apart by payload.kind === 'archive-lookup'. Without this the
+     map above leaves stock_add -> 'archive.lookup' (last key wins)
+     and the computer has no applier for that type, so every mobile
+     date search (and stock/owner command) was rejected. */
+  INTERNAL_COMMAND_TYPE['stock_add'] = 'stock.add';
 
   const ORDER_STATUS = ['queued_offline', 'queued', 'claimed', 'received_by_shop',
     'printed_inside', 'received_print_failed', 'held_for_admin', 'rejected', 'cancelled'];
