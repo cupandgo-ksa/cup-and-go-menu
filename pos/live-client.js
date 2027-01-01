@@ -37,12 +37,123 @@
      'not saved on this phone' instead of a false Saved/Paired.
      Selling never stops on a storage failure. */
   var lastStorageError = '';
+  /* Pairing vault (v1.0.194, মালিক iPhone browser): pairing lived
+     ONLY in localStorage, so one evicted/cleared localStorage (iOS
+     browser tab / Google in-app browser) asked for the pairing code
+     again after close/reopen. The same connection records now also
+     live in IndexedDB (same origin, same exposure as the PWA
+     localStorage they mirror — never a cookie, which would send
+     credentials to the server, never the URL). On startup any
+     record missing from localStorage is restored from the vault
+     and pairing self-heals to the PIN screen. APK is untouched:
+     native secure store already persists there. Cross-browser
+     transfer (Safari <-> Chrome/Google) is impossible by browser
+     design; this makes pairing stick inside the SAME browser. */
+  var VAULT_KEYS = ['cng_mobile_pairing', 'cng_mobile_pairing_mirror',
+    'cng_mobile_device_id', 'cng_mobile_device_id_mirror',
+    'cng_mobile_bundle', 'cng_mobile_bundle_mirror',
+    'cng_mobile_device_account', 'cng_mobile_device_account_mirror',
+    'cng_shop_id'];
+  function vaultEnabled() {
+    try {
+      return !(window.CupGoApp && CupGoApp.secureSave) &&
+        typeof indexedDB !== 'undefined' &&
+        (location.protocol === 'https:' || location.protocol === 'http:');
+    } catch (e) { return false; }
+  }
+  function vaultDb() {
+    return new Promise(function (resolve, reject) {
+      var rq;
+      try { rq = indexedDB.open('cng_pos_vault', 1); }
+      catch (e) { reject(e); return; }
+      rq.onupgradeneeded = function () {
+        try { rq.result.createObjectStore('kv'); } catch (e) {}
+      };
+      rq.onsuccess = function () { resolve(rq.result); };
+      rq.onerror = function () { reject(rq.error); };
+      rq.onblocked = function () { reject(new Error('vault-blocked')); };
+    });
+  }
+  function vaultPutAll(entries) {
+    if (!vaultEnabled()) return Promise.resolve(false);
+    return vaultDb().then(function (db) {
+      return new Promise(function (resolve) {
+        var done = function (ok) { try { db.close(); } catch (e) {} resolve(ok); };
+        try {
+          var tx = db.transaction('kv', 'readwrite');
+          var st = tx.objectStore('kv');
+          Object.keys(entries).forEach(function (k) {
+            if (entries[k] != null) st.put(entries[k], k);
+          });
+          tx.oncomplete = function () { done(true); };
+          tx.onerror = function () { done(false); };
+          tx.onabort = function () { done(false); };
+        } catch (e) { done(false); }
+      });
+    }).catch(function () { return false; });
+  }
+  function vaultGetAll() {
+    if (!vaultEnabled()) return Promise.resolve({});
+    return vaultDb().then(function (db) {
+      return new Promise(function (resolve) {
+        var out = {};
+        try {
+          var tx = db.transaction('kv', 'readonly');
+          var st = tx.objectStore('kv');
+          var keysReq = st.getAllKeys();
+          var valsReq = st.getAll();
+          tx.oncomplete = function () {
+            try {
+              (keysReq.result || []).forEach(function (k, i) {
+                out[k] = (valsReq.result || [])[i];
+              });
+            } catch (e) {}
+            try { db.close(); } catch (e) {}
+            resolve(out);
+          };
+          tx.onerror = function () { try { db.close(); } catch (e) {} resolve({}); };
+          tx.onabort = function () { try { db.close(); } catch (e) {} resolve({}); };
+        } catch (e) { try { db.close(); } catch (e2) {} resolve({}); }
+      });
+    }).catch(function () { return {}; });
+  }
+  function vaultSnapshot() {
+    var entries = {};
+    VAULT_KEYS.forEach(function (k) {
+      try {
+        var v = localStorage.getItem(k);
+        if (v != null) entries[k] = v;
+      } catch (e) {}
+    });
+    return entries;
+  }
+  var vaultWriteTimer = null;
+  function vaultSaveSoon() {
+    if (!vaultEnabled()) return;
+    if (vaultWriteTimer) clearTimeout(vaultWriteTimer);
+    vaultWriteTimer = setTimeout(function () {
+      vaultWriteTimer = null;
+      vaultPutAll(vaultSnapshot());
+    }, 50);
+  }
+  /* Pairing success waits for the vault write (capped, so a hung
+     IndexedDB can never hang pairing): close immediately after
+     pairing and the connection is already in both stores. */
+  function vaultSaveVerified() {
+    return Promise.race([
+      vaultPutAll(vaultSnapshot()),
+      new Promise(function (resolve) {
+        setTimeout(function () { resolve(false); }, 2500);
+      })
+    ]);
+  }
   var storage = {
     load: function (k, d) { try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
     save: function (k, v) {
       try {
         localStorage.setItem(k, JSON.stringify(v));
         lastStorageError = '';
+        if (VAULT_KEYS.indexOf(k) > -1) vaultSaveSoon();
         return true;
       } catch (e) {
         lastStorageError = String((e && e.name) || e || 'storage-full');
@@ -159,6 +270,80 @@
     return client.isPaired();
   }
   healPairing();
+  /* Vault restore (v1.0.194): localStorage lost but IndexedDB
+     survived -> put every missing record back, restore the SAME
+     deviceId (the constructor may have minted a fresh one over the
+     empty localStorage), heal pairing and go to the PIN screen.
+     Already-paired browsers seed the vault on first v194 open. */
+  function vaultRestore() {
+    return vaultGetAll().then(function (entries) {
+      var restored = false;
+      try {
+        var lsPairing = localStorage.getItem('cng_mobile_pairing') ||
+          localStorage.getItem('cng_mobile_pairing_mirror');
+        var vaultPairing = entries.cng_mobile_pairing ||
+          entries.cng_mobile_pairing_mirror;
+        VAULT_KEYS.forEach(function (k) {
+          if (entries[k] == null) return;
+          var cur = null;
+          try { cur = localStorage.getItem(k); } catch (e) {}
+          var forceDeviceId = !lsPairing && vaultPairing &&
+            (k === 'cng_mobile_device_id' ||
+             k === 'cng_mobile_device_id_mirror');
+          if (cur == null || forceDeviceId) {
+            try { localStorage.setItem(k, entries[k]); restored = true; }
+            catch (e) {}
+          }
+        });
+        if (!lsPairing && vaultPairing && entries.cng_mobile_device_id) {
+          try {
+            var vid = JSON.parse(entries.cng_mobile_device_id);
+            if (vid) client.deviceId = vid;
+          } catch (e) {}
+        }
+      } catch (e) {}
+      return restored;
+    }).catch(function () { return false; });
+  }
+  vaultRestore().then(function (restored) {
+    if (restored) {
+      healPairing();
+      applyComputerUid();
+      try {
+        var pairEl = document.getElementById('pairScreen');
+        if (client.isPaired() && pairEl &&
+            pairEl.classList.contains('on') &&
+            window.CNG_UI && window.CNG_UI.showLogin) {
+          window.CNG_UI.showLogin();
+        }
+      } catch (e) {}
+    }
+    if (client.isPaired()) vaultSaveSoon();
+  });
+  /* Close/background re-save (v1.0.194): mirror pairs healed and
+     the vault snapshot refreshed as the page goes away, so an
+     immediate close after pairing/login loses nothing. */
+  function resaveConnection() {
+    try {
+      [['cng_mobile_pairing', 'cng_mobile_pairing_mirror'],
+       ['cng_mobile_device_id', 'cng_mobile_device_id_mirror'],
+       ['cng_mobile_bundle', 'cng_mobile_bundle_mirror'],
+       ['cng_mobile_device_account', 'cng_mobile_device_account_mirror']
+      ].forEach(function (pair) {
+        var a = localStorage.getItem(pair[0]);
+        var b = localStorage.getItem(pair[1]);
+        if (a && !b) localStorage.setItem(pair[1], a);
+        if (b && !a) localStorage.setItem(pair[0], b);
+      });
+    } catch (e) {}
+    vaultSaveSoon();
+  }
+  try {
+    window.addEventListener('pagehide', resaveConnection);
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) resaveConnection();
+    });
+  } catch (e) {}
   var Q = window.CNGMobileQueue;
 
   function sha256Hex(text) {
@@ -1716,6 +1901,7 @@
   function applyShopNamespace(shopId) {
     var id = (!shopId || shopId === 'cup-and-go') ? 'shop1' : String(shopId);
     try { localStorage.setItem('cng_shop_id', id); } catch (e) {}
+    vaultSaveSoon();
     if (transport && transport.setNamespaceShopId)
       transport.setNamespaceShopId(id);
     return id;
@@ -1734,7 +1920,12 @@
           applyShopNamespace(r.shopId);
           try { client.savePairing(r); }
           catch (e) { return { ok: false, reason: 'storage-full' }; }
-          return syncCatalog().then(function () {
+          var rbA = client.pairing();
+          if (!rbA || rbA.uid !== r.uid)
+            return { ok: false, reason: 'storage-full' };
+          return vaultSaveVerified().then(function () {
+            return syncCatalog();
+          }).then(function () {
             applyComputerUid();
             refreshHeaderStatus();
             restoreHistory({ force: true });
@@ -1833,7 +2024,25 @@
                         return null;
                       }
                       if (!bundleData) return;
-                      resolve(syncCatalog().then(function () {
+                      /* Verified save (v1.0.194): pairing, bundle
+                         and device account must read back from
+                         storage, and the IndexedDB vault write
+                         must land, BEFORE success is shown — an
+                         immediate close after pairing can no
+                         longer lose the connection. */
+                      var rbPair = client.pairing();
+                      var rbBundle = secureStore.load('cng_mobile_bundle');
+                      var rbAcct = secureStore.load(
+                        'cng_mobile_device_account');
+                      if (!rbPair || rbPair.uid !== deviceUid ||
+                          !rbBundle || !rbAcct ||
+                          rbAcct.uid !== deviceUid) {
+                        resolve({ ok: false, reason: 'storage-full' });
+                        return null;
+                      }
+                      resolve(vaultSaveVerified().then(function () {
+                        return syncCatalog();
+                      }).then(function () {
                         applyComputerUid();
                         refreshHeaderStatus();
                         restoreHistory({ force: true });
