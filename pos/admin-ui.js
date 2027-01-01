@@ -723,7 +723,11 @@
       if (i.price) r.price = i.price;
     });
     return Object.keys(g).map(function (k) { return g[k]; })
-      .sort(function (x, y) { return y.total - x.total; });
+      .sort(function (x, y) {
+        /* Discount last item row, plainly visible (2027-01-01). */
+        return (x.name === 'Discount') - (y.name === 'Discount') ||
+          y.total - x.total;
+      });
   }
   function itemsOfOrders(list) {
     var g = {};
@@ -993,7 +997,10 @@
       if (!disc) disc = closing.discount || 0;
       if (!extra) extra = closing.extra || 0;
     }
-    return { items: Object.keys(items).sort().map(function (n) {
+    return { items: Object.keys(items).sort(function (a, b) {
+      return (a === 'Discount') - (b === 'Discount') ||
+        (a < b ? -1 : a > b ? 1 : 0);
+    }).map(function (n) {
       return items[n];
     }).filter(function (i) {
       /* Zero DISCOUNT-style rows only confuse the report. */
