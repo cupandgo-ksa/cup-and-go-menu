@@ -4827,7 +4827,7 @@
             var r = live.commandResult && live.commandResult(cmd.commandKey);
             if (r && r.status === 'applied') finish('applied');
             else if (r && r.status === 'rejected') finish('rejected');
-            else if (tries > 30) finish('timeout');
+            else if (tries > 45) finish('timeout');
           };
           if (live.refreshCommands) live.refreshCommands().then(check);
           else check();
@@ -4875,7 +4875,16 @@
         /* After send(): its generic queued text must not replace
            the Searching message. */
         msg(ooT('Searching history…', 'جارٍ البحث في السجل…'), 'ok');
+        var fetchIv = setInterval(function () {
+          if (!document.getElementById('admReceiptList')) {
+            clearInterval(fetchIv); return;
+          }
+          fetchDate(date).then(function (c) {
+            if (c) clearInterval(fetchIv);
+          });
+        }, 6000);
         pollArchive(cmd, function (state) {
+          clearInterval(fetchIv);
           fetchDate(date).then(function (count) {
             if (count) {
               msg(count + ooT(' receipts — ', ' إيصال — ') + date, 'ok');

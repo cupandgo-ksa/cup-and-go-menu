@@ -1081,9 +1081,12 @@
     async listReceiptsByDate(date) {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date || ''))) return [];
       const start = Date.parse(date + 'T00:00:00+03:00');
-      const data = await this._get(P.receipts,
-        { orderBy: 'ts', startAt: start, endAt: start + 36 * 3600 * 1000,
-          limitToFirst: 500 });
+      let data = await this._get(P.receipts,
+        { orderBy: 'ts', startAt: start - 12 * 3600 * 1000,
+          endAt: start + 48 * 3600 * 1000, limitToFirst: 500 })
+        .catch(() => null);
+      if (!data) data = await this._get(P.receipts,
+        { orderBy: 'ts', limitToLast: 500 }).catch(() => null);
       if (!data) return [];
       return Object.keys(data).map(k => data[k]).filter(r => r &&
         (r.date === date ||
