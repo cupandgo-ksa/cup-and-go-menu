@@ -75,6 +75,38 @@
     const parts = splitOptionName(item);
     return parts.options.length ? parts.name + ' — ' + parts.options.join(' + ') : parts.name;
   }
+  /* Report aggregation (Mohammed 2027-01-02): an aggregated item row
+     (Day Close / Daily / Monthly / Yearly / Online / Item reports)
+     keeps the base name as the main row and carries each selection
+     combo with its count in row.optCounts, so every report can show
+     a small sub-line under e.g. Sweet Mix Box — Pick Any Two:
+     "↳ Caramel Brownie + Marshmallow ×1". Works for both storage
+     shapes: options[] (computer/online) and the encoded name
+     suffix (mobile-origin sales). Money/qty of the row unchanged. */
+  function optionBaseName(item) { return splitOptionName(item).name; }
+  function addOptCount(row, item, qty) {
+    if (!row || !item) return row;
+    const opts = splitOptionName(item).options;
+    if (!opts.length) return row;
+    const label = opts.join(' + ');
+    if (!row.optCounts) row.optCounts = {};
+    row.optCounts[label] = (row.optCounts[label] || 0) + (Number(qty) || 0);
+    return row;
+  }
+  function mergeOptCounts(row, other) {
+    if (!row || !other || !other.optCounts) return row;
+    if (!row.optCounts) row.optCounts = {};
+    Object.keys(other.optCounts).forEach(k => {
+      row.optCounts[k] = (row.optCounts[k] || 0) + (Number(other.optCounts[k]) || 0);
+    });
+    return row;
+  }
+  function optSubLines(row) {
+    if (!row || !row.optCounts) return [];
+    return Object.keys(row.optCounts).sort()
+      .filter(k => Number(row.optCounts[k]) !== 0)
+      .map(k => ({ label: k, qty: Number(row.optCounts[k]) }));
+  }
   let counter = 0;
   function makeIdempotencyKey(deviceId, now) {
     counter += 1;
@@ -920,5 +952,5 @@
       return results;
     }
   }
-  return { round2, money, esc, FLAVORS, SWEET_CHOICES, optionGroupFor, validSelection, splitOptionName, encodeOptionName, MANUAL_CHANNEL, manualDeliveryQuote, paymentParts, resolvePaymentAction, computeShowBalance, createOrder, receiptHTML, SHOP_LOGO, zatcaQR, zatcaQRPayload, receiptInfoPayload, vatPeriodReport, sourceLabel, ADMIN_SECTORS, EMPLOYEE_SECTORS, isStockCashier, sectorsForUser, resolvePinLogin, canAccess, adminActionGuard, MockOnlineQueue, ComputerReceiver, MobileOutbox };
+  return { round2, money, esc, FLAVORS, SWEET_CHOICES, optionGroupFor, validSelection, splitOptionName, encodeOptionName, optionBaseName, addOptCount, mergeOptCounts, optSubLines, MANUAL_CHANNEL, manualDeliveryQuote, paymentParts, resolvePaymentAction, computeShowBalance, createOrder, receiptHTML, SHOP_LOGO, zatcaQR, zatcaQRPayload, receiptInfoPayload, vatPeriodReport, sourceLabel, ADMIN_SECTORS, EMPLOYEE_SECTORS, isStockCashier, sectorsForUser, resolvePinLogin, canAccess, adminActionGuard, MockOnlineQueue, ComputerReceiver, MobileOutbox };
 });

@@ -22,6 +22,12 @@
   else root.CNGOnlineOrders = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
+  var OPTQ = null;
+  try {
+    OPTQ = (typeof module === 'object' && module.exports)
+      ? require('./queue-core.js')
+      : (typeof CNGMobileQueue !== 'undefined' ? CNGMobileQueue : null);
+  } catch (e) { OPTQ = null; }
   function round2(n) { return Math.round((Number(n) || 0) * 100) / 100; }
   function str(v, max) {
     var s = String(v == null ? '' : v).trim();
@@ -762,8 +768,12 @@
       r.discount = round2(r.discount + (o.discount || 0));
       o.items.forEach(function (i) {
         r.itemsQty += i.qty;
-        var k = i.name + (i.options.length ? ' (' + i.options.join(' + ') + ')' : '');
+        /* Base name main row + selection sub-line counts, same as
+           every other report (Mohammed 2027-01-02). */
+        var Q = OPTQ;
+        var k = Q ? Q.optionBaseName(i) : i.name;
         if (!r.items[k]) r.items[k] = { name: k, price: i.price, qty: 0, amount: 0 };
+        if (Q) Q.addOptCount(r.items[k], i, i.qty);
         r.items[k].qty += i.qty;
         r.items[k].amount = round2(r.items[k].amount + i.price * i.qty);
       });

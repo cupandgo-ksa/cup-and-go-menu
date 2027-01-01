@@ -719,13 +719,36 @@
     return /^(round|discount)$/i.test(String(n || '').trim())
       ? 'Discount' : n;
   }
+  /* Pick Any Two / flavour selections in aggregated reports
+     (Mohammed 2027-01-02): main row = base item, small sub-line
+     under it per selection combo. Same as computer, every report.
+     Display only — qty/money/totals unchanged. */
+  function optBase(i) {
+    return dispItemName(Q.optionBaseName ? Q.optionBaseName(i)
+      : (i && i.name));
+  }
+  function optSubHTML(row) {
+    if (!Q.optSubLines) return '';
+    return Q.optSubLines(row).map(function (l) {
+      return '<br><span style="font-size:11px;color:#555">\u21b3 ' +
+        esc(l.label) + ' \u00d7' + l.qty + '</span>';
+    }).join('');
+  }
+  function optSubPdfLines(row) {
+    if (!Q.optSubLines) return [];
+    return Q.optSubLines(row).map(function (l) {
+      return { text: '\u21b3 ' + l.label + ' \u00d7' + l.qty, size: 20 };
+    });
+  }
   function mergeItemLists(a, b) {
     var g = {};
     (a || []).concat(b || []).forEach(function (i) {
       if (!i || !i.name) return;
-      var nm = dispItemName(i.name);
+      var nm = optBase(i);
       var r = g[nm] || (g[nm] =
         { name: nm, price: i.price || 0, qty: 0, total: 0 });
+      if (Q.mergeOptCounts) Q.mergeOptCounts(r, i);
+      if (Q.addOptCount) Q.addOptCount(r, i, i.qty || 0);
       r.qty += i.qty || 0;
       r.total = Q.round2(r.total + (i.total || 0));
       if (i.price) r.price = i.price;
@@ -740,10 +763,11 @@
   function itemsOfOrders(list) {
     var g = {};
     (list || []).forEach(function (o) { (o.items || []).forEach(function (i) {
-      var nm = dispItemName(i.name);
+      var nm = optBase(i);
       var r = g[nm] || (g[nm] =
         { name: nm, price: i.price || 0, qty: 0, total: 0 });
       var sign = o.type === 'credit-note' ? -1 : 1;
+      if (Q.addOptCount) Q.addOptCount(r, i, sign * Math.abs(i.qty || 0));
       r.qty += sign * Math.abs(i.qty || 0);
       r.total = Q.round2(r.total +
         sign * Math.abs((i.price || 0) * (i.qty || 0)));
@@ -836,9 +860,10 @@
         var sign = isCredit ? -1 : 1;
         var qty = sign * Math.abs(i.qty || 0);
         sec.qty += qty;
-        var nm = dispItemName(i.name);
+        var nm = optBase(i);
         var io = maps[mode].i[nm] || (maps[mode].i[nm] =
           { name: nm, price: i.price || 0, qty: 0, total: 0 });
+        if (Q.addOptCount) Q.addOptCount(io, i, qty);
         io.qty += qty;
         io.total = Q.round2(io.total +
           sign * Math.abs((i.price || 0) * (i.qty || 0)));
@@ -907,9 +932,11 @@
           });
         });
         (sec.items || []).forEach(function (i) {
-          var nm = dispItemName(i.name);
+          var nm = optBase(i);
           var o = im[nm] || (im[nm] =
             { name: nm, price: i.price || 0, qty: 0, total: 0 });
+          if (Q.mergeOptCounts) Q.mergeOptCounts(o, i);
+          if (Q.addOptCount) Q.addOptCount(o, i, i.qty || 0);
           o.qty += i.qty || 0;
           o.total = Q.round2(o.total + (i.total || 0));
           if (i.price) o.price = i.price;
@@ -1029,9 +1056,11 @@
         card = Q.round2(card + (c.card || 0));
       });
       (sec.items || []).forEach(function (i) {
-        var nm = dispItemName(i.name);
+        var nm = optBase(i);
         var o = items[nm] || (items[nm] =
           { name: nm, price: i.price || 0, qty: 0, total: 0 });
+        if (Q.mergeOptCounts) Q.mergeOptCounts(o, i);
+        if (Q.addOptCount) Q.addOptCount(o, i, i.qty || 0);
         o.qty += i.qty || 0;
         o.total = Q.round2(o.total + (i.total || 0));
         if (i.price) o.price = i.price;
@@ -1074,6 +1103,7 @@
       lines.push({ cols: [String(i.name), itemPrice(i),
         fmtQty(i.qty), num2(i.total)],
         widths: [0.46, 0.18, 0.14, 0.22], size: 24 });
+      optSubPdfLines(i).forEach(function (l) { lines.push(l); });
     });
     lines.push({ hr: true, size: 16 });
     if (d.discount > 0)
@@ -1143,6 +1173,7 @@
             itemPrice({ price: r.price, qty: r.orders, total: r.total }),
             fmtQty(r.orders), num2(r.total)],
             widths: [0.46, 0.18, 0.14, 0.22], size: 25 });
+          optSubPdfLines(r).forEach(function (l) { lines.push(l); });
           lines.push({ r: ['Total الإجمالي', num2(r.total)],
             size: 32, bold: true, big: true });
         }
@@ -1170,7 +1201,7 @@
         '</span><span>' + val + '</span></div>';
     }
     var rows = d.items.map(function (i) {
-      return '<tr><td>' + esc(i.name) + '</td>' +
+      return '<tr><td>' + esc(i.name) + optSubHTML(i) + '</td>' +
         '<td style="text-align:right">' + itemPrice(i) + '</td>' +
         '<td style="text-align:right">' + fmtQty(i.qty) + '</td>' +
         '<td style="text-align:right">' + num2(i.total) + '</td></tr>';
@@ -1603,6 +1634,10 @@
       el.insertAdjacentHTML('beforeend', rows.map(function (r) {
         if (r.itemRow || r.qtyOnly) {
           return '<h2 style="margin:14px 0 2px">' + esc(r.label) + '</h2>' +
+            (Q.optSubLines ? Q.optSubLines(r).map(function (l) {
+              return '<div style="font-size:12px;color:#555">\u21b3 ' +
+                esc(l.label) + ' \u00d7' + l.qty + '</div>';
+            }).join('') : '') +
             '<div class="admKV"><span>Price</span><b>' + money(r.price) +
             '</b></div><div class="admKV"><span>' + t('qty') + '</span><b>' +
             r.orders + '</b></div><div class="admKV"><span>' + t('total') +
@@ -3077,18 +3112,12 @@
     });
   }
   function ooReportPage(el) {
-    /* Default day = latest day with online orders (never a future
-       business day): after Day Close the report keeps showing the
-       just-closed day's totals instead of zero. Once Admin searches
-       a date, nothing moves it. */
+    /* Default day = TODAY, auto-updating after midnight (Mohammed
+       2027-01-02, same as computer). Only a manually searched OLD
+       date/month stays; searching today keeps auto-roll on. */
     function syncDefault() {
       if (ooReportTouched) return;
-      var todayKey = OO.dayKey(Date.now()), latest = '';
-      ooCache.forEach(function (o) {
-        var d = OO.orderDay(o, null);
-        if (d && d <= todayKey && d > latest) latest = d;
-      });
-      ooDay = latest || todayKey;
+      ooDay = OO.dayKey(Date.now());
       ooMonth = ooDay.slice(0, 7);
     }
     function draw() {
@@ -3118,7 +3147,7 @@
           label + '</span><b style="font-size:22px">' + val + '</b></div>';
       }
       var itemRows = agg.itemRows.map(function (r) {
-        return '<tr><td>' + esc(r.name) + '</td><td>' + r.price.toFixed(2) +
+        return '<tr><td>' + esc(r.name) + optSubHTML(r) + '</td><td>' + r.price.toFixed(2) +
           '</td><td>' + r.qty + '</td><td>' + r.amount.toFixed(2) + '</td></tr>';
       }).join('') || '<tr><td colspan="4">' + t('noData') + '</td></tr>';
       /* Compact phone rows (Mohammed 2026-12-17 23:28): tick/cross
@@ -3205,7 +3234,10 @@
           }
           ooMonth = v;
         }
-        ooReportTouched = true; ooReportViewKey = null; draw();
+        ooReportTouched = (ooReportMode === 'day'
+          ? ooDay !== OO.dayKey(Date.now())
+          : ooMonth !== OO.dayKey(Date.now()).slice(0, 7));
+        ooReportViewKey = null; draw();
       }
       el.querySelector('#ooReportInput').onchange = function () { applySearch(false); };
       el.querySelector('#ooReportInput').oninput = function () { applySearch(true); };
@@ -3221,6 +3253,12 @@
     if (ooCache.length) draw();
     else el.innerHTML = '<p class="muted">' + t('searching') + '</p>';
     ooFetch().then(draw).catch(draw);
+    var ooLastDay = OO.dayKey(Date.now());
+    var ooTimer = setInterval(function () {
+      if (!el.isConnected) { clearInterval(ooTimer); return; }
+      var td = OO.dayKey(Date.now());
+      if (td !== ooLastDay) { ooLastDay = td; draw(); }
+    }, 20000);
   }
   /* Driver alert (Mohammed 2026-12-15 03:31): computer Ready on
      a DELIVERY order -> popup on this phone with the order card
@@ -5322,9 +5360,10 @@
       function itemRows() {
         var g = {};
         orders.forEach(function (o) { (o.items || []).forEach(function (i) {
-          var nm = dispItemName(i.name);
+          var nm = optBase(i);
           var r = g[nm] || (g[nm] = { label: nm, itemRow: true, price: i.price || 0, orders: 0, cash: 0, card: 0, delivery: 0, vat: 0, total: 0 });
           var sign = o.type === 'credit-note' ? -1 : 1;
+          if (Q.addOptCount) Q.addOptCount(r, i, sign * Math.abs(i.qty || 0));
           r.orders += sign * Math.abs(i.qty || 0);
           r.total = Q.round2(r.total + sign * Math.abs((i.price || 0) * (i.qty || 0)));
           if (i.price) r.price = i.price;
@@ -5417,9 +5456,13 @@
           function mergeItemRows(rows) {
             var g = {};
             (rows || []).concat(archItemRows).forEach(function (x) {
-              var o = g[x.label] || (g[x.label] = { label: x.label,
+              var lbl = optBase({ name: x.label, options: x.options });
+              var o = g[lbl] || (g[lbl] = { label: lbl,
                 itemRow: true, price: x.price || 0, orders: 0, cash: 0,
                 card: 0, delivery: 0, vat: 0, total: 0 });
+              if (Q.mergeOptCounts) Q.mergeOptCounts(o, x);
+              if (Q.addOptCount) Q.addOptCount(o,
+                { name: x.label, options: x.options }, x.orders || 0);
               o.orders += x.orders || 0;
               o.total = Q.round2(o.total + (x.total || 0));
               if (x.price) o.price = x.price;
@@ -7859,6 +7902,53 @@
   try{window.addEventListener('online',function(){backgroundSync(true);});}catch(e){}
   try{document.addEventListener('visibilitychange',function(){if(!document.hidden)backgroundSync(false);});}catch(e){}
   setInterval(function(){backgroundSync(false);},300000);
+  /* Date auto-roll (Mohammed 2027-01-02): date/month boxes still
+     showing their automatic value (today / this month) move to the
+     new date by themselves after midnight, even left open. A date
+     changed by hand to an old day stays until changed back.
+     Online Report box handled by syncDefault. */
+  (function () {
+    if (window.__cngDateRoll) return; window.__cngDateRoll = 1;
+    function pad(n) { return (n < 10 ? '0' : '') + n; }
+    function today() { var d = new Date(); return d.getFullYear() + '-' +
+      pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+    function autoVal(el) {
+      return el.type === 'month' ? today().slice(0, 7) : today();
+    }
+    function scan() {
+      document.querySelectorAll('input[type="date"],input[type="month"]')
+        .forEach(function (el) {
+          if (el.id === 'ooReportInput') return;
+          var av = autoVal(el);
+          if (el.dataset.cngAuto == null) {
+            if (el.value === av) el.dataset.cngAuto = av;
+            return;
+          }
+          if (el.value !== el.dataset.cngAuto) {
+            if (el.value === av) el.dataset.cngAuto = av;
+            else delete el.dataset.cngAuto;
+            return;
+          }
+          if (av !== el.dataset.cngAuto &&
+              document.activeElement !== el) {
+            el.value = av; el.dataset.cngAuto = av;
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+            el.dispatchEvent(new Event('change', { bubbles: true }));
+          }
+        });
+    }
+    document.addEventListener('change', function (e) {
+      var el = e.target;
+      if (!el || (el.type !== 'date' && el.type !== 'month')) return;
+      if (el.id === 'ooReportInput') return;
+      if (el.value === autoVal(el)) el.dataset.cngAuto = el.value;
+      else delete el.dataset.cngAuto;
+    }, true);
+    setInterval(scan, 20000); scan();
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden) scan();
+    });
+  })();
   setInterval(inject, 1500);
   inject();
 })();

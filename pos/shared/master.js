@@ -1197,10 +1197,11 @@
       const itemsOf = list => {
         const g = {};
         list.forEach(s2 => (s2.items || []).forEach(i => {
-          const nm = dispName(i.name);
+          const nm = dispName(Q.optionBaseName(i));
           const r = g[nm] || (g[nm] =
             { name: nm, price: i.price || 0, qty: 0, total: 0 });
           const sign = s2.type === 'credit-note' ? -1 : 1;
+          Q.addOptCount(r, i, sign * Math.abs(i.qty || 0));
           r.qty += sign * Math.abs(i.qty || 0);
           r.total = Schema.round2(r.total +
             sign * Math.abs((i.price || 0) * (i.qty || 0)));
@@ -1278,9 +1279,10 @@
             const sign = isCredit ? -1 : 1;
             const qty = sign * Math.abs(i.qty || 0);
             target.qty += qty;
-            const nm = dispName(i.name);
+            const nm = dispName(Q.optionBaseName(i));
             const io = target.items[nm] || (target.items[nm] =
               { name: nm, price: i.price || 0, qty: 0, total: 0 });
+            Q.addOptCount(io, i, qty);
             io.qty += qty;
             io.total = Schema.round2(io.total +
               sign * Math.abs((i.price || 0) * (i.qty || 0)));
@@ -1348,11 +1350,12 @@
       });
       const itemGroups = {};
       sales.forEach(s2 => (s2.items || []).forEach(i => {
-        const nm = dispName(i.name);
+        const nm = dispName(Q.optionBaseName(i));
         const r = itemGroups[nm] || (itemGroups[nm] =
           { label: nm, itemRow: true, price: i.price || 0,
             orders: 0, cash: 0, card: 0, delivery: 0, vat: 0, total: 0 });
         const sign = s2.type === 'credit-note' ? -1 : 1;
+        Q.addOptCount(r, i, sign * Math.abs(i.qty || 0));
         r.orders += sign * Math.abs(i.qty || 0);
         r.total = Schema.round2(r.total + sign * Math.abs((i.price || 0) * (i.qty || 0)));
         if (i.price) r.price = i.price;
