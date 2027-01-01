@@ -573,6 +573,8 @@
     var prev = client.cachedCatalog();
     return client.syncCatalog().then(function (r) {
       if (r && r.catalog) {
+        if (r.catalog.settings)
+          applyCutover(r.catalog.settings.cutoverAt);
         /* Settings-only change (driverFlags, autoPrint tick): the
            cached catalog already carries it for driverEnabled() —
            do NOT re-render the sale grid for it. The per-minute
@@ -711,7 +713,54 @@
   }
 
   /* ---------- orders ---------- */
-  function history() { return storage.load('cng_mobile_history', []); }
+  /* Cutover cutoff (2027-01-01): computer Start Fresh cleared test
+     sales, but phone local history kept merging them back (old
+     test #34466, wrong-number 33454). The computer now publishes
+     settings.cutoverAt in the catalog; rows before it (except
+     imported old history, source old-import, and still-pending
+     orders with no invoice) are dropped here and never re-merged
+     from the cloud. */
+  function cutoverAt() {
+    return Number(storage.load('cng_mobile_cutover_at_v1', 0)) || 0;
+  }
+  function beforeCutover(o, cutoff) {
+    if (!cutoff || !o || o.source === 'old-import') return false;
+    if (!o.invoice && !isFinalStatus(o.status, o)) return false;
+    var ts = Number(o.ts) || Date.parse(String(o.date || '') +
+      'T12:00:00') || 0;
+    return ts > 0 && ts < cutoff;
+  }
+  function applyCutover(cutoff) {
+    cutoff = Number(cutoff) || 0;
+    if (!cutoff || cutoff <= cutoverAt()) return 0;
+    storage.save('cng_mobile_cutover_at_v1', cutoff);
+    var list = storage.load('cng_mobile_history', []);
+    var kept = (Array.isArray(list) ? list : []).filter(function (o) {
+      return !beforeCutover(o, cutoff);
+    });
+    if (kept.length !== list.length)
+      storage.save('cng_mobile_history', kept);
+    try {
+      if (window.CNG_UI && window.CNG_UI.onHistoryRestored)
+        window.CNG_UI.onHistoryRestored(
+          { at: Date.now(), ok: true, added: 0, count: kept.length });
+    } catch (e) {}
+    return list.length - kept.length;
+  }
+  function history() {
+    var list = storage.load('cng_mobile_history', []);
+    var cutoff = cutoverAt();
+    if (cutoff && Array.isArray(list)) {
+      var kept = list.filter(function (o) {
+        return !beforeCutover(o, cutoff);
+      });
+      if (kept.length !== list.length) {
+        storage.save('cng_mobile_history', kept);
+        return kept;
+      }
+    }
+    return list;
+  }
   function saveHistory(order) {
     var list = history().filter(function (o) { return o.idempotencyKey !== order.idempotencyKey; });
     list.unshift(JSON.parse(JSON.stringify(order)));
@@ -728,11 +777,12 @@
      (server rows carry no print state). Cap 300, pending local
      orders are never dropped by the cap. Failure is recorded in
      lastHistoryRestore and returned — never a silent empty list. */
-  function mergeRestoredHistory(localList, rows, cap) {
+  function mergeRestoredHistory(localList, rows, cap, cutoff) {
     cap = cap || 300;
     var byInvoice = {}, byKey = {}, out = [];
     (Array.isArray(localList) ? localList : []).forEach(function (o) {
       if (!o || typeof o !== 'object') return;
+      if (beforeCutover(o, cutoff)) return;
       out.push(o);
       if (o.invoice != null) byInvoice[o.invoice] = o;
       if (o.idempotencyKey) byKey[o.idempotencyKey] = o;
@@ -740,6 +790,7 @@
     var added = 0;
     (Array.isArray(rows) ? rows : []).forEach(function (row) {
       if (!row || typeof row !== 'object') return;
+      if (beforeCutover(row, cutoff)) return;
       var invoice = Number(row.invoice);
       if (!isFinite(invoice) || invoice < 1) return;
       if (!isFinite(Number(row.total))) return;
@@ -805,8 +856,11 @@
          saved login, a staff-session failure is the real error. */
       if (client.session || savedSession()) throw e;
       return false;
+    }).then(function () {
+      return syncCatalog().catch(function () { return null; });
     }).then(fetchRows).then(function (rows) {
-      var merged = mergeRestoredHistory(history(), rows, 300);
+      var merged = mergeRestoredHistory(history(), rows, 300,
+        cutoverAt());
       storage.save('cng_mobile_history', merged.list);
       historyRestoreAt = Date.now();
       lastHistoryRestore = { at: historyRestoreAt, ok: true,
