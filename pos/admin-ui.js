@@ -679,9 +679,12 @@
       s.total += total; s.vat += vat;
       if (isDeliveryOrder(o)) s.delivery += total;
       var c = o.cashPart || 0, k = o.cardPart || 0;
-      if (isCredit && !c && !k) {
+      if (!c && !k) {
+        /* Split cash/card parts join Cash/Card totals; plain
+           Cash/Card missing parts is its own side. */
         if (o.payment === 'Card') k = total;
-        else if (!isDeliveryOrder(o)) c = total;
+        else if (o.payment === 'Cash') c = total;
+        else if (isCredit && !isDeliveryOrder(o)) c = total;
       }
       /* Legacy manual delivery (parts 0/0, tender unknown) counts
          as Other — never invented as Cash or Card. New manual
@@ -703,12 +706,18 @@
      rendered on a canvas first so Arabic shapes correctly with the
      phone font, then embedded as a JPEG page — no library, no net. */
   var reportSeq = 0;
+  /* ROUND (old system) + DISCOUNT rows read as Discount only. */
+  function dispItemName(n) {
+    return /^(round|discount)$/i.test(String(n || '').trim())
+      ? 'Discount' : n;
+  }
   function mergeItemLists(a, b) {
     var g = {};
     (a || []).concat(b || []).forEach(function (i) {
       if (!i || !i.name) return;
-      var r = g[i.name] || (g[i.name] =
-        { name: i.name, price: i.price || 0, qty: 0, total: 0 });
+      var nm = dispItemName(i.name);
+      var r = g[nm] || (g[nm] =
+        { name: nm, price: i.price || 0, qty: 0, total: 0 });
       r.qty += i.qty || 0;
       r.total = Q.round2(r.total + (i.total || 0));
       if (i.price) r.price = i.price;
@@ -719,8 +728,9 @@
   function itemsOfOrders(list) {
     var g = {};
     (list || []).forEach(function (o) { (o.items || []).forEach(function (i) {
-      var r = g[i.name] || (g[i.name] =
-        { name: i.name, price: i.price || 0, qty: 0, total: 0 });
+      var nm = dispItemName(i.name);
+      var r = g[nm] || (g[nm] =
+        { name: nm, price: i.price || 0, qty: 0, total: 0 });
       var sign = o.type === 'credit-note' ? -1 : 1;
       r.qty += sign * Math.abs(i.qty || 0);
       r.total = Q.round2(r.total +
@@ -760,9 +770,10 @@
       var isCredit = o.type === 'credit-note';
       var total = isCredit ? -Math.abs(o.total || 0) : (o.total || 0);
       var c = o.cashPart || 0, k = o.cardPart || 0;
-      if (isCredit && !c && !k) {
+      if (!c && !k) {
         if (o.payment === 'Card') k = total;
-        else if (!isDel) c = total;
+        else if (o.payment === 'Cash') c = total;
+        else if (isCredit && !isDel) c = total;
       }
       var other = (!c && !k) ? total : 0;
       var mode = isDel ? 'delivery' : 'shop';
@@ -797,8 +808,9 @@
         var sign = isCredit ? -1 : 1;
         var qty = sign * Math.abs(i.qty || 0);
         sec.qty += qty;
-        var io = maps[mode].i[i.name] || (maps[mode].i[i.name] =
-          { name: i.name, price: i.price || 0, qty: 0, total: 0 });
+        var nm = dispItemName(i.name);
+        var io = maps[mode].i[nm] || (maps[mode].i[nm] =
+          { name: nm, price: i.price || 0, qty: 0, total: 0 });
         io.qty += qty;
         io.total = Q.round2(io.total +
           sign * Math.abs((i.price || 0) * (i.qty || 0)));
@@ -848,8 +860,9 @@
           });
         });
         (sec.items || []).forEach(function (i) {
-          var o = im[i.name] || (im[i.name] =
-            { name: i.name, price: i.price || 0, qty: 0, total: 0 });
+          var nm = dispItemName(i.name);
+          var o = im[nm] || (im[nm] =
+            { name: nm, price: i.price || 0, qty: 0, total: 0 });
           o.qty += i.qty || 0;
           o.total = Q.round2(o.total + (i.total || 0));
           if (i.price) o.price = i.price;
@@ -968,8 +981,9 @@
         card = Q.round2(card + (c.card || 0));
       });
       (sec.items || []).forEach(function (i) {
-        var o = items[i.name] || (items[i.name] =
-          { name: i.name, price: i.price || 0, qty: 0, total: 0 });
+        var nm = dispItemName(i.name);
+        var o = items[nm] || (items[nm] =
+          { name: nm, price: i.price || 0, qty: 0, total: 0 });
         o.qty += i.qty || 0;
         o.total = Q.round2(o.total + (i.total || 0));
         if (i.price) o.price = i.price;
@@ -5063,13 +5077,27 @@
       function itemRows() {
         var g = {};
         orders.forEach(function (o) { (o.items || []).forEach(function (i) {
-          var r = g[i.name] || (g[i.name] = { label: i.name, itemRow: true, price: i.price || 0, orders: 0, cash: 0, card: 0, delivery: 0, vat: 0, total: 0 });
+          var nm = dispItemName(i.name);
+          var r = g[nm] || (g[nm] = { label: nm, itemRow: true, price: i.price || 0, orders: 0, cash: 0, card: 0, delivery: 0, vat: 0, total: 0 });
           var sign = o.type === 'credit-note' ? -1 : 1;
           r.orders += sign * Math.abs(i.qty || 0);
           r.total = Q.round2(r.total + sign * Math.abs((i.price || 0) * (i.qty || 0)));
           if (i.price) r.price = i.price;
         }); });
         return Object.keys(g).sort().map(function (k) { return g[k]; });
+      }
+      /* No Split label: split cash part -> Cash, card part ->
+         Card, so ATM/cash reconcile (Mohammed 2027-01-01). */
+      function paymentRows() {
+        var s = summarize(orders);
+        var rows = [
+          { label: 'Cash', orders: 0, cash: s.cash, card: 0,
+            delivery: 0, vat: 0, total: s.cash },
+          { label: 'Card', orders: 0, cash: 0, card: s.card,
+            delivery: 0, vat: 0, total: s.card }];
+        if (s.other) rows.push({ label: 'Other', orders: 0, cash: 0,
+          card: 0, delivery: 0, vat: 0, total: s.other });
+        return rows;
       }
       function groupBy(fn) {
         var groups = {};
@@ -5085,7 +5113,7 @@
         '<div id="admMoreSync"></div><div id="admMoreBody">' +
         '<h2>Item</h2>' + reportList(itemRows(), 'Item') +
         '<h2 style="margin-top:16px">Cashier</h2>' + reportList(groupBy(function (o) { return o.cashier || '-'; }), 'Cashier') +
-        '<h2 style="margin-top:16px">Payment</h2>' + reportList(groupBy(function (o) { return o.payment || '-'; }), 'Payment') +
+        '<h2 style="margin-top:16px">Payment</h2>' + reportList(paymentRows(), 'Payment') +
         '<h2 style="margin-top:16px">Tax / Profit</h2>' + reportList([Object.assign({ label: 'VAT' }, summarize(orders))], 'Tax / Profit') +
         '</div>' +
         '<h2 style="margin-top:16px">VAT Period (ZATCA)</h2><div id="admVatBody">' +

@@ -94,8 +94,9 @@
       const credit = s.type === 'credit-note';
       const total = credit ? -Math.abs(s.total || 0) : (+s.total || 0);
       let c = +s.cashPart || 0, k = +s.cardPart || 0;
-      if (credit && !c && !k) {
-        if (s.payment === 'Card') k = total; else c = total;
+      if (!c && !k) {
+        if (s.payment === 'Card') k = total;
+        else if (s.payment === 'Cash' || credit) c = total;
       }
       let qty = 0;
       if (!today || d === today) (s.items || []).forEach(function (i) {

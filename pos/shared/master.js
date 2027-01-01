@@ -1173,20 +1173,26 @@
           r.total += total; r.vat += vat;
           if (s2.payment === 'Delivery' || s2.mode === 'delivery') r.delivery += total;
           let c = s2.cashPart || 0, k = s2.cardPart || 0;
-          if (isCredit && !c && !k) {
+          if (!c && !k) {
             if (s2.payment === 'Card') k = total;
-            else if (s2.payment !== 'Delivery' && s2.mode !== 'delivery') c = total;
+            else if (s2.payment === 'Cash') c = total;
+            else if (isCredit && s2.payment !== 'Delivery' &&
+                     s2.mode !== 'delivery') c = total;
           }
           r.cash += c; r.card += k;
         });
         ['cash', 'card', 'delivery', 'vat', 'total'].forEach(k => { r[k] = Schema.round2(r[k]); });
         return r;
       };
+      const dispName = n =>
+        /^(round|discount)$/i.test(String(n || '').trim())
+          ? 'Discount' : n;
       const itemsOf = list => {
         const g = {};
         list.forEach(s2 => (s2.items || []).forEach(i => {
-          const r = g[i.name] || (g[i.name] =
-            { name: i.name, price: i.price || 0, qty: 0, total: 0 });
+          const nm = dispName(i.name);
+          const r = g[nm] || (g[nm] =
+            { name: nm, price: i.price || 0, qty: 0, total: 0 });
           const sign = s2.type === 'credit-note' ? -1 : 1;
           r.qty += sign * Math.abs(i.qty || 0);
           r.total = Schema.round2(r.total +
@@ -1209,9 +1215,10 @@
           const isCredit = s2.type === 'credit-note';
           const total = isCredit ? -Math.abs(s2.total || 0) : (s2.total || 0);
           let c = s2.cashPart || 0, k = s2.cardPart || 0;
-          if (isCredit && !c && !k) {
+          if (!c && !k) {
             if (s2.payment === 'Card') k = total;
-            else if (!isDel) c = total;
+            else if (s2.payment === 'Cash') c = total;
+            else if (isCredit && !isDel) c = total;
           }
           const other = (!c && !k) ? total : 0;
           const target = isDel ? out.delivery : out.shop;
@@ -1251,8 +1258,9 @@
             const sign = isCredit ? -1 : 1;
             const qty = sign * Math.abs(i.qty || 0);
             target.qty += qty;
-            const io = target.items[i.name] || (target.items[i.name] =
-              { name: i.name, price: i.price || 0, qty: 0, total: 0 });
+            const nm = dispName(i.name);
+            const io = target.items[nm] || (target.items[nm] =
+              { name: nm, price: i.price || 0, qty: 0, total: 0 });
             io.qty += qty;
             io.total = Schema.round2(io.total +
               sign * Math.abs((i.price || 0) * (i.qty || 0)));
@@ -1287,8 +1295,9 @@
       });
       const itemGroups = {};
       sales.forEach(s2 => (s2.items || []).forEach(i => {
-        const r = itemGroups[i.name] || (itemGroups[i.name] =
-          { label: i.name, itemRow: true, price: i.price || 0,
+        const nm = dispName(i.name);
+        const r = itemGroups[nm] || (itemGroups[nm] =
+          { label: nm, itemRow: true, price: i.price || 0,
             orders: 0, cash: 0, card: 0, delivery: 0, vat: 0, total: 0 });
         const sign = s2.type === 'credit-note' ? -1 : 1;
         r.orders += sign * Math.abs(i.qty || 0);
@@ -1340,7 +1349,23 @@
         more: { when: bDay, rows: [row('Grand', day)],
           item: { rows: Object.keys(itemGroups).sort().map(k => itemGroups[k]) },
           cashier: { rows: groupRows(day, s2 => s2.cashier || '-') },
-          payment: { rows: groupRows(day, s2 => s2.payment || '-')
+          /* No Split label: split cash part joins Cash total,
+             card part joins Card total (ATM/cash reconcile). */
+          payment: { rows: (() => {
+              const s = sum(day);
+              const other = Schema.round2(s.total - s.cash - s.card);
+              const rows = [
+                { label: 'Cash', orders: 0, cash: s.cash, card: 0,
+                  delivery: 0, vat: 0, total: s.cash, items: [],
+                  closing: closingOf(day) },
+                { label: 'Card', orders: 0, cash: 0, card: s.card,
+                  delivery: 0, vat: 0, total: s.card, items: [],
+                  closing: closingOf(day) }];
+              if (other) rows.push({ label: 'Other', orders: 0,
+                cash: 0, card: 0, delivery: 0, vat: 0, total: other,
+                items: [], closing: closingOf(day) });
+              return rows;
+            })()
             .concat((() => {
               const bd = closingOf(day).bd;
               const mk = (label, total) => ({ label, orders: 0, cash: 0,
