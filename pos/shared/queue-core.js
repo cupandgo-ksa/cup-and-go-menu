@@ -384,32 +384,30 @@
         .replace('<svg', '<svg shape-rendering="crispEdges" style="width:25mm!important;height:25mm!important"');
     } catch (e) { return ''; }
   }
-  /* Mohammed 2026-12-16 19:19: QR is switchable. Real 15-digit VAT
-     entered -> original ZATCA tax QR + VAT lines. No VAT yet ->
-     QR shows receipt information, no VAT % line. */
-  /* QR now (Mohammed 2026-12-16 19:27, supersedes customer-app
-     link): scan shows RECEIPT INFORMATION like the old receipt —
-     shop, invoice, date/time, total, taxable; no percentage, no
-     fake VAT number. Real VAT entered -> ZATCA TLV tax QR. */
-  function receiptInfoPayload(sale, settings) {
-    const total = Math.abs(Number(sale.total) || 0);
-    const when = new Date(sale.ts || Date.now());
-    const fmt = x => x.toLocaleDateString('en-GB') + ' ' +
-      x.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
-    const items = (sale.items || []).map(i => {
+  /* QR is switchable: real 15-digit VAT entered -> original
+     ZATCA TLV tax QR (unchanged). No VAT -> item name + price
+     only (Mohammed 2026-12-31). */
+  /* No-VAT receipt QR: Cup and Go shop name on the first line,
+     then item name + price, one line per item (line amount in SAR).
+     Long receipts shorten item names (never drop a price) so the
+     printed QR stays scannable instead of failing/blank. */
+  function receiptInfoPayload(sale, settings, maxName) {
+    /* Shop name first line (Mohammed 2027-01-01): scanning the
+       no-VAT QR shows Cup and Go above the item lines. */
+    const build = cap => (((sale && sale.items) || []).length ? 'Cup and Go\n' : '') + ((sale && sale.items) || []).map(i => {
+      let nm = String(i.name || 'Item').replace(/\s+/g, ' ').trim() || 'Item';
+      if (cap && nm.length > cap) nm = nm.slice(0, cap).trim();
       const qty = Number(i.qty) || 1;
-      const price = Number(i.price) || 0;
-      const opt = i.options && i.options.length ? ' (' + i.options.join(' + ') + ')' : '';
-      return '- ' + (i.name || 'Item') + opt + ' x' + qty + ' @ ' + money(price) + ' = ' + money(price * qty) + ' SAR';
-    });
-    return 'Cup and Go\n' +
-      'Simplified Tax Invoice\n' +
-      'Invoice No: ' + (sale.invoice == null ? '-' : sale.invoice) + '\n' +
-      (sale.ticketNo ? 'Ticket No: ' + sale.ticketNo + '\n' : '') +
-      'Date: ' + fmt(when) + '\n' +
-      (items.length ? 'Items:\n' + items.join('\n') + '\n' : '') +
-      'Total Taxable Amount: ' + money(total) + ' SAR\n' +
-      'Total Amount Due: ' + money(total) + ' SAR';
+      return nm + ' - ' + money((Number(i.price) || 0) * qty) + ' SAR';
+    }).join('\n');
+    if (maxName) return build(maxName);
+    let info = build(0);
+    const bytes = x => { try { return new TextEncoder().encode(x).length; } catch (e) { return x.length; } };
+    for (const cap of [48, 40, 32, 24, 18, 14, 10, 8, 6, 4, 3, 2]) {
+      if (bytes(info) <= 1000) break;
+      info = build(cap);
+    }
+    return info;
   }
   function taxModeOf(settings) {
     return /^\d{15}$/.test(String((settings && settings.vatNo) || '').replace(/\s+/g, ''));
@@ -417,12 +415,17 @@
   function receiptQR(sale, settings, big) {
     if (!qrLib || !sale) return '';
     if (taxModeOf(settings)) return zatcaQR(sale, settings);
-    try {
-      const qr = qrLib(0, 'M'); qr.addData(receiptInfoPayload(sale, settings)); qr.make();
-      const mm = typeof big === 'string' ? big : big ? '38mm' : '25mm';
-      return qr.createSvgTag({ cellSize: 3, margin: 12, scalable: true })
-        .replace('<svg', '<svg shape-rendering="crispEdges" style="width:' + mm + '!important;height:' + mm + '!important"');
-    } catch (e) { return ''; }
+    const mm = typeof big === 'string' ? big : big ? '38mm' : '25mm';
+    for (const cap of [0, 18, 10, 6]) {
+      try {
+        const info = receiptInfoPayload(sale, settings, cap);
+        if (!info) return '';
+        const qr = qrLib(0, 'M'); qr.addData(info); qr.make();
+        return qr.createSvgTag({ cellSize: 3, margin: 12, scalable: true })
+          .replace('<svg', '<svg shape-rendering="crispEdges" style="width:' + mm + '!important;height:' + mm + '!important"');
+      } catch (e) { /* shorten names and retry, never blank */ }
+    }
+    return '';
   }
   /* His C&G PNG logo (customer/cag-logo-circle.png), small at
      receipt top, grayscale 180px for thermal. */
@@ -912,5 +915,5 @@
       return results;
     }
   }
-  return { round2, money, esc, FLAVORS, SWEET_CHOICES, optionGroupFor, validSelection, splitOptionName, encodeOptionName, MANUAL_CHANNEL, manualDeliveryQuote, paymentParts, resolvePaymentAction, computeShowBalance, createOrder, receiptHTML, SHOP_LOGO, zatcaQR, zatcaQRPayload, vatPeriodReport, sourceLabel, ADMIN_SECTORS, EMPLOYEE_SECTORS, isStockCashier, sectorsForUser, resolvePinLogin, canAccess, adminActionGuard, MockOnlineQueue, ComputerReceiver, MobileOutbox };
+  return { round2, money, esc, FLAVORS, SWEET_CHOICES, optionGroupFor, validSelection, splitOptionName, encodeOptionName, MANUAL_CHANNEL, manualDeliveryQuote, paymentParts, resolvePaymentAction, computeShowBalance, createOrder, receiptHTML, SHOP_LOGO, zatcaQR, zatcaQRPayload, receiptInfoPayload, vatPeriodReport, sourceLabel, ADMIN_SECTORS, EMPLOYEE_SECTORS, isStockCashier, sectorsForUser, resolvePinLogin, canAccess, adminActionGuard, MockOnlineQueue, ComputerReceiver, MobileOutbox };
 });
