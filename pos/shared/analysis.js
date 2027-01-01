@@ -55,6 +55,24 @@
       return businessDay < calendarToday ? businessDay : calendarToday;
     return ok(businessDay) ? businessDay : calendarToday;
   }
+  /* The analysis cards must count the SAME business day as the
+     Today Sales counts + Daily Total frame above them (Mohammed
+     2027-01-01: top 13 invoices / Daily Total 208, analysis
+     8 / 81.50). Jan 1 was closed, so new sales were stamped
+     with the next business day (Jan 2) while clampToday pulled
+     the analysis back to calendar Jan 1. Rule: once the open
+     business day has sales, it IS today for every frame; a
+     future business day with no sales yet (just closed, still
+     the same evening) keeps showing the calendar day. */
+  function effectiveToday(businessDay, calendarToday, series) {
+    const ok = function (d) { return /^\d{4}-\d{2}-\d{2}$/.test(d || ''); };
+    if (!ok(businessDay)) return calendarToday;
+    if (!ok(calendarToday) || businessDay <= calendarToday)
+      return businessDay;
+    const row = series && series.daily && series.daily[businessDay];
+    if (row && (row.orders > 0 || row.total !== 0)) return businessDay;
+    return calendarToday;
+  }
   function blank() { return { total: 0, orders: 0, cash: 0, card: 0, qty: 0 }; }
   function addRow(map, key, row) {
     if (!key || !row) return;
@@ -101,7 +119,7 @@
         else if (s.payment === 'Cash' || credit) c = total;
       }
       let qty = 0;
-      if (!today || d === today) (s.items || []).forEach(function (i) {
+      (s.items || []).forEach(function (i) {
         qty += (credit ? -1 : 1) * Math.abs(i.qty || 0);
       });
       addRow(out.daily, d, { total: total, orders: credit ? 0 : 1,
@@ -130,8 +148,7 @@
       const d = new Date(Date.parse(arch.start + 'T12:00:00') +
         idx * 86400000).toISOString().slice(0, 10);
       let qty = 0;
-      if (!today || d === today)
-        (row[5] || []).forEach(function (tr) { qty += +tr[1] || 0; });
+      (row[5] || []).forEach(function (tr) { qty += +tr[1] || 0; });
       addRow(out.daily, d, { total: row[4], orders: row[0],
         cash: row[1], card: row[2], qty: qty });
     });
@@ -152,8 +169,7 @@
         rows[rows.length - 1];
       if (!grand) return;
       let qty = 0;
-      if (!today || d === today)
-        (grand.items || []).forEach(function (i) { qty += +i.qty || 0; });
+      (grand.items || []).forEach(function (i) { qty += +i.qty || 0; });
       addRow(out.daily, d, { total: grand.total, orders: grand.orders,
         cash: grand.cash, card: grand.card, qty: qty });
     });
@@ -428,8 +444,12 @@
     let cache = null, selected = null, targetOpen = false, lastSig = '';
     let scrollToTabStart = true;
     function val(x) { return typeof x === 'function' ? x() : x; }
+    function effToday(data) {
+      return effectiveToday(val(opts.businessDay), val(opts.today),
+        data && data.series);
+    }
     function sig(data) {
-      const today = val(opts.today), series = data.series || emptySeries();
+      const today = effToday(data), series = data.series || emptySeries();
       const day = series.daily[today] || blank();
       const bars = barsFor(tab, series, today, val(opts.lang));
       const tg = normalizeTargets(data.targets);
@@ -449,7 +469,7 @@
       const wasAtEnd = !prevScroll ||
         prevLeft + prevScroll.clientWidth >= prevScroll.scrollWidth - 24;
       el.innerHTML = html({ series: cache.series,
-        targets: cache.targets, tab: tab, today: val(opts.today),
+        targets: cache.targets, tab: tab, today: effToday(cache),
         lang: val(opts.lang), compact: opts.compact,
         selected: selected, targetOpen: targetOpen });
       const scroller = el.querySelector('[data-cnga-scroll]');
@@ -548,7 +568,7 @@
         return Promise.resolve(); } };
   }
   return { DEFAULT_TARGETS, r2, esc, fmt, fmtShort, clampToday, emptySeries,
-    mergeSeries, fromSales, fromArchiveAgg, fromCompactArchive,
+    mergeSeries, effectiveToday, fromSales, fromArchiveAgg, fromCompactArchive,
     fromReports, normalizeTargets, targetsFromSettings, pctOf,
     barsFor, html, mount };
 });

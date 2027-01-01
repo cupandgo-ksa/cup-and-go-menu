@@ -5024,9 +5024,16 @@
       if (live.transport.getTodayCount) {
         live.transport.getTodayCount().then(function (r) {
           var count = r && (r.count != null ? r.count : r.orders);
-          if (count != null && (!r.date || r.date === today())) {
+          /* Computer count is for its open business day, which
+             can be ahead of the calendar after Day Close
+             (Mohammed 2027-01-01) — accept it and label its
+             date instead of falling back to a calendar count
+             that disagrees with the computer. */
+          if (count != null) {
             document.getElementById('admTodayCount').textContent = count;
-            document.getElementById('admTodayNote').textContent = ooT('Shop computer', 'كمبيوتر المحل');
+            var note = document.getElementById('admTodayNote');
+            if (note) note.textContent = ooT('Shop computer', 'كمبيوتر المحل') +
+              (r.date ? ' · ' + r.date : '');
           }
         }).catch(function () {});
       }
@@ -5063,7 +5070,8 @@
       A.mount(host, {
         compact: true,
         refreshMs: 15000,
-        today: function () { return A.clampToday(businessDay, riyadhToday()); },
+        businessDay: function () { return businessDay; },
+        today: function () { return riyadhToday(); },
         lang: function () { return ui.getLang(); },
         getData: function () {
           var src = (live.transport && live.transport.getReports)
