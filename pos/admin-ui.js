@@ -1780,15 +1780,27 @@
   function reportPage(kind) {
     return function (el) {
       var title = kind.charAt(0).toUpperCase() + kind.slice(1) + ' Report';
+      /* Search beside the date, same row (Mohammed 2027-01-02):
+         Daily = date + Search; Monthly/Yearly = From, then
+         To + Search. Save/Refresh stay below the report. */
+      var searchBtn = '<button class="admBtn primary" id="admReportSearch" ' +
+        'style="flex:0 0 110px;width:110px;min-width:110px">' +
+        t('search') + '</button>';
+      var dateRow = function (label, id, value) {
+        return '<label>' + esc(label) + '</label>' +
+          '<div style="display:flex;gap:8px;align-items:stretch">' +
+          '<input id="' + id + '" type="date" value="' + value +
+          '" style="flex:1 1 auto;width:auto;min-width:0;height:50px">' +
+          searchBtn + '</div>';
+      };
       el.insertAdjacentHTML('beforeend',
         (kind === 'daily'
-          ? field(t('date'), 'admReportWhen', today(), 'date')
-          : field('From', 'admReportFrom', '2020-01-01', 'date') +
-            field('To', 'admReportTo', today(), 'date')) +
+          ? dateRow(t('date'), 'admReportWhen', today())
+          : field(ooT('From', 'من'), 'admReportFrom', '2020-01-01', 'date') +
+            dateRow(ooT('To', 'إلى'), 'admReportTo', today())) +
         '<p class="muted" id="admReportNote">' + t('phoneOnly') + '</p>' +
         '<div id="admReportSync"></div><div id="admReportBody"></div>' +
-        '<div class="admBtns"><button class="admBtn primary" id="admReportSearch">' +
-        t('search') + '</button>' +
+        '<div class="admBtns one">' +
         '<button class="admBtn" id="admReportSaveRange">' +
         (kind === 'daily' ? t('saveDownload')
           : t('saveAll')) + '</button></div>' +
@@ -3277,7 +3289,7 @@
         'border-radius:12px;font-size:15px;background:#fff">' +
         '<button type="button" class="admBtn" id="ooReportView" ' +
         'style="flex:none;background:linear-gradient(135deg,#0a7a55,#065f43);color:#fff;border:0">' +
-        ooT('View', 'عرض') + '</button></div>' +
+        ooT('Search', 'بحث') + '</button></div>' +
         '<div style="display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:12px">' +
         stat(ooT('ONLINE ORDERS', 'الطلبات'), agg.orders) +
         stat(ooT('ACCEPTED', 'المقبولة'), agg.accepted) +
@@ -5972,8 +5984,12 @@
             var month = now.getFullYear() + '-' +
               String(now.getMonth() + 1).padStart(2, '0');
             el2.insertAdjacentHTML('beforeend',
+              '<div style="display:flex;gap:8px;margin-bottom:10px;">' +
               '<input type="month" id="admStockMonth" value="' + month +
-              '" style="width:100%;margin-bottom:10px;">' +
+              '" style="flex:1;min-width:0;">' +
+              '<button class="admBtn primary" id="admStockMonthSearch" ' +
+              'style="flex:0 0 110px;width:110px;min-width:110px">' +
+              ooT('Search', 'بحث') + '</button></div>' +
               '<div style="margin:-2px 0 10px;padding:8px 10px;border:1px ' +
               'solid rgba(229,193,88,.5);border-radius:10px;color:#7a5a00;' +
               'background:rgba(229,193,88,.12);font-size:12px;">' +
@@ -6004,6 +6020,8 @@
             }
             drawSheet();
             document.getElementById('admStockMonth').onchange = drawSheet;
+            document.getElementById('admStockMonthSearch').onclick =
+              drawSheet;
             if (!admin) return;
             function savePdf(share) {
               try {
@@ -6268,7 +6286,8 @@
         });
       }
       el.insertAdjacentHTML('beforeend', OR.formHTML('admOwner', admin,
-        { adminPdf: true, mobile: true, lang: ui.getLang() }));
+        { adminPdf: true, mobile: true, lang: ui.getLang(),
+          adminClear: admin }));
       function fieldEl(key) {
         return document.getElementById('admOwner-' + key);
       }
@@ -6603,8 +6622,15 @@
               'Daily downloads the selected day. Monthly downloads the whole month.',
               'اليومي ينزّل اليوم المحدد. الشهري ينزّل الشهر كاملاً.') + '</p>' +
             '<label>' + ooT('Month', 'الشهر') + '</label>' +
-            '<input type="month" id="admOwnerPdfMonth" value="' + selMonth +
-            '" style="width:100%;margin-bottom:10px;">' +
+            (admin
+              ? '<div style="display:flex;gap:8px;margin-bottom:10px;">' +
+                '<input type="month" id="admOwnerPdfMonth" value="' +
+                selMonth + '" style="flex:1;min-width:0;">' +
+                '<button class="admBtn primary" id="admOwnerPdfMonthSearch" ' +
+                'style="flex:0 0 110px;width:110px;min-width:110px">' +
+                ooT('Search', 'بحث') + '</button></div>'
+              : '<input type="month" id="admOwnerPdfMonth" value="' +
+                selMonth + '" style="width:100%;margin-bottom:10px;">') +
             '<div id="admOwnerPdfStatus" role="status" ' +
             'style="font-size:12px;margin-bottom:10px;"></div>' +
             '<div class="admBtns">' +
@@ -6624,6 +6650,9 @@
           }
           drawPdfStatus();
           document.getElementById('admOwnerPdfMonth').onchange = drawPdfStatus;
+          var pdfMonthSearch =
+            document.getElementById('admOwnerPdfMonthSearch');
+          if (pdfMonthSearch) pdfMonthSearch.onclick = drawPdfStatus;
           document.getElementById('admOwnerPdfDaily').onclick = function () {
             try {
               var row = dailyRow(); /* selected day; cashier saves first */
@@ -6651,8 +6680,12 @@
         openSub(ooT('Monthly Owner Report', 'تقرير المالك الشهري'), '', function (el2) {
           var month = OR.todayRiyadh().slice(0, 7);
           el2.insertAdjacentHTML('beforeend',
+            '<div style="display:flex;gap:8px;margin-bottom:10px;">' +
             '<input type="month" id="admOwnerMonth" value="' + month +
-            '" style="width:100%;margin-bottom:10px;">' +
+            '" style="flex:1;min-width:0;">' +
+            '<button class="admBtn primary" id="admOwnerMonthSearch" ' +
+            'style="flex:0 0 110px;width:110px;min-width:110px">' +
+            ooT('Search', 'بحث') + '</button></div>' +
             '<div id="admOwnerMonthStatus" role="status" ' +
             'style="font-size:12px;margin-bottom:10px;"></div>' +
             '<div id="admOwnerMonthBody" style="background:#fff;' +
@@ -6679,7 +6712,8 @@
                 : ooT('No saved reports for ', 'لا تقارير محفوظة لـ ') +
                   mVal + '.';
             var body = document.getElementById('admOwnerMonthBody');
-            body.innerHTML = OR.monthlyHTML(ownerRows(), mVal, ui.getLang());
+            body.innerHTML = OR.monthlyHTML(ownerRows(), mVal,
+              ui.getLang(), admin ? { adminClear: true } : null);
             body.querySelectorAll('[data-owner-day]').forEach(function (b) {
               b.onclick = function () {
                 back();
@@ -6694,6 +6728,8 @@
             if (document.getElementById('admOwnerMonthBody')) drawMonth();
           });
           document.getElementById('admOwnerMonth').onchange = drawMonth;
+          document.getElementById('admOwnerMonthSearch').onclick =
+            drawMonth;
           function saveMonthPdf(share) {
             if (!saveFirstIfDirty()) return;
             try {

@@ -392,6 +392,10 @@
     /* Mobile (Mohammed 2026-12-17): only Save / Copy / Download
        PDF buttons — no WhatsApp, no Monthly. Computer unchanged. */
     const mobile = !!(opts && opts.mobile);
+    /* Admin-clear layout (Mohammed 2027-01-02): Admin only —
+       Daily and Monthly are clearly separate. Cashier form
+       (adminClear unset) keeps the old layout exactly. */
+    const adminClear = !!(admin && opts && opts.adminClear);
     const lang = langOf(opts && opts.lang);
     const labels = lang === 'ar' ? LABELS_AR : LABELS;
     const field = (key, iconName) =>
@@ -418,9 +422,17 @@
       'color:#2b1218;max-width:460px;margin:0 auto;box-sizing:border-box;' +
       'box-shadow:0 8px 22px rgba(58,13,21,.08);">' +
       '<h3 style="color:#7a1226;font-size:15px;font-weight:900;margin:0 0 8px;">' +
-      lt(lang, 'Owner Report', 'تقرير المالك') + '</h3>' +
+      (adminClear
+        ? lt(lang, 'Owner Report — Daily', 'تقرير المالك — اليومي')
+        : lt(lang, 'Owner Report', 'تقرير المالك')) + '</h3>' +
+      (adminClear
+        ? '<p style="font-size:12px;color:#8a6a72;margin:0 0 8px;">' +
+          lt(lang, 'One day only. Pick the date below. For the whole month, tap Monthly.',
+             'يوم واحد فقط. اختر التاريخ بالأسفل. للشهر كاملاً اضغط الشهري.') +
+          '</p>'
+        : '') +
       '<div style="margin-bottom:7px;"><label style="font-size:12px;' +
-      'font-weight:800;color:#7a1226;margin-bottom:3px;display:block;text-transform:none;letter-spacing:normal;">' + lt(lang, 'Date', 'التاريخ') + '</label>' +
+      'font-weight:800;color:#7a1226;margin-bottom:3px;display:block;text-transform:none;letter-spacing:normal;">' + (adminClear ? lt(lang, 'Daily date', 'تاريخ اليوم') : lt(lang, 'Date', 'التاريخ')) + '</label>' +
       '<input type="date" id="' + prefix + '-date" style="width:100%;' +
       'box-sizing:border-box;border:1px solid #e8d3d8;' +
       'background:#fff;color:#2b1218;border-radius:11px;' +
@@ -478,7 +490,10 @@
       'color:#7a1226;margin-top:6px;font-weight:900;"><span>' + lt(lang, 'Total Cash:', 'إجمالي النقد:') + '</span>' +
       '<b id="' + prefix + '-total-cash">0.00</b></div></div>' +
       '<h4 style="color:#7a1226;font-size:12px;margin:10px 0 4px;">' +
-      lt(lang, 'Daily Reports', 'التقارير اليومية') + '</h4><div id="' + prefix + '-daily-list" ' +
+      (adminClear
+        ? lt(lang, 'Saved daily reports — tap a day', 'التقارير اليومية المحفوظة — اضغط يوماً')
+        : lt(lang, 'Daily Reports', 'التقارير اليومية')) +
+      '</h4><div id="' + prefix + '-daily-list" ' +
       'style="max-height:220px;overflow:auto;"></div>' +
       (mobile
         ? '<div style="display:flex;gap:7px;margin-top:9px;">' +
@@ -487,7 +502,11 @@
           btn('Copy', lt(lang, 'Copy', 'نسخ'), 'copy',
             'background:#fff;color:#7a1226;border:1px solid #e8d3d8;') +
           btn('Pdf', lt(lang, 'Download PDF', 'تنزيل PDF'), 'pdf',
-            'background:#7a1226;color:#fff;') + '</div>'
+            'background:#7a1226;color:#fff;') +
+          (adminClear
+            ? btn('Monthly', lt(lang, 'Monthly', 'الشهري'), 'monthly',
+                'background:rgba(0,132,255,0.2);color:#0A84FF;')
+            : '') + '</div>'
         : admin ? '<div style="display:flex;gap:7px;margin-top:9px;">' +
           (adminPdf ? btn('Pdf', lt(lang, 'Save / Download PDF', 'حفظ / تنزيل PDF'), 'pdf',
             'background:#7a1226;color:#fff;') : '') +
@@ -538,7 +557,13 @@
     }).join('');
   }
   /* Monthly view — admin modal-owner-monthly + ownerMonthClosingHTML. */
-  function monthlyHTML(rows, month, lang) {
+  function monthlyHTML(rows, month, lang, opts) {
+    /* Admin-clear (Mohammed 2027-01-02): full date on every day
+       row and the Card/ATM money always shown — old days have no
+       Mada/Visa split, so Mada 0.00 / Visa 0.00 hid the card
+       money and Cash + Total never added up on screen. Cashier
+       callers pass no opts and keep the old layout exactly. */
+    const clear = !!(opts && opts.adminClear);
     lang = langOf(lang);
     rows = monthRows(rows, month);
     if (!rows.length)
@@ -574,24 +599,39 @@
       'gap:8px;padding:7px 9px;margin-top:5px;border-radius:12px;' +
       'border:1px solid #e3d5da;background:#fff;color:#24313d;font:inherit;' +
       'text-align:left;cursor:pointer;box-sizing:border-box;"><span>' +
-      dailyLine(r).day + '</span><span>' + lt(lang, 'Mada', 'مدى') +
-      ' <b>' + money(dailyLine(r).mada) + '</b> · ' +
-      lt(lang, 'Visa', 'فيزا') + ' <b>' + money(dailyLine(r).visa) +
-      '</b> · ' +
-      lt(lang, 'Cash', 'نقد') + ' <b>' + money(dailyLine(r).cash) +
-      '</b> · ' + lt(lang, 'Total:', 'الإجمالي:') +
-      ' <b>' + money(dailyLine(r).total) + ' ' +
-      lt(lang, 'SAR', 'ر.س') + '</b></span><span style="color:#B89730">›</span></button>').join('');
+      (clear ? esc(r.date) : dailyLine(r).day) + '</span><span>' +
+      (clear
+        ? lt(lang, 'Card / ATM', 'بطاقة / صراف') + ' <b>' +
+          money(dailyLine(r).card) + '</b> · ' +
+          lt(lang, 'Cash', 'نقد') + ' <b>' + money(dailyLine(r).cash) +
+          '</b> · ' + lt(lang, 'Total:', 'الإجمالي:') +
+          ' <b>' + money(dailyLine(r).total) + ' ' +
+          lt(lang, 'SAR', 'ر.س') + '</b>'
+        : lt(lang, 'Mada', 'مدى') +
+          ' <b>' + money(dailyLine(r).mada) + '</b> · ' +
+          lt(lang, 'Visa', 'فيزا') + ' <b>' + money(dailyLine(r).visa) +
+          '</b> · ' +
+          lt(lang, 'Cash', 'نقد') + ' <b>' + money(dailyLine(r).cash) +
+          '</b> · ' + lt(lang, 'Total:', 'الإجمالي:') +
+          ' <b>' + money(dailyLine(r).total) + ' ' +
+          lt(lang, 'SAR', 'ر.س') + '</b>') +
+      '</span><span style="color:#B89730">›</span></button>').join('');
     return '<div dir="ltr" style="color:#24313d;font-size:12px;line-height:1.6;">' +
       '<p style="margin:0;color:#65727c;">' + rows.length +
       lt(lang, ' saved day(s) · ', ' يوم محفوظ · ') +
       esc(reportRange(rows)) + lt(lang, ' · Currency: SAR', ' · العملة: ر.س') +
       '</p>' + h3(lt(lang, 'Daily statement', 'البيان اليومي')) +
-      table(lang === 'ar'
-        ? ['اليوم', 'مدى', 'فيزا', 'نقد', 'الإجمالي']
-        : ['Day', 'Mada', 'Visa', 'Cash', 'Total'],
+      table(clear
+        ? (lang === 'ar'
+          ? ['التاريخ', 'بطاقة / صراف', 'نقد', 'الإجمالي']
+          : ['Date', 'Card / ATM', 'Cash', 'Total'])
+        : (lang === 'ar'
+          ? ['اليوم', 'مدى', 'فيزا', 'نقد', 'الإجمالي']
+          : ['Day', 'Mada', 'Visa', 'Cash', 'Total']),
         rows.map(r => { const d = dailyLine(r);
-          return '<tr>' + [d.day, money(d.mada), money(d.visa), money(d.cash), money(d.total)]
+          return '<tr>' + (clear
+            ? [r.date, money(d.card), money(d.cash), money(d.total)]
+            : [d.day, money(d.mada), money(d.visa), money(d.cash), money(d.total)])
             .map((v, i) => '<td style="padding:4px 4px;border-bottom:1px ' +
               'solid #eee;text-align:' + (i ? 'right' : 'left') + ';">' +
               esc(v) + '</td>').join('') + '</tr>'; }).join('')) +
