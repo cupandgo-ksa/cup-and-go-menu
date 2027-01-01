@@ -885,6 +885,17 @@
       var charge = s.type === 'credit-note'
         ? -Math.abs(round2(s.deliveryCharge || 0))
         : round2(s.deliveryCharge || 0);
+      /* Stored sale lost its charge field: total = items -
+         discount + extra + charge, difference is the charge. */
+      if (!charge && s.type !== 'credit-note' &&
+          (s.mode === 'delivery' || s.payment === 'Delivery')) {
+        var itemsTotal = (s.items || []).reduce(function (a, i) {
+          return a + Math.abs((i.price || 0) * (i.qty || 0));
+        }, 0);
+        var diff = round2(total - itemsTotal + (s.discount || 0) -
+          (s.extra || s.extraCharge || 0));
+        if (itemsTotal > 0 && diff > 0.004) charge = diff;
+      }
       r.invoices++; r.total = round2(r.total + total);
       /* Tender from parts whenever booked (Split, online, new
          manual WhatsApp delivery). Legacy manual Delivery 0/0 =

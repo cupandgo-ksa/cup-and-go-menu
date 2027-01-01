@@ -44,7 +44,8 @@
         closings: 'cng_pos_closings_v1', businessDay: 'cng_pos_business_day_v1',
         processed: 'cng_pos_mobile_processed_v1', appliedCommands: 'cng_pos_mobile_commands_v1',
         expenses: 'cng_pos_expenses_v1', audit: 'cng_pos_audit_log_v1',
-        backup: 'posAutoBackupAt', archiveCompact: 'cng_pos_archive_compact_v1'
+        backup: 'posAutoBackupAt', archiveCompact: 'cng_pos_archive_compact_v1',
+        niqatiFree: 'cng_pos_niqati_free_v1'
       }, opts.keys || {});
       this.online = true;
       this._ackResyncDone = false; // one legacy printed-ack sweep per start
@@ -439,11 +440,15 @@
         /* Manual WhatsApp delivery: master sale source is
            'WhatsApp/Manual' (sourceLabel) and the charge split
            travels with it; legacy sales keep their exact shape. */
-        if (order.channel === 'WhatsApp/Manual') {
+        if (order.channel === 'WhatsApp/Manual')
           sale.channel = 'WhatsApp/Manual';
+        /* Charge split travels for EVERY delivery sale (online
+           too), or phone reports fold the charge into items. */
+        if (order.deliveryCharge != null || order.deliveryFree != null) {
           sale.deliveryCharge = Schema.round2(order.deliveryCharge || 0);
           sale.deliveryFree = !!order.deliveryFree;
         }
+        if (order.fulfillment) sale.fulfillment = order.fulfillment;
         const sales = this.sales(); sales.push(sale);
         const stock = this.stock();
         order.items.forEach(i => { if (stock[i.id] != null) stock[i.id] = Math.max(0, stock[i.id] - i.qty); });
@@ -1226,8 +1231,19 @@
           }
           const other = (!c && !k) ? total : 0;
           const target = isDel ? out.delivery : out.shop;
-          const chg = (isCredit ? -1 : 1) *
-            Math.abs(s2.deliveryCharge || 0);
+          /* Charge missing on the stored sale (receipt wire/rules
+             stripped it): total = items - discount + extra +
+             charge, so the difference IS the charge. Repairs
+             already-booked delivery sales in every report. */
+          let rawChg = Math.abs(s2.deliveryCharge || 0);
+          if (isDel && !rawChg && !isCredit) {
+            const itemsTotal = (s2.items || []).reduce((a, i) =>
+              a + Math.abs((i.price || 0) * (i.qty || 0)), 0);
+            const diff = Schema.round2(total - itemsTotal +
+              (s2.discount || 0) - (s2.extra || s2.extraCharge || 0));
+            if (itemsTotal > 0 && diff > 0.004) rawChg = diff;
+          }
+          const chg = (isCredit ? -1 : 1) * rawChg;
           if (isDel) {
             out.bd.deliveryCharge = Schema.round2(
               out.bd.deliveryCharge + chg);
@@ -1279,9 +1295,40 @@
         });
         return out;
       };
-      const row = (label, list) =>
-        Object.assign({ label, items: itemsOf(list),
+      /* Niqati Free (computer-only entry, Mohammed 2027-01-01):
+         summary rides the published report so mobile Daily/
+         Monthly/Yearly shows the same free section as the
+         computer Day Close. Never in any money total. */
+      const niqatiEntries = this._load(this.keys.niqatiFree, []);
+      const niqatiFor = dates => {
+        const set = {}; (dates || []).forEach(d => { set[d] = 1; });
+        const items = {}; let qty = 0, value = 0;
+        (Array.isArray(niqatiEntries) ? niqatiEntries : [])
+          .forEach(e => {
+            if (!e || !set[e.date]) return;
+            (e.items || []).forEach(i => {
+              const o = items[i.name] || (items[i.name] =
+                { name: i.name, price: +i.price || 0, qty: 0, total: 0 });
+              o.qty += +i.qty || 0;
+              o.total = Schema.round2(o.total +
+                (+i.price || 0) * (+i.qty || 0));
+              if (i.price) o.price = +i.price;
+              qty += +i.qty || 0;
+              value = Schema.round2(value +
+                (+i.price || 0) * (+i.qty || 0));
+            });
+          });
+        return qty ? { qty, value,
+          items: Object.keys(items).sort().map(k => items[k]) } : null;
+      };
+      const row = (label, list, dates) => {
+        const r = Object.assign({ label, items: itemsOf(list),
           closing: closingOf(list) }, sum(list));
+        const ds = dates || [...new Set(list.map(s2 => s2.date)
+          .filter(Boolean))];
+        r.closing.niqatiFree = niqatiFor(ds);
+        return r;
+      };
       const byDate = d => sales.filter(s2 => s2.date === d);
       const groupRows = (list, keyFn) => {
         const groups = {};
@@ -1291,11 +1338,13 @@
       const day = byDate(bDay);
       const month = bDay.slice(0, 7), year = bDay.slice(0, 4);
       const days = {};
-      [...new Set(sales.map(s2 => s2.date).filter(Boolean))].sort().forEach(d => {
+      [...new Set(sales.map(s2 => s2.date).filter(Boolean)
+        .concat((Array.isArray(niqatiEntries) ? niqatiEntries : [])
+          .map(e => e && e.date).filter(Boolean)))].sort().forEach(d => {
         const list = byDate(d);
-        days[d] = [row('Shop', list.filter(s2 => s2.payment !== 'Delivery' && s2.mode !== 'delivery')),
-          row('Delivery', list.filter(s2 => s2.payment === 'Delivery' || s2.mode === 'delivery')),
-          row('Grand', list)];
+        days[d] = [row('Shop', list.filter(s2 => s2.payment !== 'Delivery' && s2.mode !== 'delivery'), [d]),
+          row('Delivery', list.filter(s2 => s2.payment === 'Delivery' || s2.mode === 'delivery'), [d]),
+          row('Grand', list, [d])];
       });
       const itemGroups = {};
       sales.forEach(s2 => (s2.items || []).forEach(i => {
@@ -1344,9 +1393,9 @@
       return {
         generatedAt: Date.now(), businessDay: bDay,
         daily: { when: bDay, rows: [
-          row('Shop', day.filter(s2 => s2.payment !== 'Delivery' && s2.mode !== 'delivery')),
-          row('Delivery', day.filter(s2 => s2.payment === 'Delivery' || s2.mode === 'delivery')),
-          row('Grand', day)] },
+          row('Shop', day.filter(s2 => s2.payment !== 'Delivery' && s2.mode !== 'delivery'), [bDay]),
+          row('Delivery', day.filter(s2 => s2.payment === 'Delivery' || s2.mode === 'delivery'), [bDay]),
+          row('Grand', day, [bDay])] },
         days,
         monthly: { when: month, rows: groupRows(sales, s2 => String(s2.date).slice(0, 7)).concat([row('Total', sales)]) },
         yearly: { when: year, rows: groupRows(sales, s2 => String(s2.date).slice(0, 4)).concat([row('Total', sales)]) },

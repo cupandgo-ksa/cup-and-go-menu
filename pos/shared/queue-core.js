@@ -858,11 +858,13 @@
           source: sourceLabel(order), sourceCode: order.source, idempotencyKey: order.idempotencyKey,
           deviceId: order.deviceId
         };
-        if (order.channel === MANUAL_CHANNEL) {
+        if (order.channel === MANUAL_CHANNEL)
           sale.channel = MANUAL_CHANNEL;
+        if (order.deliveryCharge != null || order.deliveryFree != null) {
           sale.deliveryCharge = round2(order.deliveryCharge || 0);
           sale.deliveryFree = !!order.deliveryFree;
         }
+        if (order.fulfillment) sale.fulfillment = order.fulfillment;
         order.invoice = sale.invoice;
         this.sales.push(sale);
       }

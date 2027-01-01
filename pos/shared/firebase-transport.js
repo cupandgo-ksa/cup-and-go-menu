@@ -1060,7 +1060,19 @@
         channel: (sale.channel === 'WhatsApp/Manual' ||
           sale.source === 'WhatsApp/Manual')
           ? 'WhatsApp/Manual' : undefined });
-      const r = await this._db('PUT', P.receipts + '/' + invoice, wire);
+      let r = await this._db('PUT', P.receipts + '/' + invoice, wire);
+      if (!r.ok && (wire.deliveryCharge != null ||
+          wire.deliveryFree != null || wire.channel != null)) {
+        /* Live posReceipts rules ($other:false) do not allow the
+           charge-split fields yet: retry without them so the
+           receipt itself still reaches the phone (mobile derives
+           the charge from total - items). Never lose the sale. */
+        const slim = Object.assign({}, wire);
+        delete slim.deliveryCharge; delete slim.deliveryFree;
+        delete slim.channel;
+        r = await this._db('PUT', P.receipts + '/' + invoice, slim);
+        if (r.ok) return slim;
+      }
       if (!r.ok) throw new Error('publishReceipt failed ' + r.status);
       return wire;
     }

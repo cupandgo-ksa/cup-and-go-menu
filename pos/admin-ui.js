@@ -791,7 +791,21 @@
       }
       var other = (!c && !k) ? total : 0;
       var mode = isDel ? 'delivery' : 'shop';
-      var chg = (isCredit ? -1 : 1) * Math.abs(o.deliveryCharge || 0);
+      /* Charge field missing on phone history (receipt rules
+         strip it): total = items - discount + extra + charge,
+         so the difference IS the delivery charge (Jan 1: items
+         42.75 + charge 5 = 47.75, mobile showed items 47.75 /
+         charge 0). Repairs already-booked sales in the report. */
+      var rawChg = Math.abs(o.deliveryCharge || 0);
+      if (isDel && !rawChg && !isCredit) {
+        var itemsTotal = (o.items || []).reduce(function (a, i) {
+          return a + Math.abs((i.price || 0) * (i.qty || 0));
+        }, 0);
+        var diff = Q.round2(total - itemsTotal + (o.discount || 0) -
+          (o.extra || o.extraCharge || 0));
+        if (itemsTotal > 0 && diff > 0.004) rawChg = diff;
+      }
+      var chg = (isCredit ? -1 : 1) * rawChg;
       if (isDel) {
         out.bd.deliveryCharge = Q.round2(out.bd.deliveryCharge + chg);
         out.bd.deliveryItems = Q.round2(out.bd.deliveryItems + total - chg);
@@ -841,6 +855,24 @@
     });
     return out;
   }
+  function mergeNiqati(a, b) {
+    if (!a) return b || null;
+    if (!b) return a;
+    var items = {}, qty = 0, value = 0;
+    [a, b].forEach(function (n) {
+      qty += n.qty || 0; value = Q.round2(value + (n.value || 0));
+      (n.items || []).forEach(function (i) {
+        var o = items[i.name] || (items[i.name] =
+          { name: i.name, price: i.price || 0, qty: 0, total: 0 });
+        o.qty += i.qty || 0;
+        o.total = Q.round2(o.total + (i.total || 0));
+        if (i.price) o.price = i.price;
+      });
+    });
+    return qty ? { qty: qty, value: value,
+      items: Object.keys(items).sort().map(function (k) {
+        return items[k]; }) } : null;
+  }
   function mergeClosing(a, b) {
     if (!a) return b || null;
     if (!b) return a;
@@ -849,7 +881,8 @@
       vat: Q.round2((a.vat || 0) + (b.vat || 0)),
       extra: Q.round2((a.extra || 0) + (b.extra || 0)),
       total: Q.round2((a.total || 0) + (b.total || 0)),
-      bd: { shop: 0, deliveryItems: 0, deliveryCharge: 0, pickup: 0 } };
+      bd: { shop: 0, deliveryItems: 0, deliveryCharge: 0, pickup: 0 },
+      niqatiFree: mergeNiqati(a.niqatiFree, b.niqatiFree) };
     [a.bd, b.bd].forEach(function (bd) {
       if (!bd) return;
       Object.keys(out.bd).forEach(function (k) {
@@ -952,6 +985,7 @@
         card: r.card || 0,
         other: Q.round2(shopTotal - (r.cash || 0) - (r.card || 0)),
         total: shopTotal }];
+    out.niqatiFree = r.niqatiFree || null;
     var dsec = r.label === 'Delivery' ? out.delivery : out.shop;
     dsec.discount = out.discount; dsec.extra = out.extra;
     out.delivery.total = del;
@@ -1018,7 +1052,8 @@
       return (+i.total || 0) !== 0 || (+i.price || 0) !== 0;
     }), cash: cash, card: card, total: total,
       discount: disc, extra: extra,
-      bd: onlyMode ? null : (closing.bd || null) };
+      bd: onlyMode ? null : (closing.bd || null),
+      niqatiFree: onlyMode ? null : (closing.niqatiFree || null) };
   }
   function closingLines(title, closing, onlyMode) {
     var d = simpleClosing(closing, onlyMode);
@@ -1056,6 +1091,24 @@
     lines.push({ r: ['Card بطاقة', num2(d.card)], size: 27, bold: true });
     lines.push({ r: ['Total الإجمالي', num2(d.total)],
       size: 32, bold: true, big: true });
+    /* Niqati Free: same separate section as computer Day Close,
+       after Total, outside the money account. */
+    if (d.niqatiFree && d.niqatiFree.qty) {
+      lines.push({ hr: true, size: 16 });
+      lines.push({ center: 'Niqati Free نقاطي مجاناً', size: 29,
+        bold: true, color: '#145c3a' });
+      lines.push({ cols: ['Name الاسم', 'Price السعر', 'Qty الكمية',
+        'Amount المبلغ'], widths: [0.46, 0.18, 0.14, 0.22],
+        size: 25, bold: true });
+      (d.niqatiFree.items || []).forEach(function (i) {
+        lines.push({ cols: [String(i.name), num2(i.price),
+          fmtQty(i.qty), num2(i.total)],
+          widths: [0.46, 0.18, 0.14, 0.22], size: 24 });
+      });
+      lines.push({ r: ['Niqati Free Total مجموع نقاطي مجاناً  ' +
+        fmtQty(d.niqatiFree.qty), num2(d.niqatiFree.value)],
+        size: 27, bold: true });
+    }
     lines.push({ text: '', size: 20 });
     return lines;
   }
@@ -1147,7 +1200,31 @@
         '<hr style="border:0;border-top:1px dashed #bbb;margin:8px 0">' : '') +
       rrow(bi('Cash','نقداً'), num2(d.cash)) +
       rrow(bi('Card','بطاقة'), num2(d.card)) +
-      big(bi('Total','الإجمالي'), num2(d.total)) + '</div>';
+      big(bi('Total','الإجمالي'), num2(d.total)) +
+      (d.niqatiFree && d.niqatiFree.qty
+        ? '<hr style="border:0;border-top:3px double #222;margin:10px 0">' +
+          '<div style="text-align:center;font-size:15px;font-weight:900;color:#145c3a">' +
+          bi('Niqati Free','نقاطي مجاناً') + '</div>' +
+          '<table style="width:100%;border-collapse:collapse;table-layout:fixed;border-top:3px double #222;border-bottom:1px solid #222;font-size:12px;font-variant-numeric:tabular-nums">' +
+          '<tr><th style="text-align:left">' + bi('Name','الاسم') +
+          '</th><th style="text-align:right">' + bi('Price','السعر') +
+          '</th><th style="text-align:right">' + bi('Qty','الكمية') +
+          '</th><th style="text-align:right">' + bi('Amount','المبلغ') +
+          '</th></tr>' +
+          (d.niqatiFree.items || []).map(function (i) {
+            return '<tr><td>' + esc(i.name) +
+              '</td><td style="text-align:right">' + num2(i.price) +
+              '</td><td style="text-align:right">' + fmtQty(i.qty) +
+              '</td><td style="text-align:right">' + num2(i.total) +
+              '</td></tr>';
+          }).join('') +
+          '<tr><td style="font-weight:900">' +
+          bi('Niqati Free Total','مجموع نقاطي مجاناً') +
+          '</td><td></td><td style="text-align:right;font-weight:900">' +
+          fmtQty(d.niqatiFree.qty) +
+          '</td><td style="text-align:right;font-weight:900">' +
+          num2(d.niqatiFree.value) + '</td></tr></table>'
+        : '') + '</div>';
   }
   function pdfFromLines(lines) {
     var W = 1240, H = 1754, margin = 90, pages = [], page = [], y = margin;
