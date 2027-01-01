@@ -299,7 +299,7 @@
     '.cnga-scroll:active{cursor:grabbing}' +
     '.cnga-inner{min-width:100%;width:max-content}' +
     '.cnga-chart{display:flex;align-items:flex-end;gap:8px;height:220px;padding:26px 8px 0;border-bottom:2px solid #e8ccd3}' +
-    '.cnga-bar{flex:1 0 44px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;min-width:0;cursor:pointer;-webkit-tap-highlight-color:transparent}' +
+    '.cnga-bar{flex:1 0 44px;max-width:72px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;min-width:0;cursor:pointer;-webkit-tap-highlight-color:transparent}' +
     '.cnga-bar .amt{font-size:11px;font-weight:900;color:#1565c0;margin-bottom:5px;white-space:nowrap;visibility:hidden;position:relative;z-index:2}' +
     '.cnga-bar.sel .amt{visibility:visible;background:#fff;border:1px solid #bcd8f5;border-radius:99px;padding:2px 8px;box-shadow:0 4px 12px rgba(21,101,192,.18)}' +
     '.cnga-bar.sel .col{filter:brightness(1.18)}' +
@@ -307,7 +307,7 @@
     '.cnga-bar.cur .col{background:linear-gradient(180deg,#ad1457,#7a1226)}' +
     '.cnga-bar.cur .amt{color:#7a1226}' +
     '.cnga-labels{display:flex;gap:8px;padding:7px 8px 0}' +
-    '.cnga-labels div{flex:1 0 44px;text-align:center;font-size:12px;font-weight:800;color:#7a5a62;min-width:0;white-space:nowrap;overflow:hidden}' +
+    '.cnga-labels div{flex:1 0 44px;max-width:72px;text-align:center;font-size:12px;font-weight:800;color:#7a5a62;min-width:0;white-space:nowrap;overflow:hidden}' +
     '.cnga-labels .cur{color:#7a1226}' +
     '.cnga-targets{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:16px}' +
     '.cnga-tgt{background:#fdf9fa;border:1px solid #f0dde2;border-radius:14px;padding:12px 14px}' +
@@ -332,8 +332,8 @@
     '.cnga.compact .cnga-card:first-child{grid-column:1/-1}' +
     '.cnga.compact .cnga-card .val{font-size:19px}' +
     '.cnga.compact .cnga-chart{height:190px;padding:24px 2px 0}' +
-    '.cnga.compact .cnga-bar{flex-basis:36px}' +
-    '.cnga.compact .cnga-labels div{flex-basis:36px}' +
+    '.cnga.compact .cnga-bar{flex-basis:36px;max-width:52px}' +
+    '.cnga.compact .cnga-labels div{flex-basis:36px;max-width:52px}' +
     '.cnga.compact .cnga-bar .col{width:14px;max-width:14px}' +
     '.cnga.compact .cnga-targets{grid-template-columns:1fr}' +
     '.cnga.compact .cnga-edit button{margin-left:0;width:100%}' +

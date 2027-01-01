@@ -1734,9 +1734,29 @@
           ? '<button class="admBtn primary" id="admGoClose">Close Day</button>'
           : '<button class="admBtn" id="admReportRefresh">Refresh</button>') + '</div>');
       var lastRows = [];
+      var monthlyOpen = false;
       function draw(rows, note) {
         lastRows = rows;
-        document.getElementById('admReportBody').innerHTML = reportList(rows, title);
+        var body = document.getElementById('admReportBody');
+        if (kind === 'monthly' && rows.length) {
+          /* Months under an arrow, same as computer (Mohammed
+             2027-01-02): dates stay on top, month rows (each
+             View + Save) come below only when the arrow is
+             tapped. Open state survives redraws on this page. */
+          body.innerHTML =
+            '<button class="admBtn" id="admMonthlyArrow" ' +
+            'style="width:100%;display:flex;justify-content:space-between;' +
+            'font-weight:900;margin-bottom:10px"><span>' +
+            ooT('Months', 'الأشهر') + '</span><span>' +
+            (monthlyOpen ? '▾' : '▸') + '</span></button>' +
+            '<div id="admMonthlyList"' +
+            (monthlyOpen ? '' : ' style="display:none"') + '>' +
+            reportList(rows, title) + '</div>';
+          document.getElementById('admMonthlyArrow').onclick =
+            function () { monthlyOpen = !monthlyOpen; draw(lastRows); };
+        } else {
+          body.innerHTML = reportList(rows, title);
+        }
         if (note) document.getElementById('admReportNote').textContent = note;
       }
       function compute() {
@@ -5291,6 +5311,7 @@
       el.appendChild(host);
       if (!A) { host.innerHTML = '<p class="muted">' + t('noData') + '</p>'; return; }
       var businessDay = null;
+      var lastCatalogSync = 0;
       function riyadhToday() {
         try {
           return new Date().toLocaleDateString('en-CA',
@@ -5301,20 +5322,40 @@
         var cat = live.client.cachedCatalog();
         var cs = (cat && cat.settings) || {};
         var ls = local().settings || {};
-        /* Newest save wins (timestamped on both devices). Before
-           this, the synced catalog copy always won, so a target
-           just saved on the phone reverted to the old value on
-           the next refresh and looked unsaved (Mohammed
-           2027-01-01). Legacy copies without a stamp keep the
-           old rule: catalog first, phone-local fallback. */
-        var useLocal = (+ls.analysisTargetAt || 0) >
-          (+cs.analysisTargetAt || 0);
-        var src = useLocal ? ls : cs, alt = useLocal ? cs : ls;
-        return A.targetsFromSettings({
-          analysisSalesTarget: src.analysisSalesTarget != null
-            ? src.analysisSalesTarget : alt.analysisSalesTarget,
-          analysisTxnTarget: src.analysisTxnTarget != null
-            ? src.analysisTxnTarget : alt.analysisTxnTarget });
+        /* One target, same on computer + mobile (Mohammed
+           2027-01-02: changed on mobile, computer still showed
+           2,000/200). Clock stamps alone cannot decide: phone
+           and computer clocks differ, so an explicit Set Target
+           save is marked pending with the catalog stamp it was
+           based on. While pending, the phone keeps its saved
+           values; once the catalog reflects them, the catalog
+           is the source again. If the catalog stamp moves to a
+           different value meanwhile, the computer changed it
+           after — catalog wins. No pending save: catalog wins,
+           phone-local only as fallback. */
+        function pick(src, alt) {
+          return A.targetsFromSettings({
+            analysisSalesTarget: src.analysisSalesTarget != null
+              ? src.analysisSalesTarget : alt.analysisSalesTarget,
+            analysisTxnTarget: src.analysisTxnTarget != null
+              ? src.analysisTxnTarget : alt.analysisTxnTarget });
+        }
+        if (ls.analysisTargetPending) {
+          var same = +cs.analysisSalesTarget ===
+              +ls.analysisSalesTarget &&
+            +cs.analysisTxnTarget === +ls.analysisTxnTarget;
+          var computerMoved = (+cs.analysisTargetAt || 0) !==
+            (+ls.analysisTargetBaseAt || 0);
+          if (same || computerMoved) {
+            var state = local();
+            state.settings = Object.assign({}, state.settings || {},
+              { analysisTargetPending: false });
+            saveLocal(state);
+            return pick(cs, ls);
+          }
+          return pick(ls, cs);
+        }
+        return pick(cs, ls);
       }
       A.mount(host, {
         compact: true,
@@ -5323,6 +5364,12 @@
         today: function () { return riyadhToday(); },
         lang: function () { return ui.getLang(); },
         getData: function () {
+          /* Keep the catalog fresh while analysis is open so a
+             target changed on the computer shows here too. */
+          if (Date.now() - lastCatalogSync > 20000 && live.syncCatalog) {
+            lastCatalogSync = Date.now();
+            live.syncCatalog().catch(function () {});
+          }
           var src = (live.transport && live.transport.getReports)
             ? live.transport.getReports() : Promise.resolve(null);
           return Promise.resolve(src).then(function (r) {
@@ -5337,20 +5384,31 @@
         },
         onSaveTargets: function (targets) {
           var at = Date.now();
+          var cat = live.client.cachedCatalog();
+          var cs = (cat && cat.settings) || {};
           var state = local();
           state.settings = Object.assign({}, state.settings || {}, {
             analysisSalesTarget: targets.sales,
             analysisTxnTarget: targets.txns,
-            analysisTargetAt: at });
+            analysisTargetAt: at,
+            analysisTargetPending: true,
+            analysisTargetBaseAt: +cs.analysisTargetAt || 0 });
           saveLocal(state);
           addAudit('settings.update',
             { analysisSalesTarget: targets.sales,
               analysisTxnTarget: targets.txns,
               analysisTargetAt: at });
+          /* kind marks an explicit Set Target tap: the computer
+             accepts it on arrival (never rejected by a clock
+             stamp) and republishes, so both screens agree. */
           send('settings.update',
-            { analysisSalesTarget: targets.sales,
+            { kind: 'analysis-target',
+              analysisSalesTarget: targets.sales,
               analysisTxnTarget: targets.txns,
               analysisTargetAt: at });
+          setTimeout(function () {
+            if (live.syncCatalog) live.syncCatalog().catch(function () {});
+          }, 3000);
         },
         onSaved: function () {
           msg(ui.getLang() === 'ar' ? 'تم حفظ الهدف' : 'Target saved', 'ok');
