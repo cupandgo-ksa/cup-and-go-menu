@@ -3583,21 +3583,23 @@
   }
   function dcFetch() {
     return dcEnsure().then(function () {
+      /* Rules deny whole-node /privateSettings read: read its
+         children separately and merge (no Rules change). */
       return Promise.all([
         live.transport._get('publicSettings'),
-        live.transport._get('privateSettings')
+        live.transport._get('privateSettings/blockedCustomers')
+          .catch(function () { return null; }),
+        live.transport._get('privateSettings/driverControl')
           .catch(function () { return null; })
       ]);
     }).then(function (r) {
-      var ps = r[0], priv = r[1];
+      var ps = r[0];
       dcCache = (ps && typeof ps === 'object') ? ps : {};
-      if (priv && typeof priv === 'object') {
+      if (r[1] && typeof r[1] === 'object')
         dcCache.blockedCustomers = mergeBlockedMaps(
-          dcCache.blockedCustomers, priv.blockedCustomers);
-        var dc = newestDriverControl(dcCache.driverControl,
-          priv.driverControl);
-        if (dc) dcCache.driverControl = dc;
-      }
+          dcCache.blockedCustomers, r[1]);
+      var dc = newestDriverControl(dcCache.driverControl, r[2]);
+      if (dc) dcCache.driverControl = dc;
       return dcCache;
     });
   }
@@ -7500,7 +7502,10 @@
        phone+ownerUid, so phone-only restore still finds them. */
     Object.keys(claims).forEach(function(c){var cl=claims[c];if(!cl||!cl.ownerUid)return;var ph=normPhone(cl.customerPhone),key=autoKey('',ph);if(!key)return;
       var g=groups[key+'|'+cl.ownerUid]||(groups[key+'|'+cl.ownerUid]={key:key,uid:cl.ownerUid,phone:ph,orders:[],completed:0,last:0});
-      g.completed=Math.max(g.completed,parseInt(cl.target,10)||0);g.last=Math.max(g.last,parseFloat(cl.claimedAt)||0);});
+      /* cl.target is the after-Premium gift interval (default 10),
+         NOT completed orders: seeding from it inflated a Silver
+         (5) member to 10. Completed comes from orders/links only. */
+      g.last=Math.max(g.last,parseFloat(cl.claimedAt)||0);});
     Object.keys(links).forEach(function(u){var li=links[u];if(!li||!li.linkedUid)return;var ph=normPhone(li.phone),key=autoKey('',ph);if(!key)return;
       var g=groups[key+'|'+li.linkedUid]||(groups[key+'|'+li.linkedUid]={key:key,uid:li.linkedUid,phone:ph,orders:[],completed:0,last:0});
       g.completed=Math.max(g.completed,parseInt(li.completedBase,10)||0);

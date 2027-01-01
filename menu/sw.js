@@ -8,8 +8,8 @@
    NEVER intercepts Firebase, wa.me, Cloudinary or any other origin — the menu
    still reads products/settings from Firebase exactly as before.
    NOTE: the repo-root sw.js also caches images for the site; this menu SW wins
-   for /menu/ pages (more specific scope) and uses its own cache cng-menu-v23-new-year-2027. */
-const CNG_MENU_CACHE = 'cng-menu-v23-new-year-2027';
+   for /menu/ pages (more specific scope) and uses its own cache cng-menu-v24-auditfix. */
+const CNG_MENU_CACHE = 'cng-menu-v24-auditfix';
 const CNG_MENU_SHELL = ['./', './index.html'];
 
 self.addEventListener('install', function (e) {
@@ -33,7 +33,7 @@ self.addEventListener('fetch', function (e) {
   var url;
   try { url = new URL(req.url); } catch (err) { return; }
   // ImgBB product images (icon / imageHD / logo / banners): cache-first.
-  if (url.hostname === 'i.ibb.co' && req.destination === 'image') {
+  if ((url.hostname === 'i.ibb.co' || url.hostname === 'res.cloudinary.com') && req.destination === 'image') {
     e.respondWith(
       caches.open(CNG_MENU_CACHE).then(function (c) {
         return c.match(req, { ignoreVary: true }).then(function (hit) {
@@ -52,8 +52,10 @@ self.addEventListener('fetch', function (e) {
     // Menu page: fresh from the network when possible (so updates show), cached shell offline.
     e.respondWith(
       fetch(req).then(function (res) {
-        var copy = res.clone();
-        caches.open(CNG_MENU_CACHE).then(function (c) { c.put('./index.html', copy); }).catch(function () {});
+        if (res && res.ok) {
+          var copy = res.clone();
+          caches.open(CNG_MENU_CACHE).then(function (c) { c.put('./index.html', copy); }).catch(function () {});
+        }
         return res;
       }).catch(function () { return caches.match('./index.html'); })
     );

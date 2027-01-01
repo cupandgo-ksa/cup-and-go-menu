@@ -1,9 +1,9 @@
-const IMAGE_CACHE='cng-menu-images-v2';
+const IMAGE_CACHE='cng-menu-images-v3';
 self.addEventListener('install',event=>{self.skipWaiting()});
 self.addEventListener('activate',event=>{
   event.waitUntil((async()=>{
     const keys=await caches.keys();
-    await Promise.all(keys.map(k=>k===IMAGE_CACHE?Promise.resolve():caches.delete(k)));
+    await Promise.all(keys.filter(k=>k.indexOf('cng-menu-images-')===0&&k!==IMAGE_CACHE).map(k=>caches.delete(k)));
     await self.clients.claim();
   })());
 });

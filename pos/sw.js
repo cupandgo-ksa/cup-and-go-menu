@@ -14,7 +14,7 @@
  */
 'use strict';
 
-var CACHE_VERSION = 'cng-pos-pwa-v1.0.176';
+var CACHE_VERSION = 'cng-pos-pwa-v1.0.177';
 
 var APP_SHELL = [
   './',
@@ -55,7 +55,7 @@ self.addEventListener('activate', function (event) {
   event.waitUntil(
     caches.keys().then(function (keys) {
       return Promise.all(keys.map(function (key) {
-        if (key !== CACHE_VERSION) return caches.delete(key);
+        if (key.indexOf('cng-pos-pwa-') === 0 && key !== CACHE_VERSION) return caches.delete(key);
         return null;
       }));
     }).then(function () { return self.clients.claim(); })

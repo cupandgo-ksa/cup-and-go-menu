@@ -166,7 +166,7 @@
     m.headers.forEach(h => { msg += '• ' + h + ': ' + m.totals[h] + ' pcs\n'; });
     msg += '━━━━━━━━━━━━━━━━━━\n🎯 GRAND TOTAL: ' + m.grandTotal + ' units\n' +
       '📆 Active Days: ' + m.activeDays + '\n\n_Generated on ' +
-      new Date().toLocaleString() + '_';
+      new Date().toLocaleString('en-US') + '_';
     return msg;
   }
 
@@ -185,7 +185,7 @@
       '<div style="text-align:center;font-size:12px;font-weight:900;">' +
       'Monthly Stock Sheet</div>' +
       '<div style="text-align:center;font-size:12px;">' + esc(monthValue) +
-      '<br>' + new Date().toLocaleString() + '</div>' +
+      '<br>' + new Date().toLocaleString('en-US') + '</div>' +
       '<hr style="border:0;border-top:3px double #000;margin:6px 0;">' +
       '<div style="display:flex;justify-content:space-between;font-size:12px;' +
       'font-weight:900;border-bottom:1px solid #000;padding:2px 0;">' +
