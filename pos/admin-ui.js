@@ -6257,7 +6257,7 @@
           ooT('Report copied!', 'تم نسخ التقرير!'));
       };
       function downloadOwnerPdf(rows, period, monthly) {
-        var bytes = OR.pdfBytes(rows, period, monthly, shopName());
+        var bytes = OR.pdfBytes(rows, period, monthly, shopName(), null, ui.getLang());
         if (!bytes || bytes.length < 1000 ||
             String.fromCharCode.apply(null, bytes.subarray(0, 5)) !== '%PDF-')
           throw new Error('empty-pdf');
@@ -6384,7 +6384,7 @@
               var mVal = val('admOwnerMonth') || month;
               var rows = OR.monthRows(ownerRows(), mVal);
               if (!rows.length) { msg(ooT('No saved reports for ', 'لا تقارير محفوظة لـ ') + mVal, 'err'); return; }
-              var bytes = OR.pdfBytes(rows, mVal, true, shopName());
+              var bytes = OR.pdfBytes(rows, mVal, true, shopName(), null, ui.getLang());
               var name = 'Owner-Monthly-' + mVal + '.pdf';
               live.savePdfFile(name, bytes, !!share);
               addAudit('owner-report.pdf', { month: mVal, share: !!share });

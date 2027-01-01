@@ -281,56 +281,71 @@
       fmt(d.totalCash) + ' SAR ✅';
   }
   /* Computer small thermal print (64mm safe width) of the daily report. */
-  function thermalHTML(row, shopName) {
+  function thermalHTML(row, shopName, lang) {
+    lang = langOf(lang);
+    const cur = lt(lang, 'SAR', 'ر.س');
     const d = calc(row || {});
     const line = (label, v, bold) =>
       '<div style="display:flex;justify-content:space-between;gap:8px;' +
       'padding:2px 0;font-size:12px;' + (bold ? 'font-weight:900;' : '') +
-      '"><span style="min-width:0;">' + esc(label) + '</span><b style="white-space:nowrap;flex:none;">' + money(v) + ' SAR</b></div>';
-    return '<div style="width:64mm;max-width:64mm;box-sizing:border-box;padding:0 1.5mm;margin:0 auto;font-family:Arial,Helvetica,' +
+      '"><span style="min-width:0;">' + esc(label) + '</span><b style="white-space:nowrap;flex:none;">' + money(v) + ' ' + cur + '</b></div>';
+    return '<div dir="' + (lang === 'ar' ? 'rtl' : 'ltr') + '" style="width:64mm;max-width:64mm;box-sizing:border-box;padding:0 1.5mm;margin:0 auto;font-family:Arial,Helvetica,' +
       'sans-serif;color:#000;line-height:1.35;">' +
       '<h3 style="text-align:center;margin:0;font-size:17px;font-weight:900;' +
       'letter-spacing:1px;">' + esc(String(shopName || 'CUP AND GO').toUpperCase()) +
       '</h3><div style="text-align:center;font-size:13px;font-weight:900;">' +
-      'Daily Owner Report</div><div style="text-align:center;font-size:12px;">' +
+      lt(lang, 'Daily Owner Report', 'تقرير المالك اليومي') + '</div><div style="text-align:center;font-size:12px;">' +
       esc((row && row.date) || '') + '</div>' +
       '<hr style="border:0;border-top:3px double #000;margin:6px 0;">' +
-      line('Sale Today', d.sale) +
+      line(lt(lang, 'Sale Today', 'مبيعات اليوم'), d.sale) +
       ((d.mada || d.visa)
-        ? line('Mada', d.mada) + line('Visa', d.visa) +
-          line('Total ATM', d.atm, true)
-        : line('ATM', d.atm)) +
+        ? line(lt(lang, 'Mada', 'مدى'), d.mada) + line(lt(lang, 'Visa', 'فيزا'), d.visa) +
+          line(lt(lang, 'Total ATM', 'إجمالي الصراف'), d.atm, true)
+        : line(lt(lang, 'ATM', 'الصراف'), d.atm)) +
       '<hr style="border:0;border-top:1px dashed #000;margin:4px 0;">' +
-      line('Water', d.water) + line('Lemon', d.lemon) + line('Nana', d.nana) +
-      (d.others ? line('Others' + (d.othersName ? ' (' + d.othersName + ')' : ''), d.others) : '') +
-      line('Total Expenses', d.totalExp, true) +
-      line('Cash', d.intermediateCash, true) +
+      line(lt(lang, 'Water', 'الماء'), d.water) + line(lt(lang, 'Lemon', 'الليمون'), d.lemon) + line(lt(lang, 'Nana', 'النعناع'), d.nana) +
+      (d.others ? line(lt(lang, 'Others', 'أخرى') + (d.othersName ? ' (' + d.othersName + ')' : ''), d.others) : '') +
+      line(lt(lang, 'Total Expenses', 'إجمالي المصروفات'), d.totalExp, true) +
+      line(lt(lang, 'Cash', 'النقد'), d.intermediateCash, true) +
       '<hr style="border:0;border-top:1px dashed #000;margin:4px 0;">' +
-      line('More Today', d.more) + line('Cup Small', d.cupSmall) +
-      line('Cup Big', d.cupBig) + line('Cup Plastic', d.plastic) +
+      line(lt(lang, 'More Today', 'إضافي اليوم'), d.more) + line(lt(lang, 'Cup Small', 'كوب صغير'), d.cupSmall) +
+      line(lt(lang, 'Cup Big', 'كوب كبير'), d.cupBig) + line(lt(lang, 'Cup Plastic', 'أكواب بلاستيك'), d.plastic) +
       '<div style="display:flex;justify-content:space-between;gap:6px;font-size:14px;' +
       'font-weight:900;border:2px solid #000;outline:1px solid #000;' +
       'outline-offset:2px;padding:5px 7px;margin:8px 2px;">' +
-      '<span style="min-width:0;">Total Cash</span><span style="white-space:nowrap;flex:none;">' + money(d.totalCash) + ' SAR</span></div></div>';
+      '<span style="min-width:0;">' + lt(lang, 'Total Cash', 'إجمالي النقد') + '</span><span style="white-space:nowrap;flex:none;">' + money(d.totalCash) + ' ' + cur + '</span></div></div>';
   }
-  function thermalMonthlyHTML(rows, month, shopName) {
+  function thermalMonthlyHTML(rows, month, shopName, lang) {
+    lang = langOf(lang);
+    const cur = lt(lang, 'SAR', 'ر.س');
+    const trItem = name => lang === 'ar'
+      ? (Object.keys(LABELS).reduce((a, k) =>
+          LABELS[k] === name ? LABELS_AR[k] : a, name)) : name;
+    const trTotal = name => lt(lang, name, ({
+      'Total expenses': 'إجمالي المصروفات',
+      'Total additional income': 'إجمالي الدخل الإضافي',
+      'Total Mada': 'إجمالي مدى', 'Total Visa': 'إجمالي فيزا',
+      'ATM (old, no split)': 'الصراف (قديم، بدون تقسيم)',
+      'Total ATM / Card': 'إجمالي الصراف / البطاقة',
+      'CASH IN HAND': 'النقد في اليد',
+      'Total shop sales': 'إجمالي مبيعات المحل' })[name] || name);
     rows = monthRows(rows, month);
     const c = monthClosing(rows);
     const line = (label, v, bold) =>
       '<div style="display:flex;justify-content:space-between;gap:6px;' +
       'padding:2px 0;font-size:11.5px;' + (bold ? 'font-weight:900;' : '') +
       '"><span style="min-width:0;">' + esc(label) + '</span>' +
-      '<b style="white-space:nowrap;flex:none;">' + money(v) + ' SAR</b></div>';
-    return '<div style="width:64mm;max-width:64mm;box-sizing:border-box;padding:0 1.5mm;margin:0 auto;font-family:Arial,Helvetica,' +
+      '<b style="white-space:nowrap;flex:none;">' + money(v) + ' ' + cur + '</b></div>';
+    return '<div dir="' + (lang === 'ar' ? 'rtl' : 'ltr') + '" style="width:64mm;max-width:64mm;box-sizing:border-box;padding:0 1.5mm;margin:0 auto;font-family:Arial,Helvetica,' +
       'sans-serif;color:#000;line-height:1.35;">' +
       '<h3 style="text-align:center;margin:0;font-size:17px;font-weight:900;' +
       'letter-spacing:1px;">' + esc(String(shopName || 'CUP AND GO').toUpperCase()) +
       '</h3><div style="text-align:center;font-size:13px;font-weight:900;">' +
-      'Monthly Owner Report</div><div style="text-align:center;font-size:12px;">' +
-      esc(month) + ' · ' + rows.length + ' saved days<br>' +
+      lt(lang, 'Monthly Owner Report', 'تقرير المالك الشهري') + '</div><div style="text-align:center;font-size:12px;">' +
+      esc(month) + ' · ' + rows.length + lt(lang, ' saved days', ' يوم محفوظ') + '<br>' +
       esc(reportRange(rows)) + '</div>' +
       '<hr style="border:0;border-top:3px double #000;margin:6px 0;">' +
-      '<div style="display:grid;grid-template-columns:7mm 1fr 1fr 1fr 1fr;gap:1mm;font-size:10.5px;font-weight:900;padding:2px 0;border-bottom:1px solid #000;"><span>Day</span><span style="text-align:right;">Mada</span><span style="text-align:right;">Visa</span><span style="text-align:right;">Cash</span><span style="text-align:right;">Total</span></div>' +
+      '<div style="display:grid;grid-template-columns:7mm 1fr 1fr 1fr 1fr;gap:1mm;font-size:10.5px;font-weight:900;padding:2px 0;border-bottom:1px solid #000;"><span>' + lt(lang, 'Day', 'اليوم') + '</span><span style="text-align:right;">' + lt(lang, 'Mada', 'مدى') + '</span><span style="text-align:right;">' + lt(lang, 'Visa', 'فيزا') + '</span><span style="text-align:right;">' + lt(lang, 'Cash', 'نقد') + '</span><span style="text-align:right;">' + lt(lang, 'Total', 'الإجمالي') + '</span></div>' +
       rows.map(r => { const d = dailyLine(r);
         return '<div style="display:grid;grid-template-columns:7mm 1fr 1fr 1fr 1fr;gap:1mm;font-size:10.5px;padding:2px 0;border-bottom:1px dotted #999;"><span>' + d.day + '</span><span style="text-align:right;">' + money(d.mada) + '</span><span style="text-align:right;">' + money(d.visa) + '</span><span style="text-align:right;">' + money(d.cash) + '</span><span style="text-align:right;font-weight:900;">' + money(d.total) + '</span></div>' +
           (d.atmOld ? '<div style="font-size:10px;padding:1px 0 2px 8mm;">ATM (old, no split) ' + money(d.atmOld) + '</div>' : ''); }).join('') +
@@ -339,14 +354,14 @@
       '<div style="font-size:12px;font-weight:900;margin:7px 0 2px;">Additional income</div>' +
       c.additionItems.map(i => line(i.name + ' (' + i.days + ' days)', i.total)).join('') +
       '<hr style="border:0;border-top:1px dashed #000;margin:4px 0;">' +
-      c.totals.map(t => line(t[0], t[1], t[0] === 'CASH IN HAND')).join('') +
-      line('Total shop sales', c.totalSales, true) +
+      c.totals.map(t => line(trTotal(t[0]), t[1], t[0] === 'CASH IN HAND')).join('') +
+      line(trTotal('Total shop sales'), c.totalSales, true) +
       '<div style="display:flex;justify-content:space-between;gap:6px;font-size:13px;' +
       'font-weight:900;border:2px solid #000;outline:1px solid #000;' +
       'outline-offset:1px;padding:5px 6px;margin:8px 1px;">' +
-      '<span style="min-width:0;">TOTAL AFTER EXPENSES</span>' +
+      '<span style="min-width:0;">' + lt(lang, 'TOTAL AFTER EXPENSES', 'الإجمالي بعد المصروفات') + '</span>' +
       '<span style="white-space:nowrap;flex:none;">' + money(c.netTotal) +
-      ' SAR</span></div></div>';
+      ' ' + cur + '</span></div></div>';
   }
 
   function monthlyText(rows, month) {
@@ -663,7 +678,10 @@
   /* A4 portrait, admin buildOwnerMonthlyPDF design (brand #512635):
      daily statement one line per date + monthly summary. Daily mode
      draws the same document for a single date. Browser only. */
-  function pdfBytes(rows, period, monthly, shopName, doc) {
+  function pdfBytes(rows, period, monthly, shopName, doc, lang) {
+    lang = langOf(lang);
+    const ar = lang === 'ar';
+    const cur = ar ? 'ر.س' : 'SAR';
     doc = doc || (typeof document !== 'undefined' ? document : null);
     if (!doc) throw new Error('canvas-unavailable');
     rows = rowsOf(rows);
@@ -675,7 +693,8 @@
     let canvas = null, x = null, y = 0;
     function text(t, tx, ty, size, bold, align, color) {
       x.font = (bold ? '700 ' : '400 ') + ((size || 10) * S * 0.36) +
-        'px Helvetica,Arial,sans-serif';
+        (ar ? 'px Tahoma,"Segoe UI",Arial,sans-serif'
+            : 'px Helvetica,Arial,sans-serif');
       x.fillStyle = color || ink; x.textAlign = align || 'left';
       x.textBaseline = 'alphabetic';
       x.fillText(String(t), tx * S, ty * S);
@@ -685,78 +704,120 @@
       canvas.width = pageW * S; canvas.height = pageH * S;
       x = canvas.getContext('2d');
       x.fillStyle = '#ffffff'; x.fillRect(0, 0, canvas.width, canvas.height);
-      text(label, margin, 20, 20, true, 'left', brand);
-      text((monthly ? 'MONTHLY' : 'DAILY') + ' OWNER REPORT', margin, 27, 10, true);
-      text(period, 196, 21, 12, true, 'right');
-      text(monthly ? reportRange(rows) : 'Daily statement', margin, 32, 8);
+      text(label, ar ? 196 : margin, 20, 20, true, ar ? 'right' : 'left', brand);
+      text(ar ? (monthly ? 'تقرير المالك الشهري' : 'تقرير المالك اليومي')
+              : (monthly ? 'MONTHLY' : 'DAILY') + ' OWNER REPORT',
+        ar ? 196 : margin, 27, 10, true, ar ? 'right' : 'left');
+      text(period, ar ? margin : 196, 21, 12, true, ar ? 'left' : 'right');
+      text(monthly ? (ar && rows.length
+              ? rows[0].date + ' - ' + rows[rows.length - 1].date
+              : reportRange(rows))
+            : lt(lang, 'Daily statement', 'البيان اليومي'),
+        ar ? 196 : margin, 32, 8, false, ar ? 'right' : 'left');
       x.strokeStyle = brand; x.lineWidth = 0.7 * S;
       x.beginPath(); x.moveTo(margin * S, 36 * S); x.lineTo(196 * S, 36 * S);
       x.stroke();
-      text(section, margin, 42, 11, true);
-      text('All amounts in SAR', 196, 42, 8, false, 'right');
+      text(section, ar ? 196 : margin, 42, 11, true, ar ? 'right' : 'left');
+      text(lt(lang, 'All amounts in SAR', 'جميع المبالغ بالريال'),
+        ar ? margin : 196, 42, 8, false, ar ? 'left' : 'right');
       pages.push(canvas);
     }
-    header(monthly ? 'Daily statement - one line per date' : 'Daily statement');
+    header(monthly
+      ? lt(lang, 'Daily statement - one line per date', 'البيان اليومي - سطر لكل يوم')
+      : lt(lang, 'Daily statement', 'البيان اليومي'));
     const columns = monthly ? [14, 30, 68, 106, 144, 196]
       : [14, 40, 64, 88, 112, 140, 168, 196];
-    const names = monthly ? ['Day', 'Mada', 'Visa', 'Cash', 'Total']
-      : ['Date', 'Sale', 'Mada', 'Visa', 'ATM', 'Expenses', 'Additions', 'Final Cash'];
+    const names = monthly
+      ? (ar ? ['اليوم', 'مدى', 'فيزا', 'نقد', 'الإجمالي']
+            : ['Day', 'Mada', 'Visa', 'Cash', 'Total'])
+      : (ar ? ['التاريخ', 'المبيعات', 'مدى', 'فيزا', 'الصراف', 'المصروفات', 'الإضافي', 'إجمالي النقد']
+            : ['Date', 'Sale', 'Mada', 'Visa', 'ATM', 'Expenses', 'Additions', 'Final Cash']);
+    /* Arabic: mirror columns so the first column sits at the right. */
+    const colAnchor = i => ar
+      ? (i ? [210 - columns[i + 1] + 2, 'left'] : [194, 'right'])
+      : (i ? [columns[i + 1] - 2, 'right'] : [16, 'left']);
     function tableHead(ty) {
       x.fillStyle = '#f0e9ec';
       x.fillRect(margin * S, (ty - 5) * S, 182 * S, 8 * S);
-      names.forEach((name, i) =>
-        text(name, i ? columns[i + 1] - 2 : 16, ty, 8, true, i ? 'right' : 'left'));
+      names.forEach((name, i) => { const a = colAnchor(i);
+        text(name, a[0], ty, 8, true, a[1]); });
     }
     let tableY = 54; tableHead(tableY); tableY += 9;
     rows.forEach(r => {
       if (tableY > 270) {
-        header('Daily statement - continued'); tableY = 54;
+        header(lt(lang, 'Daily statement - continued', 'البيان اليومي - تابع')); tableY = 54;
         tableHead(tableY); tableY += 9;
       }
       const d = stepData(r), dl = dailyLine(r);
       (monthly ? [dl.day, money(dl.mada), money(dl.visa), money(dl.cash), money(dl.total)]
         : [r.date, money(r.sale), money(r.mada), money(r.visa), money(r.atm),
-          money(d.expenses), money(d.additions), money(d.final)]).forEach((v, i) =>
-        text(v, i ? columns[i + 1] - 2 : 16, tableY, 9, false,
-          i ? 'right' : 'left'));
+          money(d.expenses), money(d.additions), money(d.final)]).forEach((v, i) => {
+        const a = colAnchor(i); text(v, a[0], tableY, 9, false, a[1]); });
       x.strokeStyle = '#aaaaaa'; x.lineWidth = 1;
       x.beginPath(); x.moveTo(margin * S, (tableY + 3) * S);
       x.lineTo(196 * S, (tableY + 3) * S); x.stroke();
       tableY += 6.5;
     });
     let summaryY;
-    if (tableY > 110) { header(monthly ? 'Monthly summary' : 'Summary'); summaryY = 53; }
+    if (tableY > 110) {
+      header(monthly ? lt(lang, 'Monthly summary', 'ملخص الشهر')
+                     : lt(lang, 'Summary', 'الملخص')); summaryY = 53; }
     else {
       summaryY = tableY + 9;
-      text(monthly ? 'Monthly summary' : 'Summary', margin, summaryY, 11, true);
+      text(monthly ? lt(lang, 'Monthly summary', 'ملخص الشهر')
+                   : lt(lang, 'Summary', 'الملخص'),
+        ar ? 196 : margin, summaryY, 11, true, ar ? 'right' : 'left');
       summaryY += 7;
     }
     const closing = monthClosing(rows);
+    const trItem = name => ar
+      ? (Object.keys(LABELS).reduce((a, k) =>
+          LABELS[k] === name ? LABELS_AR[k] : a, name)) : name;
+    const trTotal = name => lt(lang, name, ({
+      'Total expenses': 'إجمالي المصروفات',
+      'Total additional income': 'إجمالي الدخل الإضافي',
+      'Total Mada': 'إجمالي مدى', 'Total Visa': 'إجمالي فيزا',
+      'ATM (old, no split)': 'الصراف (قديم، بدون تقسيم)',
+      'Total ATM / Card': 'إجمالي الصراف / البطاقة',
+      'CASH IN HAND': 'النقد في اليد',
+      'Total shop sales': 'إجمالي مبيعات المحل' })[name] || name);
     function items(title, list) {
-      text(title, margin, summaryY, 11, true); summaryY += 7;
+      text(title, ar ? 196 : margin, summaryY, 11, true, ar ? 'right' : 'left');
+      summaryY += 7;
       x.fillStyle = '#f0e9ec';
       x.fillRect(margin * S, (summaryY - 5) * S, 182 * S, 8 * S);
-      text('Item', 18, summaryY, 9, true);
-      text('Entry days', 126, summaryY, 9, true, 'right');
-      text('Amount (SAR)', 192, summaryY, 9, true, 'right');
+      text(lt(lang, 'Item', 'البند'), ar ? 192 : 18, summaryY, 9, true,
+        ar ? 'right' : 'left');
+      text(lt(lang, 'Entry days', 'أيام الإدخال'), ar ? 84 : 126, summaryY, 9,
+        true, ar ? 'left' : 'right');
+      text(lt(lang, 'Amount (SAR)', 'المبلغ (ر.س)'), ar ? 18 : 192, summaryY,
+        9, true, ar ? 'left' : 'right');
       summaryY += 7;
       list.forEach(item => {
-        text(item.name, 18, summaryY, 10);
-        text(item.days, 126, summaryY, 10, false, 'right');
-        text(money(item.total), 192, summaryY, 10, false, 'right');
+        text(trItem(item.name), ar ? 192 : 18, summaryY, 10, false,
+          ar ? 'right' : 'left');
+        text(item.days, ar ? 84 : 126, summaryY, 10, false,
+          ar ? 'left' : 'right');
+        text(money(item.total), ar ? 18 : 192, summaryY, 10, false,
+          ar ? 'left' : 'right');
         summaryY += 6;
       });
       summaryY += 4;
     }
-    items(monthly ? 'Expenses for the month' : 'Expenses', closing.expenseItems);
-    items('Additional income', closing.additionItems);
-    text(monthly ? 'Monthly totals' : 'Totals', margin, summaryY, 11, true);
+    items(monthly ? lt(lang, 'Expenses for the month', 'مصروفات الشهر')
+                  : lt(lang, 'Expenses', 'المصروفات'), closing.expenseItems);
+    items(lt(lang, 'Additional income', 'الدخل الإضافي'), closing.additionItems);
+    text(monthly ? lt(lang, 'Monthly totals', 'إجماليات الشهر')
+                 : lt(lang, 'Totals', 'الإجماليات'),
+      ar ? 196 : margin, summaryY, 11, true, ar ? 'right' : 'left');
     summaryY += 8;
     closing.totals.concat([['Total shop sales', closing.totalSales]])
       .forEach(t => {
         const bold = t[0] === 'CASH IN HAND';
-        text(t[0], 18, summaryY, 10, bold);
-        text(money(t[1]), 192, summaryY, 10, bold, 'right');
+        text(trTotal(t[0]), ar ? 192 : 18, summaryY, 10, bold,
+          ar ? 'right' : 'left');
+        text(money(t[1]), ar ? 18 : 192, summaryY, 10, bold,
+          ar ? 'left' : 'right');
         x.strokeStyle = '#aaaaaa'; x.lineWidth = 1;
         x.beginPath(); x.moveTo(margin * S, (summaryY + 3) * S);
         x.lineTo(196 * S, (summaryY + 3) * S); x.stroke();
@@ -765,16 +826,23 @@
     summaryY += 3;
     x.fillStyle = '#f0e9ec';
     x.fillRect(margin * S, (summaryY - 6) * S, 182 * S, 11 * S);
-    text('TOTAL AFTER EXPENSES', 18, summaryY, 11, true);
-    text(money(closing.netTotal) + ' SAR', 192, summaryY, 11, true, 'right');
+    text(lt(lang, 'TOTAL AFTER EXPENSES', 'الإجمالي بعد المصروفات'),
+      ar ? 192 : 18, summaryY, 11, true, ar ? 'right' : 'left');
+    text(money(closing.netTotal) + ' ' + cur, ar ? 18 : 192, summaryY, 11,
+      true, ar ? 'left' : 'right');
     pages.forEach((c, i) => {
       const cx = c.getContext('2d');
-      cx.font = '400 ' + (8 * S * 0.36) + 'px Helvetica,Arial,sans-serif';
+      cx.font = '400 ' + (8 * S * 0.36) +
+        (ar ? 'px Tahoma,"Segoe UI",Arial,sans-serif'
+            : 'px Helvetica,Arial,sans-serif');
       cx.fillStyle = muted; cx.textBaseline = 'alphabetic';
-      cx.textAlign = 'left';
-      cx.fillText('Owner Report | ' + period, margin * S, 286 * S);
-      cx.textAlign = 'right';
-      cx.fillText('Page ' + (i + 1) + ' of ' + pages.length, 196 * S, 286 * S);
+      cx.textAlign = ar ? 'right' : 'left';
+      cx.fillText(lt(lang, 'Owner Report', 'تقرير المالك') + ' | ' + period,
+        (ar ? 196 : margin) * S, 286 * S);
+      cx.textAlign = ar ? 'left' : 'right';
+      cx.fillText(ar ? 'صفحة ' + (i + 1) + ' من ' + pages.length
+                     : 'Page ' + (i + 1) + ' of ' + pages.length,
+        (ar ? margin : 196) * S, 286 * S);
     });
     const images = pages.map(c => c.toDataURL('image/jpeg', 0.92).split(',')[1]);
     return pdfFromJpegs(images, pageW * S, pageH * S, 595, 842);
