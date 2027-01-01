@@ -1691,13 +1691,17 @@
                   { label: 'Grand', orders: 0, cash: 0, card: 0, delivery: 0, vat: 0, total: 0 }];
                 dayRows = base.map(function (row) {
                   if (row.label === 'Delivery') return row;
+                  /* Base closing from the ORIGINAL row, before the
+                     archive totals are added: deriving it from the
+                     merged row counted the archive day twice
+                     (2026-12-31 showed 2718 = 2 x 1359). */
+                  var baseClosing = row.closing || closingFromRow(row);
                   var merged = Object.assign({}, row);
                   ['orders', 'cash', 'card', 'total'].forEach(function (k) {
                     merged[k] = Q.round2((merged[k] || 0) + oldDay[k]);
                   });
                   merged.items = mergeItemLists(merged.items, oldDay.items);
-                  merged.closing = mergeClosing(
-                    merged.closing || closingFromRow(merged), oldDay.closing);
+                  merged.closing = mergeClosing(baseClosing, oldDay.closing);
                   return merged;
                 });
               }
