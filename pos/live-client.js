@@ -1359,13 +1359,15 @@
   function queueCommand(type, payload, opts) {
     /* stock.add: ALL cashiers + Admin (syncs to Admin stock report);
        every other command stays Admin-only. */
-    if (type === 'stock.add') {
+    if (type === 'stock.add' || type === 'archive.lookup') {
       var user = window.CNG_UI && window.CNG_UI.getUser();
       if (!client.session && user) {
         client.session = { role: user.role, name: user.name,
           sectors: sectorsFor(user.name, user.role), pinVerifiedAt: Date.now() };
       }
-      var scmd = client.queueStockAdd(payload);
+      var scmd = type === 'archive.lookup'
+        ? client.queueArchiveLookup(payload)
+        : client.queueStockAdd(payload);
       flushCommands().then(function () { syncCatalog(); });
       return scmd;
     }

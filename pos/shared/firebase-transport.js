@@ -1073,6 +1073,23 @@
       if (!data) return [];
       return Object.keys(data).map(k => data[k]).sort((a, b) => b.ts - a.ts);
     }
+    /* One day's receipts (Mohammed 2027-01-01: mobile Receipts
+       date-by-date like computer). ts is the only indexed field,
+       so query a ts window (Riyadh day + business-night spill to
+       next noon) and keep rows whose business date matches; rows
+       with no date must fall inside the calendar day itself. */
+    async listReceiptsByDate(date) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date || ''))) return [];
+      const start = Date.parse(date + 'T00:00:00+03:00');
+      const data = await this._get(P.receipts,
+        { orderBy: 'ts', startAt: start, endAt: start + 36 * 3600 * 1000,
+          limitToFirst: 500 });
+      if (!data) return [];
+      return Object.keys(data).map(k => data[k]).filter(r => r &&
+        (r.date === date ||
+          (!r.date && r.ts >= start && r.ts < start + 86400000)))
+        .sort((a, b) => (b.ts - a.ts) || (b.invoice - a.invoice));
+    }
 
     /* ---------- hold bills ---------- */
     async upsertHoldBill(bill) {

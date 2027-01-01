@@ -582,7 +582,7 @@
 
   /* ---------- command helpers ---------- */
   function send(type, payload, opts) {
-    if (!isAdmin() && type !== 'stock.add') { msg(t('localOnly')); return null; }
+    if (!isAdmin() && type !== 'stock.add' && type !== 'archive.lookup') { msg(t('localOnly')); return null; }
     try {
       var cmd = live.queueCommand(type, payload, opts || {});
       msg(type === 'report.print' ? t('queuedPrint') : t('queued'), 'ok');
@@ -4493,10 +4493,19 @@
       if (live.refreshStatuses) live.refreshStatuses().then(draw);
     },
     'receipts': function (el) {
+      /* Date + Search beside it, same as computer Receipts
+         (Mohammed 2027-01-01): pick a date, tap Search, that
+         day's receipts come — old imported history included.
+         Order number above still filters / finds one invoice. */
+      var receiptToday = new Date(Date.now() + 3 * 3600 * 1000)
+        .toISOString().slice(0, 10);
       el.insertAdjacentHTML('beforeend',
         field(t('search'), 'admReceiptSearch', '', 'search', 'placeholder="' + ooT('Order number', 'رقم الطلب') + '"') +
-        (isAdmin() ? '<div class="admBtns one"><button class="admBtn" id="admOldSearch" data-no-i18n>' +
-          ooT('Search History', 'بحث في السجل') + '</button></div>' : '') +
+        '<div style="display:flex;gap:8px;align-items:stretch;margin-top:8px">' +
+        '<input id="admReceiptDate" type="date" value="' + receiptToday +
+        '" style="flex:1;min-width:0">' +
+        '<button class="admBtn primary" id="admReceiptDateSearch" data-no-i18n ' +
+        'style="min-width:110px">' + ooT('Search', 'بحث') + '</button></div>' +
         '<div id="admReceiptSync"></div><div id="admReceiptList"></div>');
       function draw(list) {
         /* Date serial order: newest date first, highest invoice first. */
@@ -4704,46 +4713,115 @@
       }
       var all = live.history();
       draw(all);
-      var oldBtn = document.getElementById('admOldSearch');
-      if (oldBtn) oldBtn.onclick = function () {
-        var q = val('admReceiptSearch').trim();
-        if (!/^\d+$/.test(q)) { msg(ooT('Invoice number', 'رقم الفاتورة'), 'err'); return; }
-        var cmd = send('archive.lookup', { kind: 'archive-lookup', invoice: Number(q) });
-        if (!cmd) return;
-        msg(ooT('Searching history…', 'جارٍ البحث في السجل…'), 'ok');
+      var dateSearchActive = false;
+      function localForDate(date) {
+        return all.filter(function (o) {
+          if (o.date) return o.date === date;
+          return o.ts && new Date(o.ts + 3 * 3600 * 1000)
+            .toISOString().slice(0, 10) === date;
+        });
+      }
+      /* Display-only merge for a date search: fetched old rows are
+         NOT saved into phone history, so the 300-row history cap
+         can never evict new sales. Local row wins on status. */
+      function drawDateRows(rows, date) {
+        var byInvoice = {}, out = [];
+        (rows || []).forEach(function (r) {
+          if (!r || r.invoice == null) return;
+          byInvoice[r.invoice] = r; out.push(r);
+        });
+        localForDate(date).forEach(function (o) {
+          if (o.invoice != null && byInvoice[o.invoice]) {
+            var merged = Object.assign({}, byInvoice[o.invoice], o);
+            out[out.indexOf(byInvoice[o.invoice])] = merged;
+            byInvoice[o.invoice] = merged;
+          } else out.push(o);
+        });
+        draw(out);
+        return out.length;
+      }
+      function fetchDate(date) {
+        if (!live.transport || !live.transport.listReceiptsByDate)
+          return Promise.resolve(drawDateRows([], date));
+        return live.transport.listReceiptsByDate(date)
+          .then(function (rows) { return drawDateRows(rows, date); })
+          .catch(function () { return drawDateRows([], date); });
+      }
+      function pollArchive(cmd, done) {
         var tries = 0;
         var iv = setInterval(function () {
           tries++;
-          var done = function (found) {
-            clearInterval(iv);
-            if (found) {
-              all = [found].concat(all.filter(function (o) {
-                return o.invoice !== found.invoice;
-              }));
-              draw(all);
-              msg(ooT('Receipt #', 'تم العثور على الإيصال #') + found.invoice + ooT(' found', ''), 'ok');
-            } else if (tries > 20) {
-              msg(ooT('Receipt not found — shop computer must be online', 'الإيصال غير موجود — يجب أن يكون كمبيوتر المحل متصلاً'), 'err');
+          var finish = function (state) {
+            clearInterval(iv); done(state);
+          };
+          if (!document.getElementById('admReceiptList')) {
+            clearInterval(iv); return;
+          }
+          var check = function () {
+            var r = live.commandResult && live.commandResult(cmd.commandKey);
+            if (r && r.status === 'applied') finish('applied');
+            else if (r && r.status === 'rejected') finish('rejected');
+            else if (tries > 30) finish('timeout');
+          };
+          if (live.refreshCommands) live.refreshCommands().then(check);
+          else check();
+        }, 2000);
+      }
+      document.getElementById('admReceiptDateSearch').onclick = function () {
+        var q = val('admReceiptSearch').trim();
+        if (/^\d+$/.test(q)) {
+          /* One invoice from history (old or new). */
+          dateSearchActive = true;
+          var cmd1 = send('archive.lookup',
+            { kind: 'archive-lookup', invoice: Number(q) });
+          if (!cmd1) return;
+          msg(ooT('Searching history…', 'جارٍ البحث في السجل…'), 'ok');
+          pollArchive(cmd1, function () {
+            var show = function (row) {
+              if (row) {
+                draw([row]);
+                msg(ooT('Receipt #', 'تم العثور على الإيصال #') +
+                  row.invoice + ooT(' found', ''), 'ok');
+              } else {
+                draw([]);
+                msg(ooT('Receipt not found — shop computer must be online',
+                  'الإيصال غير موجود — يجب أن يكون كمبيوتر المحل متصلاً'), 'err');
+              }
+            };
+            if (live.transport && live.transport.getReceipt)
+              live.transport.getReceipt(Number(q)).then(show)
+                .catch(function () { show(null); });
+            else show(null);
+          });
+          return;
+        }
+        var date = val('admReceiptDate');
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+          msg(ooT('Pick a date', 'اختر التاريخ'), 'err'); return;
+        }
+        dateSearchActive = true;
+        msg(ooT('Searching history…', 'جارٍ البحث في السجل…'), 'ok');
+        /* Already-published rows show at once; the computer then
+           publishes that day from its archive and we fetch again. */
+        fetchDate(date);
+        var cmd = send('archive.lookup',
+          { kind: 'archive-lookup', date: date });
+        if (!cmd) return;
+        pollArchive(cmd, function (state) {
+          fetchDate(date).then(function (count) {
+            if (count) {
+              msg(count + ooT(' receipts — ', ' إيصال — ') + date, 'ok');
+            } else if (state === 'applied') {
+              msg(ooT('No receipts on ', 'لا إيصالات في ') + date, 'err');
+            } else {
+              msg(ooT('No receipts yet — shop computer must be online, then Search again',
+                'لا إيصالات بعد — يجب أن يكون كمبيوتر المحل متصلاً ثم ابحث مجدداً'), 'err');
             }
-          };
-          var fetchIt = function () {
-            if (live.transport.getReceipt)
-              live.transport.getReceipt(Number(q)).then(function (row) {
-                if (row) done(row); else if (tries > 20) done(null);
-              }).catch(function () { if (tries > 20) done(null); });
-            else if (tries > 20) done(null);
-          };
-          if (live.refreshCommands) {
-            live.refreshCommands().then(function () {
-              var r = live.commandResult(cmd.commandKey);
-              if (r && r.status === 'applied') fetchIt();
-              else if (r && r.status === 'rejected') { clearInterval(iv); msg(ooT('Receipt not found', 'الإيصال غير موجود'), 'err'); }
-              else if (tries > 20) fetchIt();
-            });
-          } else fetchIt();
-        }, 3000);
+          });
+        });
       };
       document.getElementById('admReceiptSearch').oninput = function () {
+        dateSearchActive = false;
         var q = val('admReceiptSearch').toLowerCase();
         draw(all.filter(function (o) {
           return JSON.stringify(o).toLowerCase().indexOf(q) > -1;
@@ -4758,6 +4836,7 @@
         live.restoreHistory({ force: true }).then(function (r) {
           if (!document.getElementById('admReceiptList')) return;
           all = live.history();
+          if (dateSearchActive) return;
           var q = val('admReceiptSearch').toLowerCase();
           draw(q ? all.filter(function (o) {
             return JSON.stringify(o).toLowerCase().indexOf(q) > -1;
@@ -4771,6 +4850,7 @@
       historyRefreshReceipts = function () {
         if (!document.getElementById('admReceiptList')) return;
         all = live.history();
+        if (dateSearchActive) return;
         draw(all);
         clearSyncError('admReceiptSync');
       };

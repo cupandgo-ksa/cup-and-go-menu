@@ -384,6 +384,26 @@
         throw new Error('storage-full');
       return cmd;
     }
+    /* Receipts history search (date or invoice): any staff, like
+       the computer Receipts page. Read-only on the computer — it
+       only publishes that day's receipts for this phone to fetch. */
+    queueArchiveLookup(payload) {
+      if (!this.session) throw new Error('Login required');
+      const okDate = payload && payload.kind === 'archive-lookup' &&
+        /^\d{4}-\d{2}-\d{2}$/.test(String(payload.date || ''));
+      const okInvoice = payload && payload.kind === 'archive-lookup' &&
+        Number(payload.invoice) >= 1;
+      if (!okDate && !okInvoice) throw new Error('archive-lookup-invalid');
+      const cmd = Schema.makeCommand({ type: 'archive.lookup',
+        payload, deviceId: this.deviceId,
+        actor: this.session, pinVerifiedAt: this.session.pinVerifiedAt || Date.now() });
+      const list = this.commandOutbox();
+      if (!list.some(c => c.commandKey === cmd.commandKey)) list.push(cmd);
+      if (this.storage.save('cng_mobile_command_outbox', list) === false ||
+          !this.commandOutbox().some(c => c.commandKey === cmd.commandKey))
+        throw new Error('storage-full');
+      return cmd;
+    }
     queueReprint(invoice, idempotencyKey) {
       if (!this.session) throw new Error('Login required');
       if (!invoice && !idempotencyKey) throw new Error('invoice-required');

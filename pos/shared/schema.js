@@ -103,9 +103,12 @@
        kind:'credit-note' (+ originalInvoice/amount/reason) and the
        computer distinguishes it from a plain expense by that kind. */
     'credit-note.create': 'expense_add',
-    /* Old-history lookup rides expense_add too (kind:'archive-lookup');
-       live rules enum unchanged, computer branches on payload.kind. */
-    'archive.lookup': 'expense_add',
+    /* Old-history lookup rides stock_add (kind:'archive-lookup'):
+       live rules allow stock_add for ALL active staff, so a cashier
+       can date-search Receipts like the computer (Mohammed
+       2027-01-01); expense_add was Admin-only in rules. Computer
+       branches on payload.kind; old expense_add lookups still work. */
+    'archive.lookup': 'stock_add',
     /* Report print rides expense_add too (kind:'report-print');
        live rules enum unchanged, computer branches on payload.kind. */
     'report.print': 'expense_add',
@@ -161,7 +164,7 @@
      for active staff (rules draft patch prepared, publish only
      after approval). Stock + Owner Report PDF/Monthly are
      Admin-only in the UI. */
-  const STAFF_COMMANDS = ['receipt.reprint', 'stock.add'];
+  const STAFF_COMMANDS = ['receipt.reprint', 'stock.add', 'archive.lookup'];
   function staffCommandAllowed(type, actorName) {
     return STAFF_COMMANDS.indexOf(type) > -1;
   }
