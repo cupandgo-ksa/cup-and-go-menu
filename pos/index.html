@@ -647,7 +647,7 @@ $('drawerList').onclick=e=>{
  $('cartBar').style.display='none';show('sectorScreen');
  if(window.CNG_ADMIN)CNG_ADMIN.open(sec);
 };
-function logout(){pin='';drawPin();openDrawer(false);if(window.CNG_LIVE)CNG_LIVE.onLogout();document.body.classList.add('authMode');show(isPairedPhone()?'loginScreen':'pairScreen');$('cartBar').style.display='none'}
+function logout(){if(window.CNG_ADMIN&&CNG_ADMIN.geoLogout)CNG_ADMIN.geoLogout();pin='';drawPin();openDrawer(false);if(window.CNG_LIVE)CNG_LIVE.onLogout();document.body.classList.add('authMode');show(isPairedPhone()?'loginScreen':'pairScreen');$('cartBar').style.display='none'}
 $('logoutBtn').onclick=logout;
 function closeApp(){openDrawer(false);if(window.CupGoApp&&CupGoApp.closeApp){CupGoApp.closeApp();return}
  /* PWA/browser: window.close() is a no-op for a normal tab

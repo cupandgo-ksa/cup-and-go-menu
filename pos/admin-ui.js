@@ -1861,9 +1861,28 @@
      resumes by itself if the app is reopened mid-delivery
      (ooGeoSync runs on every order merge / alert render).
      Only a logged-in employee (driver) phone shares — never the
-     Admin/owner phone that merely views the same orders. */
+     Admin/owner phone that merely views the same orders, never
+     on the PIN screen after logout (authMode), and only for an
+     order THIS phone tapped On the way for (device claim below):
+     another phone with the same driver ID never adopts it. */
   var ooGeo = { watchId: null, state: 'idle', keys: {},
     lastWriteAt: 0, lastLoc: null, sentKeys: {} };
+  /* Device claim (2027-01-01): {orderKey: {by, at}} recorded on
+     THIS phone at the On-the-way tap, persisted so reopening the
+     app mid-delivery resumes sharing for the same driver. No
+     claim = no sharing, however the order got on the way. Logout
+     clears every claim (ooGeoLogout). */
+  var ooGeoClaims = (function () {
+    try {
+      var v = JSON.parse(localStorage.getItem('cngGeoClaims') || '{}');
+      return (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
+    } catch (e) { return {}; }
+  })();
+  function ooGeoSaveClaims() {
+    try {
+      localStorage.setItem('cngGeoClaims', JSON.stringify(ooGeoClaims));
+    } catch (e) {}
+  }
   function ooGeoStatusText() {
     if (ooGeo.state === 'sharing')
       return ooT('Live location: sharing',
@@ -1884,17 +1903,29 @@
     });
   }
   function ooGeoStatusHTML(o) {
-    if (!OO.isOnTheWay(o)) return '';
+    /* Status line only on the claiming phone — another phone
+       viewing the same order is not sharing its location. */
+    if (!OO.isOnTheWay(o) || !OO.geoClaimKeys ||
+        !OO.geoClaimKeys([o], ooGeoClaims, ui.getUser()).length)
+      return '';
     return '<div data-oo-geo="' + esc(o.key) + '" style="margin-top:8px;' +
       'text-align:center;font-size:13px;font-weight:800;color:#065f43">' +
       esc(ooGeoStatusText()) + '</div>';
   }
   function ooGeoDriverPhone() {
     var u = ui.getUser();
-    if (!u || u.role !== 'employee') return false;
-    if (live.driverEnabled && !live.driverEnabled(u.name, u.role))
-      return false;
-    return true;
+    /* authMode = PIN/pair screen: after logout (and before the
+       first PIN) currentUser still holds an employee, so role
+       alone must never start/keep GPS sharing. */
+    var authMode = !!(document.body && document.body.classList &&
+      document.body.classList.contains('authMode'));
+    var enabled = (u && u.role === 'employee' && live.driverEnabled)
+      ? live.driverEnabled(u.name, u.role) : undefined;
+    if (OO && OO.canShareDriverGeo)
+      return OO.canShareDriverGeo(u,
+        { authMode: authMode, driverEnabled: enabled });
+    return !authMode && !!(u && u.role === 'employee' &&
+      enabled !== false);
   }
   function ooGeoStopWatch() {
     if (ooGeo.watchId != null && navigator.geolocation) {
@@ -1904,6 +1935,9 @@
     ooGeo.watchId = null;
   }
   function ooGeoWrite(loc) {
+    /* Re-check at write time: a fix landing after logout / Admin
+       login must not write this phone's location. */
+    if (!ooGeoDriverPhone()) { ooGeoSync(); return; }
     if (!live.transport || !live.transport._db) return;
     var keys = Object.keys(ooGeo.keys);
     if (!keys.length) return;
@@ -1959,13 +1993,22 @@
       if (ooGeo.state !== 'denied') ooGeo.state = 'idle';
       return;
     }
+    if (OO.pruneGeoClaims) {
+      var pruned = OO.pruneGeoClaims(ooGeoClaims, ooCache, Date.now());
+      if (JSON.stringify(pruned) !== JSON.stringify(ooGeoClaims)) {
+        ooGeoClaims = pruned; ooGeoSaveClaims();
+      }
+    }
+    /* Adopt ONLY orders this phone claimed at its own On-the-way
+       tap (same driver) — never every on-the-way order in cache,
+       so a second login of the same driver ID cannot hijack. */
     var onWay = {};
-    ooCache.forEach(function (o) {
-      if (o.fulfillment !== 'pickup' && OO.isOnTheWay(o))
-        onWay[o.key] = 1;
-    });
+    (OO.geoClaimKeys
+      ? OO.geoClaimKeys(ooCache, ooGeoClaims, ui.getUser()) : [])
+      .forEach(function (k) { onWay[k] = 1; });
     Object.keys(ooGeo.keys).forEach(function (k) {
-      if (!onWay[k] && !(ooGeo.keys[k] > Date.now())) {
+      if (!onWay[k] && !(ooGeo.keys[k] > Date.now() &&
+          ooGeoClaims[k])) {
         delete ooGeo.keys[k]; delete ooGeo.sentKeys[k];
       }
     });
@@ -1996,6 +2039,9 @@
      Pending-until covers the gap before the cache shows the
      order on the way; a failed save removes the key again. */
   function ooGeoStartFor(key) {
+    if (!ooGeoDriverPhone()) return;
+    ooGeoClaims[key] = { by: ui.getUser().name, at: Date.now() };
+    ooGeoSaveClaims();
     ooGeo.keys[key] = Date.now() + 60000;
     ooGeoSync(true);
     /* Second on-the-way order while already sharing: send the
@@ -2006,7 +2052,18 @@
   }
   function ooGeoStopFor(key) {
     delete ooGeo.keys[key]; delete ooGeo.sentKeys[key];
+    delete ooGeoClaims[key]; ooGeoSaveClaims();
     ooGeoSync();
+  }
+  /* Logout: stop the watch and clear every claim on this phone,
+     so a logged-out shop phone never keeps sharing and a later
+     login here does not resume another session's orders. */
+  function ooGeoLogout() {
+    ooGeo.keys = {}; ooGeo.sentKeys = {};
+    ooGeoClaims = {}; ooGeoSaveClaims();
+    ooGeoStopWatch();
+    ooGeo.state = 'idle'; ooGeo.lastLoc = null; ooGeo.lastWriteAt = 0;
+    ooGeoPaint();
   }
   /* Ready seen/Later survive reopen (audit bug 15): reopening the
      app must not re-speak / re-pop a Ready order already seen or
@@ -2032,6 +2089,7 @@
   var ooReportMode = 'day';
   var ooDay = OO ? OO.dayKey(Date.now()) : '';
   var ooDeliveryOn = true, ooDeliveryMsg = '';
+  var ooDeliveryBusy = false, ooDeliveryLocalAt = 0, ooMsgBusy = false;
   /* Customers + block list (Mohammed 2026-12-15 15:30): name +
      number only, no receipts. Block/Unblock ADMIN ONLY here and
      on the computer; cashier/driver never sees the buttons. */
@@ -2058,6 +2116,20 @@
       ? OO.memberBadge(o, ui.getLang() === 'ar') : '';
   }
   function ooUserName() { var u = ui.getUser(); return (u && u.name) || 'Cashier'; }
+  /* Important-button writes ensure the staff/driver session first
+     and are time-boxed, so a tap never dies silently on a dropped
+     session or a hung request (computer delivery switch, 2027-01-01). */
+  function ooEnsureSession() {
+    var f = live.ensureDriverSession || live.ensureStaffSession;
+    return f ? f().catch(function () { return false; })
+             : Promise.resolve(true);
+  }
+  function ooTimedWrite(work) {
+    return Promise.race([Promise.resolve().then(work),
+      new Promise(function (_, rej) {
+        setTimeout(function () { rej(new Error('timeout')); }, 12000);
+      })]);
+  }
   function ooRebuild() {
     ooCache = Object.keys(ooRaw).map(function (k) {
       return OO.normalize(k, ooRaw[k]);
@@ -2151,7 +2223,9 @@
       ]);
     }).then(function (r) {
       if (token && token.cancelled) return ooCache;
-      if (r[2] !== null && r[2] !== undefined) ooDeliveryOn = r[2] !== false;
+      if (r[2] !== null && r[2] !== undefined && !ooDeliveryBusy &&
+          Date.now() - ooDeliveryLocalAt > 10000)
+        ooDeliveryOn = r[2] !== false;
       if (typeof r[3] === 'string') ooDeliveryMsg = r[3];
       if ((r[4] && typeof r[4] === 'object') ||
           (r[6] && typeof r[6] === 'object'))
@@ -2631,13 +2705,13 @@
         if (off) ooItemOff[key] = { off: true, name: name };
         else delete ooItemOff[key];
         ooItemBusy[key] = 1; redraw();
-        var req = off
+        var req = ooEnsureSession().then(function () { return off
           ? live.transport._db('PUT', 'publicSettings/itemOff/' + key,
               { off: true, name: String(name || '').slice(0, 100),
                 at: Date.now(), by: ooUserName() })
-          : live.transport._db('DELETE', 'publicSettings/itemOff/' + key);
+          : live.transport._db('DELETE', 'publicSettings/itemOff/' + key); });
         Promise.race([req, new Promise(function (_, rej) {
-          setTimeout(function () { rej(new Error('timeout')); }, 8000);
+          setTimeout(function () { rej(new Error('timeout')); }, 12000);
         })]).then(function (r) {
           if (!r.ok) throw new Error('write');
           msg(off ? ooT('OFF — customer cannot order: ', 'متوقف — لا يمكن للعميل طلب: ') + name
@@ -2712,8 +2786,10 @@
           ? ooT('ON — customers can order online', 'مفتوح — يمكن للعملاء الطلب إلكترونياً')
           : ooT('OFF — customers see the closed message', 'مغلق — يرى العملاء رسالة الإغلاق')) +
         '</small></span>' +
-        '<button id="ooToggleBtn" role="switch" aria-checked="' + ooDeliveryOn +
-        '" style="width:84px;height:44px;flex:none;border-radius:999px;border:1.5px solid rgba(201,162,75,.9);cursor:pointer;position:relative;background:' +
+        '<button type="button" id="ooToggleBtn" role="switch" aria-checked="' + ooDeliveryOn +
+        '" ' + (ooDeliveryBusy ? 'disabled ' : '') +
+        'style="width:84px;height:44px;flex:none;border-radius:999px;border:1.5px solid rgba(201,162,75,.9);cursor:pointer;position:relative;opacity:' +
+        (ooDeliveryBusy ? '.55' : '1') + ';background:' +
         (ooDeliveryOn ? '#0a7a55' : '#e8dde0') + '">' +
         '<span style="position:absolute;top:3px;' + (ooDeliveryOn ? 'inset-inline-end:4px' : 'inset-inline-start:4px') +
         ';width:36px;height:36px;border-radius:50%;background:#fff;box-shadow:0 3px 10px rgba(58,13,21,.3);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:900;color:' +
@@ -2747,19 +2823,31 @@
       ooBind(el, draw);
       var tb = el.querySelector('#ooToggleBtn');
       if (tb) tb.onclick = function () {
+        if (ooDeliveryBusy) return;
         var next = !ooDeliveryOn;
         var goToggle = function () {
-        live.transport._db('PUT', 'publicSettings/onlineDeliveryOn', next)
-          .then(function (r) {
+        /* Optimistic like the item switches: moves at once,
+           rolls back if the cloud save fails. */
+        var prev = ooDeliveryOn;
+        ooDeliveryOn = next; ooDeliveryBusy = true;
+        ooDeliveryLocalAt = Date.now(); draw();
+        ooTimedWrite(function () {
+          return ooEnsureSession().then(function () {
+            return live.transport._db('PUT',
+              'publicSettings/onlineDeliveryOn', next); });
+        }).then(function (r) {
             if (!r.ok) throw new Error('write');
-            ooDeliveryOn = next;
+            ooDeliveryBusy = false; ooDeliveryLocalAt = Date.now();
             live.transport._db('PUT', 'publicSettings/onlineDeliveryUpdatedBy', ooUserName()).catch(function () {});
             live.transport._db('PUT', 'publicSettings/onlineDeliveryUpdatedAt', Date.now()).catch(function () {});
             msg(next ? ooT('Online delivery ON', 'التوصيل الإلكتروني مفتوح')
                      : ooT('Online delivery OFF', 'التوصيل الإلكتروني مغلق'), 'ok');
             draw();
           }).catch(function () {
+            ooDeliveryOn = prev; ooDeliveryBusy = false;
+            ooDeliveryLocalAt = 0;
             msg(ooT('Could not save — check internet', 'تعذر الحفظ — تحقق من الإنترنت'), 'err');
+            draw();
           });
         };
         if (!next) ooConfirm(ooT('Turn OFF online delivery? Customers will see the closed message.',
@@ -2769,14 +2857,22 @@
       };
       var ms = el.querySelector('#ooMsgSave');
       if (ms) ms.onclick = function () {
+        if (ooMsgBusy) return;
         var v = el.querySelector('#ooClosedMsg').value.trim().slice(0, 300);
-        live.transport._db('PUT', 'publicSettings/onlineDeliveryMessage', v)
-          .then(function (r) {
+        var prev = ooDeliveryMsg;
+        ooDeliveryMsg = v; ooMsgBusy = true; draw();
+        ooTimedWrite(function () {
+          return ooEnsureSession().then(function () {
+            return live.transport._db('PUT',
+              'publicSettings/onlineDeliveryMessage', v); });
+        }).then(function (r) {
             if (!r.ok) throw new Error('write');
-            ooDeliveryMsg = v;
+            ooMsgBusy = false;
             msg(ooT('Closed message saved', 'تم حفظ رسالة الإغلاق'), 'ok'); draw();
           }).catch(function () {
+            ooDeliveryMsg = prev; ooMsgBusy = false;
             msg(ooT('Could not save — check internet', 'تعذر الحفظ — تحقق من الإنترنت'), 'err');
+            draw();
           });
       };
     }
@@ -7159,7 +7255,7 @@
     function () { return ui.getLang(); });
   window.__cngLangEngine.applyAll();
 
-  window.CNG_ADMIN = { open: open, back: back, refreshLang: refreshLang, toast: toast };
+  window.CNG_ADMIN = { open: open, back: back, refreshLang: refreshLang, toast: toast, geoLogout: ooGeoLogout };
 
   /* Screenshot/demo state: ?screen=sector&sector=products (not in APK use) */
   var params = new URLSearchParams(location.search);

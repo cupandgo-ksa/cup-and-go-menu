@@ -454,6 +454,65 @@
       etaMin: Math.max(1, Math.ceil((distM / 1000) / 25 * 60)),
       at: Number(o.driverLoc && o.driverLoc.at) || 0 };
   }
+  /* GPS device claim (Mohammed 2027-01-01): only the phone that
+     tapped On the way shares GPS for that order. The claim
+     {key: {by, at}} lives ONLY on that phone (localStorage) — no
+     new order field, so Firebase rules can never reject the
+     On-the-way save over it. Another phone logged in with the
+     same driver ID has no claim and must never adopt/overwrite
+     driverLoc. Pure decisions; the phone UI owns watch + writes. */
+  function canShareDriverGeo(user, opts) {
+    opts = opts || {};
+    /* Proper driver auth only: employee role + a name, NOT on the
+       PIN/pair screen (authMode — currentUser still holds the last
+       or default employee there), driver switch not OFF. Admin
+       (owner phone merely viewing) never shares. */
+    return !!(user && user.role === 'employee' &&
+      str(user.name, 80).trim() && !opts.authMode &&
+      opts.driverEnabled !== false);
+  }
+  function geoClaimBy(claim) {
+    return (claim && typeof claim === 'object')
+      ? str(claim.by, 80).trim().toLowerCase() : '';
+  }
+  /* Order keys THIS device may share for: on-the-way delivery
+     orders claimed here by the currently logged-in driver. */
+  function geoClaimKeys(orders, claims, user) {
+    if (!user || user.role !== 'employee') return [];
+    var me = str(user.name, 80).trim().toLowerCase();
+    if (!me || !claims || typeof claims !== 'object') return [];
+    return (orders || []).filter(function (o) {
+      return o && o.fulfillment !== 'pickup' && isOnTheWay(o) &&
+        geoClaimBy(claims[o.key]) === me;
+    }).map(function (o) { return o.key; });
+  }
+  var GEO_CLAIM_MAX_MS = 24 * 3600 * 1000;
+  /* Drop claims that can never share again: malformed, older than
+     24h, order delivered/cancelled/pickup, or the On-the-way save
+     never landed (still not on the way 10 min after the tap).
+     Unknown order (not in this phone's cache yet) keeps its claim
+     so reopening the app mid-delivery resumes sharing. */
+  function pruneGeoClaims(claims, orders, now) {
+    now = Number(now) || Date.now();
+    var byKey = {};
+    (orders || []).forEach(function (o) { if (o) byKey[o.key] = o; });
+    var out = {};
+    Object.keys(claims || {}).forEach(function (k) {
+      var c = claims[k];
+      if (!geoClaimBy(c)) return;
+      var at = Number(c.at) || 0;
+      if (!at || now - at > GEO_CLAIM_MAX_MS ||
+          at - now > 5 * 60 * 1000) return;
+      var o = byKey[k];
+      if (o && !(o.fulfillment !== 'pickup' && isOnTheWay(o))) {
+        var st = normStatus(o.status);
+        if (o.fulfillment === 'pickup' || st === 'completed' ||
+            st === 'cancelled' || now - at > 10 * 60 * 1000) return;
+      }
+      out[k] = { by: str(c.by, 80), at: at };
+    });
+    return out;
+  }
   function isOpen(o) {
     var s = normStatus(o && o.status);
     return s === 'new' || s === 'preparing' || s === 'ready';
@@ -1135,6 +1194,8 @@
     DELIVERY_COUNTER_PATH: DELIVERY_COUNTER_PATH,
     isOnTheWay: isOnTheWay, displayStatus: displayStatus,
     validLoc: validLoc, haversineM: haversineM, driverEta: driverEta,
+    canShareDriverGeo: canShareDriverGeo, geoClaimKeys: geoClaimKeys,
+    pruneGeoClaims: pruneGeoClaims,
     normalize: normalize, cashDue: cashDue, buildSale: buildSale,
     dayKey: dayKey, aggregate: aggregate, filterRange: filterRange,
     orderDay: orderDay, saleChannel: saleChannel,

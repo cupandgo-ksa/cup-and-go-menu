@@ -545,6 +545,11 @@
     refreshHeaderStatus();
   }
   function onLogout() {
+    /* Stop + clear driver GPS sharing on this phone first. */
+    try {
+      if (window.CNG_ADMIN && CNG_ADMIN.geoLogout)
+        CNG_ADMIN.geoLogout();
+    } catch (e) {}
     client.logout();
     storage.remove('cng_mobile_session');
     try {
