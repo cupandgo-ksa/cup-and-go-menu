@@ -933,6 +933,26 @@
     return out;
   }
   function num2(v) { return (+v || 0).toFixed(2); }
+  /* Report design (2027-01-01, Mohammed's monthly PDF): qty is a
+     count, not money (863, not 863.00); an aggregated adjustment
+     like ROUND/DISCOUNT has no single unit price (price x qty did
+     not equal the amount), so Price shows a dash instead of a
+     misleading number. Amount and totals never change. */
+  function fmtQty(v) {
+    var n = +v || 0;
+    return Math.abs(n - Math.round(n)) < 0.005
+      ? String(Math.round(n)) : num2(n);
+  }
+  function itemPrice(i) {
+    var price = +i.price || 0, qty = +i.qty || 0, total = +i.total || 0;
+    return (!price || Math.abs(price * qty - total) > 0.015)
+      ? '\u2014' : num2(price);
+  }
+  function reportStamp() {
+    return new Date().toLocaleString('en-GB', { day: '2-digit',
+      month: 'short', year: 'numeric', hour: 'numeric',
+      minute: '2-digit', hour12: true });
+  }
   function simpleClosing(closing, onlyMode) {
     var secs = onlyMode === 'shop' ? [closing.shop]
       : onlyMode === 'delivery' ? [closing.delivery]
@@ -960,7 +980,11 @@
       if (!extra) extra = closing.extra || 0;
     }
     return { items: Object.keys(items).sort().map(function (n) {
-      return items[n]; }), cash: cash, card: card, total: total,
+      return items[n];
+    }).filter(function (i) {
+      /* Zero DISCOUNT-style rows only confuse the report. */
+      return (+i.total || 0) !== 0 || (+i.price || 0) !== 0;
+    }), cash: cash, card: card, total: total,
       discount: disc, extra: extra,
       bd: onlyMode ? null : (closing.bd || null) };
   }
@@ -972,19 +996,18 @@
       { center: '0554998306', size: 24 },
       { center: '- \u2022 -', size: 22 },
       { center: title, size: 29, bold: true },
-      { center: new Date().toLocaleString(), size: 24 },
+      { center: reportStamp(), size: 24 },
       { text: '', size: 12 },
       { cols: ['Name الاسم', 'Price السعر', 'Qty الكمية', 'Amount المبلغ'],
         widths: [0.46, 0.18, 0.14, 0.22], size: 25, bold: true }];
-    var tq = 0;
+    /* No Total Quantity row (2027-01-01): each item already shows
+       its own Qty; the row read like another item (same as the
+       computer monthly report). */
     d.items.forEach(function (i) {
-      tq += i.qty || 0;
-      lines.push({ cols: [String(i.name), num2(i.price),
-        num2(i.qty), num2(i.total)],
+      lines.push({ cols: [String(i.name), itemPrice(i),
+        fmtQty(i.qty), num2(i.total)],
         widths: [0.46, 0.18, 0.14, 0.22], size: 24 });
     });
-    lines.push({ cols: ['Total Quantity الكمية الكلية', '', num2(tq), num2(d.total)],
-      widths: [0.46, 0.18, 0.14, 0.22], size: 25, bold: true, tot: true });
     lines.push({ hr: true, size: 16 });
     if (d.discount > 0)
       lines.push({ r: ['Discount الخصم', num2(d.discount)], size: 27, bold: true });
@@ -1027,12 +1050,13 @@
           lines.push({ center: '0554998306', size: 24 });
           lines.push({ center: '- \u2022 -', size: 22 });
           lines.push({ center: title, size: 28, bold: true });
-          lines.push({ center: new Date().toLocaleString(), size: 24 });
+          lines.push({ center: reportStamp(), size: 24 });
           lines.push({ text: String(r.label), size: 28, bold: true });
           lines.push({ cols: ['Name الاسم', 'Price السعر', 'Qty الكمية', 'Amount المبلغ'],
             widths: [0.46, 0.18, 0.14, 0.22], size: 25, bold: true });
-          lines.push({ cols: [String(r.label), num2(r.price),
-            num2(r.orders), num2(r.total)],
+          lines.push({ cols: [String(r.label),
+            itemPrice({ price: r.price, qty: r.orders, total: r.total }),
+            fmtQty(r.orders), num2(r.total)],
             widths: [0.46, 0.18, 0.14, 0.22], size: 25 });
           lines.push({ r: ['Total الإجمالي', num2(r.total)],
             size: 32, bold: true, big: true });
@@ -1060,15 +1084,13 @@
         'padding:3px 0;font-weight:900"><span>' + label +
         '</span><span>' + val + '</span></div>';
     }
-    var tq = 0;
     var rows = d.items.map(function (i) {
-      tq += i.qty || 0;
       return '<tr><td>' + esc(i.name) + '</td>' +
-        '<td style="text-align:right">' + num2(i.price) + '</td>' +
-        '<td style="text-align:right">' + num2(i.qty) + '</td>' +
+        '<td style="text-align:right">' + itemPrice(i) + '</td>' +
+        '<td style="text-align:right">' + fmtQty(i.qty) + '</td>' +
         '<td style="text-align:right">' + num2(i.total) + '</td></tr>';
     }).join('');
-    var now = new Date().toLocaleString();
+    var now = reportStamp();
     return '<div class="cngrep" style="background:#fff;border-radius:6px;padding:22px 20px;' +
       'font-family:Arial,Helvetica,"Segoe UI",Tahoma,sans-serif;color:#222;font-size:13px;' +
       'border-top:6px dashed rgba(122,18,38,.25);line-height:1.45;letter-spacing:0">' +
@@ -1082,10 +1104,7 @@
       '<table style="width:100%;border-collapse:collapse;table-layout:fixed;border-top:3px double #222;border-bottom:1px solid #222;font-size:12px;font-variant-numeric:tabular-nums">' +
       '<tr><th style="text-align:left">' + bi('Name','الاسم') + '</th><th style="text-align:right">' + bi('Price','السعر') + '</th>' +
       '<th style="text-align:right">' + bi('Qty','الكمية') + '</th><th style="text-align:right">' + bi('Amount','المبلغ') + '</th></tr>' +
-      rows +
-      '<tr style="font-weight:900;border-top:1.5px solid #222;border-bottom:1.5px solid #222"><td>' + bi('Total Quantity','الكمية الكلية') + '</td><td></td>' +
-      '<td style="text-align:right">' + num2(tq) + '</td>' +
-      '<td style="text-align:right">' + num2(d.total) + '</td></tr></table>' +
+      rows + '</table>' +
       '<hr style="border:0;border-top:1px dashed #bbb;margin:12px 0">' +
       (d.discount > 0 ? rrow(bi('Discount','الخصم'), num2(d.discount)) : '') +
       (d.extra > 0 ? rrow(bi('Extra Charge','رسوم إضافية'), num2(d.extra)) : '') +
@@ -1100,13 +1119,23 @@
   }
   function pdfFromLines(lines) {
     var W = 1240, H = 1754, margin = 90, pages = [], page = [], y = margin;
+    var lastHeader = null;
     lines.forEach(function (ln) {
       var h = ln.qr ? (ln.qrSize || 280) + 24 : (ln.size || 26) * 1.55;
-      if (y + h > H - margin && page.length) { pages.push(page); page = []; y = margin; }
+      if (y + h > H - margin && page.length) {
+        pages.push(page); page = []; y = margin;
+        /* Table continues on the new page: repeat the column
+           header so page 2 rows are not headless. */
+        if (ln.cols && !ln.bold && lastHeader) {
+          page.push({ ln: lastHeader, y: y });
+          y += (lastHeader.size || 26) * 1.55;
+        }
+      }
+      if (ln.cols && ln.bold) lastHeader = ln;
       page.push({ ln: ln, y: y }); y += h;
     });
     if (page.length || !pages.length) pages.push(page);
-    var images = pages.map(function (pg) {
+    var images = pages.map(function (pg, pi) {
       var c = document.createElement('canvas'); c.width = W; c.height = H;
       var x = c.getContext('2d');
       x.fillStyle = '#ffffff'; x.fillRect(0, 0, W, H);
@@ -1199,6 +1228,11 @@
         }
         function avail0() { return W - margin * 2; }
       });
+      x.fillStyle = '#777777';
+      x.font = '400 20px Arial,Helvetica,"Segoe UI",Tahoma,sans-serif';
+      x.textAlign = 'center'; x.textBaseline = 'top';
+      x.fillText('Cup and Go \u2022 Page ' + (pi + 1) + ' of ' +
+        pages.length, W / 2, H - margin + 28);
       return c.toDataURL('image/jpeg', 0.88).split(',')[1];
     });
     /* Minimal multi-page PDF, one JPEG (DCTDecode) per page. */
@@ -1413,7 +1447,11 @@
   function saveReportPdf(title, sections, share) {
     try {
       var bytes = pdfFromLines(reportLines(title, sections));
-      var stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
+      var d0 = new Date(), pad = function (n) {
+        return String(n).padStart(2, '0'); };
+      var stamp = d0.getFullYear() + '-' + pad(d0.getMonth() + 1) +
+        '-' + pad(d0.getDate()) + '-' + pad(d0.getHours()) + '-' +
+        pad(d0.getMinutes());
       var name = 'cup-and-go-' + title.toLowerCase().replace(/[^a-z0-9]+/g, '-') +
         '-' + stamp + '.pdf';
       return savePdfBytes(name, bytes, share);
