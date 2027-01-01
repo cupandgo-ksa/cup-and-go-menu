@@ -105,7 +105,12 @@
     if (status === 'received_by_shop' || status === 'claimed' || status === 'held_for_admin') return t('received');
     return t('waiting');
   }
-  function today() { return new Date().toISOString().slice(0, 10); }
+  /* Riyadh date (UTC+3), not UTC (bug 2027-01-02 00:32: bare UTC
+     today() showed 01/01 until 03:00 local, so Daily Report never
+     rolled). Same +3h pattern receipts already uses. */
+  function today() {
+    return new Date(Date.now() + 3 * 3600 * 1000).toISOString().slice(0, 10);
+  }
   function isAdmin() { var u = ui.getUser(); return u && u.role === 'admin'; }
   /* Truthful sync error (2026-12-16): receipts/reports fetch
      failures were swallowed (catch{}) and the page showed a
@@ -1736,7 +1741,7 @@
       }
       function compute() {
         var orders = paidOrders();
-        var dateOf = function (o) { return o.date || new Date(o.ts).toISOString().slice(0, 10); };
+        var dateOf = function (o) { return o.date || new Date(o.ts + 3 * 3600 * 1000).toISOString().slice(0, 10); };
         if (kind === 'daily') {
           var when = val('admReportWhen') || today();
           var day = orders.filter(function (o) { return dateOf(o) === when; });
@@ -5228,7 +5233,7 @@
     'today-count': function (el) {
       var orders = live.history().filter(function (o) {
         return o.type !== 'credit-note' &&
-          (o.date || new Date(o.ts).toISOString().slice(0, 10)) === today();
+          (o.date || new Date(o.ts + 3 * 3600 * 1000).toISOString().slice(0, 10)) === today();
       });
       var shopN = orders.filter(function (o) { return o.mode !== 'delivery'; }).length;
       var delN = orders.filter(function (o) { return o.mode === 'delivery'; }).length;
@@ -6545,7 +6550,7 @@
     },
     'close-day': function (el) {
       var orders = paidOrders().filter(function (o) {
-        return (o.date || new Date(o.ts).toISOString().slice(0, 10)) === today();
+        return (o.date || new Date(o.ts + 3 * 3600 * 1000).toISOString().slice(0, 10)) === today();
       });
       var shop = orders.filter(function (o) { return !isDeliveryOrder(o); });
       var del = orders.filter(function (o) { return isDeliveryOrder(o); });
@@ -7910,8 +7915,10 @@
   (function () {
     if (window.__cngDateRoll) return; window.__cngDateRoll = 1;
     function pad(n) { return (n < 10 ? '0' : '') + n; }
-    function today() { var d = new Date(); return d.getFullYear() + '-' +
-      pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+    /* Riyadh +3, same as defaults, even if phone TZ differs. */
+    function today() {
+      return new Date(Date.now() + 3 * 3600 * 1000).toISOString().slice(0, 10);
+    }
     function autoVal(el) {
       return el.type === 'month' ? today().slice(0, 7) : today();
     }
