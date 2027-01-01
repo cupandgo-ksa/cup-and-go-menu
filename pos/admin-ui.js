@@ -997,6 +997,7 @@
         if (i.price) o.price = i.price;
       });
     });
+    if (!disc && items.Discount) disc = Math.abs(items.Discount.total || 0);
     if (!onlyMode) {
       if (!disc) disc = closing.discount || 0;
       if (!extra) extra = closing.extra || 0;
@@ -1035,7 +1036,7 @@
     });
     lines.push({ hr: true, size: 16 });
     if (d.discount > 0)
-      lines.push({ r: ['Discount الخصم', num2(d.discount)], size: 27, bold: true });
+      lines.push({ r: ['Discount الخصم', num2(d.discount)], size: 34, bold: true });
     if (d.extra > 0)
       lines.push({ r: ['Extra Charge رسوم إضافية', num2(d.extra)], size: 27, bold: true });
     if (d.bd) {
@@ -1131,7 +1132,7 @@
       '<th style="text-align:right">' + bi('Qty','الكمية') + '</th><th style="text-align:right">' + bi('Amount','المبلغ') + '</th></tr>' +
       rows + '</table>' +
       '<hr style="border:0;border-top:1px dashed #bbb;margin:12px 0">' +
-      (d.discount > 0 ? rrow(bi('Discount','الخصم'), num2(d.discount)) : '') +
+      (d.discount > 0 ? big(bi('Discount','الخصم'), num2(d.discount)) : '') +
       (d.extra > 0 ? rrow(bi('Extra Charge','رسوم إضافية'), num2(d.extra)) : '') +
       (d.bd ? rrow(bi('Shop Sales','مبيعات المحل'), num2(d.bd.shop)) +
         rrow(bi('Delivery Items','أصناف التوصيل'), num2(d.bd.deliveryItems)) +
