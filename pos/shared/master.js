@@ -1297,10 +1297,11 @@
         });
         return out;
       };
-      /* Niqati Free (computer-only entry, Mohammed 2027-01-01):
-         summary rides the published report so mobile Daily/
-         Monthly/Yearly shows the same free section as the
-         computer Day Close. Never in any money total. */
+      /* Niqati Free (computer-only entry, Mohammed 2027-01-01;
+         display rule reversed 2027-01-02): summary rides ONLY
+         the daily/days Grand row so the mobile Day Close preview
+         and stored close receipt show it — never Daily/Monthly/
+         Yearly report View/PDF. Never in any money total. */
       const niqatiEntries = this._load(this.keys.niqatiFree, []);
       const niqatiFor = dates => {
         const set = {}; (dates || []).forEach(d => { set[d] = 1; });
@@ -1323,12 +1324,12 @@
         return qty ? { qty, value,
           items: Object.keys(items).sort().map(k => items[k]) } : null;
       };
-      const row = (label, list, dates) => {
+      const row = (label, list, dates, keepNiqati) => {
         const r = Object.assign({ label, items: itemsOf(list),
           closing: closingOf(list) }, sum(list));
         const ds = dates || [...new Set(list.map(s2 => s2.date)
           .filter(Boolean))];
-        r.closing.niqatiFree = niqatiFor(ds);
+        r.closing.niqatiFree = keepNiqati ? niqatiFor(ds) : null;
         return r;
       };
       const byDate = d => sales.filter(s2 => s2.date === d);
@@ -1346,7 +1347,7 @@
         const list = byDate(d);
         days[d] = [row('Shop', list.filter(s2 => s2.payment !== 'Delivery' && s2.mode !== 'delivery'), [d]),
           row('Delivery', list.filter(s2 => s2.payment === 'Delivery' || s2.mode === 'delivery'), [d]),
-          row('Grand', list, [d])];
+          row('Grand', list, [d], true)];
       });
       const itemGroups = {};
       sales.forEach(s2 => (s2.items || []).forEach(i => {
@@ -1395,10 +1396,18 @@
         qty: stockMap[p.id] == null ? null : stockMap[p.id] }));
       return {
         generatedAt: Date.now(), businessDay: bDay,
+        /* Stored Day Close receipts (date + totals; the full
+           receipt incl. Niqati Free is the days[date] Grand row).
+           Mobile Today Sales lists these under Closed Days. */
+        closings: this.closings().map(c => ({
+          date: c.date, shop: c.shop || 0,
+          delivery: c.delivery || 0, grand: c.grand || 0,
+          cash: c.cash || 0, card: c.card || 0,
+          invoices: c.invoices || 0 })),
         daily: { when: bDay, rows: [
           row('Shop', day.filter(s2 => s2.payment !== 'Delivery' && s2.mode !== 'delivery'), [bDay]),
           row('Delivery', day.filter(s2 => s2.payment === 'Delivery' || s2.mode === 'delivery'), [bDay]),
-          row('Grand', day, [bDay])] },
+          row('Grand', day, [bDay], true)] },
         days,
         monthly: { when: month, rows: groupRows(sales, s2 => String(s2.date).slice(0, 7)).concat([row('Total', sales)]) },
         yearly: { when: year, rows: groupRows(sales, s2 => String(s2.date).slice(0, 4)).concat([row('Total', sales)]) },

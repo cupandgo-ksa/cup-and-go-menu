@@ -1046,7 +1046,7 @@
       month: 'short', year: 'numeric', hour: 'numeric',
       minute: '2-digit', hour12: true });
   }
-  function simpleClosing(closing, onlyMode) {
+  function simpleClosing(closing, onlyMode, allowNiqati) {
     var secs = onlyMode === 'shop' ? [closing.shop]
       : onlyMode === 'delivery' ? [closing.delivery]
       : [closing.shop, closing.delivery];
@@ -1087,10 +1087,15 @@
     }), cash: cash, card: card, total: total,
       discount: disc, extra: extra,
       bd: onlyMode ? null : (closing.bd || null),
-      niqatiFree: onlyMode ? null : (closing.niqatiFree || null) };
+      /* Niqati Free ONLY inside the Day Close receipt (preview /
+         stored close receipt PDF), never in Daily/Monthly/Yearly
+         report View/PDF (Mohammed 2027-01-02, reversing the
+         v1.4.213 mobile report display). Data unchanged. */
+      niqatiFree: (onlyMode || !allowNiqati) ? null
+        : (closing.niqatiFree || null) };
   }
-  function closingLines(title, closing, onlyMode) {
-    var d = simpleClosing(closing, onlyMode);
+  function closingLines(title, closing, onlyMode, allowNiqati) {
+    var d = simpleClosing(closing, onlyMode, allowNiqati);
     var lines = [
       { center: 'CUP AND GO', size: 42, bold: true, spacing: 6 },
       { center: 'Al Muhammadiyah, Hafar Al-Batin, Saudi Arabia', size: 24 },
@@ -1152,7 +1157,7 @@
     (sections || []).forEach(function (sec) {
       if (sec.closing) {
         lines = lines.concat(closingLines(sec.title || title,
-          sec.closing, sec.onlyMode));
+          sec.closing, sec.onlyMode, sec.allowNiqati));
         return;
       }
       (sec.rows || []).forEach(function (r) {
@@ -1163,7 +1168,8 @@
             ? title + ' — ' + r.label
             : (r.label === 'Grand' || r.label === t('total'))
               ? title + ' — Total' : title;
-          lines = lines.concat(closingLines(t2, closingFromRow(r), only));
+          lines = lines.concat(closingLines(t2, closingFromRow(r), only,
+            sec.allowNiqati));
         } else {
           lines.push({ center: 'CUP AND GO', size: 42, bold: true, spacing: 6 });
           lines.push({ center: 'Al Muhammadiyah, Hafar Al-Batin, Saudi Arabia', size: 24 });
@@ -1192,8 +1198,8 @@
       '<span dir="rtl" lang="ar" style="font-family:Tahoma,Arial,sans-serif;unicode-bidi:isolate">' +
       ar + '</span></span>';
   }
-  function closingHTML(title, closing, onlyMode) {
-    var d = simpleClosing(closing, onlyMode);
+  function closingHTML(title, closing, onlyMode, allowNiqati) {
+    var d = simpleClosing(closing, onlyMode, allowNiqati);
     function big(label, val) {
       return '<div style="display:flex;justify-content:space-between;' +
         'font-size:18px;font-weight:900;border:2px solid #222;' +
@@ -1606,6 +1612,7 @@
     }
   }
   function saveReport(title, rows) {
+    var allowNiqati = title === 'Close Day';
     /* Daily Shop/Delivery/Grand rows: one report (Grand contains
        both), not three copies. */
     if (rows && rows.length === 3 && rows[0].label === 'Shop' &&
@@ -1629,10 +1636,12 @@
           merged = mergeClosing(merged, closingFromRow(r));
         });
         return saveReportPdf(title,
-          [{ title: title, closing: merged }]);
+          [{ title: title, closing: merged,
+             allowNiqati: allowNiqati }]);
       }
     }
-    return saveReportPdf(title, [{ rows: rows }]);
+    return saveReportPdf(title,
+      [{ rows: rows, allowNiqati: allowNiqati }]);
   }
   function reportDetail(title, rows) {
     openSub(title, '', function (el) {
@@ -1654,14 +1663,16 @@
           ? title + ' — ' + r.label
           : (r.label === 'Grand' || r.label === t('total'))
             ? title + ' — Total' : title;
-        return closingHTML(t2, closingFromRow(r), only);
+        return closingHTML(t2, closingFromRow(r), only,
+          title === 'Close Day');
       }).join('') +
       '<div class="admBtns"><button class="admBtn primary" id="admReportSave">' +
       t('saveDownload') + '</button>' +
       '<button class="admBtn" id="admReportShare">' + t('share') + '</button></div>');
       document.getElementById('admReportSave').onclick = function () { saveReport(title, rows); };
       document.getElementById('admReportShare').onclick = function () {
-        saveReportPdf(title, [{ rows: rows }], true);
+        saveReportPdf(title, [{ rows: rows,
+          allowNiqati: title === 'Close Day' }], true);
       };
     });
   }
@@ -1714,6 +1725,58 @@
     }
     return out;
   }
+  /* Daily Total cashier frame (yellow/sky, same columns as the
+     computer): Cashier / Type Cash-Card / Amount / Received
+     Amount / Difference / Total Sum. View only — Close is its
+     own button below it in Admin Today Sales. */
+  function cashierFrameHTML(closing, dateLabel) {
+    var rows = {}, order = [];
+    ['shop', 'delivery'].forEach(function (mode) {
+      var sec = closing && closing[mode];
+      ((sec && sec.cashiers) || []).forEach(function (c) {
+        [['Cash', c.cash], ['Card', c.card],
+         ['Other', c.other]].forEach(function (kv) {
+          if (Math.abs(kv[1] || 0) < 0.005) return;
+          var k = c.name + '|' + kv[0];
+          if (!rows[k]) {
+            rows[k] = { cashier: c.name, type: kv[0], amount: 0 };
+            order.push(k);
+          }
+          rows[k].amount = Q.round2(rows[k].amount + kv[1]);
+        });
+      });
+    });
+    var tot = 0;
+    var body = order.map(function (k) {
+      var r = rows[k]; tot = Q.round2(tot + r.amount);
+      return '<tr><td>' + esc(r.cashier) + '</td><td>' +
+        ooT(r.type, r.type === 'Cash' ? 'نقداً'
+          : r.type === 'Card' ? 'بطاقة' : 'أخرى') +
+        '</td><td>' + num2(r.amount) + '</td><td>' + num2(r.amount) +
+        '</td><td>0</td></tr>';
+    }).join('') || '<tr><td colspan="5" style="text-align:center">' +
+      ooT('No sales today yet', 'لا مبيعات اليوم بعد') + '</td></tr>';
+    return '<div id="admDailyFrame" style="margin-top:14px;background:#fff;border:1.5px solid #e3cdd4;border-radius:14px;padding:14px">' +
+      '<h2 style="margin:0 0 4px">' +
+      ooT('Daily Total', 'المجموع اليومي') + '</h2>' +
+      '<p class="muted" style="margin:0 0 10px">' +
+      ooT('Date', 'التاريخ') + ' ' + esc(dateLabel || today()) + '</p>' +
+      '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px">' +
+      '<tr>' + [ooT('Cashier', 'الكاشير'), ooT('Type', 'النوع'),
+        ooT('Amount', 'المبلغ'),
+        ooT('Received Amount', 'المبلغ المستلم'),
+        ooT('Difference', 'الفرق')].map(function (h) {
+          return '<th style="background:#dcebf7;padding:7px 9px;text-align:left;border:1px solid #c9dcea">' +
+            h + '</th>';
+        }).join('') + '</tr>' + body +
+      '<tr style="background:#fff59d;font-weight:900">' +
+      '<td colspan="2" style="text-align:right;padding:6px 9px;border:1px solid #e3e3e3">' +
+      ooT('Total Sum', 'المجموع') + '</td>' +
+      '<td style="padding:6px 9px;border:1px solid #e3e3e3">' + num2(tot) +
+      '</td><td style="padding:6px 9px;border:1px solid #e3e3e3">' +
+      num2(tot) + '</td><td style="padding:6px 9px;border:1px solid #e3e3e3">0</td></tr>' +
+      '</table></div></div>';
+  }
   function reportPage(kind) {
     return function (el) {
       var title = kind.charAt(0).toUpperCase() + kind.slice(1) + ' Report';
@@ -1730,9 +1793,7 @@
         (kind === 'daily' ? t('saveDownload')
           : t('saveAll')) + '</button></div>' +
         '<div class="admBtns one">' +
-        (kind === 'daily'
-          ? '<button class="admBtn primary" id="admGoClose">Close Day</button>'
-          : '<button class="admBtn" id="admReportRefresh">Refresh</button>') + '</div>');
+        '<button class="admBtn" id="admReportRefresh">Refresh</button></div>');
       var lastRows = [];
       var monthlyOpen = false;
       function draw(rows, note) {
@@ -1763,13 +1824,14 @@
         var orders = paidOrders();
         var dateOf = function (o) { return o.date || new Date(o.ts + 3 * 3600 * 1000).toISOString().slice(0, 10); };
         if (kind === 'daily') {
+          /* Daily Report = reports only (Mohammed 2027-01-02):
+             one row for the searched date, View + Save beside it,
+             same style as Monthly/Yearly. Today's selling + the
+             cashier frame + Close live in Today Sales. */
           var when = val('admReportWhen') || today();
           var day = orders.filter(function (o) { return dateOf(o) === when; });
-          var shopDay = day.filter(function (o) { return !isDeliveryOrder(o); });
-          var delDay = day.filter(function (o) { return isDeliveryOrder(o); });
-          draw([Object.assign({ label: 'Shop', items: itemsOfOrders(shopDay), closing: closingOfOrders(shopDay) }, summarize(shopDay)),
-                Object.assign({ label: 'Delivery', items: itemsOfOrders(delDay), closing: closingOfOrders(delDay) }, summarize(delDay)),
-                Object.assign({ label: 'Grand', items: itemsOfOrders(day), closing: closingOfOrders(day) }, summarize(day))]);
+          draw([Object.assign({ label: when, items: itemsOfOrders(day),
+            closing: closingOfOrders(day) }, summarize(day))]);
         } else {
           var from = val('admReportFrom') || today(), to = val('admReportTo') || today();
           if (from > to) { var tmp = from; from = to; to = tmp; }
@@ -1826,29 +1888,28 @@
               var when2 = val('admReportWhen') || today();
               var dayRows = (r.daily && r.daily.when === when2 && r.daily.rows) ||
                 (r.days && r.days[when2]);
+              var grand = null;
+              if (Array.isArray(dayRows)) {
+                grand = dayRows.filter(function (row) {
+                  return row.label === 'Grand';
+                })[0] || dayRows[dayRows.length - 1] || null;
+              }
               var oldDay = archDay(when2);
               if (oldDay) {
-                var base = Array.isArray(dayRows) && dayRows.length ? dayRows : [
-                  { label: 'Shop', orders: 0, cash: 0, card: 0, delivery: 0, vat: 0, total: 0 },
-                  { label: 'Delivery', orders: 0, cash: 0, card: 0, delivery: 0, vat: 0, total: 0 },
-                  { label: 'Grand', orders: 0, cash: 0, card: 0, delivery: 0, vat: 0, total: 0 }];
-                dayRows = base.map(function (row) {
-                  if (row.label === 'Delivery') return row;
-                  /* Base closing from the ORIGINAL row, before the
-                     archive totals are added: deriving it from the
-                     merged row counted the archive day twice
-                     (2026-12-31 showed 2718 = 2 x 1359). */
-                  var baseClosing = row.closing || closingFromRow(row);
-                  var merged = Object.assign({}, row);
-                  ['orders', 'cash', 'card', 'total'].forEach(function (k) {
-                    merged[k] = Q.round2((merged[k] || 0) + oldDay[k]);
-                  });
-                  merged.items = mergeItemLists(merged.items, oldDay.items);
-                  merged.closing = mergeClosing(baseClosing, oldDay.closing);
-                  return merged;
+                var base = grand || { label: 'Grand', orders: 0, cash: 0,
+                  card: 0, delivery: 0, vat: 0, total: 0 };
+                var baseClosing = base.closing || closingFromRow(base);
+                grand = Object.assign({}, base);
+                ['orders', 'cash', 'card', 'total'].forEach(function (k) {
+                  grand[k] = Q.round2((grand[k] || 0) + oldDay[k]);
                 });
+                grand.items = mergeItemLists(grand.items, oldDay.items);
+                grand.closing = mergeClosing(baseClosing, oldDay.closing);
               }
-              if (Array.isArray(dayRows) && dayRows.length) draw(dayRows, ooT('Shop computer', 'كمبيوتر المحل'));
+              if (grand) {
+                grand = Object.assign({}, grand, { label: when2 });
+                draw([grand], ooT('Shop computer', 'كمبيوتر المحل'));
+              }
             } else {
               var sec = r[kind];
               /* Exact searched dates only: build archive rows from
@@ -1919,8 +1980,6 @@
            as a PDF on this phone, works offline. */
         if (lastRows.length) saveReport(title, lastRows);
       };
-      var goClose = document.getElementById('admGoClose');
-      if (goClose) goClose.onclick = function () { open('close-day'); };
       historyRefreshReports = compute;
       if (live.restoreHistory) live.restoreHistory();
       compute();
@@ -5282,7 +5341,70 @@
       /* Live Analysis lives inside Admin Today Sales only
          (Mohammed 2026-12-14): no separate drawer sector, and a
          cashier's Today Sales stays count-only, never amounts. */
-      if (isAdmin()) RENDER.mountLiveAnalysis(el);
+      if (isAdmin()) {
+        RENDER.mountLiveAnalysis(el);
+        /* Admin Today Sales (Mohammed 2027-01-02): counts +
+           analysis graph, then BELOW the graph the Daily Total
+           cashier frame and a Close button (Close Day moved here
+           from Daily Report; same existing close-day page/power,
+           computer closes + prints the close receipt). Stored
+           closing receipts (with Niqati Free) under Closed Days.
+           Employee stays count-only. */
+        var closeHost = document.createElement('div');
+        closeHost.id = 'admTodayClose';
+        el.appendChild(closeHost);
+        function drawTodayClose(closing, dateLabel, closings, days) {
+          if (!document.getElementById('admTodayClose')) return;
+          var closedHtml = '';
+          if (closings && closings.length) {
+            closedHtml = '<h2 style="margin:16px 0 6px">' +
+              ooT('Closed Days', 'الأيام المغلقة') + '</h2>' +
+              '<div id="admClosedDays"></div>';
+          }
+          closeHost.innerHTML =
+            cashierFrameHTML(closing, dateLabel) +
+            '<div class="admBtns one"><button class="admBtn primary" ' +
+            'id="admTodayCloseBtn">' + ooT('Close', 'إغلاق') +
+            '</button></div>' + closedHtml;
+          document.getElementById('admTodayCloseBtn').onclick =
+            function () { open('close-day'); };
+          if (closings && closings.length) {
+            var rows = closings.slice().reverse().map(function (c) {
+              var dayRows = days && days[c.date];
+              var grand = dayRows && dayRows.filter(function (r) {
+                return r.label === 'Grand';
+              })[0];
+              return grand
+                ? Object.assign({}, grand, { label: c.date })
+                : { label: c.date, orders: c.invoices || 0,
+                    cash: c.cash || 0, card: c.card || 0, other: 0,
+                    delivery: c.delivery || 0, vat: 0,
+                    total: c.grand || 0, items: [],
+                    closing: null };
+            });
+            document.getElementById('admClosedDays').innerHTML =
+              reportList(rows, 'Close Day');
+          }
+        }
+        drawTodayClose(closingOfOrders(orders), today(), null, null);
+        if (live.transport.getReports) {
+          var ready2 = live.ensureStaffSession
+            ? live.ensureStaffSession() : Promise.resolve(true);
+          ready2.then(function () {
+            return live.transport.getReports();
+          }).then(function (r) {
+            if (!r) return;
+            var grand = r.daily && r.daily.rows &&
+              r.daily.rows.filter(function (x) {
+                return x.label === 'Grand';
+              })[0];
+            drawTodayClose(
+              (grand && grand.closing) || closingOfOrders(orders),
+              r.businessDay || today(), r.closings || null,
+              r.days || null);
+          }).catch(function () {});
+        }
+      }
       if (live.transport.getTodayCount) {
         live.transport.getTodayCount().then(function (r) {
           var count = r && (r.count != null ? r.count : r.orders);
@@ -6612,13 +6734,39 @@
       });
       var shop = orders.filter(function (o) { return !isDeliveryOrder(o); });
       var del = orders.filter(function (o) { return isDeliveryOrder(o); });
+      function closeRows(niqatiFree) {
+        var grandClosing = closingOfOrders(orders);
+        if (niqatiFree) grandClosing.niqatiFree = niqatiFree;
+        return [Object.assign({ label: 'Shop', closing: closingOfOrders(shop) }, summarize(shop)),
+                     Object.assign({ label: 'Delivery', closing: closingOfOrders(del) }, summarize(del)),
+                     Object.assign({ label: 'Grand', closing: grandClosing }, summarize(orders))];
+      }
       el.insertAdjacentHTML('beforeend',
         '<p class="muted">' + t('phoneOnly') + '</p>' +
-        reportList([Object.assign({ label: 'Shop', closing: closingOfOrders(shop) }, summarize(shop)),
-                     Object.assign({ label: 'Delivery', closing: closingOfOrders(del) }, summarize(del)),
-                     Object.assign({ label: 'Grand', closing: closingOfOrders(orders) }, summarize(orders))], 'Close Day') +
+        '<div id="admCloseRows">' + reportList(closeRows(null), 'Close Day') + '</div>' +
         '<div class="admBtns one"><button class="admBtn primary" id="admCloseDay">Close Day</button></div>' +
-        '<p class="muted">' + t('confirmPin') + ' · ' + t('awaitingPc') + '</p>');
+        '<p class="muted">' + t('confirmPin') + ' \u00b7 ' + t('awaitingPc') + '</p>');
+      /* Niqati Free lives only in this close receipt: entries are
+         entered on the computer, so attach today's summary from
+         the published reports to the Grand row View/Save. */
+      if (live.transport.getReports) {
+        var ready3 = live.ensureStaffSession
+          ? live.ensureStaffSession() : Promise.resolve(true);
+        ready3.then(function () {
+          return live.transport.getReports();
+        }).then(function (r) {
+          if (!r) return;
+          var rows = (r.daily && r.daily.rows) ||
+            (r.days && r.days[today()]) || [];
+          var grand = rows.filter(function (x) {
+            return x.label === 'Grand';
+          })[0];
+          var nf = grand && grand.closing && grand.closing.niqatiFree;
+          var box = document.getElementById('admCloseRows');
+          if (nf && box) box.innerHTML =
+            reportList(closeRows(nf), 'Close Day');
+        }).catch(function () {});
+      }
       document.getElementById('admCloseDay').onclick = function () {
         destructive('Close Day', function () {
           send('close-day', { date: today() }, { pinConfirmed: true });
