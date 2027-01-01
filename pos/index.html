@@ -893,7 +893,7 @@ function updatePreview(errCode){
  }
  bar.textContent=t('tapToPay');
 }
-function renderChips(){$('noteChips').innerHTML=[10,20,50,100,500].map(n=>`<button data-note="${n}">${n}</button>`).join('')+`<button data-note="exact">${t('exact')}</button>`}
+function renderChips(){$('noteChips').innerHTML=[10,20,50,100,200,500].map(n=>`<button data-note="${n}">${n}</button>`).join('')+`<button data-note="exact">${t('exact')}</button>`}
 $('noteChips').onclick=e=>{const n=e.target.dataset.note;if(!n)return;entryMode='cash';cashNote=n!=='exact';cashManual=true;$('received').value=n==='exact'?cartTotal().toFixed(2):n;syncAutoFields();updatePreview()};
 $('received').oninput=()=>{entryMode='cash';cashManual=true;cashNote=false;syncAutoFields();updatePreview()};
 $('cardPartIn').oninput=()=>{entryMode='card';cardManual=true;cashNote=false;syncAutoFields();updatePreview()};
@@ -1230,7 +1230,7 @@ function updateSplit(errCode){
  }
  line.style.color='#7a6870';line.textContent=t('enterSplit');
 }
-function renderSplitChips(){$('splitChips').innerHTML=[10,20,50,100,500].map(n=>`<button data-note="${n}">${n}</button>`).join('')+`<button data-note="exact">${t('exact')}</button>`}
+function renderSplitChips(){$('splitChips').innerHTML=[10,20,50,100,200,500].map(n=>`<button data-note="${n}">${n}</button>`).join('')+`<button data-note="exact">${t('exact')}</button>`}
 $('splitChips').onclick=e=>{const n=e.target.dataset.note;if(!n)return;$('splitCash').value=n==='exact'?Q.round2(cartTotal()-amt('splitCard')).toFixed(2):n;updateSplit()};
 $('splitCash').oninput=()=>{updateSplit()};
 $('splitCard').oninput=()=>{updateSplit()};

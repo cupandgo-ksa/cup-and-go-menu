@@ -477,6 +477,12 @@
     '.updFill{height:100%;width:0;border-radius:999px;background:linear-gradient(90deg,#8c1730,#c9a227);transition:width .25s}' +
     '.updPct{font-size:30px;font-weight:900;color:#4a0d1b;text-align:center}' +
     '.admBig{font-size:40px;font-weight:900;color:#4a0d1b;text-align:center;margin:14px 0 2px}' +
+    /* Today Sales: one serial excel-like row of 5 joined cells, never broken (Mohammed 2027-01-01) */
+    '.todayStrip{display:grid;grid-template-columns:repeat(5,1fr);margin:14px 0 8px;background:#fff;border:1.5px solid #e3cdd4;border-radius:14px;overflow:hidden;box-shadow:0 2px 10px rgba(74,13,27,.06)}' +
+    '.todayCell{border-inline-end:1px solid #ecdfe2;padding:0 2px 12px;text-align:center;min-width:0}' +
+    '.todayCell:last-child{border-inline-end:0}' +
+    '.todayCell span{display:block;background:#f7eef0;margin:0 -2px 8px;padding:7px 2px;font-size:10px;letter-spacing:.6px;font-weight:900;color:#7a1226;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-bottom:1px solid #ecdfe2}' +
+    '.todayCell b{display:block;font-size:26px;line-height:1.1;color:#4a0d1b}' +
     '.admCenter{text-align:center;color:#7a6870;font-size:13px}' +
     '.admLow{color:#b42318;font-weight:900}' +
     '.admKV{display:flex;justify-content:space-between;gap:12px;padding:11px 0;border-bottom:1px solid #f0dde2;font-size:14px}' +
@@ -5013,8 +5019,28 @@
         return o.type !== 'credit-note' &&
           (o.date || new Date(o.ts).toISOString().slice(0, 10)) === today();
       });
+      var shopN = orders.filter(function (o) { return o.mode !== 'delivery'; }).length;
+      var delN = orders.filter(function (o) { return o.mode === 'delivery'; }).length;
+      var onlN = orders.filter(function (o) {
+        return o.onlineOrderKey || o.source === 'Online Order';
+      }).length;
+      var itemN = orders.reduce(function (a, o) {
+        return a + (o.items || []).reduce(function (x, i) {
+          return x + (Number(i.qty) || 0);
+        }, 0);
+      }, 0);
+      function cell(label, val, id) {
+        return '<div class="todayCell"><span>' + label + '</span><b' +
+          (id ? ' id="' + id + '"' : '') + '>' + val + '</b></div>';
+      }
       el.insertAdjacentHTML('beforeend',
-        '<div class="admBig" id="admTodayCount">' + orders.length + '</div>' +
+        '<div class="todayStrip">' +
+        cell(ooT('Invoices', 'الفواتير'), orders.length, 'admTodayCount') +
+        cell(ooT('Shop', 'المحل'), shopN) +
+        cell(ooT('Delivery', 'التوصيل'), delN) +
+        cell(ooT('Online', 'إلكتروني'), onlN) +
+        cell(ooT('Items', 'الأصناف'), itemN) +
+        '</div>' +
         '<p class="admCenter">' + t('orders') + ' · ' + today() + '</p>' +
         '<p class="admCenter" id="admTodayNote">' + t('phoneOnly') + '</p>');
       /* Live Analysis lives inside Admin Today Sales only
