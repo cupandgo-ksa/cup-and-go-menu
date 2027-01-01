@@ -1299,9 +1299,8 @@
       };
       /* Niqati Free (computer-only entry, Mohammed 2027-01-01;
          display rule reversed 2027-01-02): summary rides ONLY
-         the daily/days Grand row so the mobile Day Close preview
-         and stored close receipt show it — never Daily/Monthly/
-         Yearly report View/PDF. Never in any money total. */
+         the daily/days Grand row so Daily Report (and Day Close)
+         View/Save/PDF show it — never Monthly/Yearly. Never in any money total. */
       const niqatiEntries = this._load(this.keys.niqatiFree, []);
       const niqatiFor = dates => {
         const set = {}; (dates || []).forEach(d => { set[d] = 1; });

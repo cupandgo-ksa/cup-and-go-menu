@@ -1612,7 +1612,7 @@
     }
   }
   function saveReport(title, rows) {
-    var allowNiqati = title === 'Close Day';
+    var allowNiqati = title === 'Close Day' || title === 'Daily Report';
     /* Daily Shop/Delivery/Grand rows: one report (Grand contains
        both), not three copies. */
     if (rows && rows.length === 3 && rows[0].label === 'Shop' &&
@@ -1664,7 +1664,7 @@
           : (r.label === 'Grand' || r.label === t('total'))
             ? title + ' — Total' : title;
         return closingHTML(t2, closingFromRow(r), only,
-          title === 'Close Day');
+          (title === 'Close Day' || title === 'Daily Report'));
       }).join('') +
       '<div class="admBtns"><button class="admBtn primary" id="admReportSave">' +
       t('saveDownload') + '</button>' +
@@ -5360,45 +5360,25 @@
            cashier frame and a Close button (Close Day moved here
            from Daily Report; same existing close-day page/power,
            computer closes + prints the close receipt). Stored
-           closing receipts (with Niqati Free) under Closed Days.
+           closing content incl. Niqati Free in Daily Report.
            Employee stays count-only. */
         var closeHost = document.createElement('div');
         closeHost.id = 'admTodayClose';
         el.appendChild(closeHost);
-        function drawTodayClose(closing, dateLabel, closings, days) {
+        function drawTodayClose(closing, dateLabel) {
           if (!document.getElementById('admTodayClose')) return;
-          var closedHtml = '';
-          if (closings && closings.length) {
-            closedHtml = '<h2 style="margin:16px 0 6px">' +
-              ooT('Closed Days', 'الأيام المغلقة') + '</h2>' +
-              '<div id="admClosedDays"></div>';
-          }
+          /* Mohammed latest 2027-01-02: no Closed Days in Today
+             Sales — closing content incl. Niqati Free is in
+             Daily Report for that date. Frame + Close only. */
           closeHost.innerHTML =
             cashierFrameHTML(closing, dateLabel) +
             '<div class="admBtns one"><button class="admBtn primary" ' +
             'id="admTodayCloseBtn">' + ooT('Close', 'إغلاق') +
-            '</button></div>' + closedHtml;
+            '</button></div>';
           document.getElementById('admTodayCloseBtn').onclick =
             function () { open('close-day'); };
-          if (closings && closings.length) {
-            var rows = closings.slice().reverse().map(function (c) {
-              var dayRows = days && days[c.date];
-              var grand = dayRows && dayRows.filter(function (r) {
-                return r.label === 'Grand';
-              })[0];
-              return grand
-                ? Object.assign({}, grand, { label: c.date })
-                : { label: c.date, orders: c.invoices || 0,
-                    cash: c.cash || 0, card: c.card || 0, other: 0,
-                    delivery: c.delivery || 0, vat: 0,
-                    total: c.grand || 0, items: [],
-                    closing: null };
-            });
-            document.getElementById('admClosedDays').innerHTML =
-              reportList(rows, 'Close Day');
-          }
         }
-        drawTodayClose(closingOfOrders(orders), today(), null, null);
+        drawTodayClose(closingOfOrders(orders), today());
         if (live.transport.getReports) {
           var ready2 = live.ensureStaffSession
             ? live.ensureStaffSession() : Promise.resolve(true);
@@ -5412,8 +5392,7 @@
               })[0];
             drawTodayClose(
               (grand && grand.closing) || closingOfOrders(orders),
-              r.businessDay || today(), r.closings || null,
-              r.days || null);
+              r.businessDay || today());
           }).catch(function () {});
         }
       }
