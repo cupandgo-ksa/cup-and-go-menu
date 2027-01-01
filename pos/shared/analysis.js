@@ -94,6 +94,8 @@
       const credit = s.type === 'credit-note';
       const total = credit ? -Math.abs(s.total || 0) : (+s.total || 0);
       let c = +s.cashPart || 0, k = +s.cardPart || 0;
+      if (s.payment === 'Split' && c && !k) k = total - c;
+      if (s.payment === 'Split' && k && !c) c = total - k;
       if (!c && !k) {
         if (s.payment === 'Card') k = total;
         else if (s.payment === 'Cash' || credit) c = total;

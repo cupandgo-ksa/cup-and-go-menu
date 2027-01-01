@@ -1173,6 +1173,8 @@
           r.total += total; r.vat += vat;
           if (s2.payment === 'Delivery' || s2.mode === 'delivery') r.delivery += total;
           let c = s2.cashPart || 0, k = s2.cardPart || 0;
+          if (s2.payment === 'Split' && c && !k) k = Schema.round2(total - c);
+          if (s2.payment === 'Split' && k && !c) c = Schema.round2(total - k);
           if (!c && !k) {
             if (s2.payment === 'Card') k = total;
             else if (s2.payment === 'Cash') c = total;
@@ -1215,6 +1217,8 @@
           const isCredit = s2.type === 'credit-note';
           const total = isCredit ? -Math.abs(s2.total || 0) : (s2.total || 0);
           let c = s2.cashPart || 0, k = s2.cardPart || 0;
+          if (s2.payment === 'Split' && c && !k) k = Schema.round2(total - c);
+          if (s2.payment === 'Split' && k && !c) c = Schema.round2(total - k);
           if (!c && !k) {
             if (s2.payment === 'Card') k = total;
             else if (s2.payment === 'Cash') c = total;

@@ -679,6 +679,8 @@
       s.total += total; s.vat += vat;
       if (isDeliveryOrder(o)) s.delivery += total;
       var c = o.cashPart || 0, k = o.cardPart || 0;
+      if (o.payment === 'Split' && c && !k) k = Q.round2(total - c);
+      if (o.payment === 'Split' && k && !c) c = Q.round2(total - k);
       if (!c && !k) {
         /* Split cash/card parts join Cash/Card totals; plain
            Cash/Card missing parts is its own side. */
@@ -774,6 +776,8 @@
       var isCredit = o.type === 'credit-note';
       var total = isCredit ? -Math.abs(o.total || 0) : (o.total || 0);
       var c = o.cashPart || 0, k = o.cardPart || 0;
+      if (o.payment === 'Split' && c && !k) k = Q.round2(total - c);
+      if (o.payment === 'Split' && k && !c) c = Q.round2(total - k);
       if (!c && !k) {
         if (o.payment === 'Card') k = total;
         else if (o.payment === 'Cash') c = total;
