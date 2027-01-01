@@ -5181,13 +5181,20 @@
         var cat = live.client.cachedCatalog();
         var cs = (cat && cat.settings) || {};
         var ls = local().settings || {};
-        /* Computer-synced target wins; phone-local is the fallback
-           before the computer republishes the catalog. */
+        /* Newest save wins (timestamped on both devices). Before
+           this, the synced catalog copy always won, so a target
+           just saved on the phone reverted to the old value on
+           the next refresh and looked unsaved (Mohammed
+           2027-01-01). Legacy copies without a stamp keep the
+           old rule: catalog first, phone-local fallback. */
+        var useLocal = (+ls.analysisTargetAt || 0) >
+          (+cs.analysisTargetAt || 0);
+        var src = useLocal ? ls : cs, alt = useLocal ? cs : ls;
         return A.targetsFromSettings({
-          analysisSalesTarget: cs.analysisSalesTarget != null
-            ? cs.analysisSalesTarget : ls.analysisSalesTarget,
-          analysisTxnTarget: cs.analysisTxnTarget != null
-            ? cs.analysisTxnTarget : ls.analysisTxnTarget });
+          analysisSalesTarget: src.analysisSalesTarget != null
+            ? src.analysisSalesTarget : alt.analysisSalesTarget,
+          analysisTxnTarget: src.analysisTxnTarget != null
+            ? src.analysisTxnTarget : alt.analysisTxnTarget });
       }
       A.mount(host, {
         compact: true,
@@ -5209,17 +5216,21 @@
           });
         },
         onSaveTargets: function (targets) {
+          var at = Date.now();
           var state = local();
           state.settings = Object.assign({}, state.settings || {}, {
             analysisSalesTarget: targets.sales,
-            analysisTxnTarget: targets.txns });
+            analysisTxnTarget: targets.txns,
+            analysisTargetAt: at });
           saveLocal(state);
           addAudit('settings.update',
             { analysisSalesTarget: targets.sales,
-              analysisTxnTarget: targets.txns });
+              analysisTxnTarget: targets.txns,
+              analysisTargetAt: at });
           send('settings.update',
             { analysisSalesTarget: targets.sales,
-              analysisTxnTarget: targets.txns });
+              analysisTxnTarget: targets.txns,
+              analysisTargetAt: at });
         },
         onSaved: function () {
           msg(ui.getLang() === 'ar' ? 'تم حفظ الهدف' : 'Target saved', 'ok');
@@ -6748,7 +6759,8 @@
           autoPrint: document.getElementById('admSetAutoPrint').checked,
           drawerOnCash: document.getElementById('admSetDrawer').checked,
           analysisSalesTarget: s.analysisSalesTarget,
-          analysisTxnTarget: s.analysisTxnTarget };
+          analysisTxnTarget: s.analysisTxnTarget,
+          analysisTargetAt: s.analysisTargetAt };
         var state = local();
         state.settings = payload;
         saveLocal(state);

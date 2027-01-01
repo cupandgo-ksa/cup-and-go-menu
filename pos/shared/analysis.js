@@ -415,10 +415,10 @@
       (opts.targetOpen
         ? '<div class="cnga-edit"><b>✎ ' + esc(t.editTarget) + '</b>' +
       '<label>' + esc(t.salesTarget) +
-      ' <input type="number" min="1" step="any" inputmode="decimal" ' +
+      ' <input id="cngaSalesTarget" type="number" min="1" step="any" inputmode="decimal" ' +
       'data-cnga-sales-target value="' + targets.sales + '"> SAR</label>' +
       '<label>' + esc(t.txnTarget) +
-      ' <input type="number" min="1" step="1" inputmode="numeric" ' +
+      ' <input id="cngaTxnTarget" type="number" min="1" step="1" inputmode="numeric" ' +
       'style="width:64px" data-cnga-txn-target value="' + targets.txns +
       '"></label>' +
       '<button type="button" data-cnga-save>' + esc(t.saveTarget) +
@@ -442,6 +442,7 @@
     opts = opts || {};
     let tab = 'daily', timer = null, stopped = false, fetching = false;
     let cache = null, selected = null, targetOpen = false, lastSig = '';
+    let pendingTargets = null, pendingAt = 0;
     let scrollToTabStart = true;
     function val(x) { return typeof x === 'function' ? x() : x; }
     function effToday(data) {
@@ -464,6 +465,15 @@
       const s = sig(cache);
       if (s === lastSig && el.innerHTML) return;
       lastSig = s;
+      /* Typing must survive a re-render (tab tap / page refresh
+         while Set Target is open wiped the typed numbers,
+         Mohammed 2027-01-01): capture + restore the boxes. */
+      const typedSales = targetOpen
+        ? el.querySelector('[data-cnga-sales-target]') : null;
+      const typedTxns = targetOpen
+        ? el.querySelector('[data-cnga-txn-target]') : null;
+      const typed = typedSales && typedTxns
+        ? { sales: typedSales.value, txns: typedTxns.value } : null;
       const prevScroll = el.querySelector('[data-cnga-scroll]');
       const prevLeft = prevScroll ? prevScroll.scrollLeft : 0;
       const wasAtEnd = !prevScroll ||
@@ -472,6 +482,12 @@
         targets: cache.targets, tab: tab, today: effToday(cache),
         lang: val(opts.lang), compact: opts.compact,
         selected: selected, targetOpen: targetOpen });
+      if (typed) {
+        const ns = el.querySelector('[data-cnga-sales-target]');
+        const nt = el.querySelector('[data-cnga-txn-target]');
+        if (ns) ns.value = typed.sales;
+        if (nt) nt.value = typed.txns;
+      }
       const scroller = el.querySelector('[data-cnga-scroll]');
       if (scroller) {
         /* Every tab opens at the current period (right end:
@@ -531,6 +547,12 @@
           sales: el.querySelector('[data-cnga-sales-target]').value,
           txns: el.querySelector('[data-cnga-txn-target]').value });
         targetOpen = false;
+        /* A refresh right after Save must not revert the new
+           target to the old synced copy while the save is still
+           travelling (mobile catalog / computer publish lag made
+           Save look broken, Mohammed 2027-01-01). Hold the saved
+           values until the data source catches up (max 2 min). */
+        pendingTargets = targets; pendingAt = Date.now();
         if (cache) cache = { series: cache.series, targets: targets };
         render();
         Promise.resolve(opts.onSaveTargets &&
@@ -547,6 +569,15 @@
         .then(function () { return opts.getData(); })
         .then(function (data) {
           if (stopped || !data) return;
+          if (pendingTargets) {
+            const dt = normalizeTargets(data.targets);
+            if (dt.sales === pendingTargets.sales &&
+                dt.txns === pendingTargets.txns)
+              pendingTargets = null;
+            else if (Date.now() - pendingAt < 120000)
+              data = { series: data.series, targets: pendingTargets };
+            else pendingTargets = null;
+          }
           cache = data;
           render();
         }).catch(function () {})
